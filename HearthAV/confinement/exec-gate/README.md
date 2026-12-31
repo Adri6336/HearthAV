@@ -52,9 +52,15 @@ in the parent process and has a different deployment model.
   mounts at startup. It bounds the mount table check to fewer than 4,096
   records with lines shorter than 16 KiB. It checks the mount ID, directory
   inode, owner and basic permissions of `/home` every half second.
-- The service deliberately shares the host mount namespace. Copies of a
-  mount in other namespaces, bind aliases and nested mounts can fall outside
-  coverage. The service does not continuously enumerate submounts. Stop it
+- The service runs with a private read-only root. The system manager
+  supplies its own root as read-only standard input. The helper checks
+  its mount ID against PID 1, opens the manager's `/home` and closes
+  standard input before marking. It checks the manager's mount table.
+  The [startup contract](../../docs/adr/0011-manager-mount-permission-gates.md)
+  requires the new unit and binary together. A missing descriptor or
+  inaccessible PID 1 mount table prevents startup.
+- Copies of the mount in other namespaces, bind aliases and nested mounts can
+  fall outside coverage. The service does not continuously enumerate submounts. Stop it
   before changing layout and recheck the actual browser location and mount
   namespace afterward. A concurrent rename can change the path observed
   between open, link lookup and reply. This is a path policy, with no

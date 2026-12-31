@@ -10,7 +10,7 @@ Type=notify
 User=hearthav-shield
 Group=hearthav-shield
 WorkingDirectory=/
-ExecStart=/usr/lib/hearthav/hearth-shield --inputs %i
+ExecStart=/usr/lib/hearthav/hearth-shield --inputs %i --manager-root
 NotifyAccess=main
 WatchdogSec=6s
 WatchdogSignal=SIGKILL
@@ -18,8 +18,9 @@ TimeoutStartSec=10s
 TimeoutStopSec=3s
 Restart=on-failure
 RestartSec=10s
-# Install a single mount mark before permanently clearing capability sets.
-# Mount namespaces would target a private copy instead of the desktop mount.
+# Resolve the restricted mount from the manager's root before dropping setup caps.
+StandardInput=file:/
+ProtectSystem=strict
 CapabilityBoundingSet=CAP_SYS_ADMIN CAP_SETUID CAP_SETGID
 AmbientCapabilities=CAP_SYS_ADMIN CAP_SETUID CAP_SETGID
 NoNewPrivileges=yes

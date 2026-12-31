@@ -182,6 +182,7 @@ def stage(base, guest):
     for name in ("bin", "sbin", "lib", "lib64"):
         (guest/name).symlink_to("usr/"+name)
     shutil.copy(ROOT / "native/shield/shield.c", base / "shield.c")
+    shutil.copy(ROOT / "native/shield/manager_root.h", base / "manager_root.h")
     shutil.copy(ROOT / "packaging/build-shield.sh", base / "build-shield.sh")
     subprocess.run(["./build-shield.sh"], cwd=base, check=True)
     shutil.copy(base/"hearth-shield", path("/usr/lib/hearthav/hearth-shield"))

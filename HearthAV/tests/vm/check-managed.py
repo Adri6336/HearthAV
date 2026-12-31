@@ -73,6 +73,53 @@ for cap in CapInh CapPrm CapEff CapAmb; do
 done
 as_user /usr/bin/hearth-fixture -IBS /plain.py
 """
+GATE_CHECKS = r"""
+verify_gate() {
+    test "$(systemctl show "$unit" -p ProtectSystem --value)" = strict
+    pid=$(systemctl show "$unit" -p MainPID --value)
+    test "$pid" -gt 1
+    test "$(readlink "/proc/$pid/ns/mnt")" != "$(readlink /proc/1/ns/mnt)"
+    awk '$5=="/" && $6 ~ /^ro(,|$)/ {ro=1} END {exit !ro}' "/proc/$pid/mountinfo"
+    grep -E 'Uid:|Gid:|Cap|NoNewPrivs|Seccomp' "/proc/$pid/status"
+    for cap in CapInh CapPrm CapEff CapAmb; do
+        grep -Eq "^$cap:[[:space:]]+0+$" "/proc/$pid/status"
+    done
+    grep -Eq '^NoNewPrivs:[[:space:]]+1$' "/proc/$pid/status"
+    grep -Eq '^Seccomp:[[:space:]]+2$' "/proc/$pid/status"
+    /usr/bin/python3 -IBS - "$pid" "$unit" <<'PY'
+from pathlib import Path
+import os, sys
+proc = Path("/proc") / sys.argv[1]
+ancestor = "/" if sys.argv[2] == "hearthav-exec-gate.service" else "/srv/hearthav"
+found = []
+for fd in (proc / "fd").iterdir():
+    link = os.readlink(fd)
+    if link in {"/", "/home", "/srv", "/srv/hearthav", "/srv/hearthav/1000"}:
+        info = dict(row.split(":", 1) for row in (proc / "fdinfo" / fd.name).read_text().splitlines())
+        assert int(info["flags"], 8) & os.O_PATH, "readable setup directory survived"
+        found.append(link)
+assert found == [ancestor], found
+PY
+    echo "GATE_ISOLATED $unit"
+}
+
+reject_bad_root() {
+    grep -qw hearth_vm_fixture /proc/cmdline || exit 1
+    overrides="/run/systemd/system/$unit.d"
+    mkdir -p "$overrides"
+    for source in null file:/etc; do
+        printf '[Service]\nRestart=no\nStandardInput=%s\n' "$source" > "$overrides/test.conf"
+        chmod 0644 "$overrides/test.conf"
+        systemctl daemon-reload
+        if systemctl start "$unit"; then exit 1; fi
+        test "$(systemctl show "$unit" -p ExecMainStatus --value)" = 2
+        systemctl reset-failed "$unit"
+        echo "GATE_BAD_ROOT_REFUSED $unit $source"
+    done
+    rm "$overrides/test.conf"
+    systemctl daemon-reload
+}
+"""
 SYSTEM_GATE = r"""
 test ! -b /dev/vdb
 cat /sys/kernel/security/lsm
@@ -86,12 +133,7 @@ chown -R 1001:1001 /home/second
 as_user /usr/bin/python3 -IBS /usr/lib/hearthav/guard.py verify
 unit=hearthav-exec-gate.service
 if ! systemctl start "$unit"; then journalctl --no-pager -u "$unit"; exit 1; fi
-pid=$(systemctl show "$unit" -p MainPID --value)
-grep -E 'Uid:|Gid:|Cap|NoNewPrivs|Seccomp' "/proc/$pid/status"
-for cap in CapInh CapPrm CapEff CapAmb; do
-    grep -Eq "^$cap:[[:space:]]+0+$" "/proc/$pid/status"
-done
-grep -Eq '^Seccomp:[[:space:]]+2$' "/proc/$pid/status"
+verify_gate
 as_user /usr/bin/python3 -IBS /system_gate.py
 (cd /home/second && HOME=/home/second /usr/bin/setpriv --reuid=1001 --regid=1001 --clear-groups /usr/bin/python3 -IBS /system_gate.py)
 sleep 1
@@ -124,6 +166,22 @@ systemctl stop "$unit"
 journalctl --no-pager -u "$unit" | grep 'Execution gate refused: unsupported home mount'
 umount /home/second/Downloads
 echo SYSTEM_NESTED_REFUSED
+reject_bad_root
+systemctl start "$unit"
+verify_gate
+cd /
+mount -t tmpfs -o size=1M,nodev,nosuid tmpfs /home
+sleep 2
+if systemctl is-active --quiet "$unit"; then exit 1; fi
+systemctl stop "$unit"
+umount /home
+echo SYSTEM_MOUNT_LOSS_REFUSED
+cd "$HOME"
+as_user /usr/bin/unlink Downloads/control
+systemctl start "$unit"
+verify_gate
+as_user /usr/bin/python3 -IBS /system_gate.py
+echo SYSTEM_RECOVERY_PASS
 """
 SESSION = r"""
 mv Downloads/control outside
@@ -223,12 +281,7 @@ if ! systemctl start "$unit"; then
     journalctl --no-pager -u "$unit"
     exit 1
 fi
-pid=$(systemctl show "$unit" -p MainPID --value)
-cat "/proc/$pid/status" | grep -E 'Uid:|Gid:|Cap|NoNewPrivs|Seccomp'
-readlink "/proc/$pid/ns/mnt"
-readlink /proc/self/ns/mnt
-test "$(grep CapEff "/proc/$pid/status" | awk '{print $2}')" = 0000000000000000
-test "$(grep -w Seccomp "/proc/$pid/status" | awk '{print $2}')" = 2
+verify_gate
 as_user /bin/sh -ec 'mkdir -p "$HOME/.local/share/hearthav/python"
     echo "import json; print(json.dumps(73))" > "$HOME/.local/share/hearthav/python/test.py"
     chmod 700 "$HOME/.local/share/hearthav/python"
@@ -327,6 +380,8 @@ def prepare(base, guest, args):
             shutil.copy(source, work/source.name)
     for source in (ROOT / "src").glob("*/*.py"):
         shutil.copy(source, work / source.name)
+    shutil.copy(ROOT / "src/audit_policy/shipping_manifest.json", work)
+    shutil.copy(ROOT / "prebuilt/hs_atlas.bin", work)
     for name in ("build.sh", "build-hearthshell.sh", "build-immune.sh", "package.py"):
         shutil.copy(ROOT / "packaging" / name, work / name)
     for sub in ("scanner", "shield", "hearthshell", "immune"):
@@ -335,6 +390,8 @@ def prepare(base, guest, args):
                 shutil.copy(source, work / source.name)
     shutil.copytree(ROOT/"system", work/"system")
     if args.system_gate:
+        (work / "native/shield").mkdir(parents=True)
+        shutil.copy(ROOT / "native/shield/manager_root.h", work / "native/shield")
         shutil.copytree(ROOT/"confinement/exec-gate", work/"confinement/exec-gate")
         subprocess.run([work/"confinement/exec-gate/build.sh", work/"hearth-exec-gate"], check=True)
         if args.python_site:
@@ -445,7 +502,7 @@ def prepare(base, guest, args):
             print("second:x:1001:", file=f)
         shutil.copy(HERE/"system_gate.py", guest/"system_gate.py")
         (wants/"hearthav-exec-gate.service").symlink_to("/usr/lib/systemd/system/hearthav-exec-gate.service")
-        check = check[:check.index("install_root=")] + SYSTEM_GATE
+        check = check[:check.index("install_root=")] + GATE_CHECKS + SYSTEM_GATE
     if args.session:
         for binary in ("/usr/sbin/apparmor_parser", "/usr/bin/aa-exec", "/usr/bin/env", "/usr/bin/true"):
             shutil.copy(binary, guest/binary.lstrip("/"))
@@ -462,18 +519,25 @@ def prepare(base, guest, args):
     if args.inputs:
         shutil.copy(HERE/"inputs.py", guest/"inputs.py")
         (wants/"hearthav-input@alex.service").symlink_to("/usr/lib/systemd/system/hearthav-input@.service")
-        check += INPUTS
+        check += GATE_CHECKS + INPUTS
     if args.race_only:
         if not (args.plain or args.session or args.system_gate):
             check += NEGATIVE
         if args.inputs:
             check += r"""
+unit=hearthav-input@alex.service
 sleep 2
-if systemctl is-active --quiet hearthav-input@alex.service; then exit 1; fi
-systemctl stop hearthav-input@alex.service
-if systemctl start hearthav-input@alex.service; then exit 1; fi
-systemctl stop hearthav-input@alex.service
+if systemctl is-active --quiet "$unit"; then exit 1; fi
+systemctl stop "$unit"
+if systemctl start "$unit"; then exit 1; fi
+systemctl stop "$unit"
 echo INPUT_MOUNT_LOSS_REFUSED
+reject_bad_root
+mount -t ext4 -o noexec,nosuid,nodev /dev/vdb "$install_root"
+systemctl start "$unit"
+verify_gate
+as_user /usr/bin/python3 -IBS /inputs.py
+echo INPUT_RECOVERY_PASS
 """
     else:
         check += SERVICES

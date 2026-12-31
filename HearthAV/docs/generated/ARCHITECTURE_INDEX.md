@@ -41,8 +41,8 @@ When orienting in this repository, follow this strict authority order:
 | Rust Workspace DSM (`PC` / `DL_DRH` / `DL_undir`) | **11.98%** / **0.3438** / **0.5035** |
 | Python Complexity (`CogC > 50` / nest `>= 6` / params `> 7` / orphans) | **286** / **175** / **112** / **1** |
 | Rust Hygiene (`fn >= 300` / `unsafe` tokens / non-test `.unwrap(`) | **42** / **165** / **280** |
-| C11/eBPF & Shell LOC (`C/H` total / `> 2500` / `.sh` total / largest `.sh`) | **24,019** / **2** / **6,631** / **719** |
-| Privileged-Kernel TCB LOC (Py / Rust / C / Total) | **9,792** / **127,656** / **10,013** / **147,461** |
+| C11/eBPF & Shell LOC (`C/H` total / `> 2500` / `.sh` total / largest `.sh`) | **24,046** / **2** / **6,631** / **719** |
+| Privileged-Kernel TCB LOC (Py / Rust / C / Total) | **9,792** / **127,656** / **10,012** / **147,460** |
 
 ## 3. Subsystem Context Graph
 

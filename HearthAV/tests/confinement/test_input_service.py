@@ -24,6 +24,21 @@ SHIELD = "hearthav-shield@alice.service"
 LSM = "hearthav-lsm@alice.service"
 
 
+class MountGateUnits(unittest.TestCase):
+    def test_manager_descriptor_and_matching_helpers(self):
+        for path, command in (
+            ("system/hearthav-input@.service", "hearth-shield --inputs %i"),
+            ("confinement/exec-gate/hearthav-exec-gate.service", "hearth-exec-gate"),
+        ):
+            with self.subTest(unit=path):
+                lines = (_ROOT / path).read_text(encoding="utf-8").splitlines()
+                for key, value in (("StandardInput", "file:/"), ("ProtectSystem", "strict"),
+                                   ("NoNewPrivileges", "yes"), ("Type", "notify"),
+                                   ("ExecStart", "/usr/lib/hearthav/" + command + " --manager-root")):
+                    self.assertEqual([line for line in lines if line.startswith(key + "=")], [key + "=" + value])
+                self.assertFalse(any(line.startswith(("ReadWritePaths=", "BindPaths=")) for line in lines))
+
+
 def properties(name, changes=None):
     props = dict(LoadState="loaded", ActiveState="active", SubState="running",
                  UnitFileState="enabled", NeedDaemonReload="no", Type="notify",

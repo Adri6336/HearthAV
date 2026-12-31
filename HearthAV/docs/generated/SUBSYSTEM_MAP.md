@@ -258,7 +258,7 @@ flowchart LR
 - **Privilege Tier:** `privileged-kernel`
 - **Purpose:** Legacy C/eBPF execution and Downloads LSM gates, sensor v1, AppArmor session confinement, seccomp job sandbox, and voluntary CPython input restriction.
 - **Subdirectories:** [`HearthAV/confinement/apparmor`](../../confinement/apparmor), [`HearthAV/confinement/exec-gate`](../../confinement/exec-gate), [`HearthAV/confinement/lsm`](../../confinement/lsm), [`HearthAV/confinement/python-policy`](../../confinement/python-policy), [`HearthAV/confinement/sandbox`](../../confinement/sandbox), [`HearthAV/confinement/sensor`](../../confinement/sensor)
-- **Root C/H Files:** [`HearthAV/native/shield/shield.c`](../../native/shield/shield.c)
+- **Root C/H Files:** [`HearthAV/native/shield/manager_root.h`](../../native/shield/manager_root.h), [`HearthAV/native/shield/shield.c`](../../native/shield/shield.c)
 - **Systemd Units:** [`confinement/exec-gate/hearthav-exec-gate.service`](../../confinement/exec-gate/hearthav-exec-gate.service), [`system/hearthav-input@.service`](../../system/hearthav-input@.service), [`system/hearthav-job@.service`](../../system/hearthav-job@.service), [`system/hearthav-lsm@.service`](../../system/hearthav-lsm@.service), [`system/hearthav-protect@.service`](../../system/hearthav-protect@.service), [`system/hearthav-sensor@.service`](../../system/hearthav-sensor@.service), [`system/hearthav-shield@.service`](../../system/hearthav-shield@.service)
 
 ### Python Modules

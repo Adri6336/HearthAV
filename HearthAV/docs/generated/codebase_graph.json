@@ -4164,7 +4164,7 @@
     "advisory_count": 205,
     "counts": {
       "c_files_gt_2500": 2,
-      "c_total_loc": 24019,
+      "c_total_loc": 24046,
       "largest_sh_loc": 719,
       "py_deep_nest_fns_ge_6": 175,
       "py_high_cog_fns_gt_50": 286,
@@ -4428,10 +4428,10 @@
           "total_loc": 2880
         },
         "privileged-kernel": {
-          "c_loc": 10013,
+          "c_loc": 10012,
           "py_loc": 9792,
           "rust_loc": 127656,
-          "total_loc": 147461
+          "total_loc": 147460
         },
         "service-sandboxed": {
           "c_loc": 4791,
@@ -4446,10 +4446,10 @@
           "total_loc": 108985
         }
       },
-      "privileged_kernel_c_loc": 10013,
+      "privileged_kernel_c_loc": 10012,
       "privileged_kernel_py_loc": 9792,
       "privileged_kernel_rust_loc": 127656,
-      "privileged_kernel_total_loc": 147461
+      "privileged_kernel_total_loc": 147460
     }
   },
   "audit_flows": {
@@ -29272,7 +29272,7 @@
         },
         {
           "kind": "subprocess",
-          "line": 370,
+          "line": 427,
           "target": "packaging/package.py"
         }
       ],
@@ -29283,7 +29283,7 @@
       "references": [
         {
           "kind": "runpy",
-          "line": 254,
+          "line": 255,
           "target": "tests/vm/core_guest.py"
         }
       ],
@@ -33266,6 +33266,7 @@
     },
     {
       "c_files": [
+        "native/shield/manager_root.h",
         "native/shield/shield.c"
       ],
       "id": "legacy_kernel_confinement",
@@ -33605,17 +33606,18 @@
         "ambient_caps": "CAP_SYS_ADMIN",
         "bounding_caps": "CAP_SYS_ADMIN",
         "description": "HearthAV optional direct execution checks on the mount containing /home",
-        "exec": "/usr/lib/hearthav/hearth-exec-gate",
+        "exec": "/usr/lib/hearthav/hearth-exec-gate --manager-root",
         "exec_pre": [],
         "flags": [
           "PRIVILEGED_CAPS",
           "AF_UNIX_ONLY",
+          "PROTECT_SYSTEM_STRICT",
           "NO_NEW_PRIVS"
         ],
         "identity": "hearthav-shield:hearthav-shield",
         "kind": "service",
         "no_new_privs": "yes",
-        "protect_system": "unset",
+        "protect_system": "strict",
         "restrict_af": "AF_UNIX",
         "slice": "",
         "unit": "confinement/exec-gate/hearthav-exec-gate.service"
@@ -33879,17 +33881,18 @@
         "ambient_caps": "CAP_SYS_ADMIN CAP_SETUID CAP_SETGID",
         "bounding_caps": "CAP_SYS_ADMIN CAP_SETUID CAP_SETGID",
         "description": "HearthAV optional interpreter input protection for %i",
-        "exec": "/usr/lib/hearthav/hearth-shield --inputs %i",
+        "exec": "/usr/lib/hearthav/hearth-shield --inputs %i --manager-root",
         "exec_pre": [],
         "flags": [
           "PRIVILEGED_CAPS",
           "AF_UNIX_ONLY",
+          "PROTECT_SYSTEM_STRICT",
           "NO_NEW_PRIVS"
         ],
         "identity": "hearthav-shield:hearthav-shield",
         "kind": "service",
         "no_new_privs": "yes",
-        "protect_system": "unset",
+        "protect_system": "strict",
         "restrict_af": "AF_UNIX",
         "slice": "",
         "unit": "system/hearthav-input@.service"

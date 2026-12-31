@@ -1789,6 +1789,7 @@
     },
     {
       "c_files": [
+        "native/shield/manager_root.h",
         "native/shield/shield.c"
       ],
       "id": "legacy_kernel_confinement",

@@ -80,6 +80,28 @@ python3 -B -m unittest discover -s HearthAV/tests/docs -p 'test*.py'
 
 ---
 
+### Optional mount permission gates
+
+Test the [manager mount contract](HearthAV/docs/adr/0011-manager-mount-permission-gates.md)
+as an ordinary account. Run the existing managed guest harness in a disposable
+offline x86-64 Linux build environment with the VM dependencies, a matching
+kernel with built-in virtio and ext4, and KVM access. Supply development
+headers for the installed ClamAV and OpenSSL libraries. The harness builds
+a temporary package. It must never use an actual user profile or host units.
+
+```sh
+python3 -B -m unittest HearthAV.tests.confinement.test_input_service HearthAV.tests.confinement.test_shield
+python3 -IB HearthAV/tests/vm/check-managed.py --kernel "$KERNEL" --headers "$HEADERS" --kvm --race-only --system-gate
+python3 -IB HearthAV/tests/vm/check-managed.py --kernel "$KERNEL" --headers "$HEADERS" --kvm --race-only --inputs
+```
+
+Check the `GATE_ISOLATED`, `GATE_BAD_ROOT_REFUSED`, mount loss and recovery
+markers alongside `MANAGED-VM-PASS` and `MANAGED-VM-EXIT 0`. The service and
+its clients must see different root mount namespaces. Check both denied
+operations and allowed controls from the desktop account. An AM-38 target
+pass alone provides no runtime evidence. Rebuild the development helper
+with `HearthAV/packaging/build-shield.sh` when its source or header changes.
+
 ## 3. Engineering Contract: Safe, Effective, Efficient & Security-Minded Development
 
 Every contribution to HearthAV is governed by four binding pillars.
