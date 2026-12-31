@@ -1,0 +1,228 @@
+{
+  "base": "28cd3782734f23e70e15eb3b89225361bce961e1",
+  "candidate": "e96df52dd1240a208732aff0c70a81d0252e33e5",
+  "common_output": {
+    "abi": {
+      "docs/generated": {
+        "ledger_sha256": "679df4335c2e460d204fe902de0aa8bafdcb68382cdb27db571e5739c74b640e",
+        "links": [
+          "../../native/amber/lines.h#L8",
+          "../../native/amber/lines.h#L19",
+          "../../native/umber/lines.h#L23",
+          "../../core/crates/opal/src/lib.rs#L11",
+          "../../core/crates/opal/src/lib.rs#L91",
+          "../../core/crates/feldspar/src/lib.rs#L41"
+        ]
+      },
+      "reports/ceramic/appendix": {
+        "ledger_sha256": "0555ff797f2dee0612d224f9f5fb226b3f696713eeb9162075423453707d120f",
+        "links": [
+          "../../../native/amber/lines.h#L8",
+          "../../../native/amber/lines.h#L19",
+          "../../../native/umber/lines.h#L23",
+          "../../../core/crates/opal/src/lib.rs#L11",
+          "../../../core/crates/opal/src/lib.rs#L91",
+          "../../../core/crates/feldspar/src/lib.rs#L41"
+        ]
+      }
+    },
+    "boundaries": {
+      "dependency": "src/marble/audit_mcp.py can reach forbidden dependencies: ['src/pearl/investigation.py']",
+      "shipment": "src/glaze/scanner.py:6: src/chart/scan_preflight.py missing from ['offline', 'rescue']"
+    },
+    "markdown": [
+      {
+        "broken": [
+          [
+            "HearthAV/topaz/swatch.md",
+            "loom/ochre.dat"
+          ],
+          [
+            "HearthAV/topaz/swatch.md",
+            "loom/ochre.dat"
+          ],
+          [
+            "HearthAV/topaz/swatch.md",
+            "./loom/ochre.dat"
+          ]
+        ],
+        "checked": 9,
+        "hits_misses": [
+          [
+            0,
+            3
+          ],
+          [
+            3,
+            0
+          ]
+        ],
+        "sha256": "5da7085a885e65c7d661023d08626b0dbfbade40b52372bc91ffea3b98d40a3d"
+      },
+      {
+        "broken": [
+          [
+            "HearthAV/alabaster/swatch.md",
+            "loom/ochre.dat"
+          ],
+          [
+            "HearthAV/alabaster/swatch.md",
+            "loom/ochre.dat"
+          ],
+          [
+            "HearthAV/alabaster/swatch.md",
+            "./loom/ochre.dat"
+          ]
+        ],
+        "checked": 9,
+        "hits_misses": [
+          [
+            3,
+            0
+          ],
+          [
+            3,
+            0
+          ]
+        ],
+        "sha256": "7043127b4b9088048e2010e1b5d6d0a56481abcd07f8f5a2c21a27b2011e0190"
+      }
+    ],
+    "native": {
+      "hits_misses": [
+        [
+          0,
+          3
+        ],
+        [
+          3,
+          0
+        ]
+      ],
+      "metrics": {
+        "bpf_files": 0,
+        "bpf_total_loc": 0,
+        "c_files": [
+          {
+            "file": "docsloom/violet/tile.h",
+            "is_bpf": false,
+            "is_test": false,
+            "loc": 2,
+            "parse_error": null,
+            "sec_hooks": 0,
+            "sha256": "09df8e054853340616faca0c46cb6ea54e137208dc6457a3bfe3258799b5da0b"
+          },
+          {
+            "file": "docsloom/tile.c",
+            "is_bpf": false,
+            "is_test": false,
+            "loc": 1,
+            "parse_error": null,
+            "sec_hooks": 0,
+            "sha256": "f3b630644520eb8408692640afdb7099aef909c2bffb6c59cc146519442d2e7a"
+          }
+        ],
+        "c_total_loc": 3,
+        "sh_files": [
+          {
+            "file": "docsloom/pale.sh",
+            "loc": 2
+          }
+        ],
+        "sh_total_loc": 2
+      },
+      "sha256": "a3ce078006a9caabdc8d5675612ed87db8dd075c7d76e3aae19e67b0f8ad521a"
+    },
+    "python": {
+      "discovery_errors": [
+        "Declare Python entrypoint weft in docs/subsystems.json",
+        "Missing Python entrypoints: ['copper']"
+      ],
+      "siblings": {
+        "edit_second": {
+          "hits_misses": [
+            [
+              7,
+              1
+            ],
+            [
+              8,
+              0
+            ]
+          ],
+          "resolved": [
+            "cinnabar",
+            "glass",
+            "cinnabar"
+          ],
+          "sha256": "15a75aeb4c0f4c5c76904734d00f09b80ab082e289d0418c2fba6dc13c1f13dc"
+        },
+        "initial": {
+          "hits_misses": [
+            [
+              0,
+              8
+            ],
+            [
+              8,
+              0
+            ]
+          ],
+          "resolved": [
+            "indigo",
+            "indigo",
+            "cinnabar"
+          ],
+          "sha256": "0d4dbca4ed926fd18232b79ec2057962ef3ad2f8d5937d1b2658e33f2bd3b18f"
+        },
+        "restore": {
+          "hits_misses": [
+            [
+              0,
+              9
+            ],
+            [
+              9,
+              0
+            ]
+          ],
+          "resolved": [
+            "indigo",
+            "indigo",
+            "cinnabar"
+          ],
+          "sha256": "91ad972feabab5140449c68ba9fd46ff889a371ae4d9665bb8fecb18c1e0d9b8"
+        },
+        "reverse_first": {
+          "hits_misses": [
+            [
+              7,
+              1
+            ],
+            [
+              8,
+              0
+            ]
+          ],
+          "resolved": [
+            "cinnabar",
+            "indigo",
+            "cinnabar"
+          ],
+          "sha256": "b622ee516e1eded88c3db11792b7a20ef9406a1c37cfd68fd3a334f00dd5aa30"
+        }
+      }
+    }
+  },
+  "inputs_sha256": "138229a4ad28a4ee0c3070222a1b096a354baaf0c59c547f969e7512177053b5",
+  "output_sha256": {
+    "base": "03b4e25d704fef1837269a7db04ee7525736b41ad1e009a4cec8886ac70656d2",
+    "candidate": "03b4e25d704fef1837269a7db04ee7525736b41ad1e009a4cec8886ac70656d2"
+  },
+  "overlap": {
+    "files": 12,
+    "paths": 22,
+    "shared": []
+  },
+  "runner_sha256": "c4946ad345a21376a2c023ac6fc55bc39fd051695610739df9ca907c63407c3b"
+}

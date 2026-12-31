@@ -1,0 +1,45 @@
+{
+  "base": "28cd3782734f23e70e15eb3b89225361bce961e1",
+  "candidate": "e96df52dd1240a208732aff0c70a81d0252e33e5",
+  "chapters": ["alabaster","topaz"],
+  "markdown": "[weave](loom/ochre.dat#pane)\n[seam](loom/ochre.dat#tile)\n![map](./loom/ochre.dat)\n[legend](../glossary.txt)\n[index](#opening)\n",
+  "front": "[guide](HearthAV/alabaster/swatch.md)\n",
+  "links_expected": [9, ["loom/ochre.dat","loom/ochre.dat","./loom/ochre.dat"]],
+  "files": {
+    "weft": "#!/usr/bin/env python3.12\n# samples only\n",
+    "copper": "ceramic file\n",
+    "samples/wool/caption.py": "import pigment\n",
+    "samples/glaze/labels.py": "import pigment\n",
+    "samples/cloud/tints.py": "import pigment\n",
+    "pigments/cinnabar.py": "NAME = 'red'\n",
+    "pigments/indigo.py": "NAME = 'blue'\n",
+    "pigments/glass.py": "NAME = 'clear'\n",
+    "tests/fabric/test_tiles.py": "# ivory\n",
+    "samples/docs/ignored_ochre.py": "# document\n",
+    "samples/target/ignored_clay.py": "# build\n",
+    "samples/__pycache__/ignored_glaze.py": "# cache\n",
+    "docsloom/tile.c": "int coral;\n",
+    "docsloom/violet/tile.h": "// green\nint pear;\n",
+    "docsloom/pale.sh": "# canvas\n# trim\n",
+    "docsloom/target/missing.c": "int ignored;\n"
+  },
+  "clients": ["samples/wool/caption.py","samples/glaze/labels.py","samples/cloud/tints.py"],
+  "sources": {
+    "pigments/cinnabar.py": {"desktop":"folio/pigment.py","portable":"shelf/cinnabar.py"},
+    "pigments/indigo.py": {"desktop":"shelf/indigo.py","portable":"folio/pigment.py"},
+    "pigments/glass.py": {"desktop":"folio/mineral.py","portable":"folio/mineral.py"}
+  },
+  "order": ["desktop","portable"],
+  "states": [
+    ["initial","indigo","indigo","cinnabar"],
+    ["reverse_first","cinnabar","indigo","cinnabar"],
+    ["edit_second","cinnabar","glass","cinnabar"],
+    ["restore","indigo","indigo","cinnabar"]
+  ],
+  "substitution": "import mineral\n",
+  "additional": "samples/cloud/dip.py",
+  "outputs": [["docs/generated","../../"],["reports/ceramic/appendix","../../../"]],
+  "sites": [["native/amber/lines.h",8],["native/amber/lines.h",19],["native/umber/lines.h",23],["core/crates/opal/src/lib.rs",11],["core/crates/opal/src/lib.rs",91],["core/crates/feldspar/src/lib.rs",41]],
+  "deferred": ["src/glaze/scanner.py","src/chart/scan_preflight.py"],
+  "graph": ["src/marble/audit_mcp.py","src/marble/relay.py","src/pearl/investigation.py"]
+}

@@ -1,0 +1,15 @@
+{
+  "before": "e96df52dd1240a208732aff0c70a81d0252e33e5",
+  "after": "90e999cbe8f5a054ed3be4778b7c69343db4cc60",
+  "edits": {
+    "HearthAV/core/crates/hearth-fusion/src/mesh/voi.rs": ["pear", "plum", "Rust enum Fruit wire strings drift"],
+    "HearthAV/core/crates/hearth-fusion/src/mesh/efuse.rs": ["mint", "sage", "Rust enum Herb wire strings drift"],
+    "HearthAV/src/monitoring/hearth_mesh_rules.py": ["pear", "plum", "Python FRUIT drift"],
+    "HearthAV/src/audit_policy/preferences_store.py": ["crop", "seed", "preferences_store DEFAULTS keys drift"],
+    "HearthAV/src/immune/hi_bindings.py": ["<I", "<Q", "Python struct format drift"]
+  },
+  "move": "HearthAV/orchard/",
+  "steps": ["seed with unrelated entry", "load previous cache", "repeat warm", "edit each source twice with identical size and mtime", "restore", "move all five and update declarations", "repeat edits and remove each moved file", "clean again"],
+  "failures": ["missing tool", "missing contracts directory", "missing IPC spec", "missing FFI spec", "missing generated Rust", "missing literal gate.rs", "invalid IPC reference", "invalid FFI reference", "malformed IPC JSON"],
+  "expected": "All warm corrections must reproduce direct drift errors for changed bytes, reject missing or invalid inputs, and retain unrelated cache entries."
+}

@@ -1,0 +1,596 @@
+{
+  "baseline_seed_hits_after": 9,
+  "cases_sha256": "ada09891aa0f4c51c6e30da46b16f5edb2c5057ba39127e3f1bded5f90b5db1b",
+  "common": {
+    "analyzer": "hs1-arch-4",
+    "contracts": [
+      {
+        "checker_verify_c": [
+          true
+        ],
+        "errors": [],
+        "hits": 0,
+        "step": "cold"
+      },
+      {
+        "checker_verify_c": [],
+        "errors": [],
+        "hits": 1,
+        "step": "warm"
+      },
+      {
+        "checker_verify_c": [
+          true
+        ],
+        "errors": [],
+        "hits": 0,
+        "step": "change_header"
+      },
+      {
+        "checker_verify_c": [],
+        "errors": [],
+        "hits": 1,
+        "step": "warm"
+      },
+      {
+        "checker_verify_c": [
+          true
+        ],
+        "errors": [],
+        "hits": 0,
+        "step": "change_checker"
+      },
+      {
+        "checker_verify_c": [
+          false
+        ],
+        "errors": [],
+        "hits": 0,
+        "step": "no_cc"
+      },
+      {
+        "checker_verify_c": [],
+        "errors": [],
+        "hits": 1,
+        "step": "warm_no_cc"
+      },
+      {
+        "checker_verify_c": [
+          true
+        ],
+        "errors": [],
+        "hits": 0,
+        "step": "restore_cc"
+      },
+      {
+        "checker_verify_c": [
+          true
+        ],
+        "errors": [
+          "fixture rejected"
+        ],
+        "hits": 0,
+        "step": "fail"
+      },
+      {
+        "checker_verify_c": [
+          true
+        ],
+        "errors": [
+          "fixture rejected"
+        ],
+        "hits": 0,
+        "step": "fail"
+      },
+      {
+        "checker_verify_c": [
+          true
+        ],
+        "errors": [],
+        "hits": 0,
+        "step": "recover"
+      },
+      {
+        "checker_verify_c": [],
+        "errors": [],
+        "hits": 1,
+        "step": "warm"
+      },
+      {
+        "checker_verify_c": [
+          true
+        ],
+        "errors": [],
+        "hits": 0,
+        "step": "disabled"
+      }
+    ],
+    "graph": [
+      {
+        "cache_sha256": "e4a5792f269c22836e6ae928e2b3214ae453d7942e0431d83e8cafefedb1ec34",
+        "graph_sha256": "5b5e32c28c9ad04b550b9f23ca48cc0c4b2910231a1d3e8d25b317c3fa32ef3a",
+        "hits": 0,
+        "misses": 9,
+        "order": [
+          "grove",
+          "woods",
+          "marsh"
+        ],
+        "step": "order",
+        "targets": [
+          "orchard/marsh_nectar.py",
+          "orchard/marsh_nectar.py",
+          "orchard/grove_nectar.py"
+        ]
+      },
+      {
+        "cache_sha256": "17379cdee5f5faa48c14c4eddca51ed0a1ffd471428117b40238efc5d223683a",
+        "graph_sha256": "73caaf362b0696a076419cf1d67ef736b8ff381437987ce9cc61697ce3e3d27d",
+        "hits": 7,
+        "misses": 2,
+        "order": [
+          "grove",
+          "marsh",
+          "woods"
+        ],
+        "step": "order",
+        "targets": [
+          "orchard/woods_nectar.py",
+          "orchard/woods_nectar.py",
+          "orchard/grove_nectar.py"
+        ]
+      },
+      {
+        "cache_sha256": "47f1cb8a9468b47a9b3021791a035e6847ea4a803d080541d412712cc50fd61d",
+        "graph_sha256": "824662cf837d2f4692ae5838301a69f62e6c2f99d8ec9831a90cad651b9b14a9",
+        "hits": 6,
+        "misses": 3,
+        "order": [
+          "woods",
+          "grove",
+          "marsh"
+        ],
+        "step": "order",
+        "targets": [
+          "orchard/marsh_nectar.py",
+          "orchard/marsh_nectar.py",
+          "orchard/woods_nectar.py"
+        ]
+      },
+      {
+        "cache_sha256": "f1415ad6699f87767acac011144e56526ff518087d2a81102eb02e49b1ae34ed",
+        "graph_sha256": "f129f03ae7a62c00bc656f158c1cff37c6f70d2f2e47d7174c2dcddbc17fe1ff",
+        "hits": 7,
+        "misses": 2,
+        "order": [
+          "woods",
+          "marsh",
+          "grove"
+        ],
+        "step": "order",
+        "targets": [
+          "orchard/grove_nectar.py",
+          "orchard/grove_nectar.py",
+          "orchard/woods_nectar.py"
+        ]
+      },
+      {
+        "cache_sha256": "2a4fd2e50d8984959b89faa48df1fdbf5253d922c35e38dcfb6120564f97fb5e",
+        "graph_sha256": "d4e90b31f3b1c1b42ec46b58985e27d8e88d5664e76e51be2ff074e2455232bf",
+        "hits": 6,
+        "misses": 3,
+        "order": [
+          "marsh",
+          "grove",
+          "woods"
+        ],
+        "step": "order",
+        "targets": [
+          "orchard/woods_nectar.py",
+          "orchard/woods_nectar.py",
+          "orchard/marsh_nectar.py"
+        ]
+      },
+      {
+        "cache_sha256": "a5df3bf942bc211282bcdd3c67c955d69bd2bdac80c3d0eb474455295959afff",
+        "graph_sha256": "99ec13a5be4c642bb035fc72cf99b1491d2c6dfdd3ee5d21475f3fc058f54cec",
+        "hits": 7,
+        "misses": 2,
+        "order": [
+          "marsh",
+          "woods",
+          "grove"
+        ],
+        "step": "order",
+        "targets": [
+          "orchard/grove_nectar.py",
+          "orchard/grove_nectar.py",
+          "orchard/marsh_nectar.py"
+        ]
+      },
+      {
+        "cache_sha256": "a5df3bf942bc211282bcdd3c67c955d69bd2bdac80c3d0eb474455295959afff",
+        "graph_sha256": "99ec13a5be4c642bb035fc72cf99b1491d2c6dfdd3ee5d21475f3fc058f54cec",
+        "hits": 9,
+        "misses": 0,
+        "order": [
+          "marsh",
+          "woods",
+          "grove"
+        ],
+        "step": "warm repeat",
+        "targets": [
+          "orchard/grove_nectar.py",
+          "orchard/grove_nectar.py",
+          "orchard/marsh_nectar.py"
+        ]
+      },
+      {
+        "cache_sha256": "c0fd4fbad2abaf072e3d831987f97780aace2beadae1e4dcd8d485bbc4165bfd",
+        "graph_sha256": "d4e90b31f3b1c1b42ec46b58985e27d8e88d5664e76e51be2ff074e2455232bf",
+        "hits": 5,
+        "misses": 4,
+        "order": [
+          "marsh",
+          "woods",
+          "grove"
+        ],
+        "step": "move last peer",
+        "targets": [
+          "orchard/woods_nectar.py",
+          "orchard/woods_nectar.py",
+          "orchard/marsh_nectar.py"
+        ]
+      },
+      {
+        "cache_sha256": "b939df22970c5b92898d9f6a176056c224949419ef2813cab29ad00423cd196b",
+        "graph_sha256": "8c4c0e1204f4c4216d02c53d980593b577507645d135798c37d1f37be1c6ae76",
+        "hits": 2,
+        "misses": 7,
+        "order": [
+          "marsh",
+          "woods",
+          "grove"
+        ],
+        "step": "move all peers",
+        "targets": [
+          null,
+          null,
+          null
+        ]
+      },
+      {
+        "cache_sha256": "a5df3bf942bc211282bcdd3c67c955d69bd2bdac80c3d0eb474455295959afff",
+        "graph_sha256": "99ec13a5be4c642bb035fc72cf99b1491d2c6dfdd3ee5d21475f3fc058f54cec",
+        "hits": 0,
+        "misses": 9,
+        "order": [
+          "marsh",
+          "woods",
+          "grove"
+        ],
+        "step": "restore",
+        "targets": [
+          "orchard/grove_nectar.py",
+          "orchard/grove_nectar.py",
+          "orchard/marsh_nectar.py"
+        ]
+      },
+      {
+        "cache_sha256": "6fbe4fdc95b54ba5e07b7f517eb9b25a3fa23a4d9733a274276c59d647d461b3",
+        "graph_sha256": "a7e2af8b800054198a705fb723fddf0b759805f5f16ca24c5618a39af74cb095",
+        "hits": 8,
+        "misses": 1,
+        "order": [
+          "marsh",
+          "woods",
+          "grove"
+        ],
+        "step": "rewrite import",
+        "targets": [
+          "orchard/grove_pollen.py",
+          "orchard/grove_nectar.py",
+          "orchard/marsh_nectar.py"
+        ]
+      },
+      {
+        "cache_sha256": "928814c7e67703aa73f747b0f5babaae78ab3c6f62677bdcea723fdafb55c4f6",
+        "graph_sha256": "a3ecadcdba8e880ed5d8dad192d16d672c3eae87c14f4a145fa24f016a5700e8",
+        "hits": 0,
+        "misses": 10,
+        "order": [
+          "marsh",
+          "woods",
+          "grove"
+        ],
+        "step": "local peer",
+        "targets": [
+          "orchard/grove_pollen.py",
+          "orchard/nectar.py",
+          "orchard/nectar.py"
+        ]
+      },
+      {
+        "cache_sha256": "6fbe4fdc95b54ba5e07b7f517eb9b25a3fa23a4d9733a274276c59d647d461b3",
+        "graph_sha256": "a7e2af8b800054198a705fb723fddf0b759805f5f16ca24c5618a39af74cb095",
+        "hits": 0,
+        "misses": 9,
+        "order": [
+          "marsh",
+          "woods",
+          "grove"
+        ],
+        "step": "remove local peer",
+        "targets": [
+          "orchard/grove_pollen.py",
+          "orchard/grove_nectar.py",
+          "orchard/marsh_nectar.py"
+        ]
+      }
+    ],
+    "links": [
+      {
+        "broken": [
+          [
+            "HearthAV/bay/first.md",
+            "fig.txt"
+          ],
+          [
+            "HearthAV/bay/first.md",
+            "fig.txt"
+          ],
+          [
+            "HearthAV/bay/first.md",
+            "./fig.txt"
+          ],
+          [
+            "README.md",
+            "HearthAV/bay/fig.txt"
+          ]
+        ],
+        "checked": 12,
+        "hits": 0,
+        "misses": 4,
+        "step": "cold"
+      },
+      {
+        "broken": [
+          [
+            "HearthAV/bay/first.md",
+            "fig.txt"
+          ],
+          [
+            "HearthAV/bay/first.md",
+            "fig.txt"
+          ],
+          [
+            "HearthAV/bay/first.md",
+            "./fig.txt"
+          ],
+          [
+            "README.md",
+            "HearthAV/bay/fig.txt"
+          ]
+        ],
+        "checked": 12,
+        "hits": 4,
+        "misses": 0,
+        "step": "warm"
+      },
+      {
+        "broken": [
+          [
+            "HearthAV/rim/first.md",
+            "fig.txt"
+          ],
+          [
+            "HearthAV/rim/first.md",
+            "fig.txt"
+          ],
+          [
+            "HearthAV/rim/first.md",
+            "./fig.txt"
+          ],
+          [
+            "HearthAV/rim/other.md",
+            "fig.txt"
+          ],
+          [
+            "README.md",
+            "HearthAV/rim/fig.txt"
+          ]
+        ],
+        "checked": 12,
+        "hits": 4,
+        "misses": 0,
+        "step": "move"
+      },
+      {
+        "broken": [],
+        "checked": 12,
+        "hits": 4,
+        "misses": 0,
+        "step": "both"
+      },
+      {
+        "broken": [
+          [
+            "HearthAV/bay/first.md",
+            "../common.txt"
+          ],
+          [
+            "HearthAV/rim/first.md",
+            "../common.txt"
+          ],
+          [
+            "HearthAV/rim/other.md",
+            "../common.txt"
+          ]
+        ],
+        "checked": 12,
+        "hits": 4,
+        "misses": 0,
+        "step": "remove_common"
+      },
+      {
+        "broken": [
+          [
+            "HearthAV/bay/first.md",
+            "../common.txt"
+          ],
+          [
+            "HearthAV/rim/first.md",
+            "nut.txt"
+          ],
+          [
+            "HearthAV/rim/first.md",
+            "nut.txt"
+          ],
+          [
+            "HearthAV/rim/first.md",
+            "./nut.txt"
+          ],
+          [
+            "HearthAV/rim/first.md",
+            "../common.txt"
+          ],
+          [
+            "HearthAV/rim/other.md",
+            "../common.txt"
+          ]
+        ],
+        "checked": 12,
+        "hits": 3,
+        "misses": 1,
+        "step": "edit_doc"
+      },
+      {
+        "broken": [
+          [
+            "HearthAV/bay/first.md",
+            "../common.txt"
+          ],
+          [
+            "HearthAV/rim/other.md",
+            "../common.txt"
+          ]
+        ],
+        "checked": 8,
+        "hits": 3,
+        "misses": 0,
+        "step": "remove_doc"
+      }
+    ],
+    "validation": {
+      "allowed_dependency": "accepted",
+      "broken_cache": "dropped",
+      "cache_symlink": "dropped",
+      "deferred_exception": "accepted",
+      "destination_collision": "desktop: x/scanner.py and y/scan_preflight.py both install as scan",
+      "document_symlink": "OSError",
+      "eager_exception_refused": "x/scanner.py:1: y/scan_preflight.py missing from ['offline', 'rescue']",
+      "guard_isolated": "z/guard.py:1: forbidden local import x/tree.py",
+      "header_symlink": "OSError",
+      "indirect_dependency_refused": "x/scanner.py can reach forbidden dependencies: ['y/voices.py']",
+      "invalid_utf8": "UnicodeDecodeError",
+      "missing_edition": "x/scanner.py:1: y/scan_preflight.py missing from ['desktop']",
+      "missing_entrypoint": "Missing Python entrypoints: ['missing']",
+      "relative_abi_paths": [
+        "efa836669f43707d3ca518a3cbe4d853fe51d17573b100c115c5963da67abaac",
+        "7be62a9a7ff118a8daa48e51b04662b0bef8631e33bfa1036c61267c2cf5d563",
+        "efa836669f43707d3ca518a3cbe4d853fe51d17573b100c115c5963da67abaac"
+      ],
+      "source_prune": "removed",
+      "source_symlink": "OSError",
+      "unregistered_entrypoint": "Declare Python entrypoint orchard/cart in docs/subsystems.json",
+      "wrong_cache_version": "dropped"
+    }
+  },
+  "contract_import_attempts": {
+    "after": [
+      1,
+      0,
+      1,
+      0,
+      1,
+      1,
+      0,
+      1,
+      1,
+      1,
+      1,
+      0,
+      1
+    ],
+    "before": [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+    ]
+  },
+  "inputs": {
+    "after": {
+      "commit": "e96df52dd1240a208732aff0c70a81d0252e33e5",
+      "tool_sha256": {
+        "HearthAV/tools/arch/__init__.py": "34093065ed5c73906516a628299c13fdd9476ea8cf70c41d0c70778d7a4906a1",
+        "HearthAV/tools/arch/cache_store.py": "aaedb5a8fb011bd9c6dd4c756e5d8da68e556c04cbd79b1dfa124d29f5d4635d",
+        "HearthAV/tools/arch/cached_graph.py": "387d54595c7e6df30df4440da89ed02645d44e8bb9d451c0c2e6321893de9388",
+        "HearthAV/tools/arch/cirs_router.py": "7decb1be0e776ceeff3e618f707f5480025b44af9fd5f0ec7e0ea7a0966270cb",
+        "HearthAV/tools/arch/context_slicer.py": "cca72790e5e3657193b5f2c111f819e3673e73c41ccf41328dfa1b59f620629a",
+        "HearthAV/tools/arch/debt_thermostat.py": "8ca1448c2de09e566d07e533211a266ac4c8287206e0eb3eabb39b4599321249",
+        "HearthAV/tools/arch/dsm_metrics.py": "f1e185b9c68d34c83fec22b7e90e73fec90e17586d579312efb538ee4661d712",
+        "HearthAV/tools/arch/extract_c_bpf.py": "e7f8f2ed45290395e4d5a968d24ad6b2a8eefa4d64b151ef04a96e6d05f1973d",
+        "HearthAV/tools/arch/extract_py.py": "2d9bce5402bc504f4baa30d4da1e7c7e6dad36cbfa6730f76228095124a90737",
+        "HearthAV/tools/arch/extract_rust.py": "e253741567c827a93004b6eda60a32d05f5df7b0ddc3e3a5935cf887e666ce0e",
+        "HearthAV/tools/arch/extract_trust.py": "4f3f337a1be302bd835618108c5137532469f0e7e7199e10a036af58dc95fc80",
+        "HearthAV/tools/arch/fitness_gates.py": "8eb9a6b7832fcc0644e5ac73a9cfa45a6650104d6494b7bd0fa3c7a67200178f",
+        "HearthAV/tools/arch/manifest_loader.py": "bad2a5cba3fe286a537c851d1842312a7baf6d2454f6ff56506ee096578d34e9",
+        "HearthAV/tools/arch/rc_compiler.py": "7bc40820c1c9dff70ff3fa24a19fbd10a204e574218af433471e20e6adb3eccf",
+        "HearthAV/tools/arch/render_docs.py": "d91d8049127bdc441e9649ca57448049c85e562fa1bdfacf1bfcb54f8bf8c486",
+        "HearthAV/tools/arch/shipping_closure.py": "5e1b27a7d3412781be9ca7013ffda0e5a2afca735612bbfbd2b711edc6c223de",
+        "HearthAV/tools/gen_docs.py": "d47c849187f0b557f9315caff4f90f10cc5185b121adb6a5443b18e9d34223b5",
+        "HearthAV/tools/python_graph.py": "57c5cbf513e458c7ec7892d906e0e2f84f9d1c1afa2a6578c8ad8fcd989881b5",
+        "HearthAV/tools/shipments.py": "176ab5fee7c181529d77df664a7447d570e1db29d987486e2841beca052fa531"
+      }
+    },
+    "before": {
+      "commit": "28cd3782734f23e70e15eb3b89225361bce961e1",
+      "tool_sha256": {
+        "HearthAV/tools/arch/__init__.py": "34093065ed5c73906516a628299c13fdd9476ea8cf70c41d0c70778d7a4906a1",
+        "HearthAV/tools/arch/cache_store.py": "aaedb5a8fb011bd9c6dd4c756e5d8da68e556c04cbd79b1dfa124d29f5d4635d",
+        "HearthAV/tools/arch/cached_graph.py": "5a443ac5364366a0a018f4ebe71be4a9e476f4561c931d2d3121af9e25572a7d",
+        "HearthAV/tools/arch/cirs_router.py": "7decb1be0e776ceeff3e618f707f5480025b44af9fd5f0ec7e0ea7a0966270cb",
+        "HearthAV/tools/arch/context_slicer.py": "cca72790e5e3657193b5f2c111f819e3673e73c41ccf41328dfa1b59f620629a",
+        "HearthAV/tools/arch/debt_thermostat.py": "8ca1448c2de09e566d07e533211a266ac4c8287206e0eb3eabb39b4599321249",
+        "HearthAV/tools/arch/dsm_metrics.py": "f1e185b9c68d34c83fec22b7e90e73fec90e17586d579312efb538ee4661d712",
+        "HearthAV/tools/arch/extract_c_bpf.py": "8a6859062c07edc7969671309938712015e7774f43f6412523350facc85dcd74",
+        "HearthAV/tools/arch/extract_py.py": "2d9bce5402bc504f4baa30d4da1e7c7e6dad36cbfa6730f76228095124a90737",
+        "HearthAV/tools/arch/extract_rust.py": "e253741567c827a93004b6eda60a32d05f5df7b0ddc3e3a5935cf887e666ce0e",
+        "HearthAV/tools/arch/extract_trust.py": "4f3f337a1be302bd835618108c5137532469f0e7e7199e10a036af58dc95fc80",
+        "HearthAV/tools/arch/fitness_gates.py": "921a4bf7d348c5bf2084637e89e886cf7e95f1bd21e0981fc903ead4554b8068",
+        "HearthAV/tools/arch/manifest_loader.py": "bad2a5cba3fe286a537c851d1842312a7baf6d2454f6ff56506ee096578d34e9",
+        "HearthAV/tools/arch/rc_compiler.py": "7bc40820c1c9dff70ff3fa24a19fbd10a204e574218af433471e20e6adb3eccf",
+        "HearthAV/tools/arch/render_docs.py": "21af98537878152c2984179566138b4d99da3a2ef22895161b6a3a541b6cabc5",
+        "HearthAV/tools/arch/shipping_closure.py": "5e1b27a7d3412781be9ca7013ffda0e5a2afca735612bbfbd2b711edc6c223de",
+        "HearthAV/tools/gen_docs.py": "fddad39cff607949c4e9eccc41bf676b12739d20700dd36efae8abef5f33c6a8",
+        "HearthAV/tools/python_graph.py": "d4d12603b9bf5bcccb6aa3095287f6490218a5adec34d3ec6df48097b689dd69",
+        "HearthAV/tools/shipments.py": "1ca693156d7670f46746960eeb0a078e5074bdd9a4334d6d6765e368df30c629"
+      }
+    }
+  },
+  "review_sha256": "6afdee90ced26ed6ffcb55173c2712e404766e281cdd305e35159cddab17fe20",
+  "semantic_sha256": {
+    "after": "d82e51dfcd45769d57826e2d56145ef86d7f5cb3db9e3ef1f8590df6631cd9e9",
+    "before": "d82e51dfcd45769d57826e2d56145ef86d7f5cb3db9e3ef1f8590df6631cd9e9"
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "before": "28cd3782734f23e70e15eb3b89225361bce961e1",
+  "after": "e96df52dd1240a208732aff0c70a81d0252e33e5",
+  "editions": ["grove", "woods", "marsh"],
+  "importers": ["branch", "roots", "leaves"],
+  "imports": ["nectar", "pollen"],
+  "changes": ["order permutations", "warm repeat", "move last peer", "move all peers", "restore", "rewrite import", "local peer", "remove local peer"],
+  "links": {
+    "README.md": ["HearthAV/rim/fig.txt", "HearthAV/bay/fig.txt"],
+    "HearthAV/rim/first.md": ["fig.txt", "fig.txt#rose", "./fig.txt", "../common.txt"],
+    "HearthAV/rim/other.md": ["fig.txt#stone", "../common.txt"],
+    "HearthAV/bay/first.md": ["fig.txt", "fig.txt#rose", "./fig.txt", "../common.txt"]
+  },
+  "links_broken": {"cold": 4, "warm": 4, "move": 5, "both": 0, "remove_common": 3, "edit_doc": 6, "remove_doc": 2},
+  "contracts": {
+    "actions": ["cold", "warm", "change_header", "warm", "change_checker", "no_cc", "warm_no_cc", "restore_cc", "fail", "fail", "recover", "warm", "disabled"],
+    "checker_ran": [1, 0, 1, 0, 1, 1, 0, 1, 1, 1, 1, 0, 1]
+  },
+  "checks": ["source_symlink", "document_symlink", "header_symlink", "cache_symlink", "missing_entrypoint", "unregistered_entrypoint", "invalid_utf8", "wrong_cache_version", "broken_cache", "source_prune", "destination_collision", "missing_edition", "deferred_exception", "eager_exception_refused", "guard_isolated", "allowed_dependency", "indirect_dependency_refused", "relative_abi_paths"]
+}

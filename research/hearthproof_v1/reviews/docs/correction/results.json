@@ -1,0 +1,592 @@
+{
+  "after": {
+    "after_move": {
+      "calls": 1,
+      "errors": [],
+      "hits": 0
+    },
+    "commit": "90e999cbe8f5a054ed3be4778b7c69343db4cc60",
+    "contract_key": {
+      "ctx": "cc=0",
+      "data": {
+        "c_verified": false,
+        "ok": true
+      },
+      "sha256": "e0d287628d2fb0360cc28a3201a71ffd606603a31639278923817b6598d0fc0b",
+      "size": 15
+    },
+    "failures": {
+      "invalid FFI reference": {
+        "calls": 0,
+        "errors": [
+          "Invalid contract source path: 'orchard/binding.py'"
+        ],
+        "hits": 0
+      },
+      "invalid IPC reference": {
+        "calls": 0,
+        "errors": [
+          "Invalid contract source path: None"
+        ],
+        "hits": 0
+      },
+      "malformed IPC JSON": {
+        "calls": 0,
+        "errors": [
+          "Expecting value: line 1 column 10 (char 9)"
+        ],
+        "hits": 0
+      },
+      "missing FFI spec": {
+        "calls": 1,
+        "errors": [
+          "Missing contract file: HearthAV/contracts/native_ffi.json"
+        ],
+        "hits": 0
+      },
+      "missing IPC spec": {
+        "calls": 1,
+        "errors": [
+          "Missing contract file: HearthAV/contracts/ipc_protocols.json"
+        ],
+        "hits": 0
+      },
+      "missing contracts directory": {
+        "calls": 0,
+        "errors": [
+          "Missing HearthAV/contracts or HearthAV/tools/hearth_contracts.py"
+        ],
+        "hits": 0
+      },
+      "missing generated Rust": {
+        "calls": 1,
+        "errors": [
+          "Generated artifact missing: HearthAV/core/crates/hearth-abi/src/contracts.rs (run --generate)"
+        ],
+        "hits": 0
+      },
+      "missing literal gate.rs": {
+        "calls": 1,
+        "exception": "FileNotFoundError",
+        "hits": 0
+      },
+      "missing tool": {
+        "calls": 0,
+        "errors": [
+          "Missing HearthAV/contracts or HearthAV/tools/hearth_contracts.py"
+        ],
+        "hits": 0
+      }
+    },
+    "first": {
+      "calls": 1,
+      "errors": [],
+      "hits": 0
+    },
+    "fixture": {
+      "HearthAV/contracts/bpf_abi.json": "8b1413ce1bb84a47263bd57c3456312ab88f4feb08fbc05728fbcc75b3190b8a",
+      "HearthAV/contracts/generated/abi_check.c": "0ad59bb7d4bc77d1e90529c92bb4f3780d248efde384855becd572523dedf7c2",
+      "HearthAV/contracts/generated/py_ffi_manifest.json": "eab57fda40d3acfaf7f4aa007401d1f40b6014be0041051bf0a4c6cba50912da",
+      "HearthAV/contracts/ipc_protocols.json": "8b3c1d8f20178037fc7f05162bcde2938b185ca4af7266785e1c15905ccb0373",
+      "HearthAV/contracts/native_ffi.json": "03af10ded6d3865d0cf975a30ba08d70152f8221f7ddbb76c5b61451b3b17751",
+      "HearthAV/core/bins/hearthd/src/defenses.rs": "9729276caa5c087f6f20e0544586ba14c4e1f4bb4e34b50c42dd6eb2d17b647c",
+      "HearthAV/core/bins/hearthd/src/gate.rs": "9729276caa5c087f6f20e0544586ba14c4e1f4bb4e34b50c42dd6eb2d17b647c",
+      "HearthAV/core/bins/hearthd/src/wall.rs": "100192767dbd4ba716504b829435e9c7c35726d14343d1a7b409cebf31d00faa",
+      "HearthAV/core/crates/hearth-abi/src/contracts.rs": "8cd8e13133ca70660f9766e92a560f948a3c175f3fc67385b01551d8890539b8",
+      "HearthAV/core/crates/hearth-fusion/src/mesh/efuse.rs": "910e04802b490419ff7394d4fe9ac4956196cad6eb7caec7f7d35c7aa97a87fa",
+      "HearthAV/core/crates/hearth-fusion/src/mesh/voi.rs": "ce34f4afd07dfcded7cea1305240f4c8cf6e7cd212c412cd30e15189721d2d16",
+      "HearthAV/src/audit_policy/preferences_store.py": "d9451249c6014a35051cd32eaf1e73497147851c590c42555a027a2867163037",
+      "HearthAV/src/immune/hi_bindings.py": "50081f4306821d5805222b951bf5b07953e90fca5196cb95efd469f360cf4762",
+      "HearthAV/src/monitoring/hearth_mesh_rules.py": "89676d74cd55f5cf8db5df7da2a4a27d20059d08c297f59ba3ebd0b225f0c7ce"
+    },
+    "moved": {
+      "HearthAV/orchard/efuse.rs": {
+        "direct": [
+          "Rust enum Herb wire strings drift: live={'Mint': 'sage'}, spec={'Mint': 'mint'}"
+        ],
+        "missing": {
+          "calls": 0,
+          "errors": [
+            "Missing contract source: HearthAV/orchard/efuse.rs"
+          ],
+          "hits": 0
+        },
+        "sha256": "80e765466ddafffc4c0a0acc252a73eb1b4ee840fc1704188363c12245c0371a",
+        "warm_twice": {
+          "calls": 1,
+          "errors": [
+            "Rust enum Herb wire strings drift: live={'Mint': 'sage'}, spec={'Mint': 'mint'}"
+          ],
+          "hits": 0
+        }
+      },
+      "HearthAV/orchard/hearth_mesh_rules.py": {
+        "direct": [
+          "Python FRUIT drift for Fruit: live=['plum'], spec=['pear']"
+        ],
+        "missing": {
+          "calls": 0,
+          "errors": [
+            "Missing contract source: HearthAV/orchard/hearth_mesh_rules.py"
+          ],
+          "hits": 0
+        },
+        "sha256": "4722492ba34651942fb3a5f5745b45cdbccd5f8c1b835c9a342610a9164a1b0b",
+        "warm_twice": {
+          "calls": 1,
+          "errors": [
+            "Python FRUIT drift for Fruit: live=['plum'], spec=['pear']"
+          ],
+          "hits": 0
+        }
+      },
+      "HearthAV/orchard/hi_bindings.py": {
+        "direct": [
+          "Python struct format drift in HearthAV/orchard/hi_bindings.py:SIZE: calcsize('<Q') == 8, contract expects 4"
+        ],
+        "missing": {
+          "calls": 0,
+          "errors": [
+            "Missing contract source: HearthAV/orchard/hi_bindings.py"
+          ],
+          "hits": 0
+        },
+        "sha256": "cb6d3c681a5bb02041e6f4d66059f4b1d863722674a37cdf6a574026091b69fa",
+        "warm_twice": {
+          "calls": 1,
+          "errors": [
+            "Python struct format drift in HearthAV/orchard/hi_bindings.py:SIZE: calcsize('<Q') == 8, contract expects 4"
+          ],
+          "hits": 0
+        }
+      },
+      "HearthAV/orchard/preferences_store.py": {
+        "direct": [
+          "preferences_store DEFAULTS keys drift: live=['seed'], spec=['crop']"
+        ],
+        "missing": {
+          "calls": 0,
+          "errors": [
+            "Missing contract source: HearthAV/orchard/preferences_store.py"
+          ],
+          "hits": 0
+        },
+        "sha256": "7426a1a58920eb6eb79db70642330148828049b7445346ae5105d3ce2532a208",
+        "warm_twice": {
+          "calls": 1,
+          "errors": [
+            "preferences_store DEFAULTS keys drift: live=['seed'], spec=['crop']"
+          ],
+          "hits": 0
+        }
+      },
+      "HearthAV/orchard/voi.rs": {
+        "direct": [
+          "Rust enum Fruit wire strings drift: live={'Pear': 'plum'}, spec={'Pear': 'pear'}"
+        ],
+        "missing": {
+          "calls": 0,
+          "errors": [
+            "Missing contract source: HearthAV/orchard/voi.rs"
+          ],
+          "hits": 0
+        },
+        "sha256": "0daa4f8f260ff83a2edea495980fb5e15dc6317a3f0d7d8e02c5c2f2b202adfd",
+        "warm_twice": {
+          "calls": 1,
+          "errors": [
+            "Rust enum Fruit wire strings drift: live={'Pear': 'plum'}, spec={'Pear': 'pear'}"
+          ],
+          "hits": 0
+        }
+      }
+    },
+    "original": {
+      "HearthAV/core/crates/hearth-fusion/src/mesh/efuse.rs": {
+        "direct": [
+          "Rust enum Herb wire strings drift: live={'Mint': 'sage'}, spec={'Mint': 'mint'}"
+        ],
+        "sha256": "80e765466ddafffc4c0a0acc252a73eb1b4ee840fc1704188363c12245c0371a",
+        "warm_twice": {
+          "calls": 1,
+          "errors": [
+            "Rust enum Herb wire strings drift: live={'Mint': 'sage'}, spec={'Mint': 'mint'}"
+          ],
+          "hits": 0
+        }
+      },
+      "HearthAV/core/crates/hearth-fusion/src/mesh/voi.rs": {
+        "direct": [
+          "Rust enum Fruit wire strings drift: live={'Pear': 'plum'}, spec={'Pear': 'pear'}"
+        ],
+        "sha256": "0daa4f8f260ff83a2edea495980fb5e15dc6317a3f0d7d8e02c5c2f2b202adfd",
+        "warm_twice": {
+          "calls": 1,
+          "errors": [
+            "Rust enum Fruit wire strings drift: live={'Pear': 'plum'}, spec={'Pear': 'pear'}"
+          ],
+          "hits": 0
+        }
+      },
+      "HearthAV/src/audit_policy/preferences_store.py": {
+        "direct": [
+          "preferences_store DEFAULTS keys drift: live=['seed'], spec=['crop']"
+        ],
+        "sha256": "7426a1a58920eb6eb79db70642330148828049b7445346ae5105d3ce2532a208",
+        "warm_twice": {
+          "calls": 1,
+          "errors": [
+            "preferences_store DEFAULTS keys drift: live=['seed'], spec=['crop']"
+          ],
+          "hits": 0
+        }
+      },
+      "HearthAV/src/immune/hi_bindings.py": {
+        "direct": [
+          "Python struct format drift in HearthAV/src/immune/hi_bindings.py:SIZE: calcsize('<Q') == 8, contract expects 4"
+        ],
+        "sha256": "cb6d3c681a5bb02041e6f4d66059f4b1d863722674a37cdf6a574026091b69fa",
+        "warm_twice": {
+          "calls": 1,
+          "errors": [
+            "Python struct format drift in HearthAV/src/immune/hi_bindings.py:SIZE: calcsize('<Q') == 8, contract expects 4"
+          ],
+          "hits": 0
+        }
+      },
+      "HearthAV/src/monitoring/hearth_mesh_rules.py": {
+        "direct": [
+          "Python FRUIT drift for Fruit: live=['plum'], spec=['pear']"
+        ],
+        "sha256": "4722492ba34651942fb3a5f5745b45cdbccd5f8c1b835c9a342610a9164a1b0b",
+        "warm_twice": {
+          "calls": 1,
+          "errors": [
+            "Python FRUIT drift for Fruit: live=['plum'], spec=['pear']"
+          ],
+          "hits": 0
+        }
+      }
+    },
+    "repeat": {
+      "calls": 0,
+      "errors": [],
+      "hits": 1
+    },
+    "repeat_after_move": {
+      "calls": 0,
+      "errors": [],
+      "hits": 1
+    },
+    "retained_entry": {
+      "ctx": "",
+      "data": [
+        "orchard"
+      ],
+      "sha256": "2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881",
+      "size": 1
+    },
+    "tools": {
+      "HearthAV/tools/arch/__init__.py": "34093065ed5c73906516a628299c13fdd9476ea8cf70c41d0c70778d7a4906a1",
+      "HearthAV/tools/arch/cache_store.py": "aaedb5a8fb011bd9c6dd4c756e5d8da68e556c04cbd79b1dfa124d29f5d4635d",
+      "HearthAV/tools/arch/cached_graph.py": "387d54595c7e6df30df4440da89ed02645d44e8bb9d451c0c2e6321893de9388",
+      "HearthAV/tools/arch/cirs_router.py": "7decb1be0e776ceeff3e618f707f5480025b44af9fd5f0ec7e0ea7a0966270cb",
+      "HearthAV/tools/arch/context_slicer.py": "cca72790e5e3657193b5f2c111f819e3673e73c41ccf41328dfa1b59f620629a",
+      "HearthAV/tools/arch/debt_thermostat.py": "8ca1448c2de09e566d07e533211a266ac4c8287206e0eb3eabb39b4599321249",
+      "HearthAV/tools/arch/dsm_metrics.py": "f1e185b9c68d34c83fec22b7e90e73fec90e17586d579312efb538ee4661d712",
+      "HearthAV/tools/arch/extract_c_bpf.py": "e7f8f2ed45290395e4d5a968d24ad6b2a8eefa4d64b151ef04a96e6d05f1973d",
+      "HearthAV/tools/arch/extract_py.py": "2d9bce5402bc504f4baa30d4da1e7c7e6dad36cbfa6730f76228095124a90737",
+      "HearthAV/tools/arch/extract_rust.py": "e253741567c827a93004b6eda60a32d05f5df7b0ddc3e3a5935cf887e666ce0e",
+      "HearthAV/tools/arch/extract_trust.py": "4f3f337a1be302bd835618108c5137532469f0e7e7199e10a036af58dc95fc80",
+      "HearthAV/tools/arch/fitness_gates.py": "8eb9a6b7832fcc0644e5ac73a9cfa45a6650104d6494b7bd0fa3c7a67200178f",
+      "HearthAV/tools/arch/manifest_loader.py": "bad2a5cba3fe286a537c851d1842312a7baf6d2454f6ff56506ee096578d34e9",
+      "HearthAV/tools/arch/rc_compiler.py": "7bc40820c1c9dff70ff3fa24a19fbd10a204e574218af433471e20e6adb3eccf",
+      "HearthAV/tools/arch/render_docs.py": "d91d8049127bdc441e9649ca57448049c85e562fa1bdfacf1bfcb54f8bf8c486",
+      "HearthAV/tools/arch/shipping_closure.py": "5e1b27a7d3412781be9ca7013ffda0e5a2afca735612bbfbd2b711edc6c223de",
+      "HearthAV/tools/gen_docs.py": "0b21516ccde6b3f64b813c258881042e86f17cd6cefc5e68616524ac317cdcc1",
+      "HearthAV/tools/hearth_contracts.py": "ba64dbc66eb1ac55596205981451be878f05af932bb48ffb3c1c0c1347c155be",
+      "HearthAV/tools/python_graph.py": "57c5cbf513e458c7ec7892d906e0e2f84f9d1c1afa2a6578c8ad8fcd989881b5",
+      "HearthAV/tools/shipments.py": "176ab5fee7c181529d77df664a7447d570e1db29d987486e2841beca052fa531"
+    }
+  },
+  "before": {
+    "after_move": {
+      "calls": 1,
+      "errors": [],
+      "hits": 0
+    },
+    "commit": "e96df52dd1240a208732aff0c70a81d0252e33e5",
+    "contract_key": {
+      "ctx": "cc=0",
+      "data": {
+        "c_verified": false,
+        "ok": true
+      },
+      "sha256": "f3af31f338f2d4694c0c6eda64e95b670a7068ef0d5cd352609ac8f502e33559",
+      "size": 13
+    },
+    "failures": {
+      "invalid FFI reference": {
+        "calls": 1,
+        "errors": [
+          "Generated artifact drift detected: HearthAV/contracts/generated/py_ffi_manifest.json (run --generate)"
+        ],
+        "hits": 0
+      },
+      "invalid IPC reference": {
+        "calls": 1,
+        "exception": "TypeError",
+        "hits": 0
+      },
+      "malformed IPC JSON": {
+        "calls": 1,
+        "exception": "JSONDecodeError",
+        "hits": 0
+      },
+      "missing FFI spec": {
+        "calls": 1,
+        "errors": [
+          "Missing contract file: HearthAV/contracts/native_ffi.json"
+        ],
+        "hits": 0
+      },
+      "missing IPC spec": {
+        "calls": 1,
+        "errors": [
+          "Missing contract file: HearthAV/contracts/ipc_protocols.json"
+        ],
+        "hits": 0
+      },
+      "missing contracts directory": {
+        "calls": 0,
+        "errors": [],
+        "hits": 0
+      },
+      "missing generated Rust": {
+        "calls": 1,
+        "errors": [
+          "Generated artifact missing: HearthAV/core/crates/hearth-abi/src/contracts.rs (run --generate)"
+        ],
+        "hits": 0
+      },
+      "missing literal gate.rs": {
+        "calls": 1,
+        "exception": "FileNotFoundError",
+        "hits": 0
+      },
+      "missing tool": {
+        "calls": 0,
+        "errors": [],
+        "hits": 0
+      }
+    },
+    "first": {
+      "calls": 1,
+      "errors": [],
+      "hits": 0
+    },
+    "fixture": {
+      "HearthAV/contracts/bpf_abi.json": "8b1413ce1bb84a47263bd57c3456312ab88f4feb08fbc05728fbcc75b3190b8a",
+      "HearthAV/contracts/generated/abi_check.c": "0ad59bb7d4bc77d1e90529c92bb4f3780d248efde384855becd572523dedf7c2",
+      "HearthAV/contracts/generated/py_ffi_manifest.json": "eab57fda40d3acfaf7f4aa007401d1f40b6014be0041051bf0a4c6cba50912da",
+      "HearthAV/contracts/ipc_protocols.json": "8b3c1d8f20178037fc7f05162bcde2938b185ca4af7266785e1c15905ccb0373",
+      "HearthAV/contracts/native_ffi.json": "03af10ded6d3865d0cf975a30ba08d70152f8221f7ddbb76c5b61451b3b17751",
+      "HearthAV/core/bins/hearthd/src/defenses.rs": "9729276caa5c087f6f20e0544586ba14c4e1f4bb4e34b50c42dd6eb2d17b647c",
+      "HearthAV/core/bins/hearthd/src/gate.rs": "9729276caa5c087f6f20e0544586ba14c4e1f4bb4e34b50c42dd6eb2d17b647c",
+      "HearthAV/core/bins/hearthd/src/wall.rs": "100192767dbd4ba716504b829435e9c7c35726d14343d1a7b409cebf31d00faa",
+      "HearthAV/core/crates/hearth-abi/src/contracts.rs": "8cd8e13133ca70660f9766e92a560f948a3c175f3fc67385b01551d8890539b8",
+      "HearthAV/core/crates/hearth-fusion/src/mesh/efuse.rs": "910e04802b490419ff7394d4fe9ac4956196cad6eb7caec7f7d35c7aa97a87fa",
+      "HearthAV/core/crates/hearth-fusion/src/mesh/voi.rs": "ce34f4afd07dfcded7cea1305240f4c8cf6e7cd212c412cd30e15189721d2d16",
+      "HearthAV/src/audit_policy/preferences_store.py": "d9451249c6014a35051cd32eaf1e73497147851c590c42555a027a2867163037",
+      "HearthAV/src/immune/hi_bindings.py": "50081f4306821d5805222b951bf5b07953e90fca5196cb95efd469f360cf4762",
+      "HearthAV/src/monitoring/hearth_mesh_rules.py": "89676d74cd55f5cf8db5df7da2a4a27d20059d08c297f59ba3ebd0b225f0c7ce"
+    },
+    "moved": {
+      "HearthAV/orchard/efuse.rs": {
+        "direct": [
+          "Rust enum Herb wire strings drift: live={'Mint': 'sage'}, spec={'Mint': 'mint'}"
+        ],
+        "missing": {
+          "calls": 0,
+          "errors": [],
+          "hits": 1
+        },
+        "sha256": "80e765466ddafffc4c0a0acc252a73eb1b4ee840fc1704188363c12245c0371a",
+        "warm_twice": {
+          "calls": 0,
+          "errors": [],
+          "hits": 1
+        }
+      },
+      "HearthAV/orchard/hearth_mesh_rules.py": {
+        "direct": [
+          "Python FRUIT drift for Fruit: live=['plum'], spec=['pear']"
+        ],
+        "missing": {
+          "calls": 0,
+          "errors": [],
+          "hits": 1
+        },
+        "sha256": "4722492ba34651942fb3a5f5745b45cdbccd5f8c1b835c9a342610a9164a1b0b",
+        "warm_twice": {
+          "calls": 0,
+          "errors": [],
+          "hits": 1
+        }
+      },
+      "HearthAV/orchard/hi_bindings.py": {
+        "direct": [
+          "Python struct format drift in HearthAV/orchard/hi_bindings.py:SIZE: calcsize('<Q') == 8, contract expects 4"
+        ],
+        "missing": {
+          "calls": 0,
+          "errors": [],
+          "hits": 1
+        },
+        "sha256": "cb6d3c681a5bb02041e6f4d66059f4b1d863722674a37cdf6a574026091b69fa",
+        "warm_twice": {
+          "calls": 0,
+          "errors": [],
+          "hits": 1
+        }
+      },
+      "HearthAV/orchard/preferences_store.py": {
+        "direct": [
+          "preferences_store DEFAULTS keys drift: live=['seed'], spec=['crop']"
+        ],
+        "missing": {
+          "calls": 0,
+          "errors": [],
+          "hits": 1
+        },
+        "sha256": "7426a1a58920eb6eb79db70642330148828049b7445346ae5105d3ce2532a208",
+        "warm_twice": {
+          "calls": 0,
+          "errors": [],
+          "hits": 1
+        }
+      },
+      "HearthAV/orchard/voi.rs": {
+        "direct": [
+          "Rust enum Fruit wire strings drift: live={'Pear': 'plum'}, spec={'Pear': 'pear'}"
+        ],
+        "missing": {
+          "calls": 0,
+          "errors": [],
+          "hits": 1
+        },
+        "sha256": "0daa4f8f260ff83a2edea495980fb5e15dc6317a3f0d7d8e02c5c2f2b202adfd",
+        "warm_twice": {
+          "calls": 0,
+          "errors": [],
+          "hits": 1
+        }
+      }
+    },
+    "original": {
+      "HearthAV/core/crates/hearth-fusion/src/mesh/efuse.rs": {
+        "direct": [
+          "Rust enum Herb wire strings drift: live={'Mint': 'sage'}, spec={'Mint': 'mint'}"
+        ],
+        "sha256": "80e765466ddafffc4c0a0acc252a73eb1b4ee840fc1704188363c12245c0371a",
+        "warm_twice": {
+          "calls": 0,
+          "errors": [],
+          "hits": 1
+        }
+      },
+      "HearthAV/core/crates/hearth-fusion/src/mesh/voi.rs": {
+        "direct": [
+          "Rust enum Fruit wire strings drift: live={'Pear': 'plum'}, spec={'Pear': 'pear'}"
+        ],
+        "sha256": "0daa4f8f260ff83a2edea495980fb5e15dc6317a3f0d7d8e02c5c2f2b202adfd",
+        "warm_twice": {
+          "calls": 0,
+          "errors": [],
+          "hits": 1
+        }
+      },
+      "HearthAV/src/audit_policy/preferences_store.py": {
+        "direct": [
+          "preferences_store DEFAULTS keys drift: live=['seed'], spec=['crop']"
+        ],
+        "sha256": "7426a1a58920eb6eb79db70642330148828049b7445346ae5105d3ce2532a208",
+        "warm_twice": {
+          "calls": 1,
+          "errors": [
+            "preferences_store DEFAULTS keys drift: live=['seed'], spec=['crop']"
+          ],
+          "hits": 0
+        }
+      },
+      "HearthAV/src/immune/hi_bindings.py": {
+        "direct": [
+          "Python struct format drift in HearthAV/src/immune/hi_bindings.py:SIZE: calcsize('<Q') == 8, contract expects 4"
+        ],
+        "sha256": "cb6d3c681a5bb02041e6f4d66059f4b1d863722674a37cdf6a574026091b69fa",
+        "warm_twice": {
+          "calls": 1,
+          "errors": [
+            "Python struct format drift in HearthAV/src/immune/hi_bindings.py:SIZE: calcsize('<Q') == 8, contract expects 4"
+          ],
+          "hits": 0
+        }
+      },
+      "HearthAV/src/monitoring/hearth_mesh_rules.py": {
+        "direct": [
+          "Python FRUIT drift for Fruit: live=['plum'], spec=['pear']"
+        ],
+        "sha256": "4722492ba34651942fb3a5f5745b45cdbccd5f8c1b835c9a342610a9164a1b0b",
+        "warm_twice": {
+          "calls": 1,
+          "errors": [
+            "Python FRUIT drift for Fruit: live=['plum'], spec=['pear']"
+          ],
+          "hits": 0
+        }
+      }
+    },
+    "repeat": {
+      "calls": 0,
+      "errors": [],
+      "hits": 1
+    },
+    "repeat_after_move": {
+      "calls": 0,
+      "errors": [],
+      "hits": 1
+    },
+    "retained_entry": {
+      "ctx": "",
+      "data": [
+        "orchard"
+      ],
+      "sha256": "2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881",
+      "size": 1
+    },
+    "tools": {
+      "HearthAV/tools/arch/__init__.py": "34093065ed5c73906516a628299c13fdd9476ea8cf70c41d0c70778d7a4906a1",
+      "HearthAV/tools/arch/cache_store.py": "aaedb5a8fb011bd9c6dd4c756e5d8da68e556c04cbd79b1dfa124d29f5d4635d",
+      "HearthAV/tools/arch/cached_graph.py": "387d54595c7e6df30df4440da89ed02645d44e8bb9d451c0c2e6321893de9388",
+      "HearthAV/tools/arch/cirs_router.py": "7decb1be0e776ceeff3e618f707f5480025b44af9fd5f0ec7e0ea7a0966270cb",
+      "HearthAV/tools/arch/context_slicer.py": "cca72790e5e3657193b5f2c111f819e3673e73c41ccf41328dfa1b59f620629a",
+      "HearthAV/tools/arch/debt_thermostat.py": "8ca1448c2de09e566d07e533211a266ac4c8287206e0eb3eabb39b4599321249",
+      "HearthAV/tools/arch/dsm_metrics.py": "f1e185b9c68d34c83fec22b7e90e73fec90e17586d579312efb538ee4661d712",
+      "HearthAV/tools/arch/extract_c_bpf.py": "e7f8f2ed45290395e4d5a968d24ad6b2a8eefa4d64b151ef04a96e6d05f1973d",
+      "HearthAV/tools/arch/extract_py.py": "2d9bce5402bc504f4baa30d4da1e7c7e6dad36cbfa6730f76228095124a90737",
+      "HearthAV/tools/arch/extract_rust.py": "e253741567c827a93004b6eda60a32d05f5df7b0ddc3e3a5935cf887e666ce0e",
+      "HearthAV/tools/arch/extract_trust.py": "4f3f337a1be302bd835618108c5137532469f0e7e7199e10a036af58dc95fc80",
+      "HearthAV/tools/arch/fitness_gates.py": "8eb9a6b7832fcc0644e5ac73a9cfa45a6650104d6494b7bd0fa3c7a67200178f",
+      "HearthAV/tools/arch/manifest_loader.py": "bad2a5cba3fe286a537c851d1842312a7baf6d2454f6ff56506ee096578d34e9",
+      "HearthAV/tools/arch/rc_compiler.py": "7bc40820c1c9dff70ff3fa24a19fbd10a204e574218af433471e20e6adb3eccf",
+      "HearthAV/tools/arch/render_docs.py": "d91d8049127bdc441e9649ca57448049c85e562fa1bdfacf1bfcb54f8bf8c486",
+      "HearthAV/tools/arch/shipping_closure.py": "5e1b27a7d3412781be9ca7013ffda0e5a2afca735612bbfbd2b711edc6c223de",
+      "HearthAV/tools/gen_docs.py": "d47c849187f0b557f9315caff4f90f10cc5185b121adb6a5443b18e9d34223b5",
+      "HearthAV/tools/hearth_contracts.py": "ba64dbc66eb1ac55596205981451be878f05af932bb48ffb3c1c0c1347c155be",
+      "HearthAV/tools/python_graph.py": "57c5cbf513e458c7ec7892d906e0e2f84f9d1c1afa2a6578c8ad8fcd989881b5",
+      "HearthAV/tools/shipments.py": "176ab5fee7c181529d77df664a7447d570e1db29d987486e2841beca052fa531"
+    }
+  },
+  "cases_sha256": "80e0bf3ae48000cb38e88ec8cfbdefc639215cd62957df3d2144706921fd52b8",
+  "review_sha256": "440be11ea84dc24e2973283661e00e130a1ac1340ea1d1cb72f96720355c4df4"
+}
