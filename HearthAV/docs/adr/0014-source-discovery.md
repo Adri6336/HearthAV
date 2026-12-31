@@ -47,4 +47,7 @@ removal. The [graph tests](../../tests/docs/test_doc_graph.py) exercise
 these transitions, nested ownership, Markdown scope and service links.
 The [fitness tests](../../tests/docs/test_arch_fitness.py) check short
 reads, special files, content changes, parity and elapsed time.
+RC-HS1-04 checks that both readers use the single shared flags
+definition and that it combines `O_NOFOLLOW` and `O_NONBLOCK` by OR.
+This structural check complements the descriptor tests.
 Keep all timing outcomes under the [comparison plan](../../../research/hearthproof_v1/reviews/docs/INVENTORY_PLAN.md).
