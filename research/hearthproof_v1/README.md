@@ -3,6 +3,9 @@
 [Historical comparisons](history/README.md) cover H1, H2 and H5a.
 The joint evidence check regrades the source audits and the RV-A-05
 scanner control alongside each card's own evidence.
+The [parser follow-up](history/FINDINGS.md) keeps later runtime results
+separate from those decisions. Open **Comparisons** in the
+[notebook viewer](gui/study_viewer.py) for the paired results.
 
 [H2 report](h2/README.md) · [C1 validation](C1_VALIDATION.md) · [Joint C1 paper](../papers/2026-12-30_HEARTHPROOF_H2_AND_UNIFIED_H8_H9.md) · [H1 report](FINAL_REPORT.md) · [H1 validation](VALIDATION.md)
 
