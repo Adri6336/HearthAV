@@ -223,6 +223,15 @@ Whenever you add or split a Python runtime module, register it once in its ownin
 
 ## 5. Standard Verification & Pre-Commit Checklist
 
+### HearthProof and Unified research decisions
+
+Use the [joint comparison workflow](research/hearthproof_v1/history/README.md)
+before publishing an accepted or rejected hypothesis. Register the phase
+base before editing the product and commit a matched source audit against
+the card's evidence revision. Regrade the archive with
+`python3 -IB research/hearthproof_v1/scripts/verify_evidence.py`.
+Review scanner failures and vetoes separately from the integrity check.
+
 ### Optional HearthProof H1 research gate
 
 Use a reviewed checkout on Linux x86-64 with the pinned Lean 4.37.0 release, `prlimit` and `bubblewrap`. Keep the candidate outside the trusted tool tree. Run as a regular user. The [study guide](research/hearthproof_v1/README.md) covers installation, input constraints, controls and [ADR-0006](HearthAV/docs/adr/0006-hearthproof-verification-boundary.md).

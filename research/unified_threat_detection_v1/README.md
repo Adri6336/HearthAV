@@ -1,5 +1,9 @@
 # Unified Threat Detection v1 · C0 and C1
 
+The [historical comparison](../hearthproof_v1/history/README.md) for
+H8 and H9 uses the registered C1 base. The joint evidence check regrades
+this shared source audit separately from the adapter scores.
+
 [H8 and H9 replay](c1/README.md) · [C1 paper](../papers/2026-12-30_HEARTHPROOF_H2_AND_UNIFIED_H8_H9.md) · [C0 decision and proposed IPC repair](FINAL_REPORT.md) · [C0 paper](../papers/2026-12-30_HEARTHPROOF_H1_AND_UNIFIED_C0.md)
 
 **All 10,371 public H8 and H9 replies matched their independent expectations.**

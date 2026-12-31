@@ -1,0 +1,62 @@
+"""Keep publication, card histories and shared comparison evidence aligned."""
+
+from copy import deepcopy
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import paired_baselines as history
+import study_tracker as tracker
+
+
+class BaselineTests(unittest.TestCase):
+    def setUp(self):
+        self.hp, self.ut = [tracker.load(p, check_notebook=True) for p in tracker.PROGRAMS.values()]
+
+    def test_three_pairs_cover_five_decisions(self):
+        lines = history.verify([self.hp, self.ut])
+        self.assertEqual(len(lines), 3)
+        self.assertTrue(any(row.startswith("H2, H8, H9 ") and "FAIL -> PASS" in row for row in lines))
+        for card, endpoint in (("H1", "683e7873"), ("H5a", "e9a1c8d0")):
+            self.assertTrue(any(row.startswith(card + " ") and endpoint in row for row in lines))
+
+    def test_relabeling_a_decision_or_phase_cannot_reuse_an_archive(self):
+        for original in (self.hp, self.ut):
+            for change in (lambda d: d[1]["hypotheses"][0].update(commit_sha=d[0]["git"]["baseline"]),
+                           lambda d: d[1]["hypotheses"][0].update(status="PROPOSED"),
+                           lambda d: d[0]["git"].update(c1_base=d[0]["git"]["baseline"]),
+                           lambda d: d[1]["hypotheses"].pop(0)):
+                data = deepcopy(original)
+                change(data)
+                with self.subTest(change=change), self.assertRaises(ValueError):
+                    history.verify([data])
+
+    def test_rejected_and_accepted_c2_cards_require_a_prior_phase_lock(self):
+        for original in (self.hp, self.ut):
+            for verdict in ("ACCEPTED", "REJECTED"):
+                data = deepcopy(original)
+                card = next(r for r in data[1]["hypotheses"] if r["cycle"] == "C2")
+                candidate = data[0]["git"]["c1_evidence_commit"]
+                card.update(status=verdict, commit_sha=candidate)
+                with self.assertRaises(ValueError):
+                    history.pairs(data)
+                base = data[0]["git"]["c2_base"] = data[0]["git"]["baseline"]
+                self.assertIn(card["id"], history.pairs(data)[base, candidate])
+                with self.assertRaisesRegex(ValueError, "before evidence"):
+                    history.check_registration(data)
+
+    def test_missing_evidence_stops_publication_before_any_state_write(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(history.compare, "ARCHIVE", Path(tmp)):
+            for data in (self.hp, self.ut):
+                with self.assertRaises(FileNotFoundError) as missing:
+                    tracker.publish(Path(tmp), data)
+                expected = history.compare.name(*next(iter(history.pairs(data))))
+                self.assertEqual(Path(missing.exception.filename), Path(tmp) / expected)
+            self.assertFalse(list(Path(tmp).iterdir()))
+
+
+if __name__ == "__main__":
+    unittest.main()

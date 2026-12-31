@@ -11,6 +11,7 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import study_tracker
+import paired_baselines
 
 HP = study_tracker.PROGRAMS["hearthproof"]
 UT = study_tracker.PROGRAMS["unified"]
@@ -188,8 +189,13 @@ def unified():
 
 def verify():
     freeze()
+    snapshots = []
     for home in (HP, UT):
-        cards(home, study_tracker.load(home, check_notebook=True))
+        data = study_tracker.load(home, check_notebook=True)
+        cards(home, data)
+        snapshots.append(data)
+    for line in paired_baselines.verify(snapshots):
+        print(line)
     hearthproof()
     unified()
     print("C1 verified. Regraded two raw solver archives, checked five receipts, "
