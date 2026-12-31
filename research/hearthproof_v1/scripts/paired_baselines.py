@@ -24,6 +24,7 @@ PRODUCT_PAIRS = (
     ("Clipboard", "f930ee890e415bba4515bedb4c6c2a143cd19fdd", "4201d1f56537e45b7e04c76ade87e00f8cad7ef2"),
     ("Quote runs", "b8de75e9e2499ec41856c4c77099b188c9fd58ab", "56085b3675fb73fa9a70339d38ff4d462c453e2f"),
     ("Integration", "6041cee670ec769768b95f9844b3054f9e5d0e89", "71fc4e45e758499505bcd88535f0d87059df44be"),
+    ("Optional build", "71fc4e45e758499505bcd88535f0d87059df44be", "98822095612d5ed297bbb0d1c6c049d59547758b"),
 )
 
 
@@ -102,7 +103,7 @@ def verify(snapshots):
 
 
 def product_reports():
-    """Keep the isolated timing change separate from the later correction and integration."""
+    """Regrade each follow-up at its own endpoints, preserving earlier target losses."""
     return [(title, registered_pair(before, after)) for title, before, after in PRODUCT_PAIRS]
 
 

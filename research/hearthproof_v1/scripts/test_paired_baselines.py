@@ -29,7 +29,7 @@ class BaselineTests(unittest.TestCase):
 
     def test_integration_preserves_target_change_separately_from_scalar(self):
         products = dict(history.product_reports())
-        self.assertEqual(list(products), ["Clipboard", "Quote runs", "Integration"])
+        self.assertEqual(list(products), ["Clipboard", "Quote runs", "Integration", "Optional build"])
         for title in ("Clipboard", "Quote runs"):
             self.assertEqual(products[title]["review"], ["S1 AM-23 lost target"])
         self.assertEqual(list(history.target_losses(products.items())), [
@@ -51,12 +51,27 @@ class BaselineTests(unittest.TestCase):
                 self.assertEqual(row[side]["range"], [1.0, 1.0])
                 self.assertEqual(row[side]["vetoes"], [])
         self.assertIn("0/6 → 6/6", history.hardening_summary(report))
+        followup = products["Optional build"]
+        self.assertEqual(followup["review"], [])
+        self.assertEqual(followup["rv_a_05"], report["rv_a_05"])
+        self.assertIn("6/6 → 6/6", history.hardening_summary(followup))
+        for tier in ("S0", "S1"):
+            self.assertEqual(followup[tier]["metrics"].keys(), report[tier]["metrics"].keys())
+            for metric in followup[tier]["metrics"].values():
+                for side in ("before", "after"):
+                    self.assertEqual(metric[side]["misses"], [])
+                    self.assertEqual(metric[side]["vetoes"], [])
         with tempfile.TemporaryDirectory() as tmp, patch.object(history.compare, "ARCHIVE", Path(tmp)):
             with self.assertRaises((OSError, ValueError)):
                 history.product_reports()
 
     def test_integrated_am38_counts_in_every_observation(self):
-        _, before, after = history.PRODUCT_PAIRS[-1]
+        for title, before, after in history.PRODUCT_PAIRS:
+            if title in {"Integration", "Optional build"}:
+                with self.subTest(comparison=title):
+                    self.check_am38_counts(before, after, title == "Optional build")
+
+    def check_am38_counts(self, before, after, already_strict):
         archive = history.compare.ARCHIVE / history.compare.name(before, after)
         raw = history.compare.unpack((archive / history.compare.RAW).read_bytes())
         observations = raw["observations"]
@@ -66,7 +81,7 @@ class BaselineTests(unittest.TestCase):
             self.assertEqual(len(subset), 7)
             for row in subset:
                 metric, = [m for m in row["bundle"]["metrics"] if m["id"] == "AM-38"]
-                improved = side == "after"
+                improved = already_strict or side == "after"
                 self.assertIs(metric["target_pass"], improved)
                 self.assertEqual(metric["value"], 1.0)
                 self.assertEqual(metric["details"], {

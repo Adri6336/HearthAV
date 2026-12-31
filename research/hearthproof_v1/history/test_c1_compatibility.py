@@ -43,9 +43,9 @@ class CompatibilityTests(unittest.TestCase):
             self.assertEqual(hashlib.sha256(payload).hexdigest(), pin["public_sha256"])
             self.assertEqual(payload.count(b"\n"), 10371)
             expected = pin["adapters"] | pin["production"] | pin["harness"]
-            integration, = (rev for title, _, rev in history.PRODUCT_PAIRS if title == "Integration")
+            products = {title: after for title, _, after in history.PRODUCT_PAIRS}
             for rev, changes in ((history.ANCHOR, set()), (history.PARSER_CANDIDATE, PARSER_PATHS),
-                                 (integration, PARSER_PATHS)):
+                                 (products["Integration"], PARSER_PATHS), (products["Optional build"], PARSER_PATHS)):
                 with self.subTest(revision=rev):
                     run = root / rev
                     worker = c1.C1.relative_to(c1.ROOT) / "worker.py"

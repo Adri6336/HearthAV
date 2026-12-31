@@ -24,7 +24,9 @@ class TamperTests(unittest.TestCase):
 
     def test_changed_reviews_stop_before_replay(self):
         original = evidence.schema._read_regular_bytes
-        for filename in ("clipboard/check.py", "docs/integration.json", "gates/guests/receipt.json"):
+        for filename in ("clipboard/check.py", "docs/integration.json", "gates/guests/receipt.json",
+                         "packaging/guest/site.log.gz", "packaging/startup.json", "packaging/verify.py",
+                         "packaging/host/worker.json", "packaging/policies/unavailable.log.gz", "activity/98822095.png"):
             def altered(path, limit):
                 raw = original(path, limit)
                 return raw + b" " if path == evidence.HP / "reviews" / filename else raw
@@ -42,6 +44,9 @@ class TamperTests(unittest.TestCase):
             evidence.review_sources(folder)
         with (self.change("integration.json", lambda d: d["runs"].popitem()),
               self.assertRaisesRegex(ValueError, "different integrated documentation")):
+            evidence.review_sources(folder)
+        with (self.change("builds.json", lambda d: d["revisions"].reverse()),
+              self.assertRaisesRegex(ValueError, "different package comparison")):
             evidence.review_sources(folder)
 
     def test_outage_does_not_count_as_a_rejection(self):

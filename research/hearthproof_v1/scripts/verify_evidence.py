@@ -28,6 +28,8 @@ REGISTER = "8828eae44166da408782ca37aa6d7eadfffdc286"
 GATE = "683e7873f244f53a972753f374275610b0107ac3"
 BUNDLE = "46dc22f28b10ecb5cec3bf050ba98f7c508a2347"
 REVIEW_RECEIPT = "73a80b9ebc2107af9704dedc526c44088fe7c8bd"
+PACKAGE_RECEIPT = "11f1f7de9d16e1eec4e781693c02555630b8df33"
+ACTIVITY_RECEIPT = "a53b460146e3b801c83d5496a62902a7aa5a9a88"
 
 
 def require(ok, issue):
@@ -56,26 +58,46 @@ def review_sources(folder):
         git("merge-base", "--is-ancestor", revision, after)
         git("diff", "--quiet", "--no-ext-diff", "--no-textconv", revision, after, "--",
             *("HearthAV/" + path for path in paths))
+    previous, package = products["Optional build"]
+    build = read(folder / "packaging/builds.json")
+    site = read(folder / "packaging/guest/receipt.json")["identity"]
+    require(previous == after and build["revisions"] == [after, package] and site["revision"] == package,
+            "different package comparison or guest")
+    git("merge-base", "--is-ancestor", after, package)
+    changes = git("diff", "--name-only", "--no-ext-diff", "--no-renames", after, package, "--",
+                  "HearthAV", ":(exclude)HearthAV/docs")
+    require(set(changes.decode().splitlines()) == {
+        "HearthAV/src/audit_policy/guard.py", "HearthAV/tests/confinement/test_lsm_package.py",
+    }, "unexpected product changes in package comparison")
 
 
-def review_archive():
-    """Bind each recorded input and replay program to Git before running any of them."""
-    folder = HP / "reviews"
-    git("merge-base", "--is-ancestor", REVIEW_RECEIPT, "HEAD")
-    names = git("ls-tree", "-rz", "--name-only", REVIEW_RECEIPT, "--", str(folder.relative_to(ROOT)))
+def check_review_tree(folder, revision):
+    """Check all recorded inputs and replay programs at their own publication revision."""
+    git("merge-base", "--is-ancestor", revision, "HEAD")
+    names = git("ls-tree", "-rz", "--name-only", revision, "--", str(folder.relative_to(ROOT)))
     checked = 0
     for name in names.decode().split("\0"):
-        if not name or ROOT / name == folder / "README.md":
+        if not name or ROOT / name == HP / "reviews/README.md":
             continue
-        expected = git("show", f"{REVIEW_RECEIPT}:{name}")
+        expected = git("show", f"{revision}:{name}")
         current = schema._read_regular_bytes(ROOT / name, 4 << 20)
         require(current == expected, f"changed review evidence: {name}")
         checked += 1
     require(checked, "missing review archive")
+    return checked
+
+
+def review_archive():
+    """Pin both series before launching any regrade. Never build, install or boot here."""
+    folder = HP / "reviews"
+    checked = check_review_tree(folder, REVIEW_RECEIPT)
+    packages = check_review_tree(folder / "packaging", PACKAGE_RECEIPT)
+    images = check_review_tree(folder / "activity", ACTIVITY_RECEIPT)
     review_sources(folder)
-    print(f"Verified {checked} original review files.", flush=True)
+    print(f"Verified {checked} original review files, {packages} package records and {images} screenshots.", flush=True)
     subprocess.run([sys.executable, "-IBS", folder / "replay.py", "--archive-only"],
                    cwd=ROOT, check=True, timeout=120)
+    subprocess.run([sys.executable, "-IBS", folder / "packaging/verify.py"], cwd=ROOT, check=True, timeout=120)
 
 
 def read(path):
