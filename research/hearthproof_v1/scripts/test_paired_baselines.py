@@ -27,6 +27,56 @@ class BaselineTests(unittest.TestCase):
         for card, endpoint in (("H1", "683e7873"), ("H5a", "e9a1c8d0")):
             self.assertTrue(any(row.startswith(card + " ") and endpoint in row for row in lines))
 
+    def test_integration_preserves_target_change_separately_from_scalar(self):
+        products = dict(history.product_reports())
+        self.assertEqual(list(products), ["Clipboard", "Quote runs", "Integration"])
+        for title in ("Clipboard", "Quote runs"):
+            self.assertEqual(products[title]["review"], ["S1 AM-23 lost target"])
+        self.assertEqual(list(history.target_losses(products.items())), [
+            "Clipboard missed AM-23 where the baseline passed (blocks 3, 6).",
+            "Quote runs missed AM-23 where the baseline passed (block 5).",
+        ])
+        self.assertIn("6/6 → 6/6", history.hardening_summary(products["Clipboard"]))
+        report = products["Integration"]
+        self.assertEqual(report["review"], [])
+        self.assertEqual(len(report["S1"]["metrics"]), 31)
+        self.assertFalse(any(m["after"]["misses"] for m in report["S1"]["metrics"].values()))
+        self.assertEqual(report["rv_a_05"], {"before": "PASS", "after": "PASS"})
+        for tier in ("S0", "S1"):
+            audit = report[tier]
+            row = audit["metrics"]["AM-38"]
+            self.assertEqual(row["before"]["misses"], list(range(1, audit["runs_per_side"] + 1)))
+            self.assertEqual(row["after"]["misses"], [])
+            for side in ("before", "after"):
+                self.assertEqual(row[side]["range"], [1.0, 1.0])
+                self.assertEqual(row[side]["vetoes"], [])
+        self.assertIn("0/6 → 6/6", history.hardening_summary(report))
+        with tempfile.TemporaryDirectory() as tmp, patch.object(history.compare, "ARCHIVE", Path(tmp)):
+            with self.assertRaises((OSError, ValueError)):
+                history.product_reports()
+
+    def test_integrated_am38_counts_in_every_observation(self):
+        _, before, after = history.PRODUCT_PAIRS[-1]
+        archive = history.compare.ARCHIVE / history.compare.name(before, after)
+        raw = history.compare.unpack((archive / history.compare.RAW).read_bytes())
+        observations = raw["observations"]
+        self.assertEqual(len(observations), 14)
+        for side in ("before", "after"):
+            subset = [o for o in observations if o["side"] == side]
+            self.assertEqual(len(subset), 7)
+            for row in subset:
+                metric, = [m for m in row["bundle"]["metrics"] if m["id"] == "AM-38"]
+                improved = side == "after"
+                self.assertIs(metric["target_pass"], improved)
+                self.assertEqual(metric["value"], 1.0)
+                self.assertEqual(metric["details"], {
+                    "apparmor_profiles": 2, "cap_holding_services": 12, "cap_nnp_yes": 12,
+                    "cap_protect_system_strict": 12 if improved else 10,
+                    "non_aligned_cap_units": [], "polkit_actions": 4, "service_nnp_yes": 21,
+                    "service_protect_system_strict": 19 if improved else 17,
+                    "service_units": 22, "total_units": 27,
+                })
+
     def test_followup_is_bound_to_both_comparisons_and_original_stage_timings(self):
         base = self.hp[0]["git"]["baseline"]
         immediate, cumulative, control, profiles = history.verify_parser_followup(base)

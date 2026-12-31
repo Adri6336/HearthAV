@@ -20,6 +20,11 @@ PARSER_CANDIDATE = "d0c7636c46030d3334698098db47e3fb68020bca"
 PARSER_RECEIPT = "58f0819dbc7458a551768de7666f7d2a878a76e1"
 TEST_FIX = "6a20a2f4f56c438c5a2cd132c448925d7aef5df4"
 SUPPLEMENT = "809f9fe4b2c09388ce04d52e8c311e0bb3f7aff5"
+PRODUCT_PAIRS = (
+    ("Clipboard", "f930ee890e415bba4515bedb4c6c2a143cd19fdd", "4201d1f56537e45b7e04c76ade87e00f8cad7ef2"),
+    ("Quote runs", "b8de75e9e2499ec41856c4c77099b188c9fd58ab", "56085b3675fb73fa9a70339d38ff4d462c453e2f"),
+    ("Integration", "6041cee670ec769768b95f9844b3054f9e5d0e89", "71fc4e45e758499505bcd88535f0d87059df44be"),
+)
 
 
 def pairs(data):
@@ -94,6 +99,42 @@ def card_reports(snapshots):
 
 def verify(snapshots):
     return [f"{title}  {compare.describe(report)}" for title, report in card_reports(snapshots)]
+
+
+def product_reports():
+    """Keep the isolated timing change separate from the later correction and integration."""
+    return [(title, registered_pair(before, after)) for title, before, after in PRODUCT_PAIRS]
+
+
+def hardening_summary(report):
+    """AM-38's scalar can stay constant when the strict service target changes."""
+    audit = report["S1"]
+    metric = audit["metrics"]["AM-38"]
+    runs = audit["runs_per_side"]
+    sides = ("before", "after")
+    hits = " → ".join(f"{runs - len(metric[s]['misses'])}/{runs}" for s in sides)
+    values = " → ".join(f"{metric[s]['median']:.2f}" for s in sides)
+    return (f"AM-38 target met in {hits} S1 runs. The target also requires strict system protection. "
+            f"Median NoNewPrivileges coverage {values}.")
+
+
+def target_losses(reports):
+    """Identify individual pairs that crossed a target, even if the median improved."""
+    for name, report in reports:
+        for mid, pair in report["S1"]["metrics"].items():
+            lost = sorted(set(pair["after"]["misses"]) - set(pair["before"]["misses"]))
+            if lost:
+                blocks = ", ".join(map(str, lost))
+                noun = "blocks" if len(lost) > 1 else "block"
+                yield f"{name} missed {mid} where the baseline passed ({noun} {blocks})."
+
+
+def describe_products(programme_base=None):
+    if programme_base is not None:
+        for title, report in parser_reports(programme_base):
+            yield f"{title}  {compare.describe(report)}"
+    for title, report in product_reports():
+        yield f"{title}  {compare.describe(report)}\n  {hardening_summary(report)}"
 
 
 def parser_pairs(programme_base):

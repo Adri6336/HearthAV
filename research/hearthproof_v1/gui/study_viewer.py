@@ -181,7 +181,7 @@ def comparison_table(cards, followups):
     grid = Gtk.Grid(column_spacing=16, row_spacing=8)
     headings = ("Study", "Git revisions", "RV-A-05", "AM-23 (ms)", "AM-23 vetoes", "Missed targets", "Overall")
     row = 0
-    for title, reports in (("Hypothesis decisions", cards), ("Parser follow-up", followups)):
+    for title, reports in (("Hypothesis decisions", cards), ("Product follow-ups", followups)):
         if not reports:
             continue
         group = label(title, "section")
@@ -200,7 +200,9 @@ def comparison_table(cards, followups):
 
 def read_comparisons(snapshot):
     """Read Git and regrade the recorded observations without touching GTK."""
-    return baselines.card_reports([snapshot]), baselines.parser_reports(snapshot[0]["git"]["baseline"])
+    followups = baselines.parser_reports(snapshot[0]["git"]["baseline"])
+    followups.extend(baselines.product_reports())
+    return baselines.card_reports([snapshot]), followups
 
 
 class Viewer:
@@ -262,12 +264,16 @@ class Viewer:
             add(pane, label("A complete Git checkout and the original comparison files are required. "
                             + str(exc)[:160], wrap=True, selectable=True))
         else:
-            sample = followups[0][1]
+            sample = dict(followups)["Integration"]
             static, live = sample["S0"], sample["S1"]
             add(pane, label(f"Archived source audits   ·   S0 covers {len(static['metrics'])}/72   ·   "
                             f"S1 covers {len(live['metrics'])}/72   ·   {len(live['unmeasured'])} unmeasured",
                             "small"))
             add(pane, comparison_table(cards, followups))
+            add(pane, label("Integration   ·   " + baselines.hardening_summary(sample),
+                            "body", wrap=True, selectable=True))
+            for message in baselines.target_losses(cards + followups):
+                add(pane, label(message, "bad", wrap=True, selectable=True))
             add(pane, label("Before → after. RV-A-05 checks the scanner. AM-23 shows the median of six "
                             "run maxima and the number of vetoes. Its target is 100 ms and its veto is "
                             "250 ms. Missed targets and overall verdicts refer to the later revision.",
@@ -357,7 +363,8 @@ def main():
                     raise RuntimeError("could not display notebook page")
             snapshot = tracker.load(tracker.PROGRAMS[key])
             followups = baselines.parser_pairs(snapshot[0]["git"]["baseline"])
-            if view.comparison_count != len(baselines.pairs(snapshot)) + len(followups):
+            expected = len(baselines.pairs(snapshot)) + len(followups) + len(baselines.PRODUCT_PAIRS)
+            if view.comparison_count != expected:
                 raise RuntimeError("could not display verified comparisons")
         print("Rendered both notebooks, all hypotheses, verified comparisons and all eight pages.")
     else:

@@ -169,6 +169,8 @@ def main():
               f"({len(data[1]['hypotheses'])} cards, {len(data[3])} events)")
     for line in paired_baselines.verify(snapshots):
         print(line)
+    for line in paired_baselines.describe_products(snapshots[0][0]["git"]["baseline"]):
+        print(line)
 
 
 if __name__ == "__main__":
