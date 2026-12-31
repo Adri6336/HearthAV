@@ -37,6 +37,25 @@ class TestRedTeamR2Fixes(unittest.TestCase):
         self.assertLess(dt_ms, 250.0, f"fn g< bomb took {dt_ms:.1f} ms")
         self.assertEqual(res["long_functions"], [])
 
+    def test_rc2_01_inclusive_span_preserves_other_metrics(self) -> None:
+        for size in (299, 300):
+            with self.subTest(lines=size):
+                source = "fn f() {\n    unsafe { item.unwrap() }\n" + "\n" * (size - 3) + "}"
+                result = extract_rust.analyze_rust_source(source, rel="src/lib.rs")
+                self.assertEqual(result["loc"], size)
+                self.assertEqual(result["unsafe_tokens"], 1)
+                self.assertEqual(result["unwrap_tokens"], 1)
+                spans = [{"file": "src/lib.rs", "name": "f", "line": 1, "end_line": 300, "loc": 300}]
+                self.assertEqual(result["long_functions"], spans if size == 300 else [])
+
+    def test_rc2_01_find_long_body_after_incomplete_generics(self) -> None:
+        # Retain coverage of the declaration scanner on input that can contain a long body.
+        source = "fn g< " * 43_000 + "\nfn retained() {" + "\n" * 299 + "}"
+        result = extract_rust.analyze_rust_source(source, rel="src/lib.rs")
+        self.assertEqual(result["long_functions"], [
+            {"file": "src/lib.rs", "name": "retained", "line": 2, "end_line": 301, "loc": 300}
+        ])
+
     def test_rc2_02_bpf_hook_coverage_recursive_subdir(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

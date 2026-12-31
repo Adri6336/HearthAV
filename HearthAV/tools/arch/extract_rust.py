@@ -310,16 +310,19 @@ def _scan_rust_long_functions(
     """Scan non-comment/non-string Rust source for functions with span >= threshold LOC in O(n)."""
     out: list[dict[str, Any]] = []
     n = len(code)
-    bmap = brace_map if brace_map is not None else _build_brace_map(code)
     line_starts = [0]
     pos = code.find("\n")
     while pos != -1:
         line_starts.append(pos + 1)
         pos = code.find("\n", pos + 1)
+    # Even a body spanning the entire file must reach the inclusive minimum.
+    if len(line_starts) < threshold:
+        return out
 
     def line_of(offset: int) -> int:
         return bisect_left(line_starts, offset + 1)
 
+    bmap = brace_map if brace_map is not None else _build_brace_map(code)
     fn_matches = list(_FN_DECL_RE.finditer(code))
     for k, m in enumerate(fn_matches):
         limit = fn_matches[k + 1].start() if k + 1 < len(fn_matches) else n
