@@ -1,0 +1,75 @@
+{
+  "after": {
+    "defenses.rs": [
+      [
+        "reported",
+        "[Errno 2] No such file or directory: '<root>/HearthAV/core/bins/hearthd/src/defenses.rs'"
+      ],
+      [
+        "reported",
+        "[Errno 2] No such file or directory: '<root>/HearthAV/core/bins/hearthd/src/defenses.rs'"
+      ]
+    ],
+    "gate.rs": [
+      [
+        "reported",
+        "[Errno 2] No such file or directory: '<root>/HearthAV/core/bins/hearthd/src/gate.rs'"
+      ],
+      [
+        "reported",
+        "[Errno 2] No such file or directory: '<root>/HearthAV/core/bins/hearthd/src/gate.rs'"
+      ]
+    ]
+  },
+  "base": "90e999cbe8f5a054ed3be4778b7c69343db4cc60",
+  "before": {
+    "defenses.rs": [
+      [
+        "raised",
+        "defenses.rs"
+      ],
+      [
+        "raised",
+        "defenses.rs"
+      ]
+    ],
+    "gate.rs": [
+      [
+        "raised",
+        "gate.rs"
+      ],
+      [
+        "raised",
+        "gate.rs"
+      ]
+    ]
+  },
+  "candidate": "f930ee890e415bba4515bedb4c6c2a143cd19fdd",
+  "common_sha256": "ba27ab4a1fdb45877ac711de4fe8f18c323d4cf3f94b00e03129f8322830a47c",
+  "import_cases": 8,
+  "inputs_sha256": "3e2ec0c03e02e746af0c1748e47a81ed98b1ea5fe8b1ee3dd1f8b6a7e11bcab7",
+  "metrics": [
+    [
+      3,
+      2,
+      1
+    ],
+    [
+      4,
+      4,
+      2
+    ],
+    [
+      4,
+      4,
+      2
+    ],
+    [
+      4,
+      4,
+      2
+    ]
+  ],
+  "reference_count": 20,
+  "text_cases": 70
+}

@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import resource
 from statistics import median
 import subprocess
 import sys
@@ -17,8 +18,9 @@ import time
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[3]
 BEFORE = "28cd3782734f23e70e15eb3b89225361bce961e1"
-AFTER = "e96df52dd1240a208732aff0c70a81d0252e33e5"
-ORDER = ((BEFORE, AFTER), (AFTER, BEFORE)) * 3
+INITIAL = "e96df52dd1240a208732aff0c70a81d0252e33e5"
+FIRST_RUN = "213813c0d146453c42ea7861a0fcb79968c0cf09"
+AFTER = "f930ee890e415bba4515bedb4c6c2a143cd19fdd"
 BUDGET_NS = 500_000_000
 GRAPH = "HearthAV/docs/generated/codebase_graph.json"
 
@@ -36,16 +38,28 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def order(candidate):
+    return ((BEFORE, candidate), (candidate, BEFORE)) * 3
+
+
+def child_ns():
+    usage = resource.getrusage(resource.RUSAGE_CHILDREN)
+    return round((usage.ru_utime + usage.ru_stime) * 1e9)
+
+
 def invoke(tree, cache, digest, cold=False):
     args = [sys.executable, "-IB", "HearthAV/tools/gen_docs.py", "--check", "--cache-path", cache]
     if cold:
         args.append("--no-cache")
+    timeout = 60 if cold or not cache.exists() else 30
+    cpu = child_ns()
     start = time.perf_counter_ns()
-    result = subprocess.run(args, cwd=tree, capture_output=True, timeout=60 if cold or not cache.exists() else 30)
+    result = subprocess.run(args, cwd=tree, capture_output=True, timeout=timeout)
     elapsed = time.perf_counter_ns() - start
+    cpu = child_ns() - cpu
     require(result.returncode == 0, result.stderr.decode(errors="replace")[:1536])
     require(sha((tree / GRAPH).read_bytes()) == digest, "checked-in graph changed")
-    return elapsed
+    return elapsed, cpu
 
 
 def check_tree(tree, revision):
@@ -63,19 +77,20 @@ def collect(trees):
             check_tree(tree, rev)
             expected = sha(git(ROOT, "show", rev + ":" + GRAPH))
             cache = caches[rev]
-            cold = invoke(tree, cache, expected, cold=True)
+            cold, _ = invoke(tree, cache, expected, cold=True)
             require(not cache.exists(), "cold run created a cache")
-            fill = invoke(tree, cache, expected)
+            fill, _ = invoke(tree, cache, expected)
             record["runs"][rev] = dict(graph_sha256=expected, cold_ns=cold, fill_ns=fill,
                                        cache_sha256=sha(cache.read_bytes()))
             print(rev[:12], "cold and fill passed", flush=True)
-        for order in ORDER:
+        for pair in order(AFTER):
             block = []
-            for rev in order:
+            for rev in pair:
                 info = record["runs"][rev]
                 samples = [invoke(trees[rev], caches[rev], info["graph_sha256"]) for _ in range(3)]
                 require(sha(caches[rev].read_bytes()) == info["cache_sha256"], "unexpected warm cache change")
-                block.append({"revision": rev, "warm_ns": samples})
+                wall, cpu = zip(*samples)
+                block.append({"revision": rev, "warm_ns": list(wall), "warm_cpu_ns": list(cpu)})
             record["blocks"].append(block)
             print("block", len(record["blocks"]), [(r["revision"][:8], median(r["warm_ns"]) / 1e6)
                                                   for r in block], flush=True)
@@ -84,24 +99,37 @@ def collect(trees):
     return record
 
 
-def verify(record):
-    require(record["runner_sha256"] == sha(Path(__file__).read_bytes()), "runner drift")
-    require(set(record["runs"]) == {BEFORE, AFTER}, "unexpected revision set")
-    require(len(record["blocks"]) == len(ORDER), "wrong block count")
-    medians = {BEFORE: [], AFTER: []}
+def verify(record, candidate=AFTER):
+    require(candidate in (INITIAL, AFTER), "unknown candidate")
+    source = Path(__file__).resolve()
+    runner = (git(ROOT, "show", f"{FIRST_RUN}:{source.relative_to(ROOT)}")
+              if candidate == INITIAL else source.read_bytes())
+    require(record["runner_sha256"] == sha(runner), "runner drift")
+    require(set(record["runs"]) == {BEFORE, candidate}, "unexpected revision set")
+    require(len(record["blocks"]) == len(order(candidate)), "wrong block count")
+    medians = {BEFORE: [], candidate: []}
     for rev, item in record["runs"].items():
         require(item["graph_sha256"] == sha(git(ROOT, "show", rev + ":" + GRAPH)), "wrong graph")
+        require(len(item["cache_sha256"]) == 64 and all(c in "0123456789abcdef" for c in item["cache_sha256"]),
+                "invalid cache hash")
         require(all(type(item[k]) is int and item[k] > 0 for k in ("cold_ns", "fill_ns")), "invalid time")
-    for block, order in zip(record["blocks"], ORDER):
-        require([r["revision"] for r in block] == list(order), "wrong process order")
+    for block, pair in zip(record["blocks"], order(candidate)):
+        require([r["revision"] for r in block] == list(pair), "wrong process order")
         for row in block:
-            values = row["warm_ns"]
-            require(len(values) == 3 and all(type(v) is int and v > 0 for v in values), "invalid warm times")
-            medians[row["revision"]].append(median(values))
+            for key in (("warm_ns",) if candidate == INITIAL else ("warm_ns", "warm_cpu_ns")):
+                values = row[key]
+                require(len(values) == 3 and all(type(v) is int and v > 0 for v in values), "invalid warm times")
+            medians[row["revision"]].append(median(row["warm_ns"]))
     for rev, samples in medians.items():
         print(f"{rev[:12]} median of medians {median(samples)/1e6:.2f} ms, "
               f"{sum(t <= BUDGET_NS for t in samples)}/{len(samples)} blocks within budget")
     return medians
+
+
+def verify_initial():
+    raw = (HERE / "initial.json").read_bytes()
+    require(raw == git(ROOT, "show", f"{FIRST_RUN}:{HERE.relative_to(ROOT)}/timings.json"), "initial data drift")
+    return verify(json.loads(raw), INITIAL)
 
 
 if __name__ == "__main__":
@@ -114,5 +142,6 @@ if __name__ == "__main__":
         with output.open("x") as stream:
             print(json.dumps(data, indent=2, sort_keys=True), file=stream)
     else:
+        verify_initial()
         data = json.loads((HERE / "timings.json").read_bytes())
     verify(data)

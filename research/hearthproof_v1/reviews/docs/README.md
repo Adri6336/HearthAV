@@ -15,6 +15,9 @@ is scoped to [ADR 0012](../../../../HearthAV/docs/adr/0012-documentation-warm-ch
 | [Law 4 correction](correction/README.md), `e96df52d` to `90e999cb` | Ten edits matched direct diagnostics. Five missing relocated sources were rejected. | Real checker on small synthetic contracts without C compilation. |
 | [Law 5 correction](law5-contract-check-90e999cb.md), same pair | Six edits and six removals of relocated Python inputs were rejected. | No timing or C compilation. |
 | [ADR recheck](adr-review-0012-90e999cb.md) | All 75 observed text inputs covered. Both edits failed with both old and updated caches. | This does not identify the compiler beyond its availability. |
+| [Law 4 follow-up](final-law4/README.md), `90e999cb` to `f930ee89` | All 47 AST sites, 25 ordered references, 12 complexity examples and 80 report strings matched. Missing literal dependencies produced named errors. | Synthetic inputs and local checks. |
+| [Law 5 follow-up](final-law5/law5-followup-f930ee89.md), same pair | Eight import cases, four complexity checks and 70 report strings passed. Both missing-file checks named the input. | Recheck of public fixtures. |
+| [ADR follow-up](adr-review-0012-f930ee89.md) | The breadth-first walk preserves import ordering and lexical ancestry. No architectural blocker found. | Static review. |
 
 The reviewers also identified a missing literal file that stopped
 generation with a traceback. In `b966b865` the wrapper returns an error
@@ -25,7 +28,7 @@ The independent reports preserve the behavior at their original commits.
 
 ## Initial timings under concurrent load
 
-[First measurement](timings.json) compared `28cd3782` with `e96df52d`.
+[First measurement](initial.json) compared `28cd3782` with `e96df52d`.
 Both cold and fill runs passed. Each of six alternating blocks took the
 median of three fresh processes per side. All six candidate medians were
 lower. The baseline met the budget in zero blocks and the candidate in
@@ -34,6 +37,36 @@ overlapped the staged integration tests. It predates the contract fix.
 Earlier development runs under load also produced warm observations
 of 955, 804, 559, 520 and 603 ms. Those exploratory measurements are
 separate from the paired observations.
+
+## Cold checks and second measurement
+
+During full discovery on `90e999cb`, the default cache was empty and
+the separate drift check exceeded its 30 second timeout. The three
+warm observations in the fitness test were 580.06, 556.48 and 580.50 ms.
+The cold path parsed Python references by traversing the same trees
+several times. In `f930ee89` one breadth-first pass builds the import
+sites and parent map. The complexity walkers skip leaves that cannot
+contain decisions. The paired measurements below include cold runs
+and a cache fill for each revision. Both are independent of the
+500 ms budget for a warm process.
+
+This [second measurement](timings.json) used CPython 3.10.12 and the
+same two logical CPUs (4 and 10) on a shared Linux host. The cold
+command used `--no-cache` and left no cache file. The next call filled
+an empty cache. Each invocation checked all generated files. Each block
+then took three new processes per side. CPU time below measures child
+processes, including system time.
+
+| Revision | Cold, s | Fill, s | Median of warm elapsed medians, ms | Median of warm CPU medians, ms | Blocks ≤ 500 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `28cd3782` | 39.239 | 31.385 | 660.19 | 656.11 | 0/6 |
+| `f930ee89` | 18.513 | 20.877 | 509.48 | 505.56 | 2/6 |
+
+All six warm block medians improved. Four remained above budget. Elapsed
+medians ranged from 462.38 to 688.29 ms on the candidate. Each cold
+and fill value is a single observation. Both commits predate the later
+clipboard changes. The two revisions were measured in separate clean
+checkouts with different cache files. Other host activity varied.
 
 To check the recorded observations without retiming, run
 `python3 -IBS research/hearthproof_v1/reviews/docs/measure.py` from a

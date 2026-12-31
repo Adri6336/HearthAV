@@ -1,0 +1,57 @@
+{
+  "before": "90e999cbe8f5a054ed3be4778b7c69343db4cc60",
+  "after": "f930ee890e415bba4515bedb4c6c2a143cd19fdd",
+  "targets": ["ash.py", "fir.py", "oak.py", "seed.py", "grove/sprout.py", "src/plot/herb.py"],
+  "references": {
+    "contexts": [
+      "import oak, ash\nif TYPE_CHECKING:\n    from . import sprout\nelse:\n    import seed\ntry:\n    import fir\nexcept ImportError:\n    import ash\nasync def harvest():\n    if ready:\n        import oak\n    if typing.TYPE_CHECKING:\n        import herb\n",
+      [[1,"module","ash.py"],[1,"module","oak.py"],[3,"type","grove/sprout.py"],[5,"conditional","seed.py"],[7,"conditional","fir.py"],[9,"conditional","ash.py"],[12,"deferred","oak.py"],[14,"type","src/plot/herb.py"]]
+    ],
+    "aliases": [
+      "import importlib as shelf\nfrom importlib import import_module as direct\nimport builtins as std\njoint = twin = shelf.import_module\nonce = getattr(std, '__import__')\ncopy = twin\nbasket(copy('ash')); once('oak'); direct('fir')\ngetattr(__builtins__, '__import__')('seed')\n",
+      [[7,"dynamic","oak.py"],[7,"dynamic","fir.py"],[7,"dynamic","ash.py"],[8,"dynamic","seed.py"]]
+    ],
+    "assignment_order": [
+      "if ready:\n    later = earlier\nearlier = __import__\nlater('oak')\nbefore = after\nafter = earlier\nbefore('fir')\n",
+      [[4,"dynamic","oak.py"]]
+    ],
+    "parsed_literals": [
+      "exec('import oak')\neval(\"__import__('ash')\")\nexec(\"import importlib as maps; maps.import_module('seed')\")\n",
+      [[1,"dynamic","oak.py"],[2,"dynamic","ash.py"],[3,"dynamic","seed.py"]]
+    ],
+    "test_launches": [
+      "runpy.run_path(str(source_path('ash.py')))\nlibrary.tools.spec_from_file_location('seed', script.with_name('seed.py'))\nsubprocess.check_output([sys.executable, '-I', 'fir.py'])\n__import__('oak')\n",
+      [[1,"runpy","ash.py"],[2,"loader","seed.py"],[3,"subprocess","fir.py"]]
+    ],
+    "ordinary_calls": [
+      "mapper = container.pick\nlabel = 'herb'\nmapper('ash')\nreader.run('oak')\nprint(label)\n",
+      []
+    ],
+    "class_and_match": [
+      "class Plot:\n    import ash\n    def choose(self):\n        match crop:\n            case 'fir':\n                import fir\n            case _:\n                import seed\n",
+      [[2,"module","ash.py"],[6,"deferred","fir.py"],[8,"deferred","seed.py"]]
+    ],
+    "loader": [
+      "run_path('seed.py')\nnamespace.tools.spec_from_file_location('oak', 'oak.py')\nimportlib.import_module('herb')\n",
+      [[1,"runpy","seed.py"],[2,"loader","oak.py"],[3,"dynamic","src/plot/herb.py"]]
+    ]
+  },
+  "complexity": {
+    "arithmetic": ["return x + 2 * y + 1", [1,0,0]],
+    "conditional": ["return a if b and c else d if e else f", [4,4,2]],
+    "ladder": ["if a and b and c:\n    return x\nelif d:\n    return y\nelse:\n    return z", [5,4,1]],
+    "loops": ["for x in xs:\n    if x:\n        continue\nelse:\n    while y:\n        break", [4,6,2]],
+    "exception": ["try:\n    with box:\n        pass\nexcept ValueError:\n    return x if b else y", [4,3,2]],
+    "async": ["async with ctx:\n    async for item in jobs:\n        if active:\n            await item", [4,3,2]],
+    "match": ["match x:\n    case 1 if p and q:\n        return y\n    case 2:\n        pass\n    case _:\n        return z", [5,3,1]],
+    "comprehension": ["return [x if p else y for xs in lists for x in xs if ok and valid]", [6,8,3]],
+    "lambda": ["return lambda f: f(x) if x else y", [2,2,2]],
+    "bool": ["return (seed and leaf) or (branch and bloom)", [4,3,0]],
+    "format": ["return f'{bean if ripe else pod}'", [2,1,1]],
+    "nested": ["def inner():\n    if ready:\n        return sprout\nreturn inner", [2,2,2]]
+  },
+  "prose": ["100% safe guaranteed", "100% clean", "Guaranteed clean", "Completely safe", "Definitely benign", "Free of malware", "No malware", "No malware detected", "Zero malware found", "0 malware", "Zero threats", "0 threat detected", "No threats exist", "No threat found", "All clear", "Verified safe", "Verified clean by HearthAV"],
+  "framed": ["(VERIFIED)", "[ OK ]", "{\"outcome\":\"SAFE\"}", "{\"status\":\"complete\",\"matches\":0}"],
+  "ordinary": ["Harvest report", "A clear afternoon", "Zero pears found", "No alerts today", "Review completed", "Inventory 100%"],
+  "contract_literals": ["gate.rs", "wall.rs", "defenses.rs"]
+}

@@ -1,0 +1,327 @@
+{
+  "cases_sha256": "99f3eb34fd3f6a2f73651f67467c86d04b9e00514d101adec6805ea98f0f0a78",
+  "review_sha256": "4a8b4b21ecd61256dc5e70e4720e9d5b1a1317021edd2675f2776f4ad930bb25",
+  "revisions": {
+    "after": {
+      "commit": "f930ee890e415bba4515bedb4c6c2a143cd19fdd",
+      "contracts": {
+        "defenses.rs": {
+          "returned": "[Errno 2] No such file or directory: 'HearthAV/core/bins/hearthd/src/defenses.rs'"
+        },
+        "gate.rs": {
+          "returned": "[Errno 2] No such file or directory: 'HearthAV/core/bins/hearthd/src/gate.rs'"
+        },
+        "wall.rs": {
+          "returned": "[Errno 2] No such file or directory: 'HearthAV/core/bins/hearthd/src/wall.rs'"
+        }
+      },
+      "inputs": {
+        "HearthAV/src/offline_rescue/offline_report.py": "b547409f11351fb7c2251a3332d28f78eabf6f129e3488b1b59680f788a3c119",
+        "HearthAV/tools/arch/__init__.py": "34093065ed5c73906516a628299c13fdd9476ea8cf70c41d0c70778d7a4906a1",
+        "HearthAV/tools/arch/cache_store.py": "aaedb5a8fb011bd9c6dd4c756e5d8da68e556c04cbd79b1dfa124d29f5d4635d",
+        "HearthAV/tools/arch/cached_graph.py": "387d54595c7e6df30df4440da89ed02645d44e8bb9d451c0c2e6321893de9388",
+        "HearthAV/tools/arch/cirs_router.py": "7decb1be0e776ceeff3e618f707f5480025b44af9fd5f0ec7e0ea7a0966270cb",
+        "HearthAV/tools/arch/context_slicer.py": "cca72790e5e3657193b5f2c111f819e3673e73c41ccf41328dfa1b59f620629a",
+        "HearthAV/tools/arch/debt_thermostat.py": "8ca1448c2de09e566d07e533211a266ac4c8287206e0eb3eabb39b4599321249",
+        "HearthAV/tools/arch/dsm_metrics.py": "f1e185b9c68d34c83fec22b7e90e73fec90e17586d579312efb538ee4661d712",
+        "HearthAV/tools/arch/extract_c_bpf.py": "e7f8f2ed45290395e4d5a968d24ad6b2a8eefa4d64b151ef04a96e6d05f1973d",
+        "HearthAV/tools/arch/extract_py.py": "d53c135b68811ed66552358e9e5ce4a2ee016a8c3e6c6ba5733be4e770b8b8d5",
+        "HearthAV/tools/arch/extract_rust.py": "e253741567c827a93004b6eda60a32d05f5df7b0ddc3e3a5935cf887e666ce0e",
+        "HearthAV/tools/arch/extract_trust.py": "4f3f337a1be302bd835618108c5137532469f0e7e7199e10a036af58dc95fc80",
+        "HearthAV/tools/arch/fitness_gates.py": "8eb9a6b7832fcc0644e5ac73a9cfa45a6650104d6494b7bd0fa3c7a67200178f",
+        "HearthAV/tools/arch/manifest_loader.py": "bad2a5cba3fe286a537c851d1842312a7baf6d2454f6ff56506ee096578d34e9",
+        "HearthAV/tools/arch/rc_compiler.py": "7bc40820c1c9dff70ff3fa24a19fbd10a204e574218af433471e20e6adb3eccf",
+        "HearthAV/tools/arch/render_docs.py": "d91d8049127bdc441e9649ca57448049c85e562fa1bdfacf1bfcb54f8bf8c486",
+        "HearthAV/tools/arch/shipping_closure.py": "5e1b27a7d3412781be9ca7013ffda0e5a2afca735612bbfbd2b711edc6c223de",
+        "HearthAV/tools/gen_docs.py": "a65eb35f67f2a71502e17d2f69027b85a9c44ca6f7bca090c38486e571e25c21",
+        "HearthAV/tools/hearth_contracts.py": "ba64dbc66eb1ac55596205981451be878f05af932bb48ffb3c1c0c1347c155be",
+        "HearthAV/tools/python_graph.py": "003578db0ca851c436bdf1e6492635656803d3d3eee1383e50bff38a7259093e",
+        "HearthAV/tools/shipments.py": "176ab5fee7c181529d77df664a7447d570e1db29d987486e2841beca052fa531"
+      },
+      "observations_sha256": "dc29b8cf42411261b652b5ba6d6ee0ee1aba842fde0ed3f0ad530eb857018717"
+    },
+    "before": {
+      "commit": "90e999cbe8f5a054ed3be4778b7c69343db4cc60",
+      "contracts": {
+        "defenses.rs": {
+          "file": "HearthAV/core/bins/hearthd/src/defenses.rs",
+          "raised": "FileNotFoundError"
+        },
+        "gate.rs": {
+          "file": "HearthAV/core/bins/hearthd/src/gate.rs",
+          "raised": "FileNotFoundError"
+        },
+        "wall.rs": {
+          "file": "HearthAV/core/bins/hearthd/src/wall.rs",
+          "raised": "FileNotFoundError"
+        }
+      },
+      "inputs": {
+        "HearthAV/src/offline_rescue/offline_report.py": "6d51de3f20c2490e599f924729b69db297e7c4727184fc692aa4af6ae0836965",
+        "HearthAV/tools/arch/__init__.py": "34093065ed5c73906516a628299c13fdd9476ea8cf70c41d0c70778d7a4906a1",
+        "HearthAV/tools/arch/cache_store.py": "aaedb5a8fb011bd9c6dd4c756e5d8da68e556c04cbd79b1dfa124d29f5d4635d",
+        "HearthAV/tools/arch/cached_graph.py": "387d54595c7e6df30df4440da89ed02645d44e8bb9d451c0c2e6321893de9388",
+        "HearthAV/tools/arch/cirs_router.py": "7decb1be0e776ceeff3e618f707f5480025b44af9fd5f0ec7e0ea7a0966270cb",
+        "HearthAV/tools/arch/context_slicer.py": "cca72790e5e3657193b5f2c111f819e3673e73c41ccf41328dfa1b59f620629a",
+        "HearthAV/tools/arch/debt_thermostat.py": "8ca1448c2de09e566d07e533211a266ac4c8287206e0eb3eabb39b4599321249",
+        "HearthAV/tools/arch/dsm_metrics.py": "f1e185b9c68d34c83fec22b7e90e73fec90e17586d579312efb538ee4661d712",
+        "HearthAV/tools/arch/extract_c_bpf.py": "e7f8f2ed45290395e4d5a968d24ad6b2a8eefa4d64b151ef04a96e6d05f1973d",
+        "HearthAV/tools/arch/extract_py.py": "2d9bce5402bc504f4baa30d4da1e7c7e6dad36cbfa6730f76228095124a90737",
+        "HearthAV/tools/arch/extract_rust.py": "e253741567c827a93004b6eda60a32d05f5df7b0ddc3e3a5935cf887e666ce0e",
+        "HearthAV/tools/arch/extract_trust.py": "4f3f337a1be302bd835618108c5137532469f0e7e7199e10a036af58dc95fc80",
+        "HearthAV/tools/arch/fitness_gates.py": "8eb9a6b7832fcc0644e5ac73a9cfa45a6650104d6494b7bd0fa3c7a67200178f",
+        "HearthAV/tools/arch/manifest_loader.py": "bad2a5cba3fe286a537c851d1842312a7baf6d2454f6ff56506ee096578d34e9",
+        "HearthAV/tools/arch/rc_compiler.py": "7bc40820c1c9dff70ff3fa24a19fbd10a204e574218af433471e20e6adb3eccf",
+        "HearthAV/tools/arch/render_docs.py": "d91d8049127bdc441e9649ca57448049c85e562fa1bdfacf1bfcb54f8bf8c486",
+        "HearthAV/tools/arch/shipping_closure.py": "5e1b27a7d3412781be9ca7013ffda0e5a2afca735612bbfbd2b711edc6c223de",
+        "HearthAV/tools/gen_docs.py": "0b21516ccde6b3f64b813c258881042e86f17cd6cefc5e68616524ac317cdcc1",
+        "HearthAV/tools/hearth_contracts.py": "ba64dbc66eb1ac55596205981451be878f05af932bb48ffb3c1c0c1347c155be",
+        "HearthAV/tools/python_graph.py": "57c5cbf513e458c7ec7892d906e0e2f84f9d1c1afa2a6578c8ad8fcd989881b5",
+        "HearthAV/tools/shipments.py": "176ab5fee7c181529d77df664a7447d570e1db29d987486e2841beca052fa531"
+      },
+      "observations_sha256": "dc29b8cf42411261b652b5ba6d6ee0ee1aba842fde0ed3f0ad530eb857018717"
+    }
+  },
+  "shared": {
+    "complexity": {
+      "scores": {
+        "arithmetic": [
+          1,
+          0,
+          0
+        ],
+        "async": [
+          4,
+          3,
+          2
+        ],
+        "bool": [
+          4,
+          3,
+          0
+        ],
+        "comprehension": [
+          6,
+          8,
+          3
+        ],
+        "conditional": [
+          4,
+          4,
+          2
+        ],
+        "exception": [
+          4,
+          3,
+          2
+        ],
+        "format": [
+          2,
+          1,
+          1
+        ],
+        "ladder": [
+          5,
+          4,
+          1
+        ],
+        "lambda": [
+          2,
+          2,
+          2
+        ],
+        "loops": [
+          4,
+          6,
+          2
+        ],
+        "match": [
+          5,
+          3,
+          1
+        ],
+        "nested": [
+          2,
+          2,
+          2
+        ]
+      },
+      "whole_file_metrics_sha256": "c66e71044b57cfcc9caae02cde3603816080254dbb66bd8ec52ca7f4910e34fe"
+    },
+    "graph": {
+      "cache_sha256": "136ec241efe757d6a7add20291ae6be33fed4f3087e4b87127554288bf2831f6",
+      "files": 14,
+      "samples": {
+        "grove/aliases.py": {
+          "references": [
+            [
+              7,
+              "dynamic",
+              "oak.py"
+            ],
+            [
+              7,
+              "dynamic",
+              "fir.py"
+            ],
+            [
+              7,
+              "dynamic",
+              "ash.py"
+            ],
+            [
+              8,
+              "dynamic",
+              "seed.py"
+            ]
+          ],
+          "sites": 13
+        },
+        "grove/assignment_order.py": {
+          "references": [
+            [
+              4,
+              "dynamic",
+              "oak.py"
+            ]
+          ],
+          "sites": 6
+        },
+        "grove/class_and_match.py": {
+          "references": [
+            [
+              2,
+              "module",
+              "ash.py"
+            ],
+            [
+              6,
+              "deferred",
+              "fir.py"
+            ],
+            [
+              8,
+              "deferred",
+              "seed.py"
+            ]
+          ],
+          "sites": 3
+        },
+        "grove/contexts.py": {
+          "references": [
+            [
+              1,
+              "module",
+              "ash.py"
+            ],
+            [
+              1,
+              "module",
+              "oak.py"
+            ],
+            [
+              3,
+              "type",
+              "grove/sprout.py"
+            ],
+            [
+              5,
+              "conditional",
+              "seed.py"
+            ],
+            [
+              7,
+              "conditional",
+              "fir.py"
+            ],
+            [
+              9,
+              "conditional",
+              "ash.py"
+            ],
+            [
+              12,
+              "deferred",
+              "oak.py"
+            ],
+            [
+              14,
+              "type",
+              "src/plot/herb.py"
+            ]
+          ],
+          "sites": 7
+        },
+        "grove/loader.py": {
+          "references": [
+            [
+              1,
+              "runpy",
+              "seed.py"
+            ],
+            [
+              2,
+              "loader",
+              "oak.py"
+            ],
+            [
+              3,
+              "dynamic",
+              "src/plot/herb.py"
+            ]
+          ],
+          "sites": 3
+        },
+        "grove/ordinary_calls.py": {
+          "references": [],
+          "sites": 5
+        },
+        "grove/parsed_literals.py": {
+          "references": [
+            [
+              1,
+              "dynamic",
+              "oak.py"
+            ],
+            [
+              2,
+              "dynamic",
+              "ash.py"
+            ],
+            [
+              3,
+              "dynamic",
+              "seed.py"
+            ]
+          ],
+          "sites": 3
+        },
+        "grove/test_launches.py": {
+          "references": [
+            [
+              1,
+              "runpy",
+              "ash.py"
+            ],
+            [
+              2,
+              "loader",
+              "seed.py"
+            ],
+            [
+              3,
+              "subprocess",
+              "fir.py"
+            ]
+          ],
+          "sites": 7
+        }
+      }
+    },
+    "report": {
+      "inputs": 80,
+      "matches": 89,
+      "observations_sha256": "7acb9096fad14a391376c6bdf337e57a0bd2cc3a7237e420343b4277b828bf6c"
+    }
+  }
+}
