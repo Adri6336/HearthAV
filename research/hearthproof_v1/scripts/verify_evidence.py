@@ -11,10 +11,11 @@ from pathlib import Path
 import subprocess
 import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[1] / "history")]
 import study_tracker
 import verify_c1
 import paired_baselines
+import static_reference
 
 HP = Path(__file__).resolve().parents[1]
 ROOT = HP.parents[1]
@@ -195,6 +196,7 @@ def main():
     # Bind the additional decisions to independently graded, pinned inputs
     # before accepting any change in status from the original registration.
     verify_c1.verify()
+    print(static_reference.summary(static_reference.replay()))
     for line in paired_baselines.verify_parser_followup(BASE):
         print(line)
     frozen()
