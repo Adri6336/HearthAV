@@ -165,17 +165,22 @@ def extract_trust_boundaries(hearth_root: Path, repo_root: Path, cache: CacheSto
     unit_files.sort()
     user_units = packaged_user_units(hearth_root, cache=cache)
     units: list[dict[str, Any]] = []
+    active_keys: set[str] = set()
     for p in unit_files:
         if cache and cache.enabled:
             rel = _rel_hearth(p, hearth_root)
             is_user = "1" if rel in user_units else "0"
-            row, size, digest = cache.lookup_file(f"unit:{rel}", p, is_user)
+            key = f"unit:{rel}"
+            active_keys.add(key)
+            row, size, digest = cache.lookup_file(key, p, is_user)
             if row is None:
                 row = parse_systemd_unit(p, user_units, hearth_root)
-                cache.put(f"unit:{rel}", size, digest, row, is_user)
+                cache.put(key, size, digest, row, is_user)
             units.append(row)
         else:
             units.append(parse_systemd_unit(p, user_units, hearth_root))
+    if cache:
+        cache.prune_prefix("unit:", active_keys)
 
     polkit_actions: list[dict[str, Any]] = []
     for pf in sorted(policy_files):

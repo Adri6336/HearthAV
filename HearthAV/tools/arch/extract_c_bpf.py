@@ -184,10 +184,15 @@ def _c_contracts(source: str, rel: str):
             yield "bpf_maps", dict(location, name=name.replace("|", "\\|"))
 
 
-def ipc_sites(path: Path, calls: str, repo_root: Path, cache: CacheStore | None = None) -> list[dict[str, Any]]:
+def ipc_sites(
+    path: Path, calls: str, repo_root: Path, cache: CacheStore | None = None,
+    active_keys: set[str] | None = None,
+) -> list[dict[str, Any]]:
     """Resolve Rust socket call sites with optional SHA-256 caching."""
     rel = os.path.relpath(path, repo_root).replace(os.sep, "/")
     key = f"ipc:{calls}:{rel}"
+    if active_keys is not None:
+        active_keys.add(key)
     if cache:
         cached, size, digest = cache.lookup_file(key, path)
         if cached is not None:
@@ -222,13 +227,16 @@ def _extract_ipc_info(hearth_root: Path, repo_root: Path, cache: CacheStore | No
         ipc_info["constants"] = consts
 
     daemon = hearth_root / "core" / "bins" / "hearthd" / "src"
-    listeners = list(ipc_sites(ipc_rs, "Self::bind", repo_root, cache))
+    active_keys: set[str] = set()
+    listeners = list(ipc_sites(ipc_rs, "Self::bind", repo_root, cache, active_keys))
     for filename in ("service.rs", "gate.rs"):
-        listeners.extend(ipc_sites(daemon / filename, "Listener::bind|Listener::feed", repo_root, cache))
+        listeners.extend(ipc_sites(daemon / filename, "Listener::bind|Listener::feed", repo_root, cache, active_keys))
     clients: list[dict[str, Any]] = []
     for subtree in ("bins", "crates"):
         for source in sorted((hearth_root / "core" / subtree).glob("*/src/**/*.rs")):
-            clients.extend(ipc_sites(source, "ipc::connect", repo_root, cache))
+            clients.extend(ipc_sites(source, "ipc::connect", repo_root, cache, active_keys))
+    if cache:
+        cache.prune_prefix("ipc:", active_keys)
     ipc_info["listener_sites"] = listeners
     ipc_info["client_sites"] = clients
     ipc_info["ctl_sites"] = [s for s in clients if "/bins/hearth-ctl/" in s["file"]]

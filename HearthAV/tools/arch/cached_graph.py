@@ -173,6 +173,7 @@ def cached_audit_flows(
         return python_graph_mod.audit_flows(hearth_root, manifest)
 
     sym_cache: dict[Path, dict[str, int]] = {}
+    active_keys: set[str] = set()
     mod_index: dict[str, list[Path]] = {}
     for cand in list(hearth_root.glob("*.py")) + list((hearth_root / "packaging").glob("*.py")) + list((hearth_root / "tests").glob("*.py")):
         if cand.is_file():
@@ -201,25 +202,28 @@ def cached_audit_flows(
         if path is None:
             raise ValueError(f"Invalid audit flow reference: {symbol}")
         if path not in sym_cache:
-            rel = path.relative_to(hearth_root).as_posix()
-            table, size, digest = cache.lookup_file(f"py_sym:{rel}", path)
+            key = f"py_sym:{path.relative_to(hearth_root).as_posix()}"
+            active_keys.add(key)
+            table, size, digest = cache.lookup_file(key, path)
             if table is None:
                 raw, size, digest = cache.read_and_hash(path)
                 table = _extract_symbol_lines(raw, path.name)
-                cache.put(f"py_sym:{rel}", size, digest, table)
+                cache.put(key, size, digest, table)
             sym_cache[path] = table
         lineno = sym_cache[path].get(".".join(parts))
         if not lineno or lineno < 0:
             raise ValueError(f"Missing or ambiguous audit flow reference: {symbol}")
         return {"symbol": symbol, "file": path.relative_to(hearth_root).as_posix(), "line": lineno}
 
-    return {
+    flows = {
         name: [
             {"step": row["step"], "code": [location(s, False) for s in row["code"]], "tests": [location(s, True) for s in row["tests"]]}
             for row in rows
         ]
         for name, rows in manifest.get("audit_flows", {}).items()
     }
+    cache.prune_prefix("py_sym:", active_keys)
+    return flows
 
 
 def cached_shipments(hearth_root: Path, python_shipments_fn: Any, cache: CacheStore) -> dict[str, Any]:

@@ -31,6 +31,12 @@ open regular inputs and the cache without following a final symlink or
 waiting for a FIFO writer. When a source read is short, read the remainder
 before computing its digest. Other generator file reads remain unchanged.
 
+The [independent inventory review](../../../research/hearthproof_v1/reviews/docs/inventory-law4/README.md)
+found that the previous unit collector kept records of removed paths.
+After a complete pass, discard inactive keys for that pass only. Apply
+this also to Rust IPC locations and Python audit symbols. Keep unrelated
+entries intact. The cache contains no authority over the file inventory.
+
 ## Consequences and controls
 
 Memory grows with the number of files. Like the per-run digest table,

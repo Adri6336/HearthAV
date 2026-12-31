@@ -18,6 +18,50 @@ from tools.arch.cache_store import CacheStore
 
 
 class PythonGraph(unittest.TestCase):
+    def test_remove_inactive_unit_ipc_and_symbol_keys_without_evicting_other_data(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            root = repo / "HearthAV"
+            for name in ("guard.py", "core/crates/hearth-ipc/src/lib.rs",
+                         "core/bins/hearthd/src/service.rs", "core/bins/hearthd/src/gate.rs"):
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).touch()
+            cache_path = repo / "cache.json"
+            cache = CacheStore(cache_path, ANALYZER_VERSION)
+            cache.put("other:unchanged", 0, "0" * 64, {"ok": True})
+            cache.save()
+
+            def collect(name):
+                cache = CacheStore(cache_path, ANALYZER_VERSION)
+                flow = [{"step": "entry", "code": [f"{name}.entry"], "tests": []}] if name else []
+                manifest = {"audit_flows": {"inspection": flow}}
+                extract_trust.extract_trust_boundaries(root, repo, cache)
+                extract_c_bpf.extract_abi_bpf_ipc(root, repo, cache)
+                cached_graph.cached_audit_flows(root, manifest, graph, cache)
+                cache.save()
+                entries = CacheStore(cache_path, ANALYZER_VERSION).entries
+                self.assertIn("other:unchanged", entries)
+                self.assertIn("trust:user_units", entries)
+                self.assertIn("ipc:Self::bind:HearthAV/core/crates/hearth-ipc/src/lib.rs", entries)
+                return {key for key in entries if key.startswith(("py_sym:", "unit:", "ipc:"))
+                        and ("first" in key or "second" in key)}
+
+            paths = ("{}.py", "{}.service", "core/bins/hearthd/src/{}.rs")
+            for pattern in paths:
+                (root / pattern.format("first")).touch()
+            (root / "first.py").write_text("def entry(): pass\n")
+            for name in ("first", "second"):
+                if name == "second":
+                    for pattern in paths:
+                        (root / pattern.format("first")).rename(root / pattern.format("second"))
+                expected = {f"unit:{name}.service", f"py_sym:{name}.py",
+                            f"ipc:ipc::connect:HearthAV/core/bins/hearthd/src/{name}.rs"}
+                self.assertEqual(collect(name), expected)
+                self.assertEqual(collect(name), expected)
+            for pattern in paths:
+                (root / pattern.format("second")).unlink()
+            self.assertEqual(collect(None), set())
+
     def test_one_source_walk_per_check_with_independent_markdown_scope(self):
         manifest = {"subsystems": [
             dict(id="main", subdirs=["pkg"], py_modules=["guard"], rust_crates=[], rust_bins=[]),
