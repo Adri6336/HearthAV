@@ -29,9 +29,11 @@ class BaselineTests(unittest.TestCase):
 
     def test_followup_is_bound_to_both_comparisons_and_original_stage_timings(self):
         base = self.hp[0]["git"]["baseline"]
-        immediate, cumulative, profiles = history.verify_parser_followup(base)
+        immediate, cumulative, control, profiles = history.verify_parser_followup(base)
         self.assertIn("PASS -> PASS", immediate)
         self.assertIn("FAIL -> PASS", cumulative)
+        self.assertIn("Test only", control)
+        self.assertIn("PASS -> PASS", control)
         self.assertIn("5000 parser controls and 12 stage pairs", profiles)
         with tempfile.TemporaryDirectory() as tmp, patch.object(history.compare, "ARCHIVE", Path(tmp)):
             with self.assertRaises(FileNotFoundError):

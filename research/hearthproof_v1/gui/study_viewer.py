@@ -2,9 +2,12 @@
 """Read both local study trackers on a GTK 3 desktop. This viewer never executes a fixture."""
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
+import subprocess
 import sys
+import zlib
 
 import gi
 gi.require_version("Gtk", "3.0")
@@ -13,6 +16,7 @@ from gi.repository import Gdk, GLib, Gtk, Pango
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import study_tracker as tracker
+import paired_baselines as baselines
 
 CSS = b"""
 .study {background-color:#f4f6f8; color:#192d41;}
@@ -152,11 +156,61 @@ def history(state, events):
     return scroll(pane)
 
 
+def comparison_row(title, report):
+    """Show the outcome of the audit separately from the hypothesis decision."""
+    sources = report["metadata"]["sources"]
+    audit = report["S1"]
+    parser = audit["metrics"]["AM-23"]
+    scanner = report["rv_a_05"]
+    sides = ("before", "after")
+    misses = [mid for mid, pair in audit["metrics"].items() if pair["after"]["misses"]]
+    verdicts = sorted(set(audit["verdicts"]["after"]["global_72_verdict"]))
+    return [
+        (title, "section"),
+        (" → ".join(sources[s]["commit"][:8] for s in sides), "stamp"),
+        (" → ".join(scanner[s].title() for s in sides), "good" if scanner["after"] == "PASS" else "bad"),
+        (" → ".join(f"{parser[s]['median']:.2f}" for s in sides), "bad" if parser["after"]["misses"] else "good"),
+        (" → ".join(str(len(parser[s]["vetoes"])) for s in sides), "bad" if parser["after"]["vetoes"] else "body"),
+        (", ".join(misses) or "None", "body"),
+        (", ".join(v.removeprefix("EPISTEMICALLY_").capitalize() for v in verdicts),
+         "bad" if "FALSIFIED" in verdicts else "small"),
+    ]
+
+
+def comparison_table(cards, followups):
+    grid = Gtk.Grid(column_spacing=16, row_spacing=8)
+    headings = ("Study", "Git revisions", "RV-A-05", "AM-23 (ms)", "AM-23 vetoes", "Missed targets", "Overall")
+    row = 0
+    for title, reports in (("Hypothesis decisions", cards), ("Parser follow-up", followups)):
+        if not reports:
+            continue
+        group = label(title, "section")
+        group.set_margin_top(8)
+        grid.attach(group, 0, row, len(headings), 1)
+        row += 1
+        for column, heading in enumerate(headings):
+            grid.attach(label(heading, "small"), column, row, 1, 1)
+        row += 1
+        for name, report in reports:
+            for column, (value, style) in enumerate(comparison_row(name, report)):
+                grid.attach(label(value, style, selectable=True), column, row, 1, 1)
+            row += 1
+    return grid
+
+
+def read_comparisons(snapshot):
+    """Read Git and regrade the recorded observations without touching GTK."""
+    return baselines.card_reports([snapshot]), baselines.parser_reports(snapshot[0]["git"]["baseline"])
+
+
 class Viewer:
     def __init__(self, window):
         self.window = window
         self.stamp = None
         self.listing = self.tabs = None
+        self.reader = ThreadPoolExecutor(max_workers=1, thread_name_prefix="study-archive")
+        self.pending = None
+        self.comparison_count = 0
         window.set_title("HearthAV · Research notebooks")
         window.set_default_size(1060, 760)
         window.set_size_request(865, 590)
@@ -180,6 +234,47 @@ class Viewer:
         self.status.set_margin_bottom(10)
         self.menu.connect("changed", lambda *_: self.refresh())
         self.menu.set_active(0)
+
+    def show_comparisons(self, _tabs, page, _number, snapshot):
+        if page != self.comparisons:
+            return
+        pane = self.comparison_body
+        clear(pane)
+        add(pane, label("Checking the recorded source comparisons…", "small"))
+        pane.show_all()
+        if self.pending is not None:
+            self.pending.cancel()
+        self.comparison_count = None
+        self.pending = self.reader.submit(read_comparisons, snapshot)
+        self.pending.add_done_callback(lambda job: GLib.idle_add(self.render_comparisons, pane, job))
+
+    def render_comparisons(self, pane, job):
+        # The user may have changed programme or refreshed while Git was busy.
+        if pane is not self.comparison_body or job is not self.pending or not self.stamp:
+            return GLib.SOURCE_REMOVE
+        self.comparison_count = 0
+        clear(pane)
+        try:
+            cards, followups = job.result()
+        except (OSError, EOFError, ValueError, KeyError, AttributeError, TypeError,
+                subprocess.SubprocessError, zlib.error) as exc:
+            add(pane, label("Comparison evidence could not be verified", "bad"))
+            add(pane, label("A complete Git checkout and the original comparison files are required. "
+                            + str(exc)[:160], wrap=True, selectable=True))
+        else:
+            sample = followups[0][1]
+            static, live = sample["S0"], sample["S1"]
+            add(pane, label(f"Archived source audits   ·   S0 covers {len(static['metrics'])}/72   ·   "
+                            f"S1 covers {len(live['metrics'])}/72   ·   {len(live['unmeasured'])} unmeasured",
+                            "small"))
+            add(pane, comparison_table(cards, followups))
+            add(pane, label("Before → after. RV-A-05 checks the scanner. AM-23 shows the median of six "
+                            "run maxima and the number of vetoes. Its target is 100 ms and its veto is "
+                            "250 ms. Missed targets and overall verdicts refer to the later revision.",
+                            "small", wrap=True))
+            self.comparison_count = len(cards) + len(followups)
+        pane.show_all()
+        return GLib.SOURCE_REMOVE
 
     def refresh(self):
         key = self.menu.get_active_id()
@@ -219,6 +314,11 @@ class Viewer:
         tabs.append_page(panel, label("Hypotheses"))
         tabs.append_page(trials(bench["cycles"]), label("Recorded trials"))
         tabs.append_page(history(state, log), label("Activity"))
+        self.comparison_body = box(9, margin=14)
+        self.comparisons = scroll(self.comparison_body)
+        self.comparisons.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+        tabs.append_page(self.comparisons, label("Comparisons"))
+        tabs.connect("switch-page", self.show_comparisons, (state, register, bench, log))
         self.body.show_all()
         tabs.set_current_page(tab)
         self.status.set_text(f"Local files   /   Baseline {state['git']['baseline'][:8]}   /   "
@@ -245,16 +345,25 @@ def main():
                 raise RuntimeError(view.status.get_text())
             for row in view.listing.get_children():
                 view.listing.select_row(row)
-            for tab in range(3):
+            for tab in range(view.tabs.get_n_pages()):
                 view.tabs.set_current_page(tab)
+                if view.tabs.get_nth_page(tab) == view.comparisons:
+                    view.pending.result(timeout=60)
+                    while view.comparison_count is None:
+                        Gtk.main_iteration_do(True)
                 while Gtk.events_pending():
                     Gtk.main_iteration_do(False)
                 if not window.get_pixbuf() or view.tabs.get_current_page() != tab:
                     raise RuntimeError("could not display notebook page")
-        print("Rendered both notebooks, all hypotheses and all six pages.")
+            snapshot = tracker.load(tracker.PROGRAMS[key])
+            followups = baselines.parser_pairs(snapshot[0]["git"]["baseline"])
+            if view.comparison_count != len(baselines.pairs(snapshot)) + len(followups):
+                raise RuntimeError("could not display verified comparisons")
+        print("Rendered both notebooks, all hypotheses, verified comparisons and all eight pages.")
     else:
         GLib.timeout_add_seconds(1, view.refresh)
         Gtk.main()
+    view.reader.shutdown(wait=False, cancel_futures=True)
 
 
 if __name__ == "__main__":

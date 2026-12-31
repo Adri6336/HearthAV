@@ -18,6 +18,8 @@ DECIDED = {"ACCEPTED", "REJECTED"}
 PARSER_REFERENCE = "cf212c42c2d8ba84ac047bcfb789ad722f0b08a9"
 PARSER_CANDIDATE = "d0c7636c46030d3334698098db47e3fb68020bca"
 PARSER_RECEIPT = "58f0819dbc7458a551768de7666f7d2a878a76e1"
+TEST_FIX = "6a20a2f4f56c438c5a2cd132c448925d7aef5df4"
+SUPPLEMENT = "809f9fe4b2c09388ce04d52e8c311e0bb3f7aff5"
 
 
 def pairs(data):
@@ -74,29 +76,55 @@ def check_phase(state, card, path):
         require(recorded["git"].get(key) == base, "changed phase baseline")
 
 
-def verify(snapshots):
-    """Regrade shared pairs once. A recorded regression must remain visible to the reviewer."""
+def registered_pair(base, candidate):
+    folder = compare.ARCHIVE / compare.name(base, candidate)
+    return compare.verify(folder, base, candidate, registered=True)
+
+
+def card_reports(snapshots):
+    """Regrade each shared pair once for both the CLI and the local notebook viewer."""
     grouped = defaultdict(list)
     for data in snapshots:
         check_registration(data)
         for key, cards in pairs(data).items():
             grouped[key].extend(cards)
-    lines = []
-    for (base, candidate), cards in grouped.items():
-        folder = compare.ARCHIVE / compare.name(base, candidate)
-        report = compare.verify(folder, base, candidate, registered=True)
-        lines.append(f"{', '.join(cards)}  {compare.describe(report)}")
-    return lines
+    return [(", ".join(cards), registered_pair(base, candidate))
+            for (base, candidate), cards in grouped.items()]
+
+
+def verify(snapshots):
+    return [f"{title}  {compare.describe(report)}" for title, report in card_reports(snapshots)]
+
+
+def parser_pairs(programme_base):
+    return (("Immediate", ANCHOR, PARSER_CANDIDATE),
+            ("Cumulative", programme_base, PARSER_CANDIDATE),
+            ("Test only", PARSER_CANDIDATE, TEST_FIX))
+
+
+def parser_reports(programme_base):
+    """Keep the final test fixture control separate from the timed implementation."""
+    files = git("diff", "--no-ext-diff", "--no-renames", "--name-only",
+                PARSER_CANDIDATE, TEST_FIX, "--", "HearthAV")
+    require(set(files.decode().splitlines()) == {
+        "HearthAV/docs/generated/PYTHON_DEPENDENCIES.md",
+        "HearthAV/docs/generated/codebase_graph.json",
+        "HearthAV/tests/hearthshell/test_hearthshell_cert_chain.py",
+    }, "unexpected change in test-only control")
+    return [(label, registered_pair(before, after))
+            for label, before, after in parser_pairs(programme_base)]
 
 
 def verify_parser_followup(programme_base):
-    """Regrade both follow-ups separately from the original hypothesis decisions."""
+    """Regrade the follow-ups separately from the original hypothesis decisions."""
     import parser_check
 
     git("merge-base", "--is-ancestor", PARSER_REFERENCE, PARSER_CANDIDATE)
     git("merge-base", "--is-ancestor", PARSER_CANDIDATE, PARSER_RECEIPT)
     git("merge-base", "--is-ancestor", PARSER_RECEIPT, "HEAD")
     folder = HERE.relative_to(ROOT).as_posix()
+    git("merge-base", "--is-ancestor", SUPPLEMENT, "HEAD")
+    git("diff", "--quiet", "--no-ext-diff", SUPPLEMENT, "--", f"{folder}/supplementary.json")
     git("diff", "--quiet", "--no-ext-diff", PARSER_REFERENCE, "--",
         f"{folder}/parser_check.py", f"{folder}/parser_reference.json")
     raw = schema._read_regular_bytes(HERE / "parser_profile.json", 1 << 20)
@@ -105,10 +133,8 @@ def verify_parser_followup(programme_base):
     receipt = schema.parse_bounded_json_text(raw.decode("utf-8"))
     timings = parser_check.regrade(receipt, PARSER_CANDIDATE)
     lines = []
-    for label, base in (("Immediate", ANCHOR), ("Cumulative", programme_base)):
-        path = compare.ARCHIVE / compare.name(base, PARSER_CANDIDATE)
-        report = compare.verify(path, base, PARSER_CANDIDATE, registered=True)
-        if base == ANCHOR:
+    for label, report in parser_reports(programme_base):
+        if report["metadata"]["sources"]["before"]["commit"] == ANCHOR:
             require(report["metadata"] == receipt["metadata"], "different parser environment")
         lines.append(f"{label}  {compare.describe(report)}")
     count = sum(r["count"] for r in receipt["fingerprints"]["before"].values())
