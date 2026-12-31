@@ -60,16 +60,19 @@ def _is_wildcard_case(case_node: ast.AST) -> bool:
     )
 
 
+_BRANCHES = (ast.If, ast.While, ast.For, ast.AsyncFor, ast.ExceptHandler, ast.With, ast.AsyncWith, ast.IfExp)
+_EXPR_LEAVES = (ast.Name, ast.Constant)
+
+
 def cyclomatic(fn_node: ast.AST) -> int:
     """Compute iterative McCabe cyclomatic complexity for a function AST node."""
     cc = 1
     stack: list[ast.AST] = [fn_node]
     while stack:
         n = stack.pop()
-        if isinstance(
-            n,
-            (ast.If, ast.While, ast.For, ast.AsyncFor, ast.ExceptHandler, ast.With, ast.AsyncWith, ast.IfExp),
-        ):
+        if not n._fields or isinstance(n, _EXPR_LEAVES):
+            continue
+        if isinstance(n, _BRANCHES):
             cc += 1
         elif _MATCH_TYPE is not None and isinstance(n, _MATCH_TYPE):
             for case in n.cases:
@@ -98,6 +101,9 @@ def cognitive_and_nesting(fn_node: ast.AST) -> tuple[int, int]:
     while stack:
         kind, node, depth = stack.pop()
         if kind == "expr":
+            # Operators, contexts, names and constants cannot contain decisions.
+            if not node._fields or isinstance(node, _EXPR_LEAVES):
+                continue
             if isinstance(node, ast.IfExp):
                 score += 1 + depth
                 if depth + 1 > best_nest:

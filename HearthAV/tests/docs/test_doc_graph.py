@@ -17,6 +17,51 @@ from tools.arch.cache_store import CacheStore
 
 
 class PythonGraph(unittest.TestCase):
+    def test_reference_walk_preserves_import_context_and_alias_order(self):
+        src = """import importlib as il
+import builtins as bi
+from importlib import import_module as direct
+alias = il.import_module
+copy = alias
+read = getattr(bi, "__import__")
+def outer():
+    try:
+        if typing.TYPE_CHECKING:
+            import first
+    except ImportError:
+        import second
+    match value:
+        case True:
+            import third
+copy("first"); direct("second"); read("third")
+exec("from importlib import import_module as get; get('fourth')")
+runpy.run_path("entry.py")
+il.util.spec_from_file_location("example", "example.py")
+"""
+        tree = ast.parse(src)
+        sites, _ = graph._reference_sites(tree)
+        self.assertEqual(sites, [n for n in ast.walk(tree) if isinstance(
+            n, (ast.Import, ast.ImportFrom, ast.Assign, ast.Call))])
+        paths = {n + ".py" for n in ("first", "second", "third", "fourth", "entry", "example")}
+        refs = graph.references(tree, "module.py", paths, {})
+        self.assertEqual([(r["line"], r["kind"], r["target"]) for r in refs], [
+            (10, "type", "first.py"), (12, "deferred", "second.py"), (15, "deferred", "third.py"),
+            (16, "dynamic", "first.py"), (16, "dynamic", "second.py"), (16, "dynamic", "third.py"),
+            (17, "dynamic", "fourth.py"), (18, "runpy", "entry.py"), (19, "loader", "example.py"),
+        ])
+
+    def test_unrelated_assignments_and_calls_are_not_import_aliases(self):
+        src = """from importlib import import_module as get
+shadow = unrelated.import_module
+other = getattr(obj, "__import__")
+bound = container.get
+shadow("one"); other("one"); bound("one")
+print(get("two")); getattr(builtins, "__import__")("three")
+"""
+        refs = graph.references(ast.parse(src), "module.py", {"one.py", "two.py", "three.py"}, {})
+        # The outer call to getattr's result is visited before the nested get call.
+        self.assertEqual([r["target"] for r in refs], ["three.py", "two.py"])
+
     def test_warm_sibling_groups_follow_edition_order_and_destination_changes(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

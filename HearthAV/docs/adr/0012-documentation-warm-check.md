@@ -36,6 +36,14 @@ file, literal checker inputs and C trees. A missing checker, missing
 source or invalid reference fails the check. The different input set
 invalidates the old contract result without discarding unrelated data.
 
+On a fresh checkout, build the Python reference list and its parent
+links in one breadth-first traversal. Keep the same assignment order,
+same-line import order and lexical ancestry. Inspect simple importer
+aliases directly in the AST. Keep the existing text fallback for
+unusual loader expressions. The two complexity counters can stop at
+names, constants and fieldless nodes because none contain decisions.
+Run both cached and uncached comparisons against the checked-in graph.
+
 ## Consequences
 
 There is no persistent cache of a successful drift check. Every run
