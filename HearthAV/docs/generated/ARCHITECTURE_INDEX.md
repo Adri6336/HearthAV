@@ -24,7 +24,7 @@ When orienting in this repository, follow this strict authority order:
 | Metric | Measured Value |
 | :--- | :--- |
 | Classified Subsystems | **12** (0 unclassified files) |
-| Root Python Modules (non-test / test) | **175** (151,554 LOC) / **173** test suites |
+| Root Python Modules (non-test / test) | **175** (151,580 LOC) / **174** test suites |
 | Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (157,382 LOC across 222 `.rs` files) |
 | Systemd Units / Privileged-Cap Units | **27** total / **12** holding Linux capabilities |
 | eBPF Kernel Hooks / C `_Static_assert` Contracts | **116** `SEC(...)` hooks / **464** ABI static asserts |
@@ -39,7 +39,7 @@ When orienting in this repository, follow this strict authority order:
 | Python Root DSM (`PC` / `DL_DRH` / `DL_undir`) | **9.22%** / **0.6231** / **0.1348** |
 | Subsystem Python DSM (`PC` / max SCC / `Q` / upward edges) | **37.50%** / **1** / **0.4287** / **0** |
 | Rust Workspace DSM (`PC` / `DL_DRH` / `DL_undir`) | **11.98%** / **0.3438** / **0.5035** |
-| Python Complexity (`CogC > 50` / nest `>= 6` / params `> 7` / orphans) | **287** / **175** / **112** / **1** |
+| Python Complexity (`CogC > 50` / nest `>= 6` / params `> 7` / orphans) | **286** / **175** / **112** / **1** |
 | Rust Hygiene (`fn >= 300` / `unsafe` tokens / non-test `.unwrap(`) | **42** / **165** / **280** |
 | C11/eBPF & Shell LOC (`C/H` total / `> 2500` / `.sh` total / largest `.sh`) | **24,019** / **2** / **6,631** / **719** |
 | Privileged-Kernel TCB LOC (Py / Rust / C / Total) | **9,792** / **127,656** / **10,013** / **147,461** |

@@ -114,7 +114,7 @@ flowchart LR
 | [`bash_inspector.py`](../../src/hearthshell/bash_inspector.py) | 1665 | 3 | 16 | `FFI` | 18 | Opt-in clipboard checks for the graphical session. Never invoke a shell. |
 | [`bash_wayland.py`](../../src/hearthshell/bash_wayland.py) | 363 | 2 | 1 | — | 1 | Background clipboard access on a dedicated Wayland connection. |
 | [`hearthshell_actionable.py`](../../src/hearthshell/hearthshell_actionable.py) | 1704 | 5 | 1 | — | 1 | HearthShell Layer-2 Explanation Fidelity & Actionable Defense Engine (H13/H14). |
-| [`hearthshell_ast.py`](../../src/hearthshell/hearthshell_ast.py) | 635 | 3 | 0 | — | 0 | HearthShell Pillar A AST node definitions, bounds, and shared parse context. |
+| [`hearthshell_ast.py`](../../src/hearthshell/hearthshell_ast.py) | 635 | 3 | 0 | — | 1 | HearthShell Pillar A AST node definitions, bounds, and shared parse context. |
 | [`hearthshell_atlas.py`](../../src/hearthshell/hearthshell_atlas.py) | 973 | 9 | 0 | `FFI` | 2 | Zero-copy mmap CLI & binary capability atlas wrapper plus safe manpage parser. |
 | [`hearthshell_binary_explain.py`](../../src/hearthshell/hearthshell_binary_explain.py) | 996 | 6 | 4 | — | 2 | Deep zero-execution static binary, archive, and package explainer. |
 | [`hearthshell_cert.py`](../../src/hearthshell/hearthshell_cert.py) | 1030 | 5 | 2 | `subproc` | 4 | HearthShell Deterministic TLS Certificate & Transport Judgment Engine (H8). |
@@ -127,13 +127,13 @@ flowchart LR
 | [`hearthshell_deobf_expand.py`](../../src/hearthshell/hearthshell_deobf_expand.py) | 1416 | 2 | 3 | — | 0 | HearthShell Pillar B AST statement, word, parameter, array, and heredoc expansion mixin. |
 | [`hearthshell_detonate.py`](../../src/hearthshell/hearthshell_detonate.py) | 562 | 1 | 1 | — | 2 | Hardware-isolated MicroVM binary detonation harness & behavioral diff analyzer. |
 | [`hearthshell_dsl.py`](../../src/hearthshell/hearthshell_dsl.py) | 1033 | 4 | 2 | — | 1 | Deterministic static mini-language analyzers for embedded shell DSLs. |
-| [`hearthshell_gate.py`](../../src/hearthshell/hearthshell_gate.py) | 1492 | 2 | 1 | — | 3 | Deterministic, linear-time 4-stage CLI clipboard gate for HearthShell (H2b). |
-| [`hearthshell_gate_rules.py`](../../src/hearthshell/hearthshell_gate_rules.py) | 416 | 2 | 0 | — | 0 | Static lexicon tables, spoofing character maps, and O(n) regexes for HearthShell's CLI gate. |
+| [`hearthshell_gate.py`](../../src/hearthshell/hearthshell_gate.py) | 1494 | 2 | 1 | — | 4 | Deterministic, linear-time 4-stage CLI clipboard gate for HearthShell (H2b). |
+| [`hearthshell_gate_rules.py`](../../src/hearthshell/hearthshell_gate_rules.py) | 416 | 2 | 0 | — | 1 | Static lexicon tables, spoofing character maps, and O(n) regexes for HearthShell's CLI gate. |
 | [`hearthshell_killchain.py`](../../src/hearthshell/hearthshell_killchain.py) | 592 | 2 | 1 | — | 1 | HearthShell Layer-2 cross-step compound kill-chain correlator. |
 | [`hearthshell_lex.py`](../../src/hearthshell/hearthshell_lex.py) | 423 | 16 | 0 | `FFI` | 2 | C11 visual-spoofing checks and display escaping for the confined worker. |
 | [`hearthshell_local_context.py`](../../src/hearthshell/hearthshell_local_context.py) | 989 | 1 | 6 | — | 3 | Ring-1 read-only local context resolver for HearthShell v2. |
 | [`hearthshell_nlg.py`](../../src/hearthshell/hearthshell_nlg.py) | 624 | 2 | 5 | — | 0 | HearthRoom Stage 4: 100% Deterministic Symbolic Natural-Language Realizer. |
-| [`hearthshell_parser.py`](../../src/hearthshell/hearthshell_parser.py) | 1753 | 11 | 3 | — | 3 | Bounded POSIX and Bash parser, including terminal display and hidden text checks. |
+| [`hearthshell_parser.py`](../../src/hearthshell/hearthshell_parser.py) | 1757 | 11 | 3 | — | 4 | Bounded POSIX and Bash parser, including terminal display and hidden text checks. |
 | [`hearthshell_pdg.py`](../../src/hearthshell/hearthshell_pdg.py) | 1241 | 3 | 3 | — | 0 | HearthRoom Stage 2-3: Interprocedural Shell PDG, Flag Unifier & E-Graph Idiom Rewriter. |
 | [`hearthshell_polyglot_rules.py`](../../src/hearthshell/hearthshell_polyglot_rules.py) | 647 | 3 | 0 | — | 0 | Static catalogs, O(n) regexes, and pure awk/polyglot folding helpers for HearthShell. |
 | [`hearthshell_polyglot_rt.py`](../../src/hearthshell/hearthshell_polyglot_rt.py) | 1795 | 4 | 2 | — | 2 | HearthShell Layer-2 static polyglot runtime decoder, cloud/container escape, and supply-chain analyzer. |
@@ -152,7 +152,7 @@ flowchart LR
 | [`hearthshell_translate_rules.py`](../../src/hearthshell/hearthshell_translate_rules.py) | 1526 | 9 | 3 | — | 0 | HearthShell Pillar C effect constants, path/regex matchers, AST walkers, and effect IR model. |
 | [`hearthshell_translate_tools.py`](../../src/hearthshell/hearthshell_translate_tools.py) | 1747 | 2 | 4 | — | 0 | HearthShell Pillar C proxy/wrapper, build tool, interpreter, file-write, and container lowerers. |
 | [`hearthshell_url_policy.py`](../../src/hearthshell/hearthshell_url_policy.py) | 545 | 5 | 2 | — | 3 | HearthShell offline URL provenance classification rules (`P0`-`P2`). |
-| [`hearthshell_words.py`](../../src/hearthshell/hearthshell_words.py) | 1154 | 3 | 1 | — | 0 | HearthShell Pillar A Bash word decomposition, quoting, ANSI-C, and expansion scanners. |
+| [`hearthshell_words.py`](../../src/hearthshell/hearthshell_words.py) | 1174 | 3 | 1 | — | 1 | HearthShell Pillar A Bash word decomposition, quoting, ANSI-C, and expansion scanners. |
 
 ## 4. Packaging, Release Signing, Installers & VM QA (`build_release_qa`)
 

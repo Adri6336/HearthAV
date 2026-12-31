@@ -393,6 +393,9 @@ def _line_starts_known_cmd_for_dash_fix(line: str) -> bool:
     return bool(m and _is_known_command(m.group(1)))
 
 
+_SMART_QUOTES = frozenset(map(chr, SMART_QUOTE_TRANS))
+
+
 def normalize_broken_paste(text: str) -> tuple[str, list[str]]:
     """Produce a normalized analysis view of broken/formatted pastes in strict O(n) time."""
     notes: set[str] = set()
@@ -402,12 +405,11 @@ def normalize_broken_paste(text: str) -> tuple[str, list[str]]:
         if cur.startswith("\ufeff"):
             cur = cur[1:]
             notes.add("stripped_bom")
-        if any(ch in UNICODE_SPACES for ch in cur):
+        if not UNICODE_SPACES.isdisjoint(cur):
             cur = "".join(" " if ch in UNICODE_SPACES else ch for ch in cur)
             notes.add("normalized_unicode_space")
-        translated = cur.translate(SMART_QUOTE_TRANS)
-        if translated != cur:
-            cur = translated
+        if not _SMART_QUOTES.isdisjoint(cur):
+            cur = cur.translate(SMART_QUOTE_TRANS)
             notes.add("normalized_smart_quotes")
     if "\\\n" in cur:
         cur = cur.replace("\\\n", "")

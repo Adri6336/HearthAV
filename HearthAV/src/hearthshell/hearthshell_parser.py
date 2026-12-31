@@ -68,6 +68,7 @@ from hearthshell_words import (
     _scan_backtick,
     _scan_balanced_brace,
     _scan_balanced_paren,
+    _scan_single_quotes,
     _strip_heredoc_delim_quotes,
     _try_parse_brace_expansion,
     decode_ansi_c,
@@ -86,6 +87,11 @@ class _Token:
     offset: int
     line: int
     preceded_by_space: bool
+
+
+# Every separator, operator and introducer handled by the WORD loop. A
+# comment marker is special only before a word begins.
+_WORD_STOP_RE = re.compile(r"""[ \t\n;&|()<>\\'"$`]""")
 
 
 class _BashLexer:
@@ -256,12 +262,7 @@ class _BashLexer:
                 self.pos += 2
                 continue
             if c == "'":
-                end_q = self.src.find("'", self.pos + 1)
-                if end_q == -1:
-                    self.ctx.add_anomaly("UNCLOSED_SINGLE_QUOTE")
-                    self.pos = self.n
-                else:
-                    self.pos = end_q + 1
+                self.pos = _scan_single_quotes(self.src, self.pos, self.ctx)
                 continue
             if c == '"':
                 self.pos += 1
@@ -355,7 +356,10 @@ class _BashLexer:
                 end_bt, _, bt_closed = _scan_backtick(self.src, self.pos, False, self.ctx)
                 self.pos = end_bt + 1 if bt_closed else self.n
                 continue
-            self.pos += 1
+            # The current character was ordinary (possibly a literal $).
+            # Skip a span only up to the next lexer decision.
+            stop = _WORD_STOP_RE.search(self.src, self.pos + 1)
+            self.pos = stop.start() if stop else self.n
 
         val = self.src[start : self.pos]
         self.line += val.count("\n")

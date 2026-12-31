@@ -4167,11 +4167,11 @@
       "c_total_loc": 24019,
       "largest_sh_loc": 719,
       "py_deep_nest_fns_ge_6": 175,
-      "py_high_cog_fns_gt_50": 287,
+      "py_high_cog_fns_gt_50": 286,
       "py_high_param_fns_gt_7": 112,
       "py_high_total_cog_modules": 93,
       "py_orphan_modules": 1,
-      "py_untested_modules": 30,
+      "py_untested_modules": 27,
       "rust_long_fns_ge_300": 42,
       "rust_nontest_unwrap_tokens": 280,
       "rust_unsafe_tokens": 165,
@@ -4435,9 +4435,9 @@
         },
         "service-sandboxed": {
           "c_loc": 4791,
-          "py_loc": 62836,
+          "py_loc": 62862,
           "rust_loc": 0,
-          "total_loc": 67627
+          "total_loc": 67653
         },
         "unprivileged-user": {
           "c_loc": 3201,
@@ -5270,7 +5270,7 @@
       "pub_fn_total": 2242
     },
     "python_modules": 175,
-    "python_tests": 173,
+    "python_tests": 174,
     "rust_docstrings": {
       "pub_doc": 1311,
       "pub_total": 2330,
@@ -10137,7 +10137,9 @@
       "runtime_paths": [],
       "so_targets": [],
       "summary": "HearthShell Pillar A AST node definitions, bounds, and shared parse context.",
-      "tests": [],
+      "tests": [
+        "tests/hearthshell/test_hearthshell_literal_spans.py"
+      ],
       "total_cc": 65,
       "total_cog_c": 35,
       "uses_ctypes": false,
@@ -11363,8 +11365,8 @@
           "qualname": "_extract_first_shell_word"
         },
         {
-          "end_line": 1412,
-          "line": 1358,
+          "end_line": 1414,
+          "line": 1360,
           "max_nesting": 5,
           "name": "_scan_filtered_lines",
           "qualname": "_scan_filtered_lines"
@@ -11377,8 +11379,8 @@
         {
           "cc": 71,
           "cog_c": 97,
-          "end_line": 867,
-          "line": 775,
+          "end_line": 869,
+          "line": 777,
           "loc": 93,
           "max_nesting": 4,
           "name": "_line_matches_bash",
@@ -11387,8 +11389,8 @@
         {
           "cc": 72,
           "cog_c": 79,
-          "end_line": 1275,
-          "line": 1204,
+          "end_line": 1277,
+          "line": 1206,
           "loc": 72,
           "max_nesting": 3,
           "name": "_check_config_and_log_vetoes",
@@ -11397,8 +11399,8 @@
         {
           "cc": 44,
           "cog_c": 72,
-          "end_line": 626,
-          "line": 575,
+          "end_line": 628,
+          "line": 577,
           "loc": 52,
           "max_nesting": 4,
           "name": "_line_matches_powershell",
@@ -11407,8 +11409,8 @@
         {
           "cc": 24,
           "cog_c": 55,
-          "end_line": 1412,
-          "line": 1358,
+          "end_line": 1414,
+          "line": 1360,
           "loc": 55,
           "max_nesting": 5,
           "name": "_scan_filtered_lines",
@@ -11417,8 +11419,8 @@
         {
           "cc": 59,
           "cog_c": 53,
-          "end_line": 722,
-          "line": 665,
+          "end_line": 724,
+          "line": 667,
           "loc": 58,
           "max_nesting": 2,
           "name": "_ambiguous_has_cli_args",
@@ -11433,16 +11435,6 @@
           "max_nesting": 5,
           "name": "_extract_first_shell_word",
           "qualname": "_extract_first_shell_word"
-        },
-        {
-          "cc": 44,
-          "cog_c": 51,
-          "end_line": 451,
-          "line": 396,
-          "loc": 56,
-          "max_nesting": 4,
-          "name": "normalize_broken_paste",
-          "qualname": "normalize_broken_paste"
         }
       ],
       "high_param_fns": [],
@@ -11453,7 +11445,7 @@
       "imports": [
         "hearthshell_gate_rules"
       ],
-      "loc": 1492,
+      "loc": 1494,
       "long_functions": [],
       "max_cog_c": 97,
       "max_nesting": 5,
@@ -11468,10 +11460,11 @@
       "tests": [
         "tests/hearthshell/test_hearthshell_audit_regressions.py",
         "tests/hearthshell/test_hearthshell_gate.py",
-        "tests/hearthshell/test_hearthshell_h21_hardening.py"
+        "tests/hearthshell/test_hearthshell_h21_hardening.py",
+        "tests/hearthshell/test_hearthshell_literal_spans.py"
       ],
-      "total_cc": 791,
-      "total_cog_c": 1008,
+      "total_cc": 790,
+      "total_cog_c": 1006,
       "uses_ctypes": false,
       "uses_subprocess": false
     },
@@ -11499,7 +11492,9 @@
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Static lexicon tables, spoofing character maps, and O(n) regexes for HearthShell's CLI gate.",
-      "tests": [],
+      "tests": [
+        "tests/hearthshell/test_hearthshell_literal_spans.py"
+      ],
       "total_cc": 0,
       "total_cog_c": 0,
       "uses_ctypes": false,
@@ -11792,36 +11787,36 @@
     "hearthshell_parser": {
       "deep_nest_fns": [
         {
-          "end_line": 737,
-          "line": 628,
+          "end_line": 741,
+          "line": 632,
           "max_nesting": 7,
           "name": "_parse_simple_command",
           "qualname": "_BashParser._parse_simple_command"
         },
         {
-          "end_line": 369,
-          "line": 170,
+          "end_line": 373,
+          "line": 176,
           "max_nesting": 6,
           "name": "_read_next_token",
           "qualname": "_BashLexer._read_next_token"
         },
         {
-          "end_line": 1457,
-          "line": 1292,
+          "end_line": 1461,
+          "line": 1296,
           "max_nesting": 6,
           "name": "simulate_virtual_terminal",
           "qualname": "simulate_virtual_terminal"
         },
         {
-          "end_line": 1090,
-          "line": 1009,
+          "end_line": 1094,
+          "line": 1013,
           "max_nesting": 5,
           "name": "_parse_cond_expr",
           "qualname": "_BashParser._parse_cond_expr"
         },
         {
-          "end_line": 1286,
-          "line": 1219,
+          "end_line": 1290,
+          "line": 1223,
           "max_nesting": 5,
           "name": "_sgr_updates_conceal",
           "qualname": "_sgr_updates_conceal"
@@ -11833,10 +11828,10 @@
       "high_cog_fns": [
         {
           "cc": 87,
-          "cog_c": 216,
-          "end_line": 369,
-          "line": 170,
-          "loc": 200,
+          "cog_c": 214,
+          "end_line": 373,
+          "line": 176,
+          "loc": 198,
           "max_nesting": 6,
           "name": "_read_next_token",
           "qualname": "_BashLexer._read_next_token"
@@ -11844,8 +11839,8 @@
         {
           "cc": 76,
           "cog_c": 106,
-          "end_line": 1457,
-          "line": 1292,
+          "end_line": 1461,
+          "line": 1296,
           "loc": 166,
           "max_nesting": 6,
           "name": "simulate_virtual_terminal",
@@ -11854,8 +11849,8 @@
         {
           "cc": 32,
           "cog_c": 80,
-          "end_line": 737,
-          "line": 628,
+          "end_line": 741,
+          "line": 632,
           "loc": 110,
           "max_nesting": 7,
           "name": "_parse_simple_command",
@@ -11864,8 +11859,8 @@
         {
           "cc": 33,
           "cog_c": 72,
-          "end_line": 1530,
-          "line": 1465,
+          "end_line": 1534,
+          "line": 1469,
           "loc": 66,
           "max_nesting": 4,
           "name": "_iter_simple_commands",
@@ -11874,8 +11869,8 @@
         {
           "cc": 32,
           "cog_c": 58,
-          "end_line": 1286,
-          "line": 1219,
+          "end_line": 1290,
+          "line": 1223,
           "loc": 68,
           "max_nesting": 5,
           "name": "_sgr_updates_conceal",
@@ -11884,8 +11879,8 @@
         {
           "cc": 47,
           "cog_c": 57,
-          "end_line": 1753,
-          "line": 1608,
+          "end_line": 1757,
+          "line": 1612,
           "loc": 146,
           "max_nesting": 3,
           "name": "analyze_pillar_a",
@@ -11894,8 +11889,8 @@
         {
           "cc": 27,
           "cog_c": 53,
-          "end_line": 1090,
-          "line": 1009,
+          "end_line": 1094,
+          "line": 1013,
           "loc": 82,
           "max_nesting": 5,
           "name": "_parse_cond_expr",
@@ -11921,9 +11916,9 @@
         "hearthshell_lex",
         "hearthshell_words"
       ],
-      "loc": 1753,
+      "loc": 1757,
       "long_functions": [],
-      "max_cog_c": 216,
+      "max_cog_c": 214,
       "max_nesting": 7,
       "name": "hearthshell_parser",
       "path": "HearthAV/src/hearthshell/hearthshell_parser.py",
@@ -11936,10 +11931,11 @@
       "tests": [
         "tests/hearthshell/test_audit_static_shell.py",
         "tests/hearthshell/test_hearthshell_audit_regressions.py",
-        "tests/hearthshell/test_hearthshell_h21_hardening.py"
+        "tests/hearthshell/test_hearthshell_h21_hardening.py",
+        "tests/hearthshell/test_hearthshell_literal_spans.py"
       ],
       "total_cc": 604,
-      "total_cog_c": 1019,
+      "total_cog_c": 1017,
       "uses_ctypes": false,
       "uses_subprocess": false
     },
@@ -13658,8 +13654,8 @@
           "qualname": "_decompose_double_quoted_parts"
         },
         {
-          "end_line": 1153,
-          "line": 908,
+          "end_line": 1173,
+          "line": 932,
           "max_nesting": 6,
           "name": "_decompose_word",
           "qualname": "_decompose_word"
@@ -13673,15 +13669,15 @@
         }
       ],
       "ffi_mode": "none",
-      "function_count": 18,
+      "function_count": 20,
       "has_typed_ffi": false,
       "high_cog_fns": [
         {
-          "cc": 111,
-          "cog_c": 300,
-          "end_line": 1153,
-          "line": 908,
-          "loc": 246,
+          "cc": 112,
+          "cog_c": 299,
+          "end_line": 1173,
+          "line": 932,
+          "loc": 242,
           "max_nesting": 6,
           "name": "_decompose_word",
           "qualname": "_decompose_word"
@@ -13736,9 +13732,9 @@
       "imports": [
         "hearthshell_ast"
       ],
-      "loc": 1154,
+      "loc": 1174,
       "long_functions": [],
-      "max_cog_c": 300,
+      "max_cog_c": 299,
       "max_nesting": 7,
       "name": "hearthshell_words",
       "path": "HearthAV/src/hearthshell/hearthshell_words.py",
@@ -13748,9 +13744,11 @@
       "runtime_paths": [],
       "so_targets": [],
       "summary": "HearthShell Pillar A Bash word decomposition, quoting, ANSI-C, and expansion scanners.",
-      "tests": [],
-      "total_cc": 481,
-      "total_cog_c": 1001,
+      "tests": [
+        "tests/hearthshell/test_hearthshell_literal_spans.py"
+      ],
+      "total_cc": 492,
+      "total_cog_c": 1008,
       "uses_ctypes": false,
       "uses_subprocess": false
     },
@@ -25222,6 +25220,37 @@
           "kind": "deferred",
           "line": 325,
           "target": "src/hearthshell/hearthshell_parser.py"
+        }
+      ],
+      "role": "test"
+    },
+    "tests/hearthshell/test_hearthshell_literal_spans.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 10,
+          "target": "src/hearthshell/hearthshell_ast.py"
+        },
+        {
+          "kind": "module",
+          "line": 11,
+          "target": "src/hearthshell/hearthshell_gate.py"
+        },
+        {
+          "kind": "module",
+          "line": 12,
+          "target": "src/hearthshell/hearthshell_gate_rules.py"
+        },
+        {
+          "kind": "module",
+          "line": 13,
+          "target": "src/hearthshell/hearthshell_parser.py"
+        },
+        {
+          "kind": "module",
+          "line": 14,
+          "target": "src/hearthshell/hearthshell_words.py"
         }
       ],
       "role": "test"

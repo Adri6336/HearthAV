@@ -180,12 +180,10 @@
       "hearthprobe_binary_defs.py",
       "hearthprobe_binary_elf.py",
       "hearthprobe_polyglot.py",
-      "hearthshell_ast.py",
       "hearthshell_deobf_builtins.py",
       "hearthshell_deobf_cmds.py",
       "hearthshell_deobf_env.py",
       "hearthshell_deobf_expand.py",
-      "hearthshell_gate_rules.py",
       "hearthshell_nlg.py",
       "hearthshell_pdg.py",
       "hearthshell_polyglot_rules.py",
@@ -195,7 +193,6 @@
       "hearthshell_translate_net.py",
       "hearthshell_translate_rules.py",
       "hearthshell_translate_tools.py",
-      "hearthshell_words.py",
       "setup_deb.py"
     ],
     "max_privileged_kernel_loc": 147463,
@@ -455,8 +452,8 @@
   "research_programs": [
     {
       "dir": "research/hearthproof_v1",
-      "name": "HearthProof v1 · C0 and H1",
-      "notes": "Research branch only. Frozen proof, policy and audit cases, H5a replication and an opt-in build-time gate for two abstract Lean obligations. No endpoint proof or audit credit.",
+      "name": "HearthProof v1 · C0 and C1",
+      "notes": "Research branch only. H1 proof gate, bounded H2 policy checks and H5a replication with historical S0, S1 and scanner comparisons. No endpoint proof or audit credit.",
       "report": "research/hearthproof_v1/README.md",
       "status": "candidate",
       "target_subsystems": [
@@ -465,8 +462,8 @@
     },
     {
       "dir": "research/unified_threat_detection_v1",
-      "name": "Unified Threat Detection v1 · C0",
-      "notes": "Read-only eight-plane transfer baseline and independent reserve commitments on 68b4324a. A3-DIV-001 reproduced. H8–H14 remain proposed.",
+      "name": "Unified Threat Detection v1 · C0 and C1",
+      "notes": "Eight-plane transfer baseline and public H8 and H9 adapter checks with historical S0, S1 and scanner comparisons. A3-DIV-001 remains open. No unseen or deployment claim. H10–H14 remain proposed.",
       "report": "research/unified_threat_detection_v1/README.md",
       "status": "candidate",
       "target_subsystems": [
@@ -1180,7 +1177,6 @@
       "hearthshell_gate.py:_line_matches_bash": 97,
       "hearthshell_gate.py:_line_matches_powershell": 72,
       "hearthshell_gate.py:_scan_filtered_lines": 55,
-      "hearthshell_gate.py:normalize_broken_paste": 51,
       "hearthshell_killchain.py:_extract_signals_from_commands": 172,
       "hearthshell_killchain.py:_extract_signals_from_effects": 105,
       "hearthshell_local_context.py:_extract_invoked_local_targets": 73,
@@ -1188,7 +1184,7 @@
       "hearthshell_local_context.py:read_local_manpage_summary": 54,
       "hearthshell_local_context.py:resolve_command_path": 80,
       "hearthshell_nlg.py:_realize_single_node": 105,
-      "hearthshell_parser.py:_BashLexer._read_next_token": 216,
+      "hearthshell_parser.py:_BashLexer._read_next_token": 214,
       "hearthshell_parser.py:_BashParser._parse_cond_expr": 53,
       "hearthshell_parser.py:_BashParser._parse_simple_command": 80,
       "hearthshell_parser.py:_iter_simple_commands": 72,
@@ -1257,7 +1253,7 @@
       "hearthshell_translate_tools.py:_ToolsAndExecMixin._lower_package_manager": 98,
       "hearthshell_translate_tools.py:_ToolsAndExecMixin._lower_proxy_exec_wrapper": 147,
       "hearthshell_words.py:_decompose_double_quoted_parts": 103,
-      "hearthshell_words.py:_decompose_word": 300,
+      "hearthshell_words.py:_decompose_word": 299,
       "hearthshell_words.py:_parse_param_expansion": 55,
       "hearthshell_words.py:_scan_arith_embedded_substs": 75,
       "hearthshell_words.py:_scan_balanced_paren": 212,

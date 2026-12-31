@@ -902,14 +902,39 @@ def _scan_bracket_part(
     return None, i + 1, rbracket_exhausted
 
 
-_WORD_SPECIAL_RE = re.compile(r"""[\\'"$`<>=*?\[{]""")
+def _scan_single_quotes(
+    src: str, pos: int, ctx: _ParseContext, parts: list[Any] | None = None
+) -> int:
+    """Consume adjacent quotes, preserving every part, even an empty or unclosed one."""
+    n = len(src)
+    while pos < n and src[pos] == "'":
+        end = src.find("'", pos + 1)
+        if end == -1:
+            ctx.add_anomaly("UNCLOSED_SINGLE_QUOTE")
+            end = n
+        if parts is not None:
+            parts.append(SingleQuotedPart(src[pos + 1 : end]))
+        pos = end + 1
+    return min(n, pos)
+
+
+_WORD_SPECIAL_RE = re.compile(r"""[\\'"$`<>=*?\[]""")
+_WORD_WITH_BRACES_RE = re.compile(_WORD_SPECIAL_RE.pattern + r"|\{")
+
+
+def _word_markers(raw: str) -> re.Pattern[str]:
+    """Only a closed list or range could require the full brace scanner."""
+    if "{" in raw and "}" in raw and ("," in raw or ".." in raw):
+        return _WORD_WITH_BRACES_RE
+    return _WORD_SPECIAL_RE
 
 
 def _decompose_word(raw: str, depth: int, ctx: _ParseContext) -> Word:
     """Decompose a raw Bash word into typed WordPart nodes."""
-    if not raw:
+    if not raw or ctx.budget_exceeded:
         return Word(raw=raw, parts=[])
-    if not ctx.budget_exceeded and _WORD_SPECIAL_RE.search(raw) is None:
+    markers = _word_markers(raw)
+    if markers.search(raw) is None:
         return Word(raw=raw, parts=[LiteralPart(raw)])
     parts: list[Any] = []
     lit: list[str] = []
@@ -935,14 +960,7 @@ def _decompose_word(raw: str, depth: int, ctx: _ParseContext) -> Word:
             continue
         if ch == "'":
             flush_lit()
-            end_q = raw.find("'", i + 1)
-            if end_q == -1:
-                ctx.add_anomaly("UNCLOSED_SINGLE_QUOTE")
-                parts.append(SingleQuotedPart(raw[i + 1 :]))
-                i = n
-            else:
-                parts.append(SingleQuotedPart(raw[i + 1 : end_q]))
-                i = end_q + 1
+            i = _scan_single_quotes(raw, i, ctx, parts)
             continue
         if ch == '"':
             flush_lit()
@@ -1122,7 +1140,7 @@ def _decompose_word(raw: str, depth: int, ctx: _ParseContext) -> Word:
             parts.append(CmdSubstPart(raw=raw_bt, style="backtick", body_ast=child_ast))
             i = close_i + 1 if closed else n
             continue
-        if ch == "{":
+        if ch == "{" and markers is _WORD_WITH_BRACES_RE:
             bpart, i, valid_braces = _scan_brace_part(raw, i, valid_braces)
             if bpart is not None:
                 flush_lit()
@@ -1146,8 +1164,10 @@ def _decompose_word(raw: str, depth: int, ctx: _ParseContext) -> Word:
             else:
                 lit.append(ch)
             continue
-        lit.append(ch)
-        i += 1
+        stop = markers.search(raw, i + 1)
+        end = stop.start() if stop else n
+        lit.append(raw[i:end])
+        i = end
 
     flush_lit()
     return Word(raw=raw, parts=parts)
