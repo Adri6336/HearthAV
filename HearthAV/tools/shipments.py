@@ -78,7 +78,7 @@ def audit_shipments(sources, shipments):
             missing = editions.keys() - shipments.get(target, {}).keys()
             # check_manual_memory is desktop-only. The staged scanner import test
             # also exercises offline probe loading without this module or guard.
-            if (Path(path).name, Path(target).name, ref["kind"]) == ("scanner.py", "scan_preflight.py", "deferred"):
+            if (os.path.basename(path), os.path.basename(target), ref["kind"]) == ("scanner.py", "scan_preflight.py", "deferred"):
                 missing -= {"offline", "rescue"}
             if missing:
                 raise ValueError(f"{path}:{ref['line']}: {target} missing from {sorted(missing)}")

@@ -12,6 +12,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import _paths  # noqa: F401
@@ -260,6 +261,30 @@ class TestDirectedDRHAndUpwardStrata(unittest.TestCase):
 
 
 class TestCacheSecurityAndParity(unittest.TestCase):
+    def test_short_regular_reads_include_the_entire_source(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "source.py"
+            data = b"fixture input\n"
+            path.write_bytes(data)
+            read = os.read
+            with patch.object(os, "read", side_effect=lambda fd, size: read(fd, min(size, 3))):
+                self.assertEqual(read_and_hash(path), (data, len(data), hashlib.sha256(data).hexdigest()))
+
+    def test_fifo_is_rejected_before_reading_or_waiting_for_a_writer(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fifo = Path(tmp) / "input"
+            os.mkfifo(fifo)
+            real_open = os.open
+
+            def checked_open(path, flags):
+                self.assertTrue(flags & os.O_NONBLOCK)
+                return real_open(path, flags)
+
+            with patch.object(os, "open", side_effect=checked_open):
+                self.assertTrue(CacheStore(fifo, ANALYZER_VERSION).dropped)
+                with self.assertRaisesRegex(OSError, "Not a regular file"):
+                    read_and_hash(fifo)
+
     def test_same_mtime_same_size_tamper_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             tdir = Path(tmp)

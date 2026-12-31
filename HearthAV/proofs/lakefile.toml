@@ -1,0 +1,11 @@
+name = "hearthproof"
+version = "0.1.0"
+defaultTargets = ["solutions"]
+
+[[lean_lib]]
+name = "specs"
+roots = ["specs.H1.Challenge"]
+
+[[lean_lib]]
+name = "solutions"
+roots = ["solutions.H1.Main"]

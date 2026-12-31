@@ -179,11 +179,11 @@ if SESSION:
     EXEC.update({SESSION_COMMAND, SESSION_PYTHON})
     LINKS[f"{SESSION_DIR}/bin/python{_PY_VERSION}"] = "python3"
 if LSM or SESSION or SYSTEM_PYTHON:
-    # Only the version-pinned editions ship checked-hash bytecode. Each
-    # entry is independently authenticated along with the source file.
+    # Version-pinned editions cache scanner and immune imports. The isolated
+    # shell worker preloads authenticated sources with bytecode writes disabled.
     for module in ("scanner", "scan_files", "scan_preflight", "inspection", "mountpolicy", "events", "decisions",
                    "ledger", "preservation", "intake_policy", "vault", "notify", "preferences_store", "preferences",
-                   *SHELL_MODULES, *IMMUNE_MODULES):
+                   *IMMUNE_MODULES):
         BYTECODE[f"{LIB}/__pycache__/{module}.{_PY_TAG}.pyc"] = f"{LIB}/{module}.py"
     SOURCES.update({cache: SOURCES[src] for cache, src in BYTECODE.items()})
 if LSM:

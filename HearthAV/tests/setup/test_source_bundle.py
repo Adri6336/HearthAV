@@ -304,3 +304,24 @@ class SourceBundle(unittest.TestCase):
         self.assertIn("audit_lab", check_source)
         self.assertTrue((ROOT / "tools/hearthaudit.py").is_file())
         self.assertTrue((ROOT / "tools/audit_lab/catalog.json").is_file())
+
+    def test_source_check_stages_only_required_inputs_outside_the_bundle(self):
+        import runpy
+
+        checker = runpy.run_path(str(ROOT / "packaging/check-source.py"))
+        scratch = self.home / "test-checkout"
+        work = scratch / "HearthAV"
+        work.mkdir(parents=True)
+        checker["_stage_test_inputs"](work)
+        expected = {
+            "HearthAV/docs/subsystems.json",
+            "research/old/offline_boot/blue/hearthboot_crossview.py",
+            "research/offline_rescue_v2/corpus/rescue_v2_corpus.json",
+        }
+        staged = {p.relative_to(scratch).as_posix() for p in scratch.rglob("*") if p.is_file()}
+        self.assertEqual(staged, expected)
+        with zipfile.ZipFile(self.bundle) as bundle:
+            packaged = {Path(path).name for path in bundle.namelist()}
+        for relative in expected:
+            self.assertEqual((scratch / relative).read_bytes(), (ROOT.parent / relative).read_bytes())
+            self.assertNotIn(Path(relative).name, packaged)

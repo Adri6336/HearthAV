@@ -114,7 +114,7 @@ flowchart LR
 | [`bash_inspector.py`](../../src/hearthshell/bash_inspector.py) | 1665 | 3 | 16 | `FFI` | 18 | Opt-in clipboard checks for the graphical session. Never invoke a shell. |
 | [`bash_wayland.py`](../../src/hearthshell/bash_wayland.py) | 363 | 2 | 1 | — | 1 | Background clipboard access on a dedicated Wayland connection. |
 | [`hearthshell_actionable.py`](../../src/hearthshell/hearthshell_actionable.py) | 1704 | 5 | 1 | — | 1 | HearthShell Layer-2 Explanation Fidelity & Actionable Defense Engine (H13/H14). |
-| [`hearthshell_ast.py`](../../src/hearthshell/hearthshell_ast.py) | 635 | 3 | 0 | — | 0 | HearthShell Pillar A AST node definitions, bounds, and shared parse context. |
+| [`hearthshell_ast.py`](../../src/hearthshell/hearthshell_ast.py) | 635 | 3 | 0 | — | 1 | HearthShell Pillar A AST node definitions, bounds, and shared parse context. |
 | [`hearthshell_atlas.py`](../../src/hearthshell/hearthshell_atlas.py) | 973 | 9 | 0 | `FFI` | 2 | Zero-copy mmap CLI & binary capability atlas wrapper plus safe manpage parser. |
 | [`hearthshell_binary_explain.py`](../../src/hearthshell/hearthshell_binary_explain.py) | 996 | 6 | 4 | — | 2 | Deep zero-execution static binary, archive, and package explainer. |
 | [`hearthshell_cert.py`](../../src/hearthshell/hearthshell_cert.py) | 1030 | 5 | 2 | `subproc` | 4 | HearthShell Deterministic TLS Certificate & Transport Judgment Engine (H8). |
@@ -127,13 +127,13 @@ flowchart LR
 | [`hearthshell_deobf_expand.py`](../../src/hearthshell/hearthshell_deobf_expand.py) | 1416 | 2 | 3 | — | 0 | HearthShell Pillar B AST statement, word, parameter, array, and heredoc expansion mixin. |
 | [`hearthshell_detonate.py`](../../src/hearthshell/hearthshell_detonate.py) | 562 | 1 | 1 | — | 2 | Hardware-isolated MicroVM binary detonation harness & behavioral diff analyzer. |
 | [`hearthshell_dsl.py`](../../src/hearthshell/hearthshell_dsl.py) | 1033 | 4 | 2 | — | 1 | Deterministic static mini-language analyzers for embedded shell DSLs. |
-| [`hearthshell_gate.py`](../../src/hearthshell/hearthshell_gate.py) | 1492 | 2 | 1 | — | 3 | Deterministic, linear-time 4-stage CLI clipboard gate for HearthShell (H2b). |
-| [`hearthshell_gate_rules.py`](../../src/hearthshell/hearthshell_gate_rules.py) | 416 | 2 | 0 | — | 0 | Static lexicon tables, spoofing character maps, and O(n) regexes for HearthShell's CLI gate. |
+| [`hearthshell_gate.py`](../../src/hearthshell/hearthshell_gate.py) | 1536 | 2 | 1 | — | 4 | Deterministic, linear-time 4-stage CLI clipboard gate for HearthShell (H2b). |
+| [`hearthshell_gate_rules.py`](../../src/hearthshell/hearthshell_gate_rules.py) | 416 | 2 | 0 | — | 1 | Static lexicon tables, spoofing character maps, and O(n) regexes for HearthShell's CLI gate. |
 | [`hearthshell_killchain.py`](../../src/hearthshell/hearthshell_killchain.py) | 592 | 2 | 1 | — | 1 | HearthShell Layer-2 cross-step compound kill-chain correlator. |
 | [`hearthshell_lex.py`](../../src/hearthshell/hearthshell_lex.py) | 423 | 16 | 0 | `FFI` | 2 | C11 visual-spoofing checks and display escaping for the confined worker. |
 | [`hearthshell_local_context.py`](../../src/hearthshell/hearthshell_local_context.py) | 989 | 1 | 6 | — | 3 | Ring-1 read-only local context resolver for HearthShell v2. |
 | [`hearthshell_nlg.py`](../../src/hearthshell/hearthshell_nlg.py) | 624 | 2 | 5 | — | 0 | HearthRoom Stage 4: 100% Deterministic Symbolic Natural-Language Realizer. |
-| [`hearthshell_parser.py`](../../src/hearthshell/hearthshell_parser.py) | 1753 | 11 | 3 | — | 3 | Bounded POSIX and Bash parser, including terminal display and hidden text checks. |
+| [`hearthshell_parser.py`](../../src/hearthshell/hearthshell_parser.py) | 1757 | 11 | 3 | — | 4 | Bounded POSIX and Bash parser, including terminal display and hidden text checks. |
 | [`hearthshell_pdg.py`](../../src/hearthshell/hearthshell_pdg.py) | 1241 | 3 | 3 | — | 0 | HearthRoom Stage 2-3: Interprocedural Shell PDG, Flag Unifier & E-Graph Idiom Rewriter. |
 | [`hearthshell_polyglot_rules.py`](../../src/hearthshell/hearthshell_polyglot_rules.py) | 647 | 3 | 0 | — | 0 | Static catalogs, O(n) regexes, and pure awk/polyglot folding helpers for HearthShell. |
 | [`hearthshell_polyglot_rt.py`](../../src/hearthshell/hearthshell_polyglot_rt.py) | 1795 | 4 | 2 | — | 2 | HearthShell Layer-2 static polyglot runtime decoder, cloud/container escape, and supply-chain analyzer. |
@@ -152,13 +152,13 @@ flowchart LR
 | [`hearthshell_translate_rules.py`](../../src/hearthshell/hearthshell_translate_rules.py) | 1526 | 9 | 3 | — | 0 | HearthShell Pillar C effect constants, path/regex matchers, AST walkers, and effect IR model. |
 | [`hearthshell_translate_tools.py`](../../src/hearthshell/hearthshell_translate_tools.py) | 1747 | 2 | 4 | — | 0 | HearthShell Pillar C proxy/wrapper, build tool, interpreter, file-write, and container lowerers. |
 | [`hearthshell_url_policy.py`](../../src/hearthshell/hearthshell_url_policy.py) | 545 | 5 | 2 | — | 3 | HearthShell offline URL provenance classification rules (`P0`-`P2`). |
-| [`hearthshell_words.py`](../../src/hearthshell/hearthshell_words.py) | 1154 | 3 | 1 | — | 0 | HearthShell Pillar A Bash word decomposition, quoting, ANSI-C, and expansion scanners. |
+| [`hearthshell_words.py`](../../src/hearthshell/hearthshell_words.py) | 1187 | 3 | 1 | — | 1 | HearthShell Pillar A Bash word decomposition, quoting, ANSI-C, and expansion scanners. |
 
 ## 4. Packaging, Release Signing, Installers & VM QA (`build_release_qa`)
 
 - **Privilege Tier:** `build-release`
-- **Purpose:** Hermetic verification harness, unprivileged Debian/portable/single-file builders, Ed25519/OpenSSL release signing, and VM/QA automation.
-- **Subdirectories:** [`HearthAV/contracts`](../../contracts), [`HearthAV/packaging/installer`](../../packaging/installer), [`HearthAV/tests/qa`](../../tests/qa), [`HearthAV/tests/vm`](../../tests/vm), [`HearthAV/tools`](../../tools)
+- **Purpose:** Hermetic verification harness, unprivileged Debian/portable/single-file builders, Ed25519/OpenSSL release signing, VM/QA automation and the opt-in HearthProof gate (tools/hearthproof.py).
+- **Subdirectories:** [`HearthAV/contracts`](../../contracts), [`HearthAV/packaging/installer`](../../packaging/installer), [`HearthAV/proofs`](../../proofs), [`HearthAV/tests/qa`](../../tests/qa), [`HearthAV/tests/vm`](../../tests/vm), [`HearthAV/tools`](../../tools)
 
 ### Python Modules
 
@@ -167,7 +167,7 @@ flowchart LR
 | [`build-core.py`](../../packaging/build-core.py) | 809 | 0 | 0 | `subproc` | 0 | Stage the independent, opt-in core without installing or enabling any service. |
 | [`build-offline.py`](../../packaging/build-offline.py) | 175 | 0 | 4 | `subproc` | 2 | Build the root-owned Debian Live Rescue host companion. Never edit the active boot loader. |
 | [`build-setup.py`](../../packaging/build-setup.py) | 409 | 0 | 4 | — | 5 | Build the single-file installer from the desktop and a verified unified core stage. |
-| [`check-source.py`](../../packaging/check-source.py) | 178 | 0 | 0 | `subproc` | 0 | Build and test the working sources without replacing signed release artifacts. |
+| [`check-source.py`](../../packaging/check-source.py) | 188 | 0 | 0 | `subproc` | 1 | Build and test the working sources without replacing signed release artifacts. |
 | [`installer.py`](../../packaging/installer.py) | 629 | 0 | 7 | `subproc` | 7 | Single-account installation. Only OS utilities are ever invoked through sudo. |
 | [`package.py`](../../packaging/package.py) | 376 | 1 | 1 | `subproc` | 6 | Build an unprivileged, script-free Debian package for one audited inventory. |
 | [`portable.py`](../../packaging/portable.py) | 168 | 3 | 3 | `subproc` | 10 | Build an unprivileged Linux directory for the current distro. No installer or startup edits. |
@@ -187,7 +187,7 @@ flowchart LR
 | [`desktop_authority.py`](../../src/desktop_ui/desktop_authority.py) | 79 | 1 | 4 | — | 0 | Thin GTK 3 Hardware Authority & SSH-SK Readiness card for the Advanced settings page. |
 | [`desktop_network.py`](../../src/desktop_ui/desktop_network.py) | 636 | 1 | 2 | `subproc` | 0 | Network firewall, VPN, HearthWall, and per-app permission controls for desktop. |
 | [`desktop_processes.py`](../../src/desktop_ui/desktop_processes.py) | 755 | 2 | 4 | — | 0 | GTK 3 progressive-disclosure Processes inspection page (HearthProc v1). |
-| [`desktop_review.py`](../../src/desktop_ui/desktop_review.py) | 1009 | 1 | 9 | — | 0 | Activity table, investigation review, decision, quarantine, and restore views for desktop. |
+| [`desktop_review.py`](../../src/desktop_ui/desktop_review.py) | 1021 | 1 | 9 | — | 0 | Activity table, investigation review, decision, quarantine, and restore views for desktop. |
 | [`desktop_settings.py`](../../src/desktop_ui/desktop_settings.py) | 405 | 1 | 9 | — | 0 | Protection settings and Bash inspector controls for the desktop. |
 | [`desktop_status.py`](../../src/desktop_ui/desktop_status.py) | 338 | 1 | 3 | — | 1 | GTK-free dashboard status selection from sanitized monitor, service and guard snapshots. |
 | [`desktop_widgets.py`](../../src/desktop_ui/desktop_widgets.py) | 462 | 7 | 7 | — | 1 | GTK widget constructors, formatting helpers, and display metadata for HearthAV desktop. |
@@ -258,7 +258,7 @@ flowchart LR
 - **Privilege Tier:** `privileged-kernel`
 - **Purpose:** Legacy C/eBPF execution and Downloads LSM gates, sensor v1, AppArmor session confinement, seccomp job sandbox, and voluntary CPython input restriction.
 - **Subdirectories:** [`HearthAV/confinement/apparmor`](../../confinement/apparmor), [`HearthAV/confinement/exec-gate`](../../confinement/exec-gate), [`HearthAV/confinement/lsm`](../../confinement/lsm), [`HearthAV/confinement/python-policy`](../../confinement/python-policy), [`HearthAV/confinement/sandbox`](../../confinement/sandbox), [`HearthAV/confinement/sensor`](../../confinement/sensor)
-- **Root C/H Files:** [`HearthAV/native/shield/shield.c`](../../native/shield/shield.c)
+- **Root C/H Files:** [`HearthAV/native/shield/manager_root.h`](../../native/shield/manager_root.h), [`HearthAV/native/shield/shield.c`](../../native/shield/shield.c)
 - **Systemd Units:** [`confinement/exec-gate/hearthav-exec-gate.service`](../../confinement/exec-gate/hearthav-exec-gate.service), [`system/hearthav-input@.service`](../../system/hearthav-input@.service), [`system/hearthav-job@.service`](../../system/hearthav-job@.service), [`system/hearthav-lsm@.service`](../../system/hearthav-lsm@.service), [`system/hearthav-protect@.service`](../../system/hearthav-protect@.service), [`system/hearthav-sensor@.service`](../../system/hearthav-sensor@.service), [`system/hearthav-shield@.service`](../../system/hearthav-shield@.service)
 
 ### Python Modules
@@ -345,8 +345,8 @@ flowchart LR
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
 | [`freshclam_status.py`](../../src/scanning/freshclam_status.py) | 101 | 4 | 0 | `subproc` | 7 | Read the distribution's three FreshClam units in one systemctl invocation. |
 | [`hearthprobe.py`](../../src/scanning/hearthprobe.py) | 776 | 5 | 7 | — | 14 | HearthProbe-Py v4 — Unified Multi-Stage Static Threat Detection Engine. |
-| [`hearthprobe_acg.py`](../../src/scanning/hearthprobe_acg.py) | 1696 | 1 | 1 | — | 4 | HearthProbe-Py v4 — Stage 2: Language-Agnostic Abstract Capability Graph (ACG) |
-| [`hearthprobe_acg_rules.py`](../../src/scanning/hearthprobe_acg_rules.py) | 1594 | 1 | 0 | — | 1 | Stage 2 ACG capability regex tables, language detection, and text normalization helpers. |
+| [`hearthprobe_acg.py`](../../src/scanning/hearthprobe_acg.py) | 1709 | 1 | 1 | — | 5 | HearthProbe-Py v4 — Stage 2: Language-Agnostic Abstract Capability Graph (ACG) |
+| [`hearthprobe_acg_rules.py`](../../src/scanning/hearthprobe_acg_rules.py) | 1599 | 1 | 0 | — | 1 | Stage 2 ACG capability regex tables, language detection, and text normalization helpers. |
 | [`hearthprobe_archive_formats.py`](../../src/scanning/hearthprobe_archive_formats.py) | 1213 | 2 | 1 | — | 0 | Stage 0 bounded archive format parsers: ZIP, TAR, AR (.deb), and CPIO. |
 | [`hearthprobe_binary.py`](../../src/scanning/hearthprobe_binary.py) | 259 | 3 | 4 | — | 4 | Stage 3: Deep Zero-Symbol Binary, Disassembly, Entropy & Bytecode Analyzer. |
 | [`hearthprobe_binary_bytecode.py`](../../src/scanning/hearthprobe_binary_bytecode.py) | 623 | 1 | 2 | — | 0 | Safe zero-execution bytecode analyzers (.pyc, .wasm, JVM .class, Lua bytecode). |
@@ -375,7 +375,7 @@ flowchart LR
 | Member | Kind | LOC | Workspace Deps | Summary |
 | :--- | :---: | :---: | :--- | :--- |
 | [`hearth-scan-worker`](../../core/bins/hearth-scan-worker) | `bin` | 2309 | `hearth-ipc`, `hearth-probe` | A single private SOCK_SEQPACKET channel on stdin. No path arguments. |
-| [`hearth-probe`](../../core/crates/hearth-probe) | `crate` | 27326 | — | `hearth-probe` — HearthAV's zero-unsafe, zero-filesystem-I/O multi-stage |
+| [`hearth-probe`](../../core/crates/hearth-probe) | `crate` | 27417 | — | `hearth-probe` — HearthAV's zero-unsafe, zero-filesystem-I/O multi-stage |
 
 ## 12. Desktop Notifications, Voices, Alloy & Theme Primitives (`ui_primitives`)
 

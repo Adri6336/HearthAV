@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+from collections import deque
 import os
 from pathlib import Path
 import re
@@ -29,17 +30,27 @@ def flat_module_index(paths):
     return flat
 
 
-def python_paths(root: Path, entrypoints):
-    """Discover files independently of ownership so new paths cannot disappear."""
-    paths = set()
+def _source_directories(root: Path):
+    """Standalone discovery for callers without the documentation tool's inventory."""
     for folder, dirs, files in os.walk(root):
         dirs[:] = [d for d in dirs if d not in {"target", "__pycache__", "docs"}]
+        yield Path(folder), files
+
+
+def python_paths(root: Path, entrypoints, *, directories=None):
+    """Discover files independently of ownership so new paths cannot disappear."""
+    paths = set()
+    if directories is None:
+        directories = _source_directories(root)
+    for directory, files in directories:
+        prefix = directory.relative_to(root)
         for name in files:
-            path = Path(folder) / name
-            rel = path.relative_to(root).as_posix()
             if name.endswith(".py"):
-                paths.add(rel)
-            elif not path.suffix and not path.is_symlink() and path.is_file():
+                paths.add((prefix / name).as_posix())
+                continue
+            path = directory / name
+            if not path.suffix and not path.is_symlink() and path.is_file():
+                rel = (prefix / name).as_posix()
                 with path.open("rb") as stream:
                     first = stream.readline(256)
                 if re.match(rb"^#!.*\bpython[0-9.]*(?:\s|$)", first):
@@ -99,11 +110,20 @@ def imported_paths(node, folder, paths, staged, flat=None):
         yield lookup(f"{module}.{alias.name}" if module else alias.name)
 
 
+def _call_name(func):
+    """Avoid reconstructing source for direct calls. Keep the legacy suffix test for other forms."""
+    if isinstance(func, ast.Name):
+        return func.id
+    if isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name):
+        return func.value.id + "." + func.attr
+    return ast.unparse(func)
+
+
 def launched_script(call, paths, folder=Path("."), flat=None):
     """Identify literal script operands only, never an arbitrary string in a test."""
     if not call.args:
         return
-    name = ast.unparse(call.func)
+    name = _call_name(call.func)
     if name in {"runpy.run_path", "run_path"}:
         kind, operand = "runpy", call.args[0]
     elif name.endswith("spec_from_file_location") and len(call.args) > 1:
@@ -152,12 +172,26 @@ def launched_script(call, paths, folder=Path("."), flat=None):
         return flat[target], kind
 
 
-def _collect_dynamic_aliases(tree):
+def _is_importer(expr, aliases):
+    """Match the supported simple names, one-level attributes and literal getattr calls."""
+    il_mods, bi_mods, dyn_fns = aliases
+    if isinstance(expr, ast.Name):
+        return expr.id in dyn_fns
+    if isinstance(expr, ast.Attribute):
+        return (expr.attr == "import_module" and isinstance(expr.value, ast.Name)
+                and expr.value.id in il_mods)
+    return (isinstance(expr, ast.Call) and isinstance(expr.func, ast.Name)
+            and expr.func.id == "getattr" and len(expr.args) >= 2
+            and isinstance(expr.args[0], ast.Name) and expr.args[0].id in bi_mods
+            and isinstance(expr.args[1], ast.Constant) and expr.args[1].value == "__import__")
+
+
+def _collect_dynamic_aliases(sites):
     """Track simple local aliases of ``importlib``, ``import_module``, ``builtins``, and ``__import__``."""
     il_mods = {"importlib"}
     bi_mods = {"__builtins__", "builtins"}
     dyn_fns = {"__import__"}
-    for node in ast.walk(tree):
+    for node in sites:
         if isinstance(node, ast.Import):
             for alias in node.names:
                 local = alias.asname or alias.name.split(".")[0]
@@ -170,26 +204,13 @@ def _collect_dynamic_aliases(tree):
                 if alias.name == "import_module":
                     dyn_fns.add(alias.asname or alias.name)
     # Propagate simple variable aliases: `im = importlib.import_module` / `im = __import__`.
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Assign) and isinstance(node.value, ast.AST):
-            rhs = ast.unparse(node.value)
-            is_dyn_rhs = (
-                rhs in dyn_fns
-                or any(rhs == f"{m}.import_module" for m in il_mods)
-                or (
-                    isinstance(node.value, ast.Call)
-                    and ast.unparse(node.value.func) == "getattr"
-                    and len(node.value.args) >= 2
-                    and ast.unparse(node.value.args[0]) in bi_mods
-                    and isinstance(node.value.args[1], ast.Constant)
-                    and node.value.args[1].value == "__import__"
-                )
-            )
-            if is_dyn_rhs:
-                for tgt in node.targets:
-                    if isinstance(tgt, ast.Name):
-                        dyn_fns.add(tgt.id)
-    return il_mods, bi_mods, dyn_fns
+    aliases = il_mods, bi_mods, dyn_fns
+    for node in sites:
+        if isinstance(node, ast.Assign) and _is_importer(node.value, aliases):
+            for tgt in node.targets:
+                if isinstance(tgt, ast.Name):
+                    dyn_fns.add(tgt.id)
+    return aliases
 
 
 def _resolve_mod_literal(mod_name, paths, folder=Path("."), flat=None):
@@ -208,31 +229,27 @@ def _dynamic_import_targets(call, paths, folder=Path("."), flat=None, aliases=No
     """Resolve literal dynamic imports incl. aliases, ``getattr(..., '__import__')``, and ``exec``/``eval``."""
     if not call.args:
         return []
-    il_mods, bi_mods, dyn_fns = aliases if aliases is not None else ({"importlib"}, {"__builtins__", "builtins"}, {"__import__"})
-    name = ast.unparse(call.func)
+    if aliases is None:
+        aliases = {"importlib"}, {"__builtins__", "builtins"}, {"__import__"}
     arg = call.args[0]
 
-    # Direct or aliased import_module / __import__
-    is_dyn_call = name in dyn_fns or any(name == f"{m}.import_module" for m in il_mods)
-    # getattr(__builtins__|builtins, "__import__")("mod")
-    if not is_dyn_call and isinstance(call.func, ast.Call) and ast.unparse(call.func.func) == "getattr" and len(call.func.args) >= 2:
-        if ast.unparse(call.func.args[0]) in bi_mods and isinstance(call.func.args[1], ast.Constant) and call.func.args[1].value == "__import__":
-            is_dyn_call = True
-    if is_dyn_call:
+    if _is_importer(call.func, aliases):
         if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
             res = _resolve_mod_literal(arg.value, paths, folder, flat)
             return [(res, "dynamic")] if res else []
         return []
 
     # exec("import foo") / eval("__import__('foo')")
+    name = _call_name(call.func)
     if name in {"exec", "eval"} and isinstance(arg, ast.Constant) and isinstance(arg.value, str):
         try:
             inner = ast.parse(arg.value)
         except SyntaxError:
             return []
         found = []
-        sub_aliases = _collect_dynamic_aliases(inner)
-        for node in ast.walk(inner):
+        sites, _ = _reference_sites(inner)
+        sub_aliases = _collect_dynamic_aliases(sites)
+        for node in sites:
             if isinstance(node, (ast.Import, ast.ImportFrom)):
                 for tgt in set(imported_paths(node, folder, paths, {}, flat)) - {None}:
                     found.append((tgt, "dynamic"))
@@ -247,13 +264,29 @@ def _dynamic_import_targets(call, paths, folder=Path("."), flat=None, aliases=No
     return []
 
 
+def _reference_sites(tree):
+    """Keep ast.walk's breadth-first tie order for assignments and same-line references."""
+    sites, parents = [], {}
+    pending = deque([tree])
+    while pending:
+        node = pending.popleft()
+        if isinstance(node, (ast.Import, ast.ImportFrom, ast.Assign, ast.Call)):
+            sites.append(node)
+        for child in ast.iter_child_nodes(node):
+            if not child._fields or isinstance(child, (ast.Name, ast.Constant, ast.alias)):
+                continue
+            parents[child] = node
+            pending.append(child)
+    return sites, parents
+
+
 def references(tree, source, paths, staged, flat=None):
-    parents = {c: n for n in ast.walk(tree) for c in ast.iter_child_nodes(n)}
+    sites, parents = _reference_sites(tree)
     src_path = Path(source)
     is_t = is_test(src_path)
-    aliases = _collect_dynamic_aliases(tree) if not is_t else None
+    aliases = _collect_dynamic_aliases(sites) if not is_t else None
     result = []
-    for node in ast.walk(tree):
+    for node in sites:
         if isinstance(node, (ast.Import, ast.ImportFrom)):
             kind = import_context(node, parents)
             for target in sorted(set(imported_paths(node, src_path.parent, paths, staged, flat)) - {None, source}):
@@ -359,11 +392,12 @@ def audit_dependencies(sources, manifest):
     runtime = {p for p, info in sources.items() if info["role"] not in {"test", "build"}}
     edges = {p: set() for p in runtime}
     eager = {p: set() for p in runtime}
+    names = {p: os.path.basename(p) for p in runtime}
     for path in sorted(runtime):
-        pname = Path(path).name
+        pname = names[path]
         for ref in sources[path]["references"]:
             target = ref["target"]
-            tname = Path(target).name
+            tname = os.path.basename(target)
             if pname == "guard.py" or (pname in {"scan_preflight.py", "gate_eligibility.py"} and tname != "guard.py"):
                 raise ValueError(f"{path}:{ref['line']}: forbidden local import {target}")
             if ref["kind"] == "type":
@@ -404,8 +438,8 @@ def audit_dependencies(sources, manifest):
         "hearthshell_url_policy.py": (False, {"hearthshell_provenance.py", "hearthshell_translate.py", "hearthshell_binary_explain.py"}),
     }
     for start_name, (deny_scanning, denied_names) in forbidden_by_name.items():
-        starts = [p for p in edges if Path(p).name == start_name]
-        denied = {p for p in runtime if Path(p).name in denied_names} | (scanning if deny_scanning else set())
+        starts = [p for p in edges if names[p] == start_name]
+        denied = {p for p in runtime if names[p] in denied_names} | (scanning if deny_scanning else set())
         for start in starts:
             violations = reachable(edges, start) & denied
             if violations:

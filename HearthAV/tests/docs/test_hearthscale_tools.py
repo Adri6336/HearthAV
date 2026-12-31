@@ -110,8 +110,16 @@ class HearthScaleToolsTests(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stderr)
         data = json.loads(proc.stdout)
         self.assertEqual(len(data["top_hotspots"]), 5)
-        self.assertEqual(data["untested_count"], 31)
-        self.assertEqual(data["orphan_count"], 2)
+        # Coverage improvements may shrink these queues. Enforce the upper
+        # limits and compare actual membership to the governed exceptions.
+        budgets = self.manifest["architecture_budgets"]
+        for category, maximum in (("untested", 30), ("orphan", 1)):
+            with self.subTest(category=category):
+                names = [row["module"] for row in data[f"{category}_modules"]]
+                self.assertEqual(data[f"{category}_count"], len(names))
+                self.assertLessEqual(len(names), maximum)
+                self.assertCountEqual(names, budgets[f"legacy_py_{category}_modules"])
+                self.assertNotIn("check-source.py", names)
         self.assertIn("refactor_ratio_pct", data["refactor_telemetry"])
 
         with tempfile.TemporaryDirectory() as tmp:

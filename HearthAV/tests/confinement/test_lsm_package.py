@@ -5,6 +5,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import py_compile
 import shutil
 import subprocess
 import sys
@@ -75,6 +76,35 @@ class Packages(Temporary):
     def verified(self, policy):
         return policy.verify(self.stage, os.getuid())["ok"]
 
+    def assert_optional_caches(self, policy):
+        """Keep authenticated source coverage independent of optional cache selection."""
+        modules = {
+            "scanner", "scan_files", "scan_preflight", "inspection", "mountpolicy", "events",
+            "decisions", "ledger", "preservation", "intake_policy", "vault", "notify",
+            "preferences_store", "preferences", *policy.IMMUNE_MODULES,
+        }
+        tag = sys.implementation.cache_tag
+        prefix = policy.LIB + "/__pycache__"
+        self.assertEqual(policy.BYTECODE, {
+            f"{prefix}/{module}.{tag}.pyc": f"{policy.LIB}/{module}.py" for module in modules
+        })
+        hashes = json.loads((self.stage / policy.MANIFEST).read_bytes())["sha256"]
+        for module in policy.SHELL_MODULES:
+            source = f"{policy.LIB}/{module}.py"
+            self.assertEqual(hashes[source], policy.sha((self.stage / source).read_bytes()))
+        # A real checked-hash cache from a prior installation must still be refused.
+        shell = self.stage / policy.LIB / "hearthshell_gate.py"
+        cache = Path(importlib.util.cache_from_source(str(shell)))
+        for stale in (cache, cache.with_name("hearthshell_gate.cpython-399.pyc")):
+            self.assertFalse(stale.exists())
+            py_compile.compile(str(shell), cfile=str(stale), doraise=True,
+                               invalidation_mode=py_compile.PycInvalidationMode.CHECKED_HASH)
+            result = policy.verify(self.stage, os.getuid())
+            self.assertFalse(result["ok"])
+            self.assertIn({"path": prefix, "cause": "unexpected_entries"}, result["failures"])
+            stale.unlink()
+            self.assertTrue(self.verified(policy))
+
     @unittest.skipUnless(sys.implementation.cache_tag == "cpython-310", "Optional site targets Python 3.10")
     def test_system_gate_inventory_and_python_option(self):
         shutil.copytree(ROOT/"confinement/exec-gate", self.source/"confinement/exec-gate")
@@ -91,6 +121,7 @@ class Packages(Temporary):
         self.assertFalse(any("wants/"+policy.EXEC_GATE in key for key in policy.LINKS))
         build.stage(self.stage)
         self.assertTrue(self.verified(policy))
+        self.assert_optional_caches(policy)
         for name in (guard.EXEC_UNIT, guard.SITE_FILE, guard.LIB+"/"+guard.SITE_SO, guard.LIB+"/hearth-exec-gate"):
             path = self.stage/name
             original = path.read_bytes()
@@ -114,6 +145,7 @@ class Packages(Temporary):
         native, build = self.build_inputs(False)
         self.assertTrue(native.SYSTEM)
         self.assertFalse(native.SYSTEM_PYTHON)
+        self.assertFalse(native.BYTECODE)
         self.assertNotIn(guard.SITE_FILE, build.files()[0])
         _, mixed = self.build_inputs(True)
         with self.assertRaisesRegex(ValueError, "execution gate"):
@@ -137,6 +169,7 @@ class Packages(Temporary):
         self.assertFalse(any(k.startswith("etc/apparmor") for k in policy.SOURCES))
         build.stage(self.stage)
         self.assertTrue(self.verified(policy))
+        self.assert_optional_caches(policy)
         alias = self.stage/(policy.SESSION_PYTHON+".10")
         self.assertEqual(os.readlink(alias), "python3")
         alias.unlink()
@@ -173,6 +206,7 @@ class Packages(Temporary):
     def test_checked_bytecode_and_directory_are_verified(self):
         policy, build = self.build_inputs(True)
         build.stage(self.stage)
+        self.assert_optional_caches(policy)
         self.assertTrue(policy.BYTECODE)
         built = build.files()[0]
         for dest, source in policy.BYTECODE.items():

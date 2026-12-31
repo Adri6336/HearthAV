@@ -12,7 +12,7 @@ from pathlib import Path
 import re
 from typing import Any
 
-from .cache_store import CacheStore, read_and_hash
+from .cache_store import CacheStore, read_and_hash, source_directories
 from .extract_rust import extract_ipc_sites_text
 
 _C_STRING = r'"(?:\\.|[^"\\])*"'
@@ -184,10 +184,15 @@ def _c_contracts(source: str, rel: str):
             yield "bpf_maps", dict(location, name=name.replace("|", "\\|"))
 
 
-def ipc_sites(path: Path, calls: str, repo_root: Path, cache: CacheStore | None = None) -> list[dict[str, Any]]:
+def ipc_sites(
+    path: Path, calls: str, repo_root: Path, cache: CacheStore | None = None,
+    active_keys: set[str] | None = None,
+) -> list[dict[str, Any]]:
     """Resolve Rust socket call sites with optional SHA-256 caching."""
     rel = os.path.relpath(path, repo_root).replace(os.sep, "/")
     key = f"ipc:{calls}:{rel}"
+    if active_keys is not None:
+        active_keys.add(key)
     if cache:
         cached, size, digest = cache.lookup_file(key, path)
         if cached is not None:
@@ -222,13 +227,16 @@ def _extract_ipc_info(hearth_root: Path, repo_root: Path, cache: CacheStore | No
         ipc_info["constants"] = consts
 
     daemon = hearth_root / "core" / "bins" / "hearthd" / "src"
-    listeners = list(ipc_sites(ipc_rs, "Self::bind", repo_root, cache))
+    active_keys: set[str] = set()
+    listeners = list(ipc_sites(ipc_rs, "Self::bind", repo_root, cache, active_keys))
     for filename in ("service.rs", "gate.rs"):
-        listeners.extend(ipc_sites(daemon / filename, "Listener::bind|Listener::feed", repo_root, cache))
+        listeners.extend(ipc_sites(daemon / filename, "Listener::bind|Listener::feed", repo_root, cache, active_keys))
     clients: list[dict[str, Any]] = []
     for subtree in ("bins", "crates"):
         for source in sorted((hearth_root / "core" / subtree).glob("*/src/**/*.rs")):
-            clients.extend(ipc_sites(source, "ipc::connect", repo_root, cache))
+            clients.extend(ipc_sites(source, "ipc::connect", repo_root, cache, active_keys))
+    if cache:
+        cache.prune_prefix("ipc:", active_keys)
     ipc_info["listener_sites"] = listeners
     ipc_info["client_sites"] = clients
     ipc_info["ctl_sites"] = [s for s in clients if "/bins/hearth-ctl/" in s["file"]]
@@ -245,11 +253,10 @@ def extract_abi_bpf_ipc(
     """Extract eBPF hooks/maps, C ABI ``_Static_assert`` contracts, and Rust IPC sites."""
     contracts: dict[str, list[dict[str, Any]]] = {"bpf_hooks": [], "bpf_maps": [], "static_asserts": []}
     c_files: list[Path] = []
-    for root, dirs, files in os.walk(hearth_root):
-        dirs[:] = [d for d in dirs if d not in {"target", "__pycache__", "docs"}]
+    for root, files in source_directories(hearth_root, cache):
         for f in files:
             if f.endswith(".bpf.c") or (f.endswith((".c", ".h")) and not f.startswith("test_")):
-                c_files.append(Path(root) / f)
+                c_files.append(root / f)
     active_keys: set[str] = set()
     for cf in sorted(c_files):
         rel = os.path.relpath(cf, repo_root).replace(os.sep, "/")
@@ -302,10 +309,9 @@ def extract_c_and_bash_metrics(
     c_active: set[str] = set()
     sh_active: set[str] = set()
 
-    for root, dirs, files in os.walk(hearth_root):
-        dirs[:] = [d for d in dirs if d not in {"target", "__pycache__", "docs"}]
+    for directory, files in source_directories(hearth_root, cache):
         for f in sorted(files):
-            p = Path(root) / f
+            p = directory / f
             if f.endswith((".c", ".h")):
                 rel = p.relative_to(hearth_root).as_posix()
                 key = f"c_met:{rel}"

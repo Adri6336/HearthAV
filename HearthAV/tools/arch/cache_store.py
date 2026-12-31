@@ -22,6 +22,8 @@ CACHE_SCHEMA_VERSION = 1
 MAX_CACHE_BYTES = 32 * 1024 * 1024
 MAX_CACHE_JSON_DEPTH = 32
 _HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
+# Check the descriptor type after opening. A FIFO must not stall us before fstat.
+_READ_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | getattr(os, "O_CLOEXEC", 0)
 
 
 def _json_depth_exceeds(raw: bytes, max_depth: int = MAX_CACHE_JSON_DEPTH) -> bool:
@@ -37,15 +39,15 @@ def default_cache_path(hearth_root: Path) -> Path:
 
 def read_and_hash(path: Path) -> tuple[bytes, int, str]:
     """Read a regular file safely (no symlink follow) and return ``(raw, size, sha256_hex)``."""
-    flags = os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
-    fd = os.open(path, flags)
+    fd = os.open(path, _READ_FLAGS)
     try:
         st = os.fstat(fd)
         if not stat.S_ISREG(st.st_mode):
             raise OSError(f"Not a regular file: {path}")
         if st.st_size <= 4 * 1024 * 1024:
             raw = os.read(fd, st.st_size + 1)
-            if len(raw) > st.st_size:
+            # A short read can leave more bytes available even on a regular file.
+            if len(raw) != st.st_size:
                 chunks = [raw]
                 while True:
                     chunk = os.read(fd, 65536)
@@ -102,9 +104,8 @@ def _validate_cache_payload(payload: Any, expected_version: str) -> dict[str, di
 
 def _read_bounded_regular(path: Path, max_bytes: int) -> bytes | None:
     """Open ``path`` with ``O_NOFOLLOW``, verify regular file & size bound, and read all bytes."""
-    flags = os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
     try:
-        fd = os.open(path, flags)
+        fd = os.open(path, _READ_FLAGS)
     except OSError:
         return None
     try:
@@ -128,6 +129,24 @@ def _read_bounded_regular(path: Path, max_bytes: int) -> bytes | None:
         os.close(fd)
 
 
+SourceTree = tuple[tuple[Path, tuple[str, ...]], ...]
+
+
+def source_directories(root: Path, cache: CacheStore | None = None) -> SourceTree:
+    """Share only the source walk within one check. Markdown and contracts use other scopes."""
+    if cache and cache.enabled and root in cache._source_trees:
+        return cache._source_trees[root]
+    rows = []
+    for folder, dirs, files in os.walk(root):
+        dirs[:] = [d for d in dirs if d not in {"target", "__pycache__", "docs"}]
+        if files:
+            rows.append((Path(folder), tuple(files)))
+    tree = tuple(rows)
+    if cache and cache.enabled:
+        cache._source_trees[root] = tree
+    return tree
+
+
 class CacheStore:
     """Content-addressed incremental cache with fail-closed validation."""
 
@@ -141,6 +160,7 @@ class CacheStore:
         self.hits = 0
         self.misses = 0
         self._hash_memo: dict[str, tuple[int, str]] = {}
+        self._source_trees: dict[Path, SourceTree] = {}
         if self.enabled and self.path is not None:
             self._load()
 

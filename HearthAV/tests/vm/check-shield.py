@@ -182,14 +182,20 @@ def stage(base, guest):
     for name in ("bin", "sbin", "lib", "lib64"):
         (guest/name).symlink_to("usr/"+name)
     shutil.copy(ROOT / "native/shield/shield.c", base / "shield.c")
+    shutil.copy(ROOT / "native/shield/manager_root.h", base / "manager_root.h")
     shutil.copy(ROOT / "packaging/build-shield.sh", base / "build-shield.sh")
     subprocess.run(["./build-shield.sh"], cwd=base, check=True)
     shutil.copy(base/"hearth-shield", path("/usr/lib/hearthav/hearth-shield"))
     shutil.copy(ROOT/"system"/UNIT, path("/usr/lib/systemd/system/"+UNIT))
     shutil.copy("/usr/bin/busybox", path("/usr/bin/busybox"))
     path("/usr/bin/sh").symlink_to("busybox")
-    for binary in ("/usr/bin/systemctl", "/usr/lib/systemd/systemd", "/usr/lib/systemd/systemd-shutdown",
-                   "/usr/bin/journalctl", "/usr/bin/setpriv", "/usr/lib/systemd/systemd-journald"):
+    binaries = ["/usr/bin/systemctl", "/usr/lib/systemd/systemd", "/usr/lib/systemd/systemd-shutdown",
+                "/usr/bin/journalctl", "/usr/bin/setpriv", "/usr/lib/systemd/systemd-journald"]
+    # Newer systemd releases delegate service execution to a separate binary.
+    executor = "/usr/lib/systemd/systemd-executor"
+    if Path(executor).is_file():
+        binaries.append(executor)
+    for binary in binaries:
         shutil.copy(binary, path(binary))
         deps = subprocess.check_output(["ldd", binary], text=True)
         if "not found" in deps:
@@ -230,6 +236,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--kernel", required=True)
     parser.add_argument("--qemu", default="qemu-system-x86_64")
+    parser.add_argument("--kvm", action="store_true", help="use the host's existing /dev/kvm access")
     parser.add_argument("--bios")
     parser.add_argument("--firmware")
     parser.add_argument("--lib-path")
@@ -252,7 +259,8 @@ def main():
         if args.core:
             extra = " lsm=landlock,yama hearth_vm_no_lsm" if args.no_bpf_lsm else " lsm=landlock,yama,bpf"
         cmd = [args.qemu, "-no-user-config", "-nodefaults", "-display", "none", "-serial", "stdio",
-               "-monitor", "none", "-nic", "none", "-accel", "tcg", "-cpu", "max", "-m", "512M",
+               "-monitor", "none", "-nic", "none", "-accel", "kvm" if args.kvm else "tcg",
+               "-cpu", "host" if args.kvm else "max", "-m", "512M",
                "-no-reboot", "-kernel", args.kernel, "-append",
                "console=ttyS0 root=/dev/vda rw init=/init panic=-1 loglevel=3 hearth_vm_fixture "
                "systemd.show_status=0 systemd.log_target=console" + extra,

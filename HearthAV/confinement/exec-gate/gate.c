@@ -28,6 +28,7 @@
 #include <sys/vfs.h>
 #include <time.h>
 #include <unistd.h>
+#include "../../native/shield/manager_root.h"
 
 static int gate, links, manager, root;
 static struct statx home;
@@ -134,7 +135,8 @@ static int same_home(void) {
 }
 
 static int setup_home(void) {
-    root = open("/", O_PATH|O_CLOEXEC|O_DIRECTORY|O_NOFOLLOW);
+    root = openat(STDIN_FILENO, ".", O_PATH|O_CLOEXEC|O_DIRECTORY|O_NOFOLLOW);
+    if (close(STDIN_FILENO)) return -1;
     struct stat info;
     if (root < 0 || fstat(root, &info) || info.st_uid || (info.st_mode & 0022)) return -1;
     int dir = openat(root, "home", O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC|O_NONBLOCK);
@@ -149,7 +151,7 @@ static int setup_home(void) {
     char path[96];
     if (links < 0 || fstatfs(links, &fs) || fs.f_type != PROC_SUPER_MAGIC ||
         descriptor_path(dir, path) != 5 || strcmp(path, "/home")) return -1;
-    FILE *mounts = fopen("/proc/self/mountinfo", "re");
+    FILE *mounts = fopen("/proc/1/mountinfo", "re");
     if (!mounts || !layout(mounts) || fclose(mounts)) return -1;
     return dir;
 }
@@ -253,10 +255,10 @@ static int refuse(const char *reason) {
 }
 
 int main(int argc, char **argv) {
-    (void)argv;
+    if (argc != 2 || strcmp(argv[1], "--manager-root")) return refuse("expected manager root argument");
     uid_t uid = getuid();
     gid_t gid = getgid();
-    if (argc != 1 || !uid || uid >= 1000 || uid != geteuid() ||
+    if (!uid || uid >= 1000 || uid != geteuid() ||
         !gid || gid >= 1000 || gid != getegid()) return refuse("expected locked service identity");
     struct passwd *account = getpwnam("hearthav-shield");
     if (!account || uid != account->pw_uid || gid != account->pw_gid ||
@@ -269,6 +271,7 @@ int main(int argc, char **argv) {
     manager = socket(AF_UNIX, SOCK_DGRAM|SOCK_CLOEXEC|SOCK_NONBLOCK, 0);
     if (manager < 0 || connect(manager, (struct sockaddr *)&addr, sizeof(addr)))
         return refuse("notification socket unavailable");
+    if (!manager_root()) return refuse("expected manager root and isolation");
     int dir = setup_home();
     if (dir < 0) return refuse("unsupported home mount, nested Downloads or incomplete mount table");
     sigset_t unblocked;

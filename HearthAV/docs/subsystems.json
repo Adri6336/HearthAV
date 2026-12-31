@@ -6,6 +6,21 @@
       "target": "research/old/offline_boot/blue/hearthboot_crossview.py"
     },
     {
+      "reason": "After package creation, the offline scanner tests need a copy of the exact public JSON fixture in their disposable checkout.",
+      "source": "HearthAV/packaging/check-source.py",
+      "target": "research/offline_rescue_v2/corpus/rescue_v2_corpus.json"
+    },
+    {
+      "reason": "Check that the cross-view reference reader is staged intact for tests and excluded from the installer.",
+      "source": "HearthAV/tests/setup/test_source_bundle.py",
+      "target": "research/old/offline_boot/blue/hearthboot_crossview.py"
+    },
+    {
+      "reason": "Check that the offline scanner fixture is staged intact for tests and excluded from the installer.",
+      "source": "HearthAV/tests/setup/test_source_bundle.py",
+      "target": "research/offline_rescue_v2/corpus/rescue_v2_corpus.json"
+    },
+    {
       "reason": "Unit test validates live-to-offline snapshot compatibility against the reference reader.",
       "source": "HearthAV/tests/offline_rescue/test_crossview_snap.py",
       "target": "research/old/offline_boot/blue"
@@ -149,12 +164,10 @@
       "confinement/sensor/sensor.bpf.c": "269e0bb27392e271bb82d4a65b2d2575cdc305e37c89b6b856cf7a5fdfd9a49d"
     },
     "legacy_py_orphan_modules": [
-      "build-core.py",
-      "check-source.py"
+      "build-core.py"
     ],
     "legacy_py_untested_modules": [
       "build-core.py",
-      "check-source.py",
       "deception_attribution.py",
       "deception_evidence.py",
       "desktop_authority.py",
@@ -167,12 +180,10 @@
       "hearthprobe_binary_defs.py",
       "hearthprobe_binary_elf.py",
       "hearthprobe_polyglot.py",
-      "hearthshell_ast.py",
       "hearthshell_deobf_builtins.py",
       "hearthshell_deobf_cmds.py",
       "hearthshell_deobf_env.py",
       "hearthshell_deobf_expand.py",
-      "hearthshell_gate_rules.py",
       "hearthshell_nlg.py",
       "hearthshell_pdg.py",
       "hearthshell_polyglot_rules.py",
@@ -182,7 +193,6 @@
       "hearthshell_translate_net.py",
       "hearthshell_translate_rules.py",
       "hearthshell_translate_tools.py",
-      "hearthshell_words.py",
       "setup_deb.py"
     ],
     "max_privileged_kernel_loc": 147463,
@@ -1049,7 +1059,6 @@
       "hearth_mesh_bridge.py:observation_from_alert": 67,
       "hearth_mesh_bridge.py:verify_and_decode_checkpoint": 68,
       "hearth_mesh_rules.py:read_power_telemetry": 59,
-      "hearthprobe_acg.py:_document_context": 77,
       "hearthprobe_acg.py:_extract_cred_fetch_decode_exec_egress": 207,
       "hearthprobe_acg.py:_extract_persist_crypto_mem_net": 208,
       "hearthprobe_acg.py:_extract_supply_chain_and_agent": 164,
@@ -1142,12 +1151,11 @@
       "hearthshell_dsl.py:explain_sed": 68,
       "hearthshell_dsl.py:explain_transfer": 142,
       "hearthshell_gate.py:_ambiguous_has_cli_args": 53,
-      "hearthshell_gate.py:_check_config_and_log_vetoes": 79,
+      "hearthshell_gate.py:_check_config_and_log_vetoes": 64,
       "hearthshell_gate.py:_extract_first_shell_word": 51,
       "hearthshell_gate.py:_line_matches_bash": 97,
       "hearthshell_gate.py:_line_matches_powershell": 72,
       "hearthshell_gate.py:_scan_filtered_lines": 55,
-      "hearthshell_gate.py:normalize_broken_paste": 51,
       "hearthshell_killchain.py:_extract_signals_from_commands": 172,
       "hearthshell_killchain.py:_extract_signals_from_effects": 105,
       "hearthshell_local_context.py:_extract_invoked_local_targets": 73,
@@ -1155,7 +1163,7 @@
       "hearthshell_local_context.py:read_local_manpage_summary": 54,
       "hearthshell_local_context.py:resolve_command_path": 80,
       "hearthshell_nlg.py:_realize_single_node": 105,
-      "hearthshell_parser.py:_BashLexer._read_next_token": 216,
+      "hearthshell_parser.py:_BashLexer._read_next_token": 214,
       "hearthshell_parser.py:_BashParser._parse_cond_expr": 53,
       "hearthshell_parser.py:_BashParser._parse_simple_command": 80,
       "hearthshell_parser.py:_iter_simple_commands": 72,
@@ -1224,7 +1232,7 @@
       "hearthshell_translate_tools.py:_ToolsAndExecMixin._lower_package_manager": 98,
       "hearthshell_translate_tools.py:_ToolsAndExecMixin._lower_proxy_exec_wrapper": 147,
       "hearthshell_words.py:_decompose_double_quoted_parts": 103,
-      "hearthshell_words.py:_decompose_word": 300,
+      "hearthshell_words.py:_decompose_word": 299,
       "hearthshell_words.py:_parse_param_expansion": 55,
       "hearthshell_words.py:_scan_arith_embedded_substs": 75,
       "hearthshell_words.py:_scan_balanced_paren": 212,
@@ -1319,7 +1327,6 @@
       "hearth_mesh.py:HearthMeshEngine._resolve_entity_key": 6,
       "hearth_mesh_bridge.py:dispatch_monitor_signal": 5,
       "hearth_mesh_rules.py:execute_deep_probe_cue": 5,
-      "hearthprobe_acg.py:_document_context": 5,
       "hearthprobe_acg.py:_extract_persist_crypto_mem_net": 5,
       "hearthprobe_acg.py:_extract_supply_chain_and_agent": 6,
       "hearthprobe_acg_rules.py:_strip_python_docstrings": 7,
@@ -1502,7 +1509,7 @@
       "HearthAV/core/crates/hearth-probe/src/stage1/mod.rs:deobfuscate_views": 507,
       "HearthAV/core/crates/hearth-probe/src/stage1/normalize.rs:normalize_and_fold": 301,
       "HearthAV/core/crates/hearth-probe/src/stage2/extract.rs:extract_supply_chain_and_agent": 353,
-      "HearthAV/core/crates/hearth-probe/src/stage2/extract.rs:extract_view_capabilities": 1227,
+      "HearthAV/core/crates/hearth-probe/src/stage2/extract.rs:extract_view_capabilities": 1189,
       "HearthAV/core/crates/hearth-probe/src/stage2/mod.rs:synthesize_signals": 318,
       "HearthAV/core/crates/hearth-probe/src/stage3/elf.rs:analyze_elf": 1259,
       "HearthAV/core/crates/hearth-probe/src/stage3/slicers.rs:eval_x64_slice_reg": 844,
@@ -1637,7 +1644,7 @@
       "id": "build_release_qa",
       "name": "Packaging, Release Signing, Installers & VM QA",
       "privilege": "build-release",
-      "purpose": "Hermetic verification harness, unprivileged Debian/portable/single-file builders, Ed25519/OpenSSL release signing, and VM/QA automation.",
+      "purpose": "Hermetic verification harness, unprivileged Debian/portable/single-file builders, Ed25519/OpenSSL release signing, VM/QA automation and the opt-in HearthProof gate (tools/hearthproof.py).",
       "py_modules": [
         "build-core",
         "build-offline",
@@ -1654,6 +1661,7 @@
       "subdirs": [
         "contracts",
         "packaging/installer",
+        "proofs",
         "tests/qa",
         "tests/vm",
         "tools"
@@ -1760,6 +1768,7 @@
     },
     {
       "c_files": [
+        "native/shield/manager_root.h",
         "native/shield/shield.c"
       ],
       "id": "legacy_kernel_confinement",

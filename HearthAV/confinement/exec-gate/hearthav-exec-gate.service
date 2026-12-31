@@ -10,7 +10,7 @@ Type=notify
 User=hearthav-shield
 Group=hearthav-shield
 WorkingDirectory=/
-ExecStart=/usr/lib/hearthav/hearth-exec-gate
+ExecStart=/usr/lib/hearthav/hearth-exec-gate --manager-root
 NotifyAccess=main
 WatchdogSec=4s
 WatchdogSignal=SIGKILL
@@ -20,8 +20,9 @@ Restart=on-failure
 RestartSec=10s
 KillMode=control-group
 OOMPolicy=kill
-# The mount must be the one visible to desktop applications. Do not add
-# filesystem namespacing. The binary drops setup capability before readiness.
+# Open the manager mount before isolation. The helper verifies and consumes fd 0.
+StandardInput=file:/
+ProtectSystem=strict
 CapabilityBoundingSet=CAP_SYS_ADMIN
 AmbientCapabilities=CAP_SYS_ADMIN
 NoNewPrivileges=yes

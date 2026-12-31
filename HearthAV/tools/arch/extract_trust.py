@@ -8,13 +8,12 @@ from __future__ import annotations
 
 import ast
 import collections
-import os
 from pathlib import Path
 import re
 from typing import Any
 import xml.etree.ElementTree as ET
 
-from .cache_store import CacheStore, read_and_hash
+from .cache_store import CacheStore, read_and_hash, source_directories
 
 
 def _rel_repo(path: Path, repo_root: Path) -> str:
@@ -157,27 +156,31 @@ def extract_trust_boundaries(hearth_root: Path, repo_root: Path, cache: CacheSto
     unit_suffixes = (".service", ".socket", ".timer", ".slice", ".target")
     unit_files: list[Path] = []
     policy_files: list[Path] = []
-    for root, dirs, files in os.walk(hearth_root):
-        dirs[:] = [d for d in dirs if d not in {"target", "__pycache__", "docs"}]
+    for root, files in source_directories(hearth_root, cache):
         for f in files:
             if f.endswith(unit_suffixes):
-                unit_files.append(Path(root) / f)
+                unit_files.append(root / f)
             elif f.endswith(".policy"):
-                policy_files.append(Path(root) / f)
+                policy_files.append(root / f)
     unit_files.sort()
     user_units = packaged_user_units(hearth_root, cache=cache)
     units: list[dict[str, Any]] = []
+    active_keys: set[str] = set()
     for p in unit_files:
         if cache and cache.enabled:
             rel = _rel_hearth(p, hearth_root)
             is_user = "1" if rel in user_units else "0"
-            row, size, digest = cache.lookup_file(f"unit:{rel}", p, is_user)
+            key = f"unit:{rel}"
+            active_keys.add(key)
+            row, size, digest = cache.lookup_file(key, p, is_user)
             if row is None:
                 row = parse_systemd_unit(p, user_units, hearth_root)
-                cache.put(f"unit:{rel}", size, digest, row, is_user)
+                cache.put(key, size, digest, row, is_user)
             units.append(row)
         else:
             units.append(parse_systemd_unit(p, user_units, hearth_root))
+    if cache:
+        cache.prune_prefix("unit:", active_keys)
 
     polkit_actions: list[dict[str, Any]] = []
     for pf in sorted(policy_files):

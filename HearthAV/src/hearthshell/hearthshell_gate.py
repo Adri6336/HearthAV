@@ -23,7 +23,10 @@ Security invariant: Never executes untrusted input and never logs clipboard text
 
 from __future__ import annotations
 
+from collections import Counter
+from collections.abc import Iterator
 from dataclasses import dataclass
+from itertools import groupby
 import json
 import re
 import unicodedata
@@ -393,6 +396,55 @@ def _line_starts_known_cmd_for_dash_fix(line: str) -> bool:
     return bool(m and _is_known_command(m.group(1)))
 
 
+_SMART_QUOTES = frozenset(map(chr, SMART_QUOTE_TRANS))
+
+
+def _prepare_paste_lines(text: str, notes: set[str]) -> Iterator[str]:
+    """Prepare each line once per consecutive run, before any stateful joins."""
+    previous = None
+    line = ""
+    has_dashes = "\u2013" in text or "\u2014" in text
+    for raw in text.split("\n"):
+        if not raw.isascii() and BOX_BORDER_LINE_RE.match(raw):
+            notes.add("stripped_box_borders")
+            continue
+        if raw != previous:
+            previous = raw
+            line = _strip_prompt_and_gutter(raw, notes)
+            if has_dashes and ("\u2013" in line or "\u2014" in line) and _line_starts_known_cmd_for_dash_fix(line):
+                fixed = EM_DASH_FLAG_RE.sub("--", EN_DASH_FLAG_RE.sub("-", line))
+                if fixed != line:
+                    line = fixed
+                    notes.add("normalized_typographic_dash")
+        yield line
+
+
+def _join_paste_lines(lines: Iterator[str], notes: set[str]) -> str:
+    """Reuse line-local facts across adjacent copies. Advance the join state for every copy."""
+    groups: list[list[str]] = []
+    last_has_url_or_out = last_ends_slash = False
+    for line, copies in groupby(lines):
+        left, right = line.lstrip(), line.rstrip()
+        ends_slash = right.endswith("/")
+        starts_op = left.startswith(("| ", "&& ", "|| "))
+        operator = starts_op and not (left.startswith("|") and right.endswith("|") and MD_TABLE_ROW_RE.match(line))
+        can_continue = bool(left) and not line.startswith((" ", "\t"))
+        has_target = "http://" in line or "https://" in line or " -o " in line or " -O " in line
+        for _ in copies:
+            if groups and operator:
+                groups[-1].extend((" ", left))
+                last_has_url_or_out = last_has_url_or_out or has_target
+                notes.add("rejoined_wrapped_operator")
+            elif groups and can_continue and last_ends_slash and last_has_url_or_out:
+                groups[-1].append(left)
+                notes.add("rejoined_wrapped_path")
+            else:
+                groups.append([right if ends_slash or starts_op else line])
+                last_has_url_or_out = has_target
+            last_ends_slash = ends_slash
+    return "\n".join("".join(chunks) for chunks in groups)
+
+
 def normalize_broken_paste(text: str) -> tuple[str, list[str]]:
     """Produce a normalized analysis view of broken/formatted pastes in strict O(n) time."""
     notes: set[str] = set()
@@ -402,53 +454,18 @@ def normalize_broken_paste(text: str) -> tuple[str, list[str]]:
         if cur.startswith("\ufeff"):
             cur = cur[1:]
             notes.add("stripped_bom")
-        if any(ch in UNICODE_SPACES for ch in cur):
+        if not UNICODE_SPACES.isdisjoint(cur):
             cur = "".join(" " if ch in UNICODE_SPACES else ch for ch in cur)
             notes.add("normalized_unicode_space")
-        translated = cur.translate(SMART_QUOTE_TRANS)
-        if translated != cur:
-            cur = translated
+        if not _SMART_QUOTES.isdisjoint(cur):
+            cur = cur.translate(SMART_QUOTE_TRANS)
             notes.add("normalized_smart_quotes")
     if "\\\n" in cur:
         cur = cur.replace("\\\n", "")
         notes.add("collapsed_line_continuations")
 
-    # O(n) chunk-list accumulation prevents O(n^2) concatenation on 40k+ wrapped lines.
-    groups: list[list[str]] = []
-    last_has_url_or_out = False
-    last_ends_slash = False
-    has_dashes = (not is_ascii) and ("\u2013" in cur or "\u2014" in cur)
-
-    for raw_ln in cur.split("\n"):
-        if not is_ascii and not raw_ln.isascii() and BOX_BORDER_LINE_RE.match(raw_ln):
-            notes.add("stripped_box_borders")
-            continue
-        ln = _strip_prompt_and_gutter(raw_ln, notes)
-        if has_dashes and ("\u2013" in ln or "\u2014" in ln) and _line_starts_known_cmd_for_dash_fix(ln):
-            fixed = EM_DASH_FLAG_RE.sub("--", EN_DASH_FLAG_RE.sub("-", ln))
-            if fixed != ln:
-                ln = fixed
-                notes.add("normalized_typographic_dash")
-
-        s = ln.lstrip()
-        if groups and s.startswith(("| ", "&& ", "|| ")) and not (s.startswith("|") and s.rstrip().endswith("|") and MD_TABLE_ROW_RE.match(ln)):
-            groups[-1].append(" ")
-            groups[-1].append(s)
-            if not last_has_url_or_out and ("http://" in s or "https://" in s or " -o " in s or " -O " in s):
-                last_has_url_or_out = True
-            last_ends_slash = s.endswith("/") or s.rstrip().endswith("/")
-            notes.add("rejoined_wrapped_operator")
-        elif groups and s and not ln.startswith((" ", "\t")) and last_ends_slash and last_has_url_or_out:
-            groups[-1].append(s)
-            last_ends_slash = s.endswith("/") or s.rstrip().endswith("/")
-            notes.add("rejoined_wrapped_path")
-        else:
-            r = ln.rstrip()
-            groups.append([r if (r.endswith("/") or s.startswith(("| ", "&& ", "|| "))) else ln])
-            last_has_url_or_out = "http://" in ln or "https://" in ln or " -o " in ln or " -O " in ln
-            last_ends_slash = r.endswith("/")
-
-    return "\n".join("".join(chunks) for chunks in groups), sorted(notes)
+    joined = _join_paste_lines(_prepare_paste_lines(cur, notes), notes)
+    return joined, sorted(notes)
 
 
 # ---------------------------------------------------------------------------
@@ -885,7 +902,7 @@ def _line_lacks_any_cli_hint(line: str) -> bool:
     s = line.lstrip()
     if not s:
         return True
-    if any(ch in _FAST_SYNTAX_CHARS for ch in s):
+    if not _FAST_SYNTAX_CHARS.isdisjoint(s):
         return False
     first = s.split(None, 1)[0]
     low = first.lower()
@@ -934,6 +951,15 @@ _MIXED_CONFUSABLE_RE = re.compile(
 )
 
 
+def _has_invisible_char(text: str) -> bool:
+    """Check each distinct codepoint once per bounded chunk. Runs and offsets do not matter here."""
+    for offset in range(0, len(text), 4096):
+        for ch in set(text[offset:offset + 4096]):
+            if ch in INVISIBLE_CHARS or unicodedata.category(ch) == "Cf":
+                return True
+    return False
+
+
 def _check_stage0_spoof(text: str) -> GateDecision | None:
     """Detect control-char, BiDi, tag, invisible-char, homoglyph, and offscreen spoofing."""
     norm = text.replace("\r\n", "\n") if "\r\n" in text else text
@@ -945,7 +971,7 @@ def _check_stage0_spoof(text: str) -> GateDecision | None:
 
     # Zero-width / Cf chars: normalize prompts before testing if cleaned text is CLI
     body = norm[1:] if norm.startswith("\ufeff") else norm
-    if not body.isascii() and any(ch in INVISIBLE_CHARS or unicodedata.category(ch) == "Cf" for ch in body):
+    if not body.isascii() and _has_invisible_char(body):
         de_invis = "".join(ch for ch in norm if ch not in INVISIBLE_CHARS and unicodedata.category(ch) != "Cf")
         de_invis_norm, _ = normalize_broken_paste(de_invis)
         if any(_inspect_line_bounded(ln)[0] for ln in de_invis_norm.split("\n")):
@@ -953,7 +979,7 @@ def _check_stage0_spoof(text: str) -> GateDecision | None:
 
     # Mixed-script Cyrillic/Greek homoglyphs inside ASCII tokens (single C-speed regex precheck)
     if not norm.isascii() and _MIXED_CONFUSABLE_RE.search(norm):
-        for ln in norm.split("\n"):
+        for ln in dict.fromkeys(norm.split("\n")):
             if not ln or ln.isascii() or not _MIXED_CONFUSABLE_RE.search(ln):
                 continue
             folded = ln.translate(CONFUSABLE_TRANS)
@@ -990,23 +1016,28 @@ def _is_comment_line_at(text: str, pos: int) -> bool:
 
 
 def _has_smuggled_fetch_linear(trimmed: str) -> bool:
-    """Strictly O(n) single-pass-per-line check for curl/wget fetch+sink smuggling.
+    """Check for a fetch command and a later sink on one non-comment line in O(n).
 
-    Mathematically equivalent to finding any `(curl|wget|...)` followed by a sink flag/pipe
-    on the same non-comment line: because `i_min <= i < j`, checking ONLY the first fetch
-    keyword per line guarantees at most 2 linear scans total even on 256 KiB single-line bombs.
+    The whole-text precheck can only rule out a sink. On each eligible line,
+    any sink following a fetch also follows the first fetch. This bounds the
+    remaining searches to one command search and at most one sink search per line.
     """
+    # A sink must occur somewhere. Only the per-line check below can confirm a pair.
+    if not SMUGGLED_FETCH_SINK_RE.search(trimmed):
+        return False
     pos = 0
     n = len(trimmed)
     while pos < n:
         nl = trimmed.find("\n", pos)
         end = n if nl == -1 else nl
-        # Skip leading whitespace / comment lines in O(1)
+        # Scan leading whitespace once and skip comment lines.
         i = pos
         while i < end and trimmed[i] in " \t":
             i += 1
         if i < end and trimmed[i] != "#":
-            m_cmd = SMUGGLED_FETCH_CMD_RE.search(trimmed, i, end)
+            # ^ matches only the string start. Include the preceding indentation
+            # or newline so the pattern can see the first token's boundary.
+            m_cmd = SMUGGLED_FETCH_CMD_RE.search(trimmed, max(0, i - 1), end)
             if m_cmd is not None and SMUGGLED_FETCH_SINK_RE.search(trimmed, m_cmd.end(), end) is not None:
                 return True
         pos = end + 1
@@ -1071,10 +1102,9 @@ def _detect_source_code_veto(lines: list[str], joined: str) -> str | None:
     """Detect standalone Python, Rust, JS/TS, C/C++, Go, or Java source files."""
     if "```" in joined:
         return None
-    non_empty = [ln.strip() for ln in lines if ln.strip()]
-    if not non_empty:
+    first = next((s for ln in lines if (s := ln.strip())), "")
+    if not first:
         return None
-    first = non_empty[0]
     if "<<" in first or first.startswith("$ ") or USER_HOST_PROMPT_RE.match(first):
         return None
     first_tok = first.split(None, 1)[0].rsplit("/", 1)[-1]
@@ -1085,8 +1115,11 @@ def _detect_source_code_veto(lines: list[str], joined: str) -> str | None:
     ) or VERSIONED_OR_FAMILY_CMD_RE.match(first_tok):
         return None
 
+    # A source line can supply more than one hit when it occurs repeatedly.
+    # Match each spelling once, retaining the original multiplicities.
+    non_empty = Counter(s for ln in lines if (s := ln.strip()))
     py_hits = sum(
-        1 for ln in non_empty
+        count for ln, count in non_empty.items()
         if re.match(
             r"^(?:from\s+[A-Za-z_][\w.]*\s+import\s+|import\s+[A-Za-z_][\w.]*(?:\s+as\s+\w+)?\s*$|"
             r"(?:async\s+)?def\s+[A-Za-z_]\w*\s*\(|class\s+[A-Za-z_]\w*(?:\([^)]*\))?\s*:|"
@@ -1098,7 +1131,7 @@ def _detect_source_code_veto(lines: list[str], joined: str) -> str | None:
         return "source_code_python"
 
     rs_hits = sum(
-        1 for ln in non_empty
+        count for ln, count in non_empty.items()
         if re.match(
             r"^(?:use\s+[A-Za-z_][\w:]+.*?;|macro_rules!\s+[A-Za-z_]\w*\s*\{|"
             r"(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?fn\s+[A-Za-z_]\w*|"
@@ -1138,7 +1171,7 @@ def _detect_source_code_veto(lines: list[str], joined: str) -> str | None:
 
 def _is_valid_yaml_document(trimmed: str, lines: list[str]) -> bool:
     """Validate whole-document YAML including `|`/`>` multiline block scalars & quoted strings."""
-    if len(lines) < 2 or "```" in trimmed or any(ln.lstrip().startswith("$ ") for ln in lines):
+    if len(lines) < 2 or ":" not in trimmed or "```" in trimmed:
         return False
     # Ignore `; ` inside quoted YAML string values (`summary: "keep; calm"`)
     unquoted = re.sub(r'"[^"\n]*"|\'[^\'\n]*\'', '""', trimmed)
@@ -1147,6 +1180,8 @@ def _is_valid_yaml_document(trimmed: str, lines: list[str]) -> bool:
     has_mapping = False
     block_indent: int | None = None
     for ln in lines:
+        if ln.lstrip().startswith("$ "):
+            return False
         if not ln.strip():
             continue
         indent = len(ln) - len(ln.lstrip(" "))
@@ -1171,7 +1206,7 @@ def _is_valid_yaml_document(trimmed: str, lines: list[str]) -> bool:
 
 def _is_valid_ini_toml(trimmed: str, non_empty: list[str]) -> bool:
     """Validate INI/TOML including multiline arrays while rejecting `[ ok ]` & `A=1 cmd`."""
-    if not any(INI_SECTION_RE.match(ln.strip()) for ln in non_empty):
+    if "[" not in trimmed or not any(INI_SECTION_RE.match(ln.strip()) for ln in non_empty):
         return False
     if any(op in trimmed for op in ("|", "&&", "||", "$(", "`")):
         return False
@@ -1201,6 +1236,17 @@ def _is_valid_ini_toml(trimmed: str, non_empty: list[str]) -> bool:
     return has_kv and not in_array
 
 
+def _is_tsv_table(trimmed: str, non_empty: list[str]) -> bool:
+    """Require consistent columns and exclude shell operators and commands."""
+    if len(non_empty) < 2 or (tabs := non_empty[0].count("\t")) < 2:
+        return False
+    if "\t" * 16 in trimmed or any(op in trimmed for op in ("|", "&&", ";", "$(", "`", ">", "<")):
+        return False
+    return all(ln.count("\t") == tabs for ln in non_empty) and not any(
+        _inspect_line_bounded(ln)[0] for ln in non_empty
+    )
+
+
 def _check_config_and_log_vetoes(trimmed: str, lines: list[str], non_empty: list[str]) -> str | None:
     """Detect diffs, TSV, stack traces, logs, INI/TOML, YAML, CSS, tables, math, and email."""
     first = non_empty[0].strip()
@@ -1212,12 +1258,8 @@ def _check_config_and_log_vetoes(trimmed: str, lines: list[str], non_empty: list
         if all(ln.startswith(DIFF_LINE_PREFIXES) or ln[0] in "+- " for ln in non_empty[1:]):
             return "git_diff"
 
-    # TSV table (consistent >=2 tabs per line, zero shell ops, AND no line is a valid CLI command)
-    if len(non_empty) >= 2 and not any(op in trimmed for op in ("|", "&&", "||", ";", "$(", "`", ">", "<")):
-        tab_counts = [ln.count("\t") for ln in non_empty]
-        if tab_counts[0] >= 2 and all(tc == tab_counts[0] for tc in tab_counts) and "\t" * 16 not in trimmed:
-            if not any(_inspect_line_bounded(ln)[0] for ln in non_empty):
-                return "tsv_table"
+    if _is_tsv_table(trimmed, non_empty):
+        return "tsv_table"
 
     # Stack traces: require whole-document frame coherence (not `goroutine ...\ncurl|bash`)
     if first == "Traceback (most recent call last):" and all(
@@ -1263,7 +1305,7 @@ def _check_config_and_log_vetoes(trimmed: str, lines: list[str], non_empty: list
 
     if all(MD_TABLE_ROW_RE.match(ln) for ln in non_empty):
         return "markdown_table"
-    if any(MATH_LINE_RE.match(ln.strip()) for ln in non_empty) and all(
+    if "=" in trimmed and any(MATH_LINE_RE.match(ln.strip()) for ln in non_empty) and all(
         MATH_LINE_RE.match(ln.strip()) or (len(non_empty) >= 2 and ln.strip().endswith(":") and not _is_known_command(ln.split()[0]))
         for ln in non_empty
     ):
@@ -1335,6 +1377,8 @@ def _check_stage1_veto(text: str) -> str | None:
 
 def _filter_markdown_fences(text: str) -> tuple[list[tuple[str, bool]], bool]:
     """Return `[(line, in_shell_fence), ...]` excluding non-shell fenced blocks."""
+    if "```" not in text and "~~~" not in text:
+        return [(ln, False) for ln in text.split("\n")], False
     out: list[tuple[str, bool]] = []
     in_fence, fence_char, fence_len, non_shell, saw_non_shell = False, "", 0, False, False
     for ln in text.split("\n"):

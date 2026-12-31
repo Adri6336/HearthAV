@@ -12,7 +12,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from .cache_store import CacheStore, read_and_hash
+from .cache_store import CacheStore, read_and_hash, source_directories
 from .extract_py import _resolve_py
 
 
@@ -21,6 +21,7 @@ def _source_role_and_owner(
     owners: dict[str, str],
     entrypoints: dict[str, str],
     folders: dict[str, str],
+    folder_owners: dict[Path, str | None],
     flat_set: set[str],
     shipments: dict[str, Any],
     is_test_fn: Any,
@@ -28,7 +29,10 @@ def _source_role_and_owner(
     path = Path(name)
     owner = (owners.get(path.name) if name in flat_set else owners.get(name)) or entrypoints.get(name)
     if not owner:
-        owner = next((folders[p.as_posix()] for p in path.parents if p.as_posix() in folders), None)
+        parent = path.parent
+        if parent not in folder_owners:
+            folder_owners[parent] = next((folders[p] for p in map(Path.as_posix, path.parents) if p in folders), None)
+        owner = folder_owners[parent]
     if is_test_fn(path):
         role = "test"
     elif not owner:
@@ -72,36 +76,42 @@ def cached_source_index(
                 raise ValueError(f"Duplicate directory owner for {folder}")
             folders[folder] = owner
 
-    names = python_graph_mod.python_paths(hearth_root, entrypoints)
+    directories = source_directories(hearth_root, cache) if cache and cache.enabled else None
+    names = python_graph_mod.python_paths(hearth_root, entrypoints, directories=directories)
     paths = set(names)
     flat = python_graph_mod.flat_module_index(paths)
     flat_set = set(flat.values())
     staged: dict[tuple[str, Path], dict[str, str]] = {}
+    groups: dict[str, list[tuple[str, Path]]] = {}
     for source, editions in shipments.items():
         if source not in paths:
             raise ValueError(f"Missing Python shipment source: {source}")
         for edition, dest in editions.items():
-            staged.setdefault((edition, Path(dest).parent), {})[Path(dest).name] = source
+            location = Path(dest)
+            group = (edition, location.parent)
+            staged.setdefault(group, {})[location.name] = source
+            groups.setdefault(source, []).append(group)
 
     base_ctx = hashlib.sha256("\n".join(names).encode("utf-8")).hexdigest()[:16]
-    sibling_ctx_memo: dict[tuple[tuple[str, str], ...], str] = {}
+    # All files in the same ordered set of edition directories see the same
+    # siblings. Hash the merged mapping as before, once per group this run.
+    contexts = {(): ({}, base_ctx)}
     sources: dict[str, dict[str, Any]] = {}
     active_keys: set[str] = set()
+    folder_owners: dict[Path, str | None] = {}
     for name in names:
         owner, role = _source_role_and_owner(
-            name, owners, entrypoints, folders, flat_set, shipments, python_graph_mod.is_test,
+            name, owners, entrypoints, folders, folder_owners, flat_set, shipments, python_graph_mod.is_test,
         )
-        siblings: dict[str, str] = {}
-        for edition, dest in shipments.get(name, {}).items():
-            siblings.update(staged[edition, Path(dest).parent])
-        if not siblings:
-            ctx = base_ctx
-        else:
+        group_key = tuple(groups.get(name, ()))
+        if group_key not in contexts:
+            siblings: dict[str, str] = {}
+            for group in group_key:
+                siblings.update(staged[group])
             sib_key = tuple(sorted(siblings.items()))
-            ctx = sibling_ctx_memo.get(sib_key)
-            if ctx is None:
-                ctx = hashlib.sha256((base_ctx + repr(sib_key)).encode("utf-8")).hexdigest()[:16]
-                sibling_ctx_memo[sib_key] = ctx
+            ctx = hashlib.sha256((base_ctx + repr(sib_key)).encode("utf-8")).hexdigest()[:16]
+            contexts[group_key] = siblings, ctx
+        siblings, ctx = contexts[group_key]
         key = f"py_ref:{name}"
         active_keys.add(key)
         fpath = hearth_root / name
@@ -163,6 +173,7 @@ def cached_audit_flows(
         return python_graph_mod.audit_flows(hearth_root, manifest)
 
     sym_cache: dict[Path, dict[str, int]] = {}
+    active_keys: set[str] = set()
     mod_index: dict[str, list[Path]] = {}
     for cand in list(hearth_root.glob("*.py")) + list((hearth_root / "packaging").glob("*.py")) + list((hearth_root / "tests").glob("*.py")):
         if cand.is_file():
@@ -191,25 +202,28 @@ def cached_audit_flows(
         if path is None:
             raise ValueError(f"Invalid audit flow reference: {symbol}")
         if path not in sym_cache:
-            rel = path.relative_to(hearth_root).as_posix()
-            table, size, digest = cache.lookup_file(f"py_sym:{rel}", path)
+            key = f"py_sym:{path.relative_to(hearth_root).as_posix()}"
+            active_keys.add(key)
+            table, size, digest = cache.lookup_file(key, path)
             if table is None:
                 raw, size, digest = cache.read_and_hash(path)
                 table = _extract_symbol_lines(raw, path.name)
-                cache.put(f"py_sym:{rel}", size, digest, table)
+                cache.put(key, size, digest, table)
             sym_cache[path] = table
         lineno = sym_cache[path].get(".".join(parts))
         if not lineno or lineno < 0:
             raise ValueError(f"Missing or ambiguous audit flow reference: {symbol}")
         return {"symbol": symbol, "file": path.relative_to(hearth_root).as_posix(), "line": lineno}
 
-    return {
+    flows = {
         name: [
             {"step": row["step"], "code": [location(s, False) for s in row["code"]], "tests": [location(s, True) for s in row["tests"]]}
             for row in rows
         ]
         for name, rows in manifest.get("audit_flows", {}).items()
     }
+    cache.prune_prefix("py_sym:", active_keys)
+    return flows
 
 
 def cached_shipments(hearth_root: Path, python_shipments_fn: Any, cache: CacheStore) -> dict[str, Any]:

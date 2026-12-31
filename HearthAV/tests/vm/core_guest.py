@@ -12,6 +12,7 @@ ROOT = HERE.parents[1]
 CHECK = r"""#!/bin/sh
 set -eu
 grep -qw hearth_vm_fixture /proc/cmdline || exit 1
+echo "CORE_GUEST $(uname -r) $(cat /proc/sys/kernel/random/boot_id)"
 sensor=hearthav-sensor@1000.service
 gate=hearthav-protect@1000.service
 job=hearthav-job@1000.service
@@ -220,7 +221,8 @@ def prepare(stage, guest):
     (guest/"home/alex/.profile").touch()
     nested = guest/"home/alex/document-source/Downloads"/("/".join(["sub"] * 80))
     nested.mkdir(parents=True)
-    for number in range(5):
+    # The guest checks this independent fixture count against the shipping rule.
+    for number in range(20):
         (nested/str(number)).touch()
     # systemctl freeze uses the system bus even for root.
     for name in ("usr/share/dbus-1/system.conf", "usr/share/dbus-1/system.d/org.freedesktop.systemd1.conf",
@@ -244,6 +246,9 @@ def prepare(stage, guest):
     shutil.copy(HERE/"sensor_guest.py", guest/"sensor_guest.py")
     desktop = guest/"usr/lib/hearthav"
     desktop.mkdir(exist_ok=True)
-    for name in ("core_alerts.py", "correlation.py", "guard.py"):
-        shutil.copy(ROOT/name, desktop/name)
+    # Preserve the flat installed import layout using the live source tree.
+    for relative in ("audit_policy/core_alerts.py", "audit_policy/guard.py",
+                     "audit_policy/shipping_manifest.json", "unified_core/correlation.py",
+                     "unified_core/firewall_adaptive.py", "monitoring/hearth_mesh_rules.py"):
+        shutil.copy(ROOT/"src"/relative, desktop)
     (guest/"check").write_text(CHECK)

@@ -26,6 +26,29 @@ static void drain(void) {
     do notices(tree); while(poll(&p,1,0)==1);
 }
 
+static void input_replies(int peer, int home) {
+    // Simulate /proc/<pid>/exe links inside the private fixture tree.
+    assert(!mkdir("4242",0700) && !mkdir("4243",0700));
+    assert(!symlink("/usr/bin/bash","4242/exe"));
+    assert(!symlink("/usr/bin/cat","4243/exe"));
+    struct fanotify_event_metadata batch[3];
+    for(int i=0;i<3;i++) {
+        batch[i]=(struct fanotify_event_metadata){.event_len=sizeof(batch[i]),
+            .metadata_len=sizeof(batch[i]),.vers=FANOTIFY_METADATA_VERSION,
+            .mask=FAN_OPEN_PERM,.fd=dup(home),.pid=4242+i};
+        assert(batch[i].fd>=0);
+    }
+    assert(write(peer,batch,sizeof(batch))==sizeof(batch));
+    answer(home);
+    for(int i=0;i<3;i++) {
+        struct fanotify_response reply;
+        assert(read(peer,&reply,sizeof(reply))==sizeof(reply));
+        assert(reply.fd==batch[i].fd && reply.response==(i ? FAN_ALLOW : FAN_DENY));
+        assert(fcntl(reply.fd,F_GETFD)==-1 && errno==EBADF);
+    }
+    assert(denied==2 && gaps==1 && !overflow);
+}
+
 int main(int argc, char **argv) {
     assert(argc==2 && getuid()!=0);
     char bash[]="/usr/bin/bash", php[]="/usr/bin/php8.1", ruby[]="/usr/bin/ruby3.0 (deleted)";
@@ -112,7 +135,7 @@ int main(int argc, char **argv) {
     struct fanotify_event_metadata e={.event_len=sizeof(e), .vers=FANOTIFY_METADATA_VERSION,
         .metadata_len=sizeof(e), .mask=FAN_OPEN_EXEC_PERM, .fd=dup(home), .pid=1};
     assert(e.fd>=0 && write(fds[1],&e,sizeof(e))==sizeof(e));
-    answer();
+    answer(-1);
     struct fanotify_response reply;
     assert(read(fds[1],&reply,sizeof(reply))==sizeof(reply));
     assert(reply.fd==e.fd && reply.response==FAN_DENY && denied==1);
@@ -141,5 +164,7 @@ int main(int argc, char **argv) {
     assert(!mkdir("Incoming folder/next-window",0700));
     drain();
     assert(gaps && marks==6 && entries>0);
+    gaps=0;
+    input_replies(fds[1],home);
     return 0;
 }

@@ -1,0 +1,31 @@
+{
+  "challenge_commit": "8ca5bca84dff69fcbda90e881576fd3b3b7d827f",
+  "package": {
+    "specs/H1/Challenge.lean": "b046430601c6095f08e73f1d139781057f500c2f58fe1da9bfd7a64e1778095f",
+    "comparator/H1.json": "2cb59a8ba103ce320f1289d756d0c68dd09affc6af8dbb715d519ace0f6ce5c7",
+    "lean-toolchain": "32041a819f6cae66777e74d0192fe085aca70cf6933c88130ce8a5a15166341e",
+    "lakefile.toml": "fee68f0852ef0cda52c7e967e2a583f2bc783f5484525c1c4d24b0b59569c057",
+    "lake-manifest.json": "61af20a4c29cc6e8a6af061cd6d1446bf69f958b29d8b66a86311a04482b1e65"
+  },
+  "policy_sha256": "7568724b0dde7a33521cd61d4a0f96c6134162c60976502e76736baa9aeeda8f",
+  "lean_commit": "8ace68f13a4e75a6379035dc8cb6366221ca8c1d",
+  "distribution": "https://github.com/leanprover/lean4/releases/download/v4.37.0/lean-4.37.0-linux.tar.zst",
+  "archive_sha256": "7b808df6098591a7f3ce1d473e7a6d55043683fc9fb35242db744ce871f25a43",
+  "toolchain": {
+    "bin/lean": "d42bdbe506509e88ecadfef183c0df6f55ddb4dd0c7a9933cb224000c0688490",
+    "bin/lake": "2242a9c340f63af2aab8b8475030e2fcffaa3f24a46ce6851747a797e9e6b429",
+    "bin/leanexport": "4f5226680a15811444273975284fcb78cf7f8e6af7afa6312ab41a5b945b8542",
+    "bin/leanchecker": "437c52be453b0bd769f2c9f852f4a8f1668888a8e7c50b063722e534c5993dd0",
+    "bin/leanchecker-paranoid": "05348adc9a0672694915e2c7e8d7509e4b7fe926d20c4e81217fe45d4a0047ec",
+    "bin/lean4lean": "baaec030a70c78562ced2c75866ab0d2410e81ce680b835179ed16570ad5ef97",
+    "bin/nanoda_bin": "5c34d6124b19dfd23c7d0377b520893cf8adec5c23fa0c809dde9e38eb201ffe",
+    "bin/con-leche": "4f427da707e247bb9fc63e67ec92fdde3dd73a172d3945af84bec56485324f06",
+    "bin/con-ron": "ef7244959fe53aa85dfab5ce08ae0d53c3830f24258871620c8c10957287d5de",
+    "lib/lean/libInit_shared.so": "f2dbc06a2e94152ecd3a327c5a7c5bb5b0cf28a9cb99b14fcc02e1199d83c6dd",
+    "lib/lean/libLake_shared.so": "ab4703efb66cc9961e2feb6a1f5f07f726051b200daaf3ee5fa2cd7cf1f3149c",
+    "lib/lean/libleanshared.so": "e1ebdb237caa48af345e587f0856109a61e817d2bac4c34cc5e07b54de35d59e",
+    "lib/lean/libleanshared_1.so": "88b7e9c6d3d17f06fd97ca25c788afd1d9d7230c150f1a1bbdce453ba2b50ac1",
+    "lib/lean/libleanshared_2.so": "e6cff642c5c8e2d5e2a04074e26d80ca768b519c9d7d5845f71cbcef02ae7644",
+    "lib/lean/libleanshared_3.so": "ed13b646a0ee8ee6e5ad2f4563fd6ee28dc93a7cddb67b1b74747e72a93f4164"
+  }
+}

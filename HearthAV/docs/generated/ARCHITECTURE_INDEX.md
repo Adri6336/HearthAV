@@ -24,8 +24,8 @@ When orienting in this repository, follow this strict authority order:
 | Metric | Measured Value |
 | :--- | :--- |
 | Classified Subsystems | **12** (0 unclassified files) |
-| Root Python Modules (non-test / test) | **175** (151,526 LOC) / **172** test suites |
-| Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (157,291 LOC across 222 `.rs` files) |
+| Root Python Modules (non-test / test) | **175** (151,647 LOC) / **174** test suites |
+| Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (157,382 LOC across 222 `.rs` files) |
 | Systemd Units / Privileged-Cap Units | **27** total / **12** holding Linux capabilities |
 | eBPF Kernel Hooks / C `_Static_assert` Contracts | **116** `SEC(...)` hooks / **464** ABI static asserts |
 | Python `ctypes` FFI Bridges | **15** modules |
@@ -39,10 +39,10 @@ When orienting in this repository, follow this strict authority order:
 | Python Root DSM (`PC` / `DL_DRH` / `DL_undir`) | **9.22%** / **0.6231** / **0.1348** |
 | Subsystem Python DSM (`PC` / max SCC / `Q` / upward edges) | **37.50%** / **1** / **0.4287** / **0** |
 | Rust Workspace DSM (`PC` / `DL_DRH` / `DL_undir`) | **11.98%** / **0.3438** / **0.5035** |
-| Python Complexity (`CogC > 50` / nest `>= 6` / params `> 7` / orphans) | **288** / **176** / **112** / **2** |
+| Python Complexity (`CogC > 50` / nest `>= 6` / params `> 7` / orphans) | **286** / **175** / **112** / **1** |
 | Rust Hygiene (`fn >= 300` / `unsafe` tokens / non-test `.unwrap(`) | **42** / **165** / **280** |
-| C11/eBPF & Shell LOC (`C/H` total / `> 2500` / `.sh` total / largest `.sh`) | **23,994** / **2** / **6,631** / **719** |
-| Privileged-Kernel TCB LOC (Py / Rust / C / Total) | **9,792** / **127,656** / **10,013** / **147,461** |
+| C11/eBPF & Shell LOC (`C/H` total / `> 2500` / `.sh` total / largest `.sh`) | **24,046** / **2** / **6,631** / **719** |
+| Privileged-Kernel TCB LOC (Py / Rust / C / Total) | **9,792** / **127,656** / **10,012** / **147,460** |
 
 ## 3. Subsystem Context Graph
 
@@ -133,6 +133,8 @@ Production code in `HearthAV/` must remain self-contained. Any reference to top-
 | `HearthAV/tests/offline_rescue/test_rescue_power_therm.py` | `research/offline_rescue_v2` | `allowlisted` | Unit test evaluates HearthThermPower H10b governor against Session 12 telemetry fuzz and thermal profile fixtures. |
 | `HearthAV/tests/offline_rescue/test_rescue_provenance.py` | `research/offline_rescue_v2` | `allowlisted` | Unit test evaluates multi-distro provenance oracle against Session 12 corpus fixtures. |
 | `HearthAV/tests/offline_rescue/test_rescue_v2_integration.py` | `research/offline_rescue_v2/corpus/rescue_v2_corpus.json` | `allowlisted` | Integration test validates offline_report.sanitize_untrusted_text against Session 12 UI spoof corpus payloads. |
+| `HearthAV/tests/setup/test_source_bundle.py` | `research/offline_rescue_v2/corpus/rescue_v2_corpus.json` | `allowlisted` | Check that the offline scanner fixture is staged intact for tests and excluded from the installer. |
+| `HearthAV/tests/setup/test_source_bundle.py` | `research/old/offline_boot/blue/hearthboot_crossview.py` | `allowlisted` | Check that the cross-view reference reader is staged intact for tests and excluded from the installer. |
 | `HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py` | `research/auditing-methods` | `allowlisted` | Reusable KVM VM lab packs the zero-dependency statistical metrology toolkit (exact Clopper-Pearson CIs, order-stat quantiles, veto aggregation) into ephemeral read-only guest workspaces. |
 | `HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py` | `research/hearthmesh_v1` | `allowlisted` | Reusable KVM VM lab packs Session 7 HearthMesh v1 cross-subsystem cohesion, causal e-fusion & VoI cueing corpus & benchmarks into ephemeral read-only guest workspaces. |
 | `HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py` | `research/hearthmesh_v2` | `allowlisted` | Reusable KVM VM lab packs Session 14 HearthMesh v2 (CTEG-2 Swarms, OP-eFuse v2, EVSI-Cue v2, Push-Wake Coalescing, Cut-the-Fuse Orchestration & HMAC Continuity) corpus & benchmarks into ephemeral read-only guest workspaces. |
@@ -152,6 +154,7 @@ Production code in `HearthAV/` must remain self-contained. Any reference to top-
 | `HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py` | `research/quiet_shield_v1` | `allowlisted` | Reusable KVM VM lab packs Session 9 Quiet Shield v1 (Phase 1 Zero-Friction Asymmetric AI-APT Closure) corpus & benchmarks into ephemeral read-only guest workspaces. |
 | `HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py` | `research/scanner_v5` | `allowlisted` | Reusable KVM VM lab packs Session 3 Custom Scanner v5 adversarial corpus & benchmarks into ephemeral read-only guest workspaces. |
 | `HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py` | `research/silent_silicon_v1` | `allowlisted` | Reusable KVM VM lab packs Session 10 Silent Silicon v1 (Phase 2 Silent Silicon & Surgical Isolation) corpus & benchmarks into ephemeral read-only guest workspaces. |
+| `HearthAV/packaging/check-source.py` | `research/offline_rescue_v2/corpus/rescue_v2_corpus.json` | `allowlisted` | After package creation, the offline scanner tests need a copy of the exact public JSON fixture in their disposable checkout. |
 | `HearthAV/packaging/check-source.py` | `research/old/offline_boot/blue/hearthboot_crossview.py` | `allowlisted` | Cross-view interoperability test suite imports the reference snapshot reader during offline verification. |
 | `HearthAV/src/offline_rescue/crossview_snap.py` | `research/old/offline_boot/blue/hearthboot_crossview.py` | `allowlisted` | Module docstring cites the cross-view reference verifier specification (not imported at runtime). |
 | `HearthAV/core/tests/worker_controls.py` | `research/old/core_hearthprobe/benchmarks` | `allowlisted` | Integration test harness reads benchmark fixtures from research/old/core_hearthprobe/benchmarks. |
@@ -192,8 +195,8 @@ Static drift gates in [`python_graph.py`](../../tools/python_graph.py) and [`gen
 | [`crates/hearth-provenance/src/apt_anchor.rs`](../../core/crates/hearth-provenance/src/apt_anchor.rs) | **2,442** | `hearth-provenance` | `offline_boot_rescue` |
 | [`crates/hearth-probe/src/codecs.rs`](../../core/crates/hearth-probe/src/codecs.rs) | **2,431** | `hearth-probe` | `scanning_engines` |
 | [`crates/hearth-bpf/src/live.rs`](../../core/crates/hearth-bpf/src/live.rs) | **2,320** | `hearth-bpf` | `unified_core_bpf` |
+| [`crates/hearth-probe/src/lib.rs`](../../core/crates/hearth-probe/src/lib.rs) | **2,280** | `hearth-probe` | `scanning_engines` |
 | [`crates/hearth-kernel-forensics/src/initramfs.rs`](../../core/crates/hearth-kernel-forensics/src/initramfs.rs) | **2,267** | `hearth-kernel-forensics` | `offline_boot_rescue` |
-| [`crates/hearth-probe/src/lib.rs`](../../core/crates/hearth-probe/src/lib.rs) | **2,234** | `hearth-probe` | `scanning_engines` |
 | [`crates/hearth-netlink/src/tests.rs`](../../core/crates/hearth-netlink/src/tests.rs) | **2,205** | `hearth-netlink` | `unified_core_bpf` |
 | [`crates/hearth-fusion/src/mesh/mod.rs`](../../core/crates/hearth-fusion/src/mesh/mod.rs) | **2,193** | `hearth-fusion` | `unified_core_bpf` |
 | [`crates/hearth-probe/src/stage3/slicers.rs`](../../core/crates/hearth-probe/src/stage3/slicers.rs) | **2,179** | `hearth-probe` | `scanning_engines` |

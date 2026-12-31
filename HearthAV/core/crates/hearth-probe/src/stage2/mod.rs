@@ -721,6 +721,11 @@ fn is_defensive_documentation_prose(
     } else {
         raw_text
     };
+    // A call with arguments vetoes suppression before either documentation
+    // path can accept it. Bare names and empty signatures are common in manuals.
+    if exec_check_text.contains('(') && s2().re_doc_http_call.is_match(exec_check_text) {
+        return false;
+    }
     // Standard non-executable system documentation manuals: strictly gated on man/help/info/changelog
     // extensions AND absence of executable code syntax, shebangs, ZW, or decoded views.
     if is_verified_manual_or_project_doc(path, &ext, raw_text, trimmed) {
@@ -1080,6 +1085,20 @@ fn is_non_exec_declarative_format(raw_text: &str, meta: &AcgMeta) -> bool {
     false
 }
 
+const MAX_VIEW_BYTES: usize = 256 * 1024;
+
+/// A manual header in one view cannot clear evidence from another raw slice.
+/// Check only when a composed signal would otherwise be suppressed.
+fn other_view_has_http_call(views: &[(String, Vec<u8>)], primary: usize) -> bool {
+    views.iter().enumerate().any(|(index, (name, bytes))| {
+        if index == primary || is_derived_view(name) || is_bytecode_view(name) {
+            return false;
+        }
+        let capped = bytes.get(..MAX_VIEW_BYTES).unwrap_or(bytes);
+        capped.contains(&b'(') && s2().re_doc_http_call.is_match(&String::from_utf8_lossy(capped))
+    })
+}
+
 /// Public entry point for Stage 2.
 pub fn analyze_script_acg(path: &Path, views: &[(String, Vec<u8>)]) -> Stage2Result {
     let lang = detect_language_hint(path, views);
@@ -1104,7 +1123,7 @@ pub fn analyze_script_acg(path: &Path, views: &[(String, Vec<u8>)]) -> Stage2Res
             continue;
         }
         // Bound per-view ACG input to 256 KiB (files > 1 MiB already have gapless anchor windows)
-        let capped = vbytes.get(..262144).unwrap_or(vbytes.as_slice());
+        let capped = vbytes.get(..MAX_VIEW_BYTES).unwrap_or(vbytes.as_slice());
         let text = String::from_utf8_lossy(capped);
         extract_view_capabilities(vname, &text, path, &lang, &mut caps_sets, &mut meta);
     }
@@ -1122,15 +1141,17 @@ pub fn analyze_script_acg(path: &Path, views: &[(String, Vec<u8>)]) -> Stage2Res
 
     let mut signals = synthesize_signals(&capabilities, &meta, &lang);
     if !signals.is_empty() {
-        if let Some((_, raw_bytes)) = views
+        if let Some((index, (_, raw_bytes))) = views
             .iter()
-            .find(|(vn, b)| !b.is_empty() && (vn == "raw" || vn.starts_with("norm_l0")))
+            .enumerate()
+            .find(|(_, (vn, b))| !b.is_empty() && (vn == "raw" || vn.starts_with("norm_l0")))
         {
             let capped = raw_bytes
-                .get(..raw_bytes.len().min(262_144))
+                .get(..MAX_VIEW_BYTES)
                 .unwrap_or(raw_bytes);
             let raw_doc = String::from_utf8_lossy(capped);
-            if is_defensive_documentation_prose(path, &lang, &raw_doc, &meta)
+            if (is_defensive_documentation_prose(path, &lang, &raw_doc, &meta)
+                && !other_view_has_http_call(views, index))
                 || is_non_exec_declarative_format(&raw_doc, &meta)
                 || is_inert_unit_test_fixture(&lang, &raw_doc, &capabilities, &meta)
             {

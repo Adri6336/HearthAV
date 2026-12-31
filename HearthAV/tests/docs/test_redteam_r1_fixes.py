@@ -394,6 +394,31 @@ class TestRedTeamR1Fixes(unittest.TestCase):
             self.assertFalse(rep["all_required_enforced"])
             self.assertGreater(rep["counts"]["failed"], 0)
 
+    def test_rc04_checks_shared_flags_at_both_cache_opens(self) -> None:
+        rule = next(r for r in rc_compiler.RC_REGISTRY if r["id"] == "RC-HS1-04")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / rule["enforcer_file"]
+            path.parent.mkdir(parents=True)
+            safe = (
+                "_READ_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK\n"
+                "def read_and_hash(src): return os.open(src, _READ_FLAGS)\n"
+                "def _read_bounded_regular(cache): return os.open(cache, _READ_FLAGS)\n"
+            )
+            path.write_text(safe)
+            self.assertEqual(rc_compiler._eval_rule(rule, root, {}, {})[0], "enforced")
+            for changed in (
+                safe.replace("os.O_NOFOLLOW", "0") + "# os.O_NOFOLLOW\n",
+                safe.replace("| os.O_NONBLOCK", "& os.O_NONBLOCK"),
+                safe.replace("src, _READ_FLAGS", "src, os.O_RDONLY"),
+                safe.replace("cache, _READ_FLAGS", "cache, os.O_RDONLY"),
+                safe + "_READ_FLAGS = os.O_RDONLY\n",
+                safe.replace("os.open", "open"),
+            ):
+                with self.subTest(source=changed):
+                    path.write_text(changed)
+                    self.assertEqual(rc_compiler._eval_rule(rule, root, {}, {})[0], "failed")
+
     def test_rc16_param_count_includes_varargs(self) -> None:
         src = "def f(a, b, c, d, e, f, *args, **kwargs):\n    return 0\n"
         res = extract_py.analyze_python_source(src)

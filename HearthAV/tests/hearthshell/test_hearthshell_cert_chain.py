@@ -336,6 +336,14 @@ class TestDrawerInspectorAndCliOptInH10(unittest.TestCase):
 
     def _make_mock_drawer(self):
         assert drawer is not None
+        # GTK can import successfully with no display. Creating a real step
+        # row then aborts the interpreter before the button assertions run.
+        if drawer.Gdk.Display.get_default() is None:
+            widgets = SimpleNamespace(Box=Mock(), Label=Mock(), Align=drawer.Gtk.Align,
+                                      Orientation=drawer.Gtk.Orientation)
+            scope = patch.object(drawer, "Gtk", widgets)
+            scope.start()
+            self.addCleanup(scope.stop)
         panel = drawer.Drawer.__new__(drawer.Drawer)
         for name in (
             "overlay", "on_close", "set_status", "note", "copy", "discard", "report",
@@ -383,6 +391,7 @@ class TestDrawerInspectorAndCliOptInH10(unittest.TestCase):
             "findings": ["Certificate is self-signed."],
         }
         panel.result("T4", ["Stage 1 TLS rejected"], {"Stage 1 TLS rejected": ("CERT ALERT", "danger")}, cert_summary=[cert_doc])
+        self.assertEqual(panel.steps.add.call_count, 3)
         panel.cert_box.show.assert_called_once()
         self.assertIn("SELF_SIGNED", panel.cert_title.set_text.call_args.args[0])
         self.assertIn("Untrusted Org", panel.cert_detail.set_text.call_args.args[0])

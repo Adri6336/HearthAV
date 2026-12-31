@@ -6,6 +6,7 @@ import hashlib
 import io
 import os
 from pathlib import Path
+import pwd
 import select
 import sys
 import tempfile
@@ -36,6 +37,11 @@ class LiveReview(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.home = Path(temp.name)
+        # The shield reads pw_name and the scanner's directory walk reads
+        # the home field by index from the same underlying passwd record.
+        self.account = pwd.struct_passwd((
+            "fixture", "x", os.getuid(), os.getgid(), "", str(self.home), "/usr/sbin/nologin",
+        ))
         self.inbox = self.home / "inbox"
         self.inbox.mkdir()
         self.state = self.home / "state"
@@ -224,7 +230,7 @@ class LiveReview(unittest.TestCase):
 
     def test_inactive_shield_no_extra_checks_and_watch_failure_backs_off(self):
         with patch.dict(os.environ, HEARTHAV_BOOT="1"), \
-             patch.object(monitor.pwd, "getpwuid", return_value=SimpleNamespace(pw_name="fixture")), \
+             patch.object(monitor.pwd, "getpwuid", return_value=self.account), \
              patch.object(guard, "shield_status", return_value=dict(ACTIVE, state="off")) as read, \
              patch.object(notify, "directory_watch", return_value=None) as watch:
             self.monitor.refresh_shield(1, True)
@@ -259,7 +265,7 @@ class LiveReview(unittest.TestCase):
         fd = notify.directory_watch(self.home)
         self.assertIsNotNone(fd)
         with patch.dict(os.environ, HEARTHAV_BOOT="1"), \
-             patch.object(monitor.pwd, "getpwuid", return_value=SimpleNamespace(pw_name="fixture")), \
+             patch.object(monitor.pwd, "getpwuid", return_value=self.account), \
              patch.object(guard, "shield_status", side_effect=[ACTIVE, latest, latest, dict(ACTIVE, state="off")]), \
              patch.object(notify, "directory_watch", return_value=fd):
             self.monitor.refresh_shield(0, True)
@@ -313,7 +319,7 @@ class LiveReview(unittest.TestCase):
             return real_watch(runtime)
 
         with patch.dict(os.environ, HEARTHAV_BOOT="1"), patch.object(monitor, "heartbeat"), \
-             patch.object(monitor.pwd, "getpwuid", return_value=SimpleNamespace(pw_name="fixture")), \
+             patch.object(monitor.pwd, "getpwuid", return_value=self.account), \
              patch.object(notify, "directory_watch", side_effect=attach), \
              patch.object(guard, "shield_status", return_value=ACTIVE) as read:
             def arrive():
@@ -395,7 +401,7 @@ class LiveReview(unittest.TestCase):
             thread = threading.Thread(target=run)
             thread.start()
             try:
-                self.assertTrue(ready.wait(2) and busy.wait(2))
+                self.assertTrue(ready.wait(2) and busy.wait(2), failures or "scanner did not become ready")
                 fd = notify.status_watch()
                 self.assertIsNotNone(fd)
                 try:

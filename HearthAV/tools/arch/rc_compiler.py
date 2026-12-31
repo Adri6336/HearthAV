@@ -50,9 +50,7 @@ RC_REGISTRY: tuple[dict[str, Any], ...] = (
         "pillar": "A1/A2",
         "enforcement": "blocking",
         "enforcer_file": "HearthAV/tools/arch/cache_store.py",
-        "symbol": "_read_bounded_regular",
-        "attr_name": "O_NOFOLLOW",
-        "check_mode": "ast_symbol",
+        "check_mode": "cache_read_flags",
     },
     {
         "id": "RC-HS1-05",
@@ -130,7 +128,7 @@ RC_REGISTRY: tuple[dict[str, Any], ...] = (
 )
 
 
-def _has_executable_symbol(target: Path, qualname: str, attr_name: str | None = None) -> tuple[bool, str]:
+def _has_executable_symbol(target: Path, qualname: str) -> tuple[bool, str]:
     """Verify via AST (comments ignored) that *qualname* is a real callable/class definition."""
     try:
         tree = ast.parse(target.read_text(encoding="utf-8", errors="replace"), filename=str(target))
@@ -147,11 +145,45 @@ def _has_executable_symbol(target: Path, qualname: str, attr_name: str | None = 
         if found is None:
             return False, f"Missing executable symbol '{qualname}' in {target.name}"
         scope = getattr(found, "body", [])
-    if attr_name is not None:
-        has_attr = any(isinstance(n, ast.Attribute) and n.attr == attr_name for n in ast.walk(found))
-        if not has_attr:
-            return False, f"Symbol '{qualname}' in {target.name} does not reference attribute '{attr_name}'"
-    return True, f"Verified AST symbol '{qualname}'" + (f" (uses {attr_name})" if attr_name else "")
+    return True, f"Verified AST symbol '{qualname}'"
+
+
+def _flag_terms(expr: ast.expr) -> set[str]:
+    """Count direct os flags joined by bitwise OR, ignoring unrelated expressions."""
+    if isinstance(expr, ast.BinOp) and isinstance(expr.op, ast.BitOr):
+        return _flag_terms(expr.left) | _flag_terms(expr.right)
+    if isinstance(expr, ast.Attribute) and isinstance(expr.value, ast.Name) and expr.value.id == "os":
+        return {expr.attr}
+    return set()
+
+
+def _cache_read_flags(target: Path) -> tuple[str, str]:
+    """Check the shared flag definition and both direct uses at the open calls."""
+    try:
+        tree = ast.parse(target.read_text(encoding="utf-8"), filename=str(target))
+    except (SyntaxError, OSError, UnicodeError) as exc:
+        return "failed", f"Cannot parse {target.name}: {exc}"
+    writes = [n for n in ast.walk(tree) if isinstance(n, ast.Name)
+              and n.id == "_READ_FLAGS" and isinstance(n.ctx, ast.Store)]
+    if len(writes) != 1:
+        return "failed", "Expected a single module-level _READ_FLAGS assignment"
+    definition = next((n for n in tree.body if isinstance(n, ast.Assign) and writes[0] in n.targets), None)
+    if definition is None:
+        return "failed", "Missing module-level _READ_FLAGS assignment"
+    missing = {"O_NOFOLLOW", "O_NONBLOCK"} - _flag_terms(definition.value)
+    if missing:
+        return "failed", f"_READ_FLAGS missing {', '.join(sorted(missing))}"
+    for name in ("_read_bounded_regular", "read_and_hash"):
+        readers = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == name]
+        if len(readers) != 1:
+            return "failed", f"Expected one definition of {name}"
+        calls = [n for n in ast.walk(readers[0]) if isinstance(n, ast.Call)
+                 and isinstance(n.func, ast.Attribute) and n.func.attr == "open"
+                 and isinstance(n.func.value, ast.Name) and n.func.value.id == "os"]
+        if not calls or any(len(c.args) < 2 or not isinstance(c.args[1], ast.Name)
+                            or c.args[1].id != "_READ_FLAGS" for c in calls):
+            return "failed", f"{name} must pass _READ_FLAGS to os.open"
+    return "enforced", "Both cache and source os.open calls use O_NOFOLLOW and O_NONBLOCK"
 
 
 def _eval_rule(
@@ -167,14 +199,16 @@ def _eval_rule(
         if key not in budgets:
             return "failed", f"Budget key '{key}' missing from governance manifest"
         if mode == "budget_and_symbol" and rule.get("symbol"):
-            ok, msg = _has_executable_symbol(target, rule["symbol"], rule.get("attr_name"))
+            ok, msg = _has_executable_symbol(target, rule["symbol"])
             if not ok:
                 return "failed", msg
             return "enforced", f"Budget '{key}' armed; {msg}"
         return "enforced", f"Budget key '{key}' armed ({budgets[key] if not isinstance(budgets[key], dict) else len(budgets[key])})"
     if mode == "ast_symbol":
-        ok, msg = _has_executable_symbol(target, rule["symbol"], rule.get("attr_name"))
+        ok, msg = _has_executable_symbol(target, rule["symbol"])
         return ("enforced" if ok else "failed"), f"{msg} in {rule['enforcer_file']}"
+    if mode == "cache_read_flags":
+        return _cache_read_flags(target)
     if mode == "dag_clean":
         sub = graph.get("architecture_health", {}).get("dsm", {}).get("subsystem_python", {})
         max_scc = int(sub.get("max_scc_size", 99))

@@ -804,8 +804,8 @@ fn xdp_v2_mirage_and_quarantine_checks(obj: &libbpf_rs::Object, prog: &libbpf_rs
 
     let map = |name: &str| obj.maps().find(|m| m.name() == name).unwrap();
     let (tx, rx) = sync_channel::<XdpSample>(64);
-    let mut rb = RingBufferBuilder::new();
-    rb.add(&map("hw_xdp_events"), move |bytes| {
+    let (event_map, mut rb) = (map("hw_xdp_events"), RingBufferBuilder::new());
+    rb.add(&event_map, move |bytes| {
         if let Ok(ev) = XdpSample::decode(bytes) {
             let _ = tx.try_send(ev);
         }

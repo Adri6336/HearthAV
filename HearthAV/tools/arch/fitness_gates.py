@@ -14,7 +14,7 @@ from pathlib import Path
 import re
 from typing import Any
 
-from .cache_store import CacheStore, read_and_hash
+from .cache_store import CacheStore, read_and_hash, source_directories
 from .extract_c_bpf import analyze_c_source
 from .extract_py import analyze_python_source
 from .extract_rust import analyze_rust_source
@@ -122,10 +122,8 @@ def audit_research_boundary(
     used_allow: set[tuple[str, str]] = set()
     active_keys: set[str] = set()
 
-    for root, dirs, files in os.walk(hearth_root):
-        dirs[:] = [d for d in dirs if d not in {"target", "__pycache__", "docs"}]
-        root_p = Path(root)
-        rel_dir = os.path.relpath(root, repo_root).replace(os.sep, "/")
+    for root_p, files in source_directories(hearth_root, cache):
+        rel_dir = os.path.relpath(root_p, repo_root).replace(os.sep, "/")
         for f in sorted(files):
             p = root_p / f
             if not f.endswith((".py", ".sh", ".rs", ".c", ".h")) and p not in entrypoints:
@@ -383,7 +381,9 @@ def audit_markdown_links(
     checked = 0
     broken: list[tuple[str, str]] = []
     active_keys: set[str] = set()
-    exists_memo: dict[str, bool] = {}
+    # Repeated links still count individually. Even a cached document must
+    # check its targets again on the next run, relative to its own directory.
+    exists_memo: dict[tuple[str, str], bool] = {}
     repo_root_str = str(repo_root)
     for mf in sorted(md_files):
         mf_str = str(mf)
@@ -404,11 +404,11 @@ def audit_markdown_links(
             targets = [t for m in _LINK_RE.finditer(txt) if (t := m.group(1).split("#")[0].strip()) and not t.startswith(("http://", "https://", "mailto:"))]
         for target in targets:
             checked += 1
-            resolved = os.path.normpath(os.path.join(parent_str, target))
-            ok = exists_memo.get(resolved)
+            location = parent_str, target
+            ok = exists_memo.get(location)
             if ok is None:
-                ok = os.path.exists(resolved)
-                exists_memo[resolved] = ok
+                ok = os.path.exists(os.path.normpath(os.path.join(parent_str, target)))
+                exists_memo[location] = ok
             if not ok:
                 broken.append((rel, target))
     if cache:

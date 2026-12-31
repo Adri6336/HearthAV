@@ -29,7 +29,35 @@ static void expect(const char *prefix, int pattern, cl_error_t result,
     assert(!strncmp(text, prefix, strlen(prefix)));
 }
 
+// A potentially unwanted indicator is never an actionable match. Both
+// accepted statuses yield the same review for a complete single raw layer.
+// Missing, additional and partial pattern layers must still be errors.
+static void test_pua_replies(void) {
+    const char *alerts[] = {"Inert.Test", "PUA.Inert", "", NULL};
+    const struct {
+        struct review review;
+        const char *pattern_reply;
+    } cases[] = {
+        {{.layers = 1}, "REVIEW "},
+        {{0}, "ERR "},
+        {{.layers = 2}, "ERR "},
+        {{.layers = 1, .partial = 1}, "ERR "},
+    };
+    const cl_verdict_t pua = CL_VERDICT_POTENTIALLY_UNWANTED;
+    for (int pattern = 0; pattern <= 1; ++pattern) {
+        for (size_t j = 0; j < sizeof(alerts) / sizeof(*alerts); ++j) {
+            for (size_t k = 0; k < sizeof(cases) / sizeof(*cases); ++k) {
+                const char *prefix = pattern ? cases[k].pattern_reply : "REVIEW ";
+                expect(prefix, pattern, CL_SUCCESS, pua, alerts[j], cases[k].review);
+                expect(prefix, pattern, CL_VIRUS, pua, alerts[j], cases[k].review);
+                expect(pattern ? "ERR " : "REVIEW ", pattern, CL_ESTAT, pua, alerts[j], cases[k].review);
+            }
+        }
+    }
+}
+
 int main(void) {
+    test_pua_replies();
     const char *name = "Inert.Test";
     struct review single = {.layers = 1};
     for (int pattern = 0; pattern <= 1; ++pattern) {
@@ -39,9 +67,6 @@ int main(void) {
         expect("HIT Inert.Test", pattern, CL_VIRUS, CL_VERDICT_STRONG_INDICATOR, name, single);
         expect("REVIEW ", pattern, CL_VIRUS, CL_VERDICT_STRONG_INDICATOR, NULL, single);
         expect("REVIEW ", pattern, CL_SUCCESS, CL_VERDICT_STRONG_INDICATOR, "", single);
-        expect("REVIEW ", pattern, CL_SUCCESS, CL_VERDICT_POTENTIALLY_UNWANTED, name, single);
-        expect(pattern ? "ERR " : "REVIEW ", pattern, CL_VIRUS,
-               CL_VERDICT_POTENTIALLY_UNWANTED, name, single);
         expect(pattern ? "ERR " : "REVIEW ", pattern, CL_ESTAT,
                CL_VERDICT_STRONG_INDICATOR, name, single);
         expect("ERR ", pattern, CL_VIRUS, CL_VERDICT_NOTHING_FOUND, name, single);

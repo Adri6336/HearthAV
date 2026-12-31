@@ -12,6 +12,16 @@ This directory stores concise, immutable Architecture Decision Records (ADRs) do
 | [0003](0003-decentralized-manifests-and-abi-contracts.md) | Decentralized Subsystem Manifests, Static Shipping Closure & ABI Contracts | Accepted | `A2` / `A3` | 2026-12-27 |
 | [0004](0004-hearthaudit-v1-epistemic-auditing.md) | HearthAudit v1 Epistemic Auditing, SAV-Audit Ledger & Zero-TCB Runner | Accepted | `D1–D12` / `H1–H12` | 2026-12-28 |
 | [0005](0005-static-fp-parity-latency-and-deep-calibration.md) | Static False-Positive Reduction, Py↔Rs Parity, Latency Bounds & Deep/Runtime Calibration | Accepted | CIRS T3 / Regime-3 | 2026-12-29 |
+| [0006](0006-hearthproof-verification-boundary.md) | Keep formal verification outside the endpoint | Accepted | CIRS T3 / build_release_qa | 2026-12-30 |
+| [0007](0007-manual-http-call-evidence.md) | Retain HTTP call evidence in formatted manuals | Accepted | CIRS T3 / Regime-3 | 2026-12-30 |
+| [0008](0008-source-check-fixtures.md) | Keep scanner and rescue test data in the source check | Accepted | CIRS T3 / build_release_qa | 2026-12-30 |
+| [0009](0009-hearthshell-literal-scanning.md) | Scan literal shell text in spans | Accepted | CIRS T3 / bash_inspector | 2026-12-31 |
+| [0010](0010-rust-function-span-bound.md) | Bound Rust function spans by the source line count | Accepted | CIRS T3 / build_release_qa | 2026-12-31 |
+| [0011](0011-manager-mount-permission-gates.md) | Pin the desktop mount before service isolation | Accepted | CIRS T3 / legacy_kernel_confinement | 2026-12-31 |
+| [0012](0012-documentation-warm-check.md) | Reuse path and shipment calculations within a documentation check | Accepted | CIRS T3 / build_release_qa | 2026-12-31 |
+| [0013](0013-adjacent-single-quotes.md) | Preserve separate nodes for adjacent empty quoted parts | Accepted | CIRS T3 / bash_inspector | 2026-12-31 |
+| [0014](0014-source-discovery.md) | Share source discovery during one documentation check | Accepted | CIRS T3 / build_release_qa | 2026-12-31 |
+| [0015](0015-optional-edition-bytecode.md) | Bound the optional bytecode inventory | Accepted | CIRS T3 / integrity_substrate | 2026-12-31 |
 
 ## Mandatory ADR Triggers (Pillar `O2`)
 
