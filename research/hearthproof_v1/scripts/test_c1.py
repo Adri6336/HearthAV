@@ -3,6 +3,7 @@
 from copy import deepcopy
 from pathlib import Path
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -18,6 +19,18 @@ class ScopeTests(unittest.TestCase):
             edit(row)
             with self.subTest(edit=edit), self.assertRaises(ValueError):
                 validator(row)
+
+    def test_scanner_repeat_uses_measured_source_and_rejects_staged_edits(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            staged = checks.stage_scanner_repeat(root)
+            path = "HearthAV/src/hearthshell/hearthshell_parser.py"
+            parser = root / path
+            self.assertEqual(parser.read_bytes(), checks.git("show", f"{checks.INTEGRATED}:{path}"))
+            checks.timings(checks.scanner_repeat(root, staged))
+            parser.write_bytes(parser.read_bytes() + b"\n")
+            with self.assertRaisesRegex(ValueError, "Source drift at .*hearthshell_parser.py"):
+                checks.scanner_repeat(root, staged)
 
     def test_missing_function_and_unpaired_mutation(self):
         score = checks.read(checks.H2 / "evidence/host/results.json")["summary"]

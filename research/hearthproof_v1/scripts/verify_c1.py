@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -41,7 +42,7 @@ def read(path):
 
 
 def git(*args):
-    return subprocess.check_output(["git", *args], cwd=ROOT, timeout=60)
+    return subprocess.check_output(["git", "--no-replace-objects", *args], cwd=ROOT, timeout=60)
 
 
 def check_script(path, *args):
@@ -168,11 +169,51 @@ def timings(result):
             and outputs["static"]["source_forms"] == 858, "static comparison drift")
 
 
+def stage_scanner_repeat(root):
+    """Materialize the exact C1 checker, evidence and declared product inputs from Git."""
+    study = C1.relative_to(ROOT)
+    manifest = json.loads(git("show", f"{EVIDENCE}:{study}/postfix/manifest.json"))
+    files = set(manifest["production"])
+    require(files and all(p.startswith("HearthAV/") and ".." not in Path(p).parts for p in files),
+            "invalid scanner repeat paths")
+    entries = git("ls-tree", "-rz", EVIDENCE, "--", str(study), *sorted(files))
+    for entry in entries.rstrip(b"\0").split(b"\0"):
+        info, raw = entry.split(b"\t", 1)
+        mode, kind, oid = info.decode().split()
+        path = Path(raw.decode())
+        require(kind == "blob" and mode in {"100644", "100755"} and ".." not in path.parts
+                and (path.is_relative_to(study) or str(path) in files), "unexpected C1 input")
+        dest = root / path
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        with dest.open("xb") as stream:
+            stream.write(git("cat-file", "blob", oid))
+        files.discard(str(path))
+    require(not files, "missing scanner repeat inputs")
+    return root / study
+
+
+def archive_env(root):
+    """Give the staged checkers read access to local Git objects and a disposable index."""
+    return dict(os.environ, GIT_DIR=git("rev-parse", "--absolute-git-dir").decode().strip(),
+                GIT_WORK_TREE=str(root), GIT_INDEX_FILE=str(root / "index"), GIT_NO_REPLACE_OBJECTS="1")
+
+
+def scanner_repeat(root, staged):
+    """Keep the original source-drift checks intact even after later parser changes."""
+    result = subprocess.run([sys.executable, "-IBS", str(staged / "postfix.py"),
+                             "--verify", str(staged / "postfix")],
+                            env=archive_env(root), cwd=root, timeout=120, capture_output=True)
+    require(result.returncode == 0, "C1 scanner repeat failed: " + result.stderr.decode(errors="replace"))
+    return json.loads(result.stdout)
+
+
 def unified():
     evidence = C1 / "review/results"
     public_score(read(evidence / "public.json"))
     timings(json.loads(check_script(C1 / "report.py")))
-    timings(json.loads(check_script(C1 / "postfix.py", "--verify", C1 / "postfix")))
+    with tempfile.TemporaryDirectory(prefix="c1-scanner-repeat-") as tmp:
+        root = Path(tmp)
+        timings(scanner_repeat(root, stage_scanner_repeat(root)))
     check_script(C1 / "proofs/test_verify.py")
     with tempfile.TemporaryDirectory(prefix="utd-regrade-") as tmp:
         for name, wanted in (("campaign_review", "campaign"), ("probes", "probes-v2")):
