@@ -24,25 +24,25 @@ When orienting in this repository, follow this strict authority order:
 | Metric | Measured Value |
 | :--- | :--- |
 | Classified Subsystems | **12** (0 unclassified files) |
-| Root Python Modules (non-test / test) | **182** (157,976 LOC) / **195** test suites |
+| Root Python Modules (non-test / test) | **182** (158,941 LOC) / **200** test suites |
 | Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (161,485 LOC across 224 `.rs` files) |
 | Systemd Units / Privileged-Cap Units | **27** total / **12** holding Linux capabilities |
 | eBPF Kernel Hooks / C `_Static_assert` Contracts | **117** `SEC(...)` hooks / **471** ABI static asserts |
 | Python `ctypes` FFI Bridges | **15** modules |
-| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **182/182** (100%) / **44.0%** / **56.3%** |
+| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **182/182** (100%) / **44.1%** / **56.3%** |
 
 ### Architecture Health (HearthScale v1)
 
 | Indicator | Value |
 | :--- | :--- |
-| Composite AHI (`DL_DRH` / `DL_undir`) | **66.40** / **57.66** (0–100) |
+| Composite AHI (`DL_DRH` / `DL_undir`) | **66.38** / **57.65** (0–100) |
 | Python Root DSM (`PC` / `DL_DRH` / `DL_undir`) | **9.03%** / **0.6178** / **0.1671** |
-| Subsystem Python DSM (`PC` / max SCC / `Q` / upward edges) | **37.50%** / **1** / **0.4450** / **0** |
+| Subsystem Python DSM (`PC` / max SCC / `Q` / upward edges) | **37.50%** / **1** / **0.4442** / **0** |
 | Rust Workspace DSM (`PC` / `DL_DRH` / `DL_undir`) | **11.98%** / **0.3438** / **0.5035** |
-| Python Complexity (`CogC > 50` / nest `>= 6` / params `> 7` / orphans) | **274** / **169** / **115** / **1** |
+| Python Complexity (`CogC > 50` / nest `>= 6` / params `> 7` / orphans) | **273** / **168** / **116** / **1** |
 | Rust Hygiene (`fn >= 300` / `unsafe` tokens / non-test `.unwrap(`) | **40** / **165** / **280** |
-| C11/eBPF & Shell LOC (`C/H` total / `> 2500` / `.sh` total / largest `.sh`) | **24,322** / **2** / **6,636** / **719** |
-| Privileged-Kernel TCB LOC (Py / Rust / C / Total) | **9,764** / **127,433** / **10,259** / **147,456** |
+| C11/eBPF & Shell LOC (`C/H` total / `> 2500` / `.sh` total / largest `.sh`) | **24,296** / **1** / **6,596** / **719** |
+| Privileged-Kernel TCB LOC (Py / Rust / C / Total) | **9,768** / **127,433** / **10,259** / **147,460** |
 
 ## 3. Subsystem Context Graph
 
@@ -67,7 +67,7 @@ flowchart LR
     bash_inspector -->|6 py imports| integrity_substrate
     bash_inspector -->|4 py imports| scanning_engines
     bash_inspector -->|3 py imports| ui_primitives
-    build_release_qa -->|4 py imports| desktop_ux
+    build_release_qa -->|5 py imports| desktop_ux
     build_release_qa -->|3 py imports| integrity_substrate
     build_release_qa -->|1 py imports| monitoring_response
     build_release_qa -->|3 py imports| offline_boot_rescue
@@ -179,13 +179,13 @@ Static drift gates in [`python_graph.py`](../../tools/python_graph.py) and [`gen
 | [`hearthprobe_binary_elf.py`](../../src/scanning/hearthprobe_binary_elf.py) | **1,995** | `scanning_engines` | — |
 | [`guard.py`](../../src/audit_policy/guard.py) | **1,992** | `integrity_substrate` | — |
 | [`monitor.py`](../../src/monitoring/monitor.py) | **1,990** | `monitoring_response` | — |
-| [`behavior.py`](../../src/monitoring/behavior.py) | **1,989** | `monitoring_response` | — |
-| [`setup_desktop.py`](../../src/setup/setup_desktop.py) | **1,981** | `desktop_ux` | — |
+| [`behavior.py`](../../src/monitoring/behavior.py) | **1,987** | `monitoring_response` | — |
+| [`setup_desktop.py`](../../src/setup/setup_desktop.py) | **1,982** | `desktop_ux` | — |
 | [`hearthprobe_acg.py`](../../src/scanning/hearthprobe_acg.py) | **1,967** | `scanning_engines` | — |
 | [`hearthshell_translate_commands.py`](../../src/hearthshell/hearthshell_translate_commands.py) | **1,962** | `bash_inspector` | — |
 | [`scanner.py`](../../src/scanning/scanner.py) | **1,942** | `scanning_engines` | — |
 | [`hearthprobe_binary_cpu.py`](../../src/scanning/hearthprobe_binary_cpu.py) | **1,916** | `scanning_engines` | — |
-| [`hearth_mesh.py`](../../src/monitoring/hearth_mesh.py) | **1,903** | `monitoring_response` | — |
+| [`hearth_mesh.py`](../../src/monitoring/hearth_mesh.py) | **1,907** | `monitoring_response` | — |
 
 ### Largest Rust Source Files (`HearthAV/core`)
 

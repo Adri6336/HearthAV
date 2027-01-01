@@ -170,7 +170,6 @@
       "build-core.py",
       "desktop_authority.py",
       "desktop_network.py",
-      "desktop_processes.py",
       "desktop_review.py",
       "desktop_settings.py",
       "hearthprobe_binary_bytecode.py",
@@ -188,8 +187,7 @@
       "hearthshell_translate_commands.py",
       "hearthshell_translate_net.py",
       "hearthshell_translate_rules.py",
-      "hearthshell_translate_tools.py",
-      "setup_deb.py"
+      "hearthshell_translate_tools.py"
     ],
     "max_privileged_kernel_loc": 147463,
     "max_rust_scc": 1,
@@ -1002,7 +1000,7 @@
   "size_budgets": {
     "legacy_c_file_caps": {
       "native/hearthshell/hs_lex_core.c": 2697,
-      "native/immune/hi_core.c": 2507
+      "native/immune/hi_core.c": 2481
     },
     "legacy_py_cog_c_caps": {
       "adaptive.py:Model.observe": 82,
@@ -1034,16 +1032,15 @@
       "guard.py:units": 168,
       "guard.py:verify": 55,
       "guard.py:watch": 52,
-      "hearth_immune_ipc.py:ImmuneControlServer.poll": 108,
-      "hearth_immune_ipc.py:is_verified_control_peer": 68,
+      "hearth_immune_ipc.py:ImmuneControlServer.poll": 96,
       "hearth_immune_persist.py:PersistenceHealer._surgical_merge_text": 82,
       "hearth_immune_persist.py:PersistenceHealer.heal": 51,
       "hearth_immune_reflex.py:HomeostaticReflex.snapshot_evidence": 51,
-      "hearth_immune_verify.py:PostHealVerifier.verify": 113,
+      "hearth_immune_verify.py:PostHealVerifier.verify": 102,
       "hearth_mesh.py:HearthMeshEngine._resolve_entity_key": 56,
       "hearth_mesh.py:HearthMeshEngine.ingest": 53,
       "hearth_mesh_bridge.py:observation_from_alert": 55,
-      "hearth_mesh_bridge.py:verify_and_decode_checkpoint": 68,
+      "hearth_mesh_bridge.py:verify_and_decode_checkpoint": 64,
       "hearth_mesh_rules.py:read_power_telemetry": 59,
       "hearthprobe_acg.py:_extract_cred_fetch_decode_exec_egress": 206,
       "hearthprobe_acg.py:_extract_persist_crypto_mem_net": 205,
@@ -1239,9 +1236,9 @@
       "installer_tui_session.py:_handle_session_request": 53,
       "installer_tui_term.py:_parse_top_level_sequences": 59,
       "investigation.py:coverage": 51,
-      "mem_inspector.py:LiveMemoryInspector._inspect_interpreter_ram": 56,
+      "mem_inspector.py:LiveMemoryInspector._inspect_interpreter_ram": 54,
       "mem_inspector.py:LiveMemoryInspector._track_sleep_transitions": 91,
-      "mem_inspector.py:LiveMemoryInspector.inspect_pid": 72,
+      "mem_inspector.py:LiveMemoryInspector.inspect_pid": 71,
       "monitor.py:Monitor.handle": 63,
       "monitor.py:Monitor.run": 159,
       "notify.py:WarmRelay.check": 63,
@@ -1275,7 +1272,7 @@
       "setup_desktop.py:publish": 98,
       "setup_desktop.py:run": 94,
       "setup_desktop.py:watch": 53,
-      "setup_selfprotect.py:_main": 102,
+      "setup_selfprotect.py:_main": 88,
       "setup_ui.py:Wizard.configure": 120,
       "setup_ui.py:Wizard.configure.draw": 88,
       "vault.py:_isolate": 52
@@ -1300,7 +1297,6 @@
       "hearth_immune_ipc.py:verify_thaw_ledger_mac": 5,
       "hearth_immune_ml.py:sanitize_telemetry": 5,
       "hearth_immune_persist.py:PersistenceHealer._surgical_merge_text": 5,
-      "hearth_immune_verify.py:PostHealVerifier.verify": 5,
       "hearth_mesh.py:HearthMeshEngine._resolve_entity_key": 6,
       "hearth_mesh_rules.py:execute_deep_probe_cue": 5,
       "hearthprobe_acg.py:_extract_persist_crypto_mem_net": 5,
@@ -1501,10 +1497,10 @@
       "HearthAV/core/crates/hearth-wall/src/inbound/mod.rs:inspect": 482
     },
     "legacy_sh_file_caps": {
-      "packaging/installer/lib_boot.sh": 649,
-      "packaging/installer/lib_flows.sh": 595,
+      "packaging/installer/lib_boot.sh": 648,
+      "packaging/installer/lib_flows.sh": 557,
       "packaging/installer/lib_seal_lease.sh": 719,
-      "packaging/installer/lib_uninstall.sh": 582
+      "packaging/installer/lib_uninstall.sh": 581
     },
     "max_c_file_loc": 1500,
     "max_py_cog_c": 50,

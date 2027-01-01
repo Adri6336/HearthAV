@@ -29,6 +29,7 @@ This directory stores concise, immutable Architecture Decision Records (ADRs) do
 | [0020](0020-hsp1-epistemic-scientific-calibration-and-parity.md) | HSP-1 Epistemic Scientific Calibration, Ville Soundness, `.deb` FHS Symlink Policy & Regime-3 Parity Closure | Accepted | CIRS T3 / Regime-3 / HearthAudit v1 | 2027-01-01 |
 | [0021](0021-wave3-realos-fp-calibration-and-raw-monotone-ml.md) | Wave-3 Real-OS False-Positive Calibration & Pure-Scale Monotone Prefix-Envelope ML | Accepted | CIRS T3 / Regime-3 / HearthAudit v1 | 2027-01-01 |
 | [0022](0022-tier-a-privileged-tcb-security-audit-and-hardening.md) | Tier A Privileged & Bare-Metal TCB Security Audit and Hardening | Accepted | CIRS T3 / Tier A TCB / TRUST_BOUNDARIES / bpf_abi | 2027-01-01 |
+| [0023](0023-tier-c-runtime-installer-ui-and-tooling-audit.md) | Tier C Runtime Detection, Active Response, Installer, UI & Tooling Security Audit | Accepted | CIRS T3 / Tier C / ABI & Governance Ratchets | 2027-01-01 |
 
 ## Mandatory ADR Triggers (Pillar `O2`)
 
