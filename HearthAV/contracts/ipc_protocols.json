@@ -102,17 +102,43 @@
       ],
       "python_source": "HearthAV/src/monitoring/hearth_mesh_bridge.py",
       "rust_source": "HearthAV/core/bins/hearthd/src/wall.rs"
+    },
+    "mesh-obs": {
+      "transport": "wall-cues",
+      "type_tag": "mesh-obs",
+      "max_bytes": 512,
+      "python_source": "HearthAV/src/monitoring/hearth_mesh_bridge.py",
+      "rust_source": "HearthAV/core/bins/hearthd/src/mesh_orch.rs",
+      "desktop_pairs": [
+        ["static", "execution"],
+        ["static", "defense_evasion"],
+        ["intent", "initial_access"]
+      ],
+      "desktop_fields": {
+        "type_tag": "String",
+        "plane": "u8",
+        "tactic": "u8",
+        "e_value": "f64",
+        "artifact_ino": "u64",
+        "peer_hash": "u64",
+        "cause_key": "u64",
+        "epistemic_u": "f64",
+        "delta_u_exp": "f64",
+        "dissonance": "f64",
+        "independent_physical": "bool"
+      }
     }
   },
-  "known_divergences": [
+  "known_divergences": [],
+  "resolved_divergences": [
     {
       "id": "A3-DIV-001",
       "severity": "medium",
-      "status": "open-documented",
+      "status": "resolved-desktop-subset",
       "discovered_by": "HearthScale v1 Stream C (Pillar A3 contract audit)",
       "rust_site": "HearthAV/core/bins/hearthd/src/mesh_orch.rs::parse_mesh_obs",
       "python_site": "HearthAV/src/monitoring/hearth_mesh_bridge.py::send_mesh_obs_ipc",
-      "summary": "Rust expects type_tag='mesh-obs' with numeric plane/tactic and fields e_value/artifact_ino; Python emits kind='mesh.obs' with string plane/tactic and fields e/ino. Kept untouched during Session 17 to preserve HearthMesh v2 out-of-scope behavior."
+      "summary": "The desktop encoder now uses the Rust mesh-obs tag, numeric plane and tactic, and typed evidence fields for DeepProbe and keyed HearthShell findings. No process identity or shared IOC identity is asserted. See ADR 0017."
     }
   ],
   "preferences_store": {

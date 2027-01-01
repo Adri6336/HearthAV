@@ -15,7 +15,8 @@ well under the 2,000 LOC ceiling while housing:
 from __future__ import annotations
 
 from collections import deque
-from contextlib import suppress
+from contextlib import ExitStack, suppress
+from dataclasses import dataclass
 import hashlib
 import hmac
 import importlib
@@ -32,7 +33,7 @@ import struct
 import tempfile
 import threading
 import time
-from typing import Any
+from typing import Any, Callable
 
 from hearth_mesh_rules import (
     CALIBRATOR_MAX, CALIBRATOR_MAX_SLOTS, CALIBRATOR_MIN, CAUSE_RING_SLOTS,
@@ -52,8 +53,15 @@ from hearth_mesh_rules import (
 )
 
 _TRAILING_PID_RE = re.compile(r"\(PID\s+(\d{1,7})\)\s*$")
+_ObservedProcess = Callable[[], tuple[int, int, str] | None]
 _PROC_STAT_MAX_BYTES = 1024
 _WALL_CUE_MAX_BYTES = 512
+# Only producer pairs covered by the authenticated desktop observation contract.
+_DESKTOP_OBSERVATIONS = {
+    ("static", "execution"): (0, 2),
+    ("static", "defense_evasion"): (0, 5),
+    ("intent", "initial_access"): (5, 1),
+}
 _DEEP_PROBE_MAX_QUEUE = 16
 _CHECKPOINT_SAVE_INTERVAL_S = 300.0
 _DESKTOP_CUES: frozenset[str] = frozenset({
@@ -208,6 +216,39 @@ class DeepProbeBudget:
             return True
 
 
+@dataclass(frozen=True)
+class _ProbeIdentity:
+    """The file version and optional live process observed before queueing."""
+
+    file: os.stat_result
+    start: int
+
+    @property
+    def key(self) -> tuple[int, int]:
+        return self.file.st_dev, self.file.st_ino
+
+    def matches(self, current: os.stat_result) -> bool:
+        return (
+            os.path.samestat(self.file, current)
+            and self.file.st_mode == current.st_mode
+            and self.file.st_size == current.st_size
+            and self.file.st_ctime_ns == current.st_ctime_ns
+            and self.file.st_mtime_ns == current.st_mtime_ns
+        )
+
+    def is_current_executable(self, pid: int) -> bool:
+        if pid <= 1 or self.start <= 0:
+            return False
+        try:
+            return (
+                os.stat(f"/proc/{pid}").st_uid == os.getuid()
+                and self.matches(os.stat(f"/proc/{pid}/exe"))
+                and read_proc_start_ticks(pid) == self.start
+            )
+        except OSError:
+            return False
+
+
 class DeepProbeWorker:
     """Single-worker bounded (`maxlen=16`) DeepProbe executor deduplicated by `(dev, ino)`."""
 
@@ -221,7 +262,7 @@ class DeepProbeWorker:
         power_fn: Any = None,
     ) -> None:
         self._max_queue = max(1, min(_DEEP_PROBE_MAX_QUEUE, int(max_queue)))
-        self._queue: deque[tuple[int, Path, tuple[int, int]]] = deque(maxlen=self._max_queue)
+        self._queue: deque[tuple[int, Path, _ProbeIdentity]] = deque(maxlen=self._max_queue)
         self._inflight: set[tuple[int, int]] = set()
         self._cond = threading.Condition()
         self._stop = False
@@ -254,7 +295,12 @@ class DeepProbeWorker:
             return False
         if not stat.S_ISREG(st.st_mode):
             return False
-        key = (int(st.st_dev), int(st.st_ino))
+        identity = _ProbeIdentity(st, read_proc_start_ticks(target_pid))
+        if not identity.is_current_executable(target_pid):
+            # Static evidence may still be useful. Do not attach it to a
+            # different executable that happens to run later under this PID.
+            identity = _ProbeIdentity(st, 0)
+        key = identity.key
         with self._cond:
             if key in self._inflight:
                 return False
@@ -262,7 +308,7 @@ class DeepProbeWorker:
                 self.dropped += 1
                 return False
             self._inflight.add(key)
-            self._queue.append((target_pid, path, key))
+            self._queue.append((target_pid, path, identity))
             self._cond.notify()
         self.start()
         return True
@@ -284,7 +330,7 @@ class DeepProbeWorker:
                     self._cond.wait(timeout=0.5)
                 if not self._queue and self._stop:
                     return
-                pid, path, key = self._queue.popleft()
+                pid, path, identity = self._queue.popleft()
             try:
                 tel = self._power_fn() if callable(self._power_fn) else read_power_telemetry()
                 on_ac = bool(getattr(tel, "on_ac", True))
@@ -294,15 +340,21 @@ class DeepProbeWorker:
                 fn = self._resolve_probe_fn()
                 if fn is None:
                     continue
+                if not identity.matches(os.lstat(path)):
+                    self.dropped += 1
+                    continue
                 verdict = fn(path, power="ac" if on_ac else "battery") if self._probe_fn is None else fn(path)
+                if not identity.matches(os.lstat(path)):
+                    self.dropped += 1
+                    continue
                 self.completed += 1
                 if callable(self._on_result) and isinstance(verdict, dict):
-                    self._on_result(pid, path, key, verdict)
+                    self._on_result(pid, path, identity, verdict)
             except (OSError, ValueError, RuntimeError, TypeError):
                 continue
             finally:
                 with self._cond:
-                    self._inflight.discard(key)
+                    self._inflight.discard(identity.key)
 
     def close(self, timeout: float = 1.0) -> None:
         with self._cond:
@@ -318,6 +370,7 @@ def _observation_from_deep_probe(
     dev_ino: tuple[int, int],
     verdict: dict[str, Any],
     *,
+    start_ticks: int = 0,
     ts_ns: int | None = None,
 ) -> MeshObservation:
     """Convert a `deep_probe_file()` dict into a sanitized zero-PII `MeshObservation`."""
@@ -333,16 +386,17 @@ def _observation_from_deep_probe(
     if tampered or microvm:
         e_deep = max(e_deep, 4.8)
     dev_i, ino_i = dev_ino
-    art_tok = keyed_token_u64("inode", f"{dev_i}:{ino_i}")
+    known = type(dev_i) is int and dev_i >= 0 and type(ino_i) is int and ino_i > 0
+    art_tok = keyed_token_u64("inode", f"{dev_i}:{ino_i}") if known else 0
     return MeshObservation(
         ts_ns=now,
         plane=PLANE_STATIC,
         tactic=TAC_DEFENSE_EVASION if (chameleon or tampered) else TAC_EXECUTION,
         e_value=e_deep,
-        pid=max(0, int(target_pid)),
-        start_ns=read_proc_start_ticks(target_pid) if target_pid > 1 else 0,
+        pid=target_pid if start_ticks > 0 else 0,
+        start_ns=start_ticks,
         artifact_ino=art_tok,
-        cause_key=keyed_token_u64("deep", f"{dev_i}:{ino_i}"),
+        cause_key=keyed_token_u64("deep", f"{dev_i}:{ino_i}") if known else 0,
         hard_invariant=tampered,
         independent_physical=True,
         epistemic_u=u_val,
@@ -396,13 +450,20 @@ def immune_set_prefs(monitor: Any, prefs: dict[str, Any]) -> bool:
 
 
 def recent_attributed_proc(deception_mgr: Any, now: float | None = None) -> tuple[int, int] | None:
-    """Return verified `(pid, starttime_ticks)` from DeceptionManager within its TTL."""
+    """Require an unexpired trap observation and the same live kernel start tick."""
     if deception_mgr is None:
         return None
     fn = getattr(deception_mgr, "recent_attributed_proc", None)
-    if callable(fn):
-        return fn(now)
-    return None
+    try:
+        pair = fn(now) if callable(fn) else None
+    except (OSError, TypeError, ValueError):
+        return None
+    if not isinstance(pair, tuple) or len(pair) != 2:
+        return None
+    pid, start = pair
+    if type(pid) is not int or type(start) is not int or not 1 < pid < 2**31 or not 0 < start < 2**64:
+        return None
+    return (pid, start) if read_proc_start_ticks(pid) == start else None
 
 
 def _read_checkpoint_key_file(key_path: Path) -> bytes | None:
@@ -486,22 +547,34 @@ def handle_deep_probe_result(
     monitor: Any,
     target_pid: int,
     target: Path,
-    dev_ino: tuple[int, int],
+    dev_ino: tuple[int, int] | _ProbeIdentity,
     verdict: dict[str, Any],
     *,
     sock_path: Path | None = None,
     verify_owner: bool = True,
 ) -> MeshVerdict | None:
     """Post a completed `DeepProbe` result back into `monitor.mesh` and `hearthd` IPC."""
-    del target
-    obs = _observation_from_deep_probe(target_pid, dev_ino, verdict)
+    identity = dev_ino if isinstance(dev_ino, _ProbeIdentity) else None
+    start_ticks = 0
+    if identity is not None:
+        try:
+            if not identity.matches(os.lstat(target)):
+                return None
+        except OSError:
+            return None
+        if identity.is_current_executable(target_pid):
+            start_ticks = identity.start
+    # Legacy and anonymous results have no observed process lifetime.
+    key = identity.key if identity is not None else dev_ino
+    obs = _observation_from_deep_probe(target_pid, key, verdict, start_ticks=start_ticks)
     mesh = getattr(monitor, "mesh", None)
     res: MeshVerdict | None = None
     if mesh is not None and hasattr(mesh, "ingest"):
         res = mesh.ingest(obs)
         if res is not None and res.response_level >= 3:
-            dispatch_mesh_immune_response(monitor, res, obs)
-    send_mesh_obs_ipc(obs, sock_path=sock_path, verify_owner=verify_owner)
+            dispatch_mesh_immune_response(monitor, res, obs, probe=identity)
+    if obs.artifact_ino:
+        send_mesh_obs_ipc(obs, sock_path=sock_path, verify_owner=verify_owner)
     return res
 
 
@@ -745,7 +818,7 @@ def _send_authenticated_wall_cue_frame(
         return False
 
     try:
-        frame = json.dumps(payload, separators=(",", ":"), sort_keys=True).encode("ascii")
+        frame = json.dumps(payload, separators=(",", ":"), sort_keys=True, allow_nan=False).encode("ascii")
     except (TypeError, ValueError, UnicodeEncodeError):
         return False
     if len(frame) > _WALL_CUE_MAX_BYTES:
@@ -756,8 +829,8 @@ def _send_authenticated_wall_cue_frame(
             client.setblocking(False)
             client.connect(str(path))
             if expected_owner is not None:
-                raw_cred = client.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i"))
-                _, peer_uid_val, _ = struct.unpack("3i", raw_cred)
+                raw_cred = client.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("iII"))
+                _, peer_uid_val, _ = struct.unpack("iII", raw_cred)
                 if peer_uid_val != expected_owner:
                     return False
             flags = getattr(socket, "MSG_DONTWAIT", 0) | getattr(socket, "MSG_NOSIGNAL", 0)
@@ -805,6 +878,43 @@ def send_wall_cue_ipc(
     )
 
 
+def _mesh_obs_payload(obs: MeshObservation) -> dict[str, Any] | None:
+    """Project local evidence into the process-free subset of Rust MeshObsFrame.
+
+    Local start times are /proc ticks. They cannot establish a Rust process
+    lifetime. A file or clipboard token grants no process or network authority.
+    """
+    if not isinstance(obs, MeshObservation) or obs.independent_physical is not True:
+        return None
+    if type(obs.plane) is not str or type(obs.tactic) is not str:
+        return None
+    pair = _DESKTOP_OBSERVATIONS.get((obs.plane, obs.tactic))
+    if pair is None:
+        return None
+    tokens = (obs.artifact_ino, obs.peer_hash, obs.cause_key)
+    if any(type(token) is not int or not 0 <= token < 1 << 64 for token in tokens):
+        return None
+    if obs.plane == PLANE_STATIC:
+        if not obs.artifact_ino or obs.peer_hash:
+            return None
+    elif not obs.peer_hash or obs.artifact_ino:
+        return None
+    plane, tactic = pair
+    return {
+        "type_tag": "mesh-obs",
+        "plane": plane,
+        "tactic": tactic,
+        "e_value": round(min(MAX_PLANE_E, sanitize_e_value(obs.e_value)), 4),
+        "artifact_ino": obs.artifact_ino,
+        "peer_hash": obs.peer_hash,
+        "cause_key": obs.cause_key,
+        "epistemic_u": round(sanitize_unit_opt(obs.epistemic_u), 4),
+        "delta_u_exp": round(sanitize_unit_opt(obs.delta_u_exp), 4),
+        "dissonance": round(sanitize_unit(obs.dissonance), 4),
+        "independent_physical": True,
+    }
+
+
 def send_mesh_obs_ipc(
     obs: MeshObservation,
     *,
@@ -812,26 +922,13 @@ def send_mesh_obs_ipc(
     sock_path: Path | None = None,
     verify_owner: bool = True,
 ) -> bool:
-    """Send a zero-PII <= 512 B `mesh.obs` frame over authenticated `/run/hearthd/uid-<uid>/wall-cues`."""
-    payload = {
-        "kind": "mesh.obs",
-        "plane": str(obs.plane)[:16],
-        "tactic": str(obs.tactic)[:20],
-        "e": round(sanitize_e_value(obs.e_value), 4),
-        "pid": max(0, int(obs.pid or 0)),
-        "start_ns": max(0, int(obs.start_ns or 0)),
-        "lineage": max(0, int(obs.lineage_id or 0)),
-        "ino": max(0, int(obs.artifact_ino or 0)),
-        "peer_hash": max(0, int(obs.peer_hash or 0)),
-        "cause_key": max(0, int(obs.cause_key or 0)),
-        "edge": str(obs.edge_kind or "")[:20],
-        "u": round(sanitize_unit_opt(obs.epistemic_u), 4),
-        "du": round(sanitize_unit_opt(obs.delta_u_exp), 4),
-        "diss": round(sanitize_unit(obs.dissonance, 0.0), 4),
-        "taint": max(0, int(obs.taint_flags or 0)),
-        "hard": bool(obs.hard_invariant),
-        "ooe": bool(obs.out_of_envelope),
-    }
+    """Return whether the daemon acknowledged a bounded `mesh-obs` packet."""
+    try:
+        payload = _mesh_obs_payload(obs)
+    except (TypeError, ValueError, OverflowError):
+        return False
+    if payload is None:
+        return False
     return _send_authenticated_wall_cue_frame(
         payload, uid=uid, sock_path=sock_path, verify_owner=verify_owner
     )
@@ -864,16 +961,6 @@ def emit_hearthshell_intent(
                     raw_targets.append(item.strip()[:256])
     now = mesh_boottime_ns() if ts_ns is None else int(ts_ns)
     e_val = 5.0 if tier_num >= 4 else (4.2 if tier_num == 3 else 3.0)
-    if not raw_targets:
-        obs = MeshObservation(
-            ts_ns=now,
-            plane=PLANE_INTENT,
-            tactic=TAC_INITIAL_ACCESS,
-            e_value=e_val,
-            edge_kind="clipboard",
-            cause_key=keyed_token_u64("hs_intent", f"tier:{tier_num}:{now // 1_000_000_000}"),
-        )
-        return send_mesh_obs_ipc(obs, uid=uid, sock_path=sock_path, verify_owner=verify_owner)
     sent = False
     for target in raw_targets[:4]:
         ph = keyed_token_u64("hs_ioc", target.lower())
@@ -986,13 +1073,29 @@ def _execute_desktop_cue(monitor: Any, cue_kind: str, target_pid: int) -> None:
         execute_deep_probe_cue(monitor, target_pid)
 
 
+def _current_target(monitor, obs, probe, observed_process):
+    """Revalidate the original signal after fusion and any wait for the immune lock."""
+    pid, start = obs.pid, obs.start_ns
+    if obs.plane == PLANE_DECEPTION:
+        return recent_attributed_proc(getattr(monitor, "deception", None)) == (pid, start)
+    if probe is not None:
+        return probe.start == start and probe.is_current_executable(pid)
+    if observed_process is not None:
+        actor = observed_process()
+        return actor is not None and actor[:2] == (pid, start)
+    return read_proc_start_ticks(pid) == start
+
+
 def dispatch_mesh_immune_response(
     monitor: Any,
     verdict: MeshVerdict | None,
     obs: MeshObservation | None,
+    *,
+    probe: _ProbeIdentity | None = None,
+    observed_process: _ObservedProcess | None = None,
 ) -> bool:
-    """Trigger immediate HearthImmune M2/M4 on corroborated non-E_sys R3/R4 mesh verdicts."""
-    if verdict is None or obs is None or verdict.response_level < 3:
+    """Keep R3 at reversible stasis. R4 permits healing and R5 requires offline review."""
+    if verdict is None or obs is None or verdict.response_level not in (3, 4):
         return False
     if verdict.rule_id == "mesh.esys_advisory_only":
         return False
@@ -1000,29 +1103,32 @@ def dispatch_mesh_immune_response(
     mesh = getattr(monitor, "mesh", None)
     if immune is None or mesh is None or getattr(mesh, "mode", "shadow") not in ("adaptive", "strict"):
         return False
-    pid = int(getattr(obs, "pid", 0) or 0)
-    if pid <= 1 or pid == os.getpid():
+    pid = getattr(obs, "pid", 0)
+    start = getattr(obs, "start_ns", 0)
+    if (type(pid) is not int or pid <= 1 or pid == os.getpid()
+            or type(start) is not int or start <= 0):
         return False
     try:
         self_id = importlib.import_module("self_identity")
         if self_id.is_hearthav_process(pid):
             return False
     except (ImportError, OSError):
-        pass
+        return False
     try:
         hearth_immune = importlib.import_module("hearth_immune")
         hi_bindings = importlib.import_module("hi_bindings")
-        lineage_id = f"mesh-pid-{pid}"
-        score = 0.96 if verdict.response_level >= 4 else 0.88
+        lineage_id = f"mesh-{pid}-{start}"
+        heal = verdict.response_level == 4
         sig = hi_bindings.ThreatSignal(
-            incident_id=f"mesh-{int(time.time())}-{pid}",
+            incident_id=f"{lineage_id}-{time.monotonic_ns()}",
             lineage_id=lineage_id,
             pids=(pid,),
-            score=score,
-            corroborated=True,
+            expected_start_ticks=start,
+            score=0.96 if heal else 0.88,
+            corroborated=heal,
             tainted_paths=(),
             detector_sources=(verdict.rule_id,),
-            canary_tripped=bool(obs.plane == PLANE_DECEPTION and obs.verified_trap),
+            canary_tripped=bool(heal and obs.plane == PLANE_DECEPTION and obs.verified_trap),
         )
         with get_monitor_immune_lock(monitor):
             immune = getattr(monitor, "immune", None)
@@ -1030,12 +1136,126 @@ def dispatch_mesh_immune_response(
                 return False
             if hasattr(monitor, "_refresh_immune_esys"):
                 monitor._refresh_immune_esys()
+            if not _current_target(monitor, obs, probe, observed_process):
+                return False
             rep = immune.handle_signal(sig)
             if hasattr(monitor, "_emit_immune_receipt"):
                 monitor._emit_immune_receipt(rep, "HearthMesh", pid, hearth_immune)
         return True
     except (ImportError, OSError, ValueError, RuntimeError, TypeError):
         return False
+
+
+def _confirmed_loss(versions, bound) -> bool:
+    """A socket connection cannot by itself establish destructive document activity."""
+    if not isinstance(versions, dict) or not isinstance(bound, tuple):
+        return False
+    exact = {p for p in bound if isinstance(p, Path) and p in versions}
+    return len(exact) >= 2 and any(versions[path] is None for path in exact)
+
+
+def dispatch_trap_immune_response(monitor: Any) -> None:
+    """Handle one major alert under the monitor's immune lock.
+
+    The authenticated local peer alone can support reversible containment.
+    For a destructive response require independently observed file changes
+    with still-matching copies, including a deletion. A move cannot qualify.
+    """
+    if monitor.immune is None or monitor.deception is None:
+        return
+    pid, start = recent_attributed_proc(monitor.deception) or (0, 0)
+    if pid <= 1 or pid == os.getpid():
+        return
+    try:
+        if importlib.import_module("self_identity").is_hearthav_process(pid):
+            return
+        hearth_immune = importlib.import_module("hearth_immune")
+        hi_bindings = importlib.import_module("hi_bindings")
+        monitor._refresh_immune_esys()
+        incident = f"live-{pid}-{start}-{time.monotonic_ns()}"
+        shadow = getattr(monitor.immune, "shadow", None)
+        corroborated = False
+        with ExitStack() as cleanup:
+            if shadow is not None and hasattr(shadow, "bind_baseline_paths"):
+                recover = getattr(getattr(monitor, "processes", None), "recovery_paths", None)
+                paths = recover(monitor.burst, pid, start, time.monotonic()) if recover else {}
+                if recent_attributed_proc(monitor.deception) != (pid, start):
+                    return
+                if hasattr(shadow, "release_baseline_bindings"):
+                    cleanup.callback(shadow.release_baseline_bindings, incident)
+                bound = shadow.bind_baseline_paths(paths, incident, pid)
+                if recover and _confirmed_loss(paths, bound):
+                    # Reading the earlier copies can outlast the attribution
+                    # window. Require the very same observations afterwards.
+                    current = recover(monitor.burst, pid, start, time.monotonic())
+                    corroborated = isinstance(current, dict) and all(
+                        p in paths and current.get(p, ...) is paths[p] for p in bound
+                    )
+            signal = hi_bindings.ThreatSignal(
+                incident_id=incident, lineage_id=incident, pids=(pid,), score=0.95,
+                expected_start_ticks=start, corroborated=corroborated, tainted_paths=(),
+                detector_sources=("deception.major",), canary_tripped=corroborated,
+            )
+            if recent_attributed_proc(monitor.deception) == (pid, start):
+                receipt = monitor.immune.handle_signal(signal)
+                monitor._emit_immune_receipt(receipt, "HearthImmune", pid, hearth_immune)
+    except (ImportError, OSError, ValueError, RuntimeError):
+        monitor.log.emit("error", "HearthImmune", "HearthImmune active response failed.",
+                         rule_id="immune.response_error")
+
+
+def _deliver_wall_cue(monitor: Any, cue: CueCommand) -> None:
+    wall_cues = getattr(monitor, "_wall_cues", None)
+    if wall_cues is None:
+        wall_cues = deque(maxlen=128)
+        try:
+            monitor._wall_cues = wall_cues
+        except (AttributeError, TypeError):
+            pass
+    if hasattr(wall_cues, "append"):
+        wall_cues.append(cue)
+    sink = getattr(monitor, "wall_cue_sink", None)
+    if callable(sink):
+        try:
+            sink(cue)
+        except (OSError, ValueError, RuntimeError):
+            pass
+    else:
+        log = getattr(monitor, "log", None)
+        if log is not None and hasattr(log, "emit"):
+            lvl = "review" if cue.cue_kind == CUE_WALL_EGRESS_HOLD else "change"
+            msg = (
+                f"HearthMesh issued {cue.cue_kind} (PID {cue.target_pid})"
+                if cue.target_pid > 0
+                else f"HearthMesh issued {cue.cue_kind}"
+            )
+            try:
+                log.emit(lvl, "HearthWall", msg, rule_id=cue.cue_kind)
+            except (OSError, ValueError, RuntimeError):
+                pass
+
+
+def _alert_actor(monitor, rule_id, subject, reason, context, observed_process):
+    """Only use original, revalidated identities for delayed process and trap alerts."""
+    if rule_id.startswith("deception."):
+        pair = recent_attributed_proc(getattr(monitor, "deception", None))
+        pid, start = pair or (0, 0)
+        return pid, start, "", ""
+    if observed_process is not None or rule_id.startswith(("process.", "mem.")):
+        # A review may finish logging after the sampled process exits or execs.
+        # Its display text and executable name must never supply a new actor.
+        actor = observed_process() if observed_process is not None else None
+        return (*actor, "") if actor and actor[2] == subject else (0, 0, "", "")
+    pid = 0
+    exe = ""
+    if isinstance(context, dict):
+        raw_pid = context.get("pid")
+        if type(raw_pid) is int and raw_pid > 0:
+            pid = raw_pid
+        raw_exe = context.get("exe")
+        if isinstance(raw_exe, str) and raw_exe.startswith("/"):
+            exe = raw_exe
+    return pid, 0, exe, reason
 
 
 def dispatch_monitor_signal(
@@ -1046,6 +1266,8 @@ def dispatch_monitor_signal(
     rule_id: str | None,
     *,
     context: Any = None,
+    allow_response: bool = True,
+    observed_process: _ObservedProcess | None = None,
 ) -> MeshVerdict | None:
     """Bridge live monitor.py alerts into HearthMeshEngine (zero-echo on incoming `cue.*`)."""
     mesh = getattr(monitor, "mesh", None)
@@ -1055,24 +1277,9 @@ def dispatch_monitor_signal(
             rule_id = raw_rule
     if mesh is None or not rule_id or level not in ("review", "match", "error"):
         return None
-    trusted_pid = 0
-    exe_str = ""
-    if isinstance(context, dict):
-        raw_pid = context.get("pid")
-        if isinstance(raw_pid, int) and not isinstance(raw_pid, bool) and raw_pid > 0:
-            trusted_pid = raw_pid
-        raw_exe = context.get("exe")
-        if isinstance(raw_exe, str) and raw_exe.startswith("/"):
-            exe_str = raw_exe
-    if trusted_pid <= 0 and rule_id.startswith("deception."):
-        decep = getattr(monitor, "deception", None)
-        if hasattr(decep, "recent_attributed_proc"):
-            attr = recent_attributed_proc(decep)
-            attr_pid = attr[0] if isinstance(attr, tuple) else None
-        else:
-            attr_pid = getattr(decep, "last_attributed_pid", None)
-        if isinstance(attr_pid, int) and not isinstance(attr_pid, bool) and attr_pid > 1:
-            trusted_pid = attr_pid
+    trusted_pid, start_ticks, exe_str, reason = _alert_actor(
+        monitor, rule_id, subject, reason, context, observed_process,
+    )
 
     # Anti-echo fix: route incoming `cue.*` directives straight to desktop execution
     # WITHOUT fabricating synthetic PLANE_MEMORY/PLANE_STATIC physical observations!
@@ -1084,10 +1291,7 @@ def dispatch_monitor_signal(
         _execute_desktop_cue(monitor, rule_id, trusted_pid)
         return None
 
-    if not exe_str and rule_id.startswith(("process.", "mem.")):
-        if isinstance(subject, str) and subject.startswith("/"):
-            exe_str = subject
-    obs = observation_from_alert(rule_id, str(reason or ""), pid=trusted_pid, exe=exe_str)
+    obs = observation_from_alert(rule_id, str(reason or ""), pid=trusted_pid, start_ns=start_ticks, exe=exe_str)
     if obs is None:
         return None
     verdict = mesh.ingest(obs)
@@ -1096,40 +1300,21 @@ def dispatch_monitor_signal(
     )
     if should_freeze and hasattr(monitor, "lost_evidence"):
         monitor.lost_evidence()
-    if verdict.response_level >= 3:
-        dispatch_mesh_immune_response(monitor, verdict, obs)
+    if allow_response and verdict.response_level >= 3:
+        dispatch_mesh_immune_response(monitor, verdict, obs, observed_process=observed_process)
+    if verdict.cues and (observed_process is not None or obs.plane == PLANE_DECEPTION):
+        if not _current_target(monitor, obs, None, observed_process):
+            return verdict
     for cue in verdict.cues:
+        # A trap can publish a mesh verdict before its direct recovery action.
+        # Never refresh clean copies from files in the middle of that incident.
+        if cue.cue_kind == CUE_IMMUNE_PRE_SHADOW and (
+                verdict.response_level >= 3 or obs.plane == PLANE_DECEPTION or PLANE_DECEPTION in verdict.active_planes):
+            continue
         if cue.cue_kind in _DESKTOP_CUES:
             _execute_desktop_cue(monitor, cue.cue_kind, cue.target_pid)
         elif cue.cue_kind in _WALL_CUES:
-            wall_cues = getattr(monitor, "_wall_cues", None)
-            if wall_cues is None:
-                wall_cues = deque(maxlen=128)
-                try:
-                    monitor._wall_cues = wall_cues
-                except (AttributeError, TypeError):
-                    pass
-            if hasattr(wall_cues, "append"):
-                wall_cues.append(cue)
-            sink = getattr(monitor, "wall_cue_sink", None)
-            if callable(sink):
-                try:
-                    sink(cue)
-                except (OSError, ValueError, RuntimeError):
-                    pass
-            else:
-                log = getattr(monitor, "log", None)
-                if log is not None and hasattr(log, "emit"):
-                    lvl = "review" if cue.cue_kind == CUE_WALL_EGRESS_HOLD else "change"
-                    msg = (
-                        f"HearthMesh issued {cue.cue_kind} (PID {cue.target_pid})"
-                        if cue.target_pid > 0
-                        else f"HearthMesh issued {cue.cue_kind}"
-                    )
-                    try:
-                        log.emit(lvl, "HearthWall", msg, rule_id=cue.cue_kind)
-                    except (OSError, ValueError, RuntimeError):
-                        pass
+            _deliver_wall_cue(monitor, cue)
     return verdict
 
 
@@ -1396,6 +1581,7 @@ __all__ = [
     "configure_monitor_mesh",
     "strip_volatile_status",
     "dispatch_mesh_immune_response",
+    "dispatch_trap_immune_response",
     "dispatch_monitor_signal",
     "handle_deep_probe_result",
     "status_snapshot",

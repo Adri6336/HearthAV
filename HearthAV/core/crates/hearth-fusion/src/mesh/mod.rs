@@ -489,6 +489,7 @@ pub struct MeshEngine {
     mode: MeshMode,
     voi: VoiGovernor,
     cold: BoundedTable<u64, EntityState>,
+    desktop: BTreeMap<u64, EntityState>,
     latch: BTreeMap<u64, EntityState>,
     inode_bridge: PriorityBridgeTable,
     peer_bridge: PriorityBridgeTable,
@@ -521,6 +522,7 @@ impl MeshEngine {
             mode,
             voi: VoiGovernor::new(power),
             cold: BoundedTable::new(MAX_COLD_ENTITIES),
+            desktop: BTreeMap::new(),
             latch: BTreeMap::new(),
             inode_bridge: PriorityBridgeTable::new(384, 128, 3.5, INODE_BRIDGE_TTL_NS),
             peer_bridge: PriorityBridgeTable::new(192, 64, 3.8, PEER_BRIDGE_TTL_NS),
@@ -549,6 +551,7 @@ impl MeshEngine {
         let pid_latch = core::mem::size_of::<((u32, u64), (u64, u64))>() + 32;
         let exec_entry = core::mem::size_of::<((u32, u64), BenignRole)>() + 32;
         (MAX_COLD_ENTITIES + MAX_LATCH_ENTITIES) * ent
+            + core::mem::size_of::<BTreeMap<u64, EntityState>>()
             + (MAX_INODE_BRIDGES + MAX_PEER_BRIDGES + MAX_CLIPBOARD_BRIDGES) * br
             + MAX_PID_INDEX_COLD * pid_cold
             + MAX_PID_INDEX_LATCH * pid_latch
@@ -855,7 +858,7 @@ impl MeshEngine {
         MeshStats {
             total_events: self.total_events,
             fastpath_skipped: self.fastpath_skipped,
-            cold_entities: self.cold.len(),
+            cold_entities: self.cold.len() + self.desktop.len(),
             latch_entities: self.latch.len(),
             cues_emitted: self.voi.cues_emitted,
             coalesced_wake_bursts: self.voi.coalesced_wake_bursts,
@@ -1218,59 +1221,47 @@ impl MeshEngine {
         ent
     }
 
-    fn store_entity(&mut self, mut ent: EntityState, promote_latch: bool) {
-        if promote_latch {
-            ent.latched = true;
+    /// Desktop tokens use spare cold slots only. A process always has priority.
+    fn store_cold(&mut self, ent: EntityState, desktop: bool) {
+        if self.cold.len() + self.desktop.len() >= MAX_COLD_ENTITIES {
+            let oldest = self.desktop.iter().min_by_key(|(_, entry)| entry.last_seen_ns);
+            if let Some((&key, _)) = oldest {
+                self.desktop.remove(&key);
+            } else if desktop {
+                return;
+            }
         }
-        let key = ent.entity_key;
-        if ent.latched {
-            if !self.latch.contains_key(&key) && self.latch.len() >= MAX_LATCH_ENTITIES {
-                let new_prio = ent.latch_priority();
-                let mut victim_k: Option<u64> = None;
-                let mut victim_prio = (u8::MAX, u16::MAX, u64::MAX);
-                for (&k, v) in &self.latch {
-                    let vp = v.latch_priority();
-                    if vp < victim_prio || (vp == victim_prio && victim_k.is_none_or(|vk| k < vk)) {
-                        victim_prio = vp;
-                        victim_k = Some(k);
-                    }
-                }
-                let can_evict = new_prio.0 > victim_prio.0
-                    || (new_prio.0 == victim_prio.0 && new_prio.1 >= victim_prio.1);
-                if can_evict {
-                    if let Some(vk) = victim_k {
-                        if let Some(evicted) = self.latch.remove(&vk) {
-                            let dead_pks: Vec<(u32, u64)> = self
-                                .pid_index_latch
-                                .iter()
-                                .filter_map(|(&pk, &(ek, _))| {
-                                    if ek == evicted.entity_key {
-                                        Some(pk)
-                                    } else {
-                                        None
-                                    }
-                                })
-                                .collect();
-                            for dpk in dead_pks {
-                                self.pid_index_latch.remove(&dpk);
-                            }
-                        }
-                    }
-                } else {
-                    ent.latched = false;
-                    self.cold.insert(key, ent);
-                    return;
-                }
-            }
-            let last_pid = ent.last_pid;
-            let last_start = ent.last_start_ns;
-            let lp = ent.latch_priority();
-            self.latch.insert(key, ent);
-            if last_pid > 0 {
-                self.pin_latched_pid((last_pid, last_start), key, (lp.0, lp.1));
-            }
+        if desktop {
+            self.desktop.insert(ent.entity_key, ent);
         } else {
-            self.cold.insert(key, ent);
+            self.cold.insert(ent.entity_key, ent);
+        }
+    }
+
+    fn store_entity(&mut self, mut ent: EntityState, promote_latch: bool) {
+        ent.latched |= promote_latch;
+        let key = ent.entity_key;
+        if !ent.latched {
+            return self.store_cold(ent, false);
+        }
+        let lp = ent.latch_priority();
+        if !self.latch.contains_key(&key) && self.latch.len() >= MAX_LATCH_ENTITIES {
+            // BTreeMap iteration breaks equal priority ties by the lowest key.
+            let victim = self.latch.iter().min_by_key(|(_, v)| v.latch_priority());
+            if let Some((&vk, v)) = victim {
+                let vp = v.latch_priority();
+                if (lp.0, lp.1) < (vp.0, vp.1) {
+                    ent.latched = false;
+                    return self.store_cold(ent, false);
+                }
+                self.latch.remove(&vk);
+                self.pid_index_latch.retain(|_, (ek, _)| *ek != vk);
+            }
+        }
+        let pk = (ent.last_pid, ent.last_start_ns);
+        self.latch.insert(key, ent);
+        if pk.0 > 0 {
+            self.pin_latched_pid(pk, key, (lp.0, lp.1));
         }
     }
 
@@ -1406,9 +1397,6 @@ impl MeshEngine {
         confused_deputy_revoked: bool,
     ) -> Vec<CueCommand> {
         let mut cues = Vec::new();
-        if matches!(self.mode, MeshMode::Off) {
-            return cues;
-        }
         // Anti-loop guard: ONLY genuinely issued cue sequence IDs suppress re-cueing on < R3!
         let valid_cued_reply = self.voi.is_valid_issued_cue(obs.cue_seq);
         if valid_cued_reply && level < 3 && !ent.hard_integrity && !ent.hard_canary {
@@ -1503,6 +1491,24 @@ impl MeshEngine {
 
     /// Ingest one cross-plane observation and compute the cohesive `MeshVerdict`.
     pub fn ingest(&mut self, obs: &MeshObservation) -> MeshVerdict {
+        self.ingest_observation(obs, true)
+    }
+
+    fn no_entity(&mut self, rule_id: &'static str, cues: Vec<CueCommand>) -> MeshVerdict {
+        let skipped = cues.is_empty();
+        if skipped {
+            self.fastpath_skipped = self.fastpath_skipped.saturating_add(1);
+        }
+        MeshVerdict {
+            rule_id,
+            cues,
+            skipped_fastpath: skipped,
+            learning_frozen: self.learning_frozen(),
+            ..MeshVerdict::default()
+        }
+    }
+
+    fn ingest_observation(&mut self, obs: &MeshObservation, linkable: bool) -> MeshVerdict {
         self.total_events = self.total_events.saturating_add(1);
         if matches!(self.mode, MeshMode::Off) {
             return MeshVerdict {
@@ -1536,13 +1542,7 @@ impl MeshEngine {
 
         // Strict Unconditional Anti-Echo Gate (AERS-2): reject ANY non-physical echo!
         if !obs.independent_physical {
-            self.fastpath_skipped = self.fastpath_skipped.saturating_add(1);
-            return MeshVerdict {
-                rule_id: "mesh.echo_rejected",
-                skipped_fastpath: true,
-                learning_frozen: self.learning_frozen(),
-                ..MeshVerdict::default()
-            };
+            return self.no_entity("mesh.echo_rejected", Vec::new());
         }
 
         // Host-global FreezeLearners transition handled BEFORE ekey == 0 early return!
@@ -1580,32 +1580,30 @@ impl MeshEngine {
             && !obs.telemetry_loss
             && !obs.out_of_envelope
         {
-            self.fastpath_skipped = self.fastpath_skipped.saturating_add(1);
-            return MeshVerdict {
-                rule_id: "mesh.none",
-                cues: global_cues,
-                skipped_fastpath: true,
-                learning_frozen: self.learning_frozen(),
-                ..MeshVerdict::default()
-            };
+            return self.no_entity("mesh.none", global_cues);
         }
+        self.ingest_entity(obs, raw_ts, e_raw, is_hard_integrity, global_cues, linkable)
+    }
 
+    fn ingest_entity(
+        &mut self,
+        obs: &MeshObservation,
+        raw_ts: u64,
+        e_raw: f64,
+        is_hard_integrity: bool,
+        mut cues: Vec<CueCommand>,
+        linkable: bool,
+    ) -> MeshVerdict {
         let (ekey, is_synth) = self.resolve_entity_key(obs, raw_ts);
         if ekey == 0 {
-            let skipped = global_cues.is_empty();
-            if skipped {
-                self.fastpath_skipped = self.fastpath_skipped.saturating_add(1);
-            }
-            return MeshVerdict {
-                rule_id: "mesh.none",
-                cues: global_cues,
-                skipped_fastpath: skipped,
-                learning_frozen: self.learning_frozen(),
-                ..MeshVerdict::default()
-            };
+            return self.no_entity("mesh.none", cues);
         }
 
-        let mut ent = self.take_or_create_entity(ekey, raw_ts, is_synth);
+        let mut ent = if linkable {
+            self.take_or_create_entity(ekey, raw_ts, is_synth)
+        } else {
+            self.desktop.remove(&ekey).unwrap_or_else(|| EntityState::new(ekey, raw_ts))
+        };
         // Per-entity monotonic clock: never warped forward by an unrelated entity's future timestamp!
         let ent_ts = raw_ts.max(ent.last_seen_ns).max(1);
         // Ephemeral generation reset for unverified bare PIDs (`start_ns == 0 && lineage == 0`).
@@ -1757,14 +1755,12 @@ impl MeshEngine {
             e_base
         };
 
-        if is_hard_integrity {
-            ent.hard_integrity = true;
-        }
-        if obs.hard_invariant && matches!(obs.plane, Plane::Deception) {
-            ent.hard_canary = true;
-        }
+        ent.hard_integrity |= is_hard_integrity;
+        ent.hard_canary |= obs.hard_invariant && matches!(obs.plane, Plane::Deception);
 
-        self.apply_causal_bridges(obs, &mut ent, e_eff, raw_ts, ent_ts);
+        if linkable {
+            self.apply_causal_bridges(obs, &mut ent, e_eff, raw_ts, ent_ts);
+        }
         let obs_tmask = if e_eff.is_finite()
             && (e_eff.min(efuse::MAX_PLANE_E) >= 2.2
                 || (allow_role_discount && e_raw >= 3.0)
@@ -1835,21 +1831,20 @@ impl MeshEngine {
             || ent.hard_integrity
             || ent.hard_canary
             || confused_deputy_trigger;
-        let mut cues = self.emit_surgical_cues(
-            obs,
-            &mut ent,
-            log_e,
-            active_mask,
-            level,
-            ent_ts,
-            mono_ts,
-            confused_deputy_trigger,
-        );
-        if !global_cues.is_empty() {
-            global_cues.extend(cues);
-            cues = global_cues;
+        if linkable {
+            let targeted = self.emit_surgical_cues(
+                obs, &mut ent, log_e, active_mask, level, ent_ts,
+                self.last_global_ts, confused_deputy_trigger,
+            );
+            if cues.is_empty() {
+                cues = targeted;
+            } else {
+                cues.extend(targeted);
+            }
+            self.store_entity(ent, promote);
+        } else {
+            self.store_cold(ent, true);
         }
-        self.store_entity(ent, promote);
 
         MeshVerdict {
             response_level: level,
@@ -2067,15 +2062,17 @@ impl MeshEngine {
     /// or corroborated by kernel-verified `Kind::Exec` provenance (`register_exec_role`).
     pub fn ingest_untrusted_observation(&mut self, obs: &MeshObservation) -> MeshVerdict {
         let mut sanitized = *obs;
-        if sanitized.benign_role.is_esys() && sanitized.pid != 1 {
-            let verified = self.lookup_exec_role(sanitized.pid, sanitized.start_ns);
-            sanitized.benign_role = if verified.is_esys() {
-                BenignRole::Esys
-            } else {
-                BenignRole::None
-            };
+        sanitized.telemetry_loss = false;
+        if sanitized.pid == 0 || matches!(sanitized.plane, Plane::Integrity) {
+            sanitized.hard_invariant = false;
         }
-        self.ingest(&sanitized)
+        if sanitized.benign_role.is_esys() && sanitized.pid != 1
+            && !self.lookup_exec_role(sanitized.pid, sanitized.start_ns).is_esys()
+        {
+            sanitized.benign_role = BenignRole::None;
+        }
+        // Isolate all PID-less untrusted observations so they cannot touch latch/cold or emit cues.
+        self.ingest_observation(&sanitized, sanitized.pid != 0)
     }
 
     /// Feed a `hearth-wall` `Decision` directly into `HearthMesh` (`Plane::Network`).

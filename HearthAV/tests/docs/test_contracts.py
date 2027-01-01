@@ -38,6 +38,7 @@ class TestContractsLive(unittest.TestCase):
                     patch.object(Path, "read_text", remember), patch.object(shutil, "which", return_value=None):
                 self.assertEqual(gen_docs._check_contracts_cached(cache), [])
             self.assertIn(REPO_ROOT / "HearthAV/contracts/ipc_protocols.json", reads)
+            self.assertIn(REPO_ROOT / "HearthAV/core/bins/hearthd/src/mesh_orch.rs", reads)
             self.assertFalse(reads.difference(call.args[0] for call in hashed.call_args_list))
 
     def test_check_all_passes_with_c_verify(self) -> None:
@@ -93,6 +94,7 @@ class TestContractsNegative(unittest.TestCase):
             "HearthAV/core/crates/hearth-fusion/src/mesh/efuse.rs",
             "HearthAV/core/bins/hearthd/src/defenses.rs",
             "HearthAV/core/bins/hearthd/src/wall.rs",
+            "HearthAV/core/bins/hearthd/src/mesh_orch.rs",
             "HearthAV/core/bins/hearthd/src/gate.rs",
             "HearthAV/src/hearthshell/hearthshell_lex.py",
             "HearthAV/src/hearthshell/hearthshell_atlas.py",
@@ -206,6 +208,41 @@ class TestContractsNegative(unittest.TestCase):
             _, _, ipc_spec = hc.load_specs(tmp)
             with self.assertRaisesRegex(hc.ContractError, "MESH_CUE_CATALOG"):
                 hc.check_ipc_protocols(tmp, ipc_spec)
+
+    def test_detects_desktop_observation_drift(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            self._copy_fixture(root)
+            _, _, spec = hc.load_specs(root)
+            protocol = spec["protocols"]["mesh-obs"]
+            py = root / protocol["python_source"]
+            rs = root / protocol["rust_source"]
+            for target, old, new in (
+                (py, '"type_tag": "mesh-obs"', '"type_tag": "mesh.obs"'),
+                (py, '"artifact_ino": obs.artifact_ino', '"ino": obs.artifact_ino'),
+                (py, '"plane": plane,', '"plane": obs.plane,'),
+                (py, 'plane, tactic = pair', 'tactic, plane = pair'),
+                (py, '.get((obs.plane, obs.tactic))', '.get((obs.tactic, obs.plane))'),
+                (py, '"artifact_ino": obs.artifact_ino', '"artifact_ino": obs.peer_hash'),
+                (py, '"independent_physical": True,', '"independent_physical": False,'),
+                (py, '("static", "execution"): (0, 2)', '("static", "execution"): (0, 1)'),
+                (py, '"tactic": tactic,', '"tactic": tactic, "pid": obs.pid,'),
+                (py, '_WALL_CUE_MAX_BYTES = 512', '_WALL_CUE_MAX_BYTES = 511'),
+                (rs, 'f.type_tag != "mesh-obs"', 'f.type_tag != "mesh.obs"'),
+                (rs, 'MAX_MESH_OBS_BYTES: usize = 512', 'MAX_MESH_OBS_BYTES: usize = 513'),
+                (rs, 'artifact_ino: u64,', 'artifact_ino: u32,'),
+                (rs, 'artifact_ino: u64,', '#[serde(rename = "ino")] artifact_ino: u64,'),
+                (py, 'if pair is None:\n        return None', 'if pair is None:\n        return {}'),
+            ):
+                with self.subTest(old=old):
+                    src = target.read_text(encoding="utf-8")
+                    self.assertIn(old, src)
+                    target.write_text(src.replace(old, new), encoding="utf-8")
+                    try:
+                        with self.assertRaisesRegex(hc.ContractError, "mesh-obs"):
+                            hc.check_mesh_observation(root, spec)
+                    finally:
+                        target.write_text(src, encoding="utf-8")
 
     def test_detects_missing_preferences_store_key(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:

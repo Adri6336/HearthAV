@@ -8,7 +8,6 @@ that enforce them across Pillars A1-A4 and O1-O4. Pure stdlib, zero side effects
 from __future__ import annotations
 
 import ast
-import json
 from pathlib import Path
 from typing import Any
 
@@ -72,12 +71,12 @@ RC_REGISTRY: tuple[dict[str, Any], ...] = (
     },
     {
         "id": "RC-HS1-07",
-        "class": "mesh-obs Rust/Python IPC divergence (A3-DIV-001)",
+        "class": "mesh-obs Rust/Python desktop subset drift (A3-DIV-001)",
         "pillar": "A3",
-        "enforcement": "open-documented",
-        "enforcer_file": "HearthAV/contracts/ipc_protocols.json",
-        "divergence_id": "A3-DIV-001",
-        "check_mode": "known_divergence",
+        "enforcement": "blocking",
+        "enforcer_file": "HearthAV/tools/hearth_contracts.py",
+        "symbol": "check_mesh_observation",
+        "check_mode": "ast_symbol",
     },
     {
         "id": "RC-HS1-08",
@@ -216,15 +215,6 @@ def _eval_rule(
         if max_scc <= 1 and upward == 0:
             return "enforced", f"max_SCC={max_scc}, upward_edges={upward}"
         return "failed", f"DAG violation: max_SCC={max_scc}, upward_edges={upward}"
-    if mode == "known_divergence":
-        try:
-            data = json.loads(target.read_text(encoding="utf-8"))
-            divs = [d for d in data.get("known_divergences", []) if d.get("id") == rule["divergence_id"]]
-        except (OSError, ValueError):
-            divs = []
-        if divs:
-            return "open-documented", f"Tracked in ipc_protocols.json ({rule['divergence_id']}): {divs[0].get('status', 'open')}"
-        return "enforced", f"Divergence {rule['divergence_id']} resolved/absent"
     return "failed", f"Unknown check_mode: {mode}"
 
 

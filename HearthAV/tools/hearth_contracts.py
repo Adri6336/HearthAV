@@ -928,6 +928,99 @@ def _rust_json_key_literals(text: str) -> set[str]:
     return set(re.findall(r'"((?:\\.|[^"\\])*)"\s*:', clean))
 
 
+def _desktop_frame_fields(tree: ast.Module) -> dict[str, ast.expr]:
+    """Require a single explicit field allowlist at the encoder boundary."""
+    encoders = [
+        node for node in tree.body
+        if isinstance(node, ast.FunctionDef) and node.name == "_mesh_obs_payload"
+    ]
+    if len(encoders) != 1:
+        raise ContractError("mesh-obs encoder missing or ambiguous")
+    # Validate the mapping between the checked table and the emitted fields.
+    # A swapped lookup or unpacking leaves both declarations valid on its own.
+    expected = ast.parse(
+        "pair = _DESKTOP_OBSERVATIONS.get((obs.plane, obs.tactic))\n"
+        "plane, tactic = pair"
+    ).body
+    bindings = {"pair", "plane", "tactic"}
+    assignments = [
+        statement for statement in encoders[0].body
+        if any(isinstance(n, ast.Name) and n.id in bindings and isinstance(n.ctx, ast.Store)
+               for n in ast.walk(statement))
+    ]
+    if list(map(ast.dump, assignments)) != list(map(ast.dump, expected)):
+        raise ContractError("mesh-obs plane/tactic binding drift")
+    returns = [node.value for node in ast.walk(encoders[0]) if isinstance(node, ast.Return)]
+    frames = [value for value in returns if isinstance(value, ast.Dict)]
+    if len(frames) != 1 or any(
+        value is not None and not isinstance(value, ast.Dict)
+        and not (isinstance(value, ast.Constant) and value.value is None)
+        for value in returns
+    ):
+        raise ContractError("mesh-obs encoder must return one literal frame")
+    fields: dict[str, ast.expr] = {}
+    for key, value in zip(frames[0].keys, frames[0].values):
+        if not isinstance(key, ast.Constant) or not isinstance(key.value, str) or key.value in fields:
+            raise ContractError("mesh-obs dynamic or duplicate desktop field")
+        fields[key.value] = value
+    return fields
+
+
+def check_mesh_observation(repo_root: Path, ipc_spec: dict[str, Any]) -> None:
+    """Match the actual desktop subset to MeshObsFrame, its tag and both limits."""
+    spec = ipc_spec["protocols"].get("mesh-obs")
+    if not spec or spec.get("transport") != "wall-cues":
+        raise ContractError("mesh-obs transport missing or changed")
+    tree = ast.parse((repo_root / spec["python_source"]).read_text(encoding="utf-8"))
+    rust = _strip_rust_comments_only((repo_root / spec["rust_source"]).read_text(encoding="utf-8"))
+    limit = re.search(r"\bconst\s+MAX_MESH_OBS_BYTES\s*:\s*usize\s*=\s*(\d+)\s*;", rust)
+    if not limit or not (
+        int(limit[1]) == spec["max_bytes"] == ipc_spec["protocols"]["wall-cues"]["max_bytes"]
+        == _extract_int_constants(tree).get("_WALL_CUE_MAX_BYTES")
+    ):
+        raise ContractError("mesh-obs byte limit drift")
+    frame = re.search(r"\bstruct\s+MeshObsFrame\s*\{([^}]+)\}", rust)
+    if not frame:
+        raise ContractError("mesh-obs missing Rust decoder")
+    if re.search(r"#\s*\[\s*serde\s*\([^)]*\brename", frame[1]):
+        raise ContractError("mesh-obs Rust decoder must not rename wire fields")
+    rust_fields = dict(re.findall(r"\b(\w+)\s*:\s*(\w+)\s*,", frame[1]))
+    fields = _desktop_frame_fields(tree)
+    if set(fields) != set(spec["desktop_fields"]):
+        raise ContractError(f"mesh-obs desktop fields drift: {sorted(fields)}")
+    for name, kind in spec["desktop_fields"].items():
+        if rust_fields.get(name) != kind:
+            raise ContractError(f"mesh-obs Rust field {name} must have type {kind}")
+    rust_tag = re.search(r'if\s+f\.type_tag\s*!=\s*"([^"]+)"', rust)
+    tag = fields.get("type_tag")
+    if not rust_tag or not isinstance(tag, ast.Constant) or not tag.value == rust_tag[1] == spec["type_tag"]:
+        raise ContractError("mesh-obs type tag drift")
+    codes = {
+        name: {v["wire"]: v["value"] for v in ipc_spec["enums"][name]["variants"]}
+        for name in ("Plane", "Tactic")
+    }
+    try:
+        expected = {
+            (p, t): (codes["Plane"][p], codes["Tactic"][t]) for p, t in spec["desktop_pairs"]
+        }
+        table = _extract_py_dict_keys(tree, "_DESKTOP_OBSERVATIONS")
+    except (KeyError, ValueError, TypeError) as error:
+        raise ContractError(f"mesh-obs malformed plane/tactic table: {error}") from error
+    if table != expected or not all(
+        type(value) is int for pair in table.values() for value in pair
+    ):
+        raise ContractError("mesh-obs plane/tactic table drift")
+    for name in ("plane", "tactic"):
+        if not isinstance(fields[name], ast.Name) or fields[name].id != name:
+            raise ContractError(f"mesh-obs expected numeric {name} from desktop table")
+    for name in ("artifact_ino", "peer_hash", "cause_key"):
+        if ast.dump(fields[name]) != ast.dump(ast.parse(f"obs.{name}", mode="eval").body):
+            raise ContractError(f"mesh-obs expected original {name} token")
+    physical = fields["independent_physical"]
+    if not isinstance(physical, ast.Constant) or physical.value is not True:
+        raise ContractError("mesh-obs physical evidence flag drift")
+
+
 def check_ipc_protocols(repo_root: Path, ipc_spec: dict[str, Any]) -> None:
     """Verify Rust/Python IPC enum parity, alerts-v3 keys, wall-cues keys, and preferences keys."""
     # 1. Enum parity (CueKind, Plane, Tactic)
@@ -993,6 +1086,7 @@ def check_ipc_protocols(repo_root: Path, ipc_spec: dict[str, Any]) -> None:
     for kind in wc["accepted_kinds"]:
         if kind not in wall_lits:
             raise ContractError(f"wall-cues accepted kind '{kind}' missing in wall.rs")
+    check_mesh_observation(repo_root, ipc_spec)
 
     # 4. preferences_store keys and choice values
     prefs = ipc_spec["preferences_store"]

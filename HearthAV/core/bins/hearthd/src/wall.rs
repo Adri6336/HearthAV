@@ -1591,6 +1591,7 @@ mod tests;
 #[cfg(test)]
 mod turn_taking_mesh_bridge_tests {
     use super::*;
+    use hearth_abi::{Class, Kind, WallSample};
     use hearth_fusion::mesh::{MeshEngine, MeshMode, MeshObservation, MeshPower, Plane, Tactic};
 
     fn make_decision(rule: &'static str, score: u8, factors: Vec<&'static str>) -> Decision {
@@ -1670,70 +1671,69 @@ mod turn_taking_mesh_bridge_tests {
         );
     }
 
+    struct FrameSpec {
+        ts: u64,
+        start: u64,
+        pstart: u64,
+        ino: u64,
+        pid: u32,
+        ppid: u32,
+        kind: Kind,
+        class: Class,
+        uid: u32,
+        remote_v4: Option<([u8; 4], u16, u8)>,
+    }
+
+    fn encode_event_frame(sp: FrameSpec) -> [u8; 128] {
+        let mut f = [0u8; 128];
+        let put_u64 = |buf: &mut [u8; 128], off: usize, v: u64| {
+            if let Some(d) = buf.get_mut(off..off + 8) {
+                d.copy_from_slice(&v.to_le_bytes());
+            }
+        };
+        let put_u32 = |buf: &mut [u8; 128], off: usize, v: u32| {
+            if let Some(d) = buf.get_mut(off..off + 4) {
+                d.copy_from_slice(&v.to_le_bytes());
+            }
+        };
+        put_u64(&mut f, 0, sp.ts);
+        put_u64(&mut f, 8, sp.start);
+        put_u64(&mut f, 16, sp.pstart);
+        put_u64(&mut f, 24, 99); // cgroup
+        put_u64(&mut f, 32, sp.ino);
+        put_u64(&mut f, 40, 0); // count (must be 0 for process frames)
+        put_u32(&mut f, 48, sp.pid);
+        put_u32(&mut f, 52, sp.ppid);
+        put_u32(&mut f, 56, 1); // dev
+        put_u32(&mut f, 60, sp.kind as u32);
+        put_u32(&mut f, 64, sp.class as u32);
+        put_u32(&mut f, 68, sp.uid);
+        if let Some(d) = f.get_mut(72..79) {
+            d.copy_from_slice(b"python3");
+        }
+        put_u32(&mut f, 88, 1); // generation
+        put_u32(&mut f, 96, hearth_abi::INTERPRETER); // taint_flags
+        if let Some((ip, port, proto)) = sp.remote_v4 {
+            if let Some(d) = f.get_mut(104..108) {
+                d.copy_from_slice(&ip);
+            }
+            if let Some(d) = f.get_mut(120..122) {
+                d.copy_from_slice(&port.to_le_bytes());
+            }
+            if let Some(b) = f.get_mut(122) {
+                *b = 2; // AF_INET
+            }
+            if let Some(b) = f.get_mut(123) {
+                *b = proto;
+            }
+        }
+        f
+    }
+
     #[test]
     fn rc02_e2e_pipeline_card_and_wall_decision_fuse_and_propagate_cues() {
-        use hearth_abi::{Class, Kind, WallSample};
         use hearth_fusion::mesh::{CueCommand, CueKind, MeshVerdict};
         use std::net::Ipv4Addr;
-
-        struct FrameSpec {
-            ts: u64,
-            start: u64,
-            pstart: u64,
-            ino: u64,
-            pid: u32,
-            ppid: u32,
-            kind: Kind,
-            class: Class,
-            uid: u32,
-            remote_v4: Option<([u8; 4], u16, u8)>,
-        }
-
-        fn encode_event_frame(sp: FrameSpec) -> [u8; 128] {
-            let mut f = [0u8; 128];
-            let put_u64 = |buf: &mut [u8; 128], off: usize, v: u64| {
-                if let Some(d) = buf.get_mut(off..off + 8) {
-                    d.copy_from_slice(&v.to_le_bytes());
-                }
-            };
-            let put_u32 = |buf: &mut [u8; 128], off: usize, v: u32| {
-                if let Some(d) = buf.get_mut(off..off + 4) {
-                    d.copy_from_slice(&v.to_le_bytes());
-                }
-            };
-            put_u64(&mut f, 0, sp.ts);
-            put_u64(&mut f, 8, sp.start);
-            put_u64(&mut f, 16, sp.pstart);
-            put_u64(&mut f, 24, 99); // cgroup
-            put_u64(&mut f, 32, sp.ino);
-            put_u64(&mut f, 40, 0); // count (must be 0 for process frames)
-            put_u32(&mut f, 48, sp.pid);
-            put_u32(&mut f, 52, sp.ppid);
-            put_u32(&mut f, 56, 1); // dev
-            put_u32(&mut f, 60, sp.kind as u32);
-            put_u32(&mut f, 64, sp.class as u32);
-            put_u32(&mut f, 68, sp.uid);
-            if let Some(d) = f.get_mut(72..79) {
-                d.copy_from_slice(b"python3");
-            }
-            put_u32(&mut f, 88, 1); // generation
-            put_u32(&mut f, 96, hearth_abi::INTERPRETER); // taint_flags
-            if let Some((ip, port, proto)) = sp.remote_v4 {
-                if let Some(d) = f.get_mut(104..108) {
-                    d.copy_from_slice(&ip);
-                }
-                if let Some(d) = f.get_mut(120..122) {
-                    d.copy_from_slice(&port.to_le_bytes());
-                }
-                if let Some(b) = f.get_mut(122) {
-                    *b = 2; // AF_INET
-                }
-                if let Some(b) = f.get_mut(123) {
-                    *b = proto;
-                }
-            }
-            f
-        }
 
         let uid = 1000u32;
         let pid = 51_234u32;

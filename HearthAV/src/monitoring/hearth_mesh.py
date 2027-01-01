@@ -30,7 +30,7 @@ from typing import Any
 from hearth_mesh_bridge import (
     CHECKPOINT_PAYLOAD_MAX, DeepProbeBudget, DeepProbeWorker, MeshPushWake,
     _BOOT_SALT, atomic_write_checkpoint, configure_monitor_mesh, dispatch_mesh_immune_response,
-    dispatch_monitor_signal, emit_hearthshell_intent, encode_checkpoint_envelope,
+    dispatch_monitor_signal, dispatch_trap_immune_response, emit_hearthshell_intent, encode_checkpoint_envelope,
     handle_deep_probe_result, get_monitor_immune_lock, immune_close, immune_set,
     immune_set_prefs, keyed_token_u64, load_monitor_checkpoint,
     load_or_create_checkpoint_key, maybe_save_checkpoint, observation_from_alert,
@@ -1881,6 +1881,7 @@ __all__ = [
     "scoped_heal_writable",
     "strip_volatile_status",
     "dispatch_mesh_immune_response",
+    "dispatch_trap_immune_response",
     "dispatch_monitor_signal",
     "handle_deep_probe_result",
     "status_snapshot",

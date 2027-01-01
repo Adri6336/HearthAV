@@ -397,8 +397,6 @@ pub(super) fn parse_mesh_obs(payload: &[u8], fallback_ts: u64) -> Option<MeshObs
         #[serde(default)]
         dissonance: f64,
         #[serde(default)]
-        session_key: u64,
-        #[serde(default)]
         taint_flags: u32,
         #[serde(default)]
         out_of_envelope: bool,
@@ -445,7 +443,8 @@ pub(super) fn parse_mesh_obs(payload: &[u8], fallback_ts: u64) -> Option<MeshObs
         epistemic_u: f.epistemic_u,
         delta_u_exp: f.delta_u_exp,
         dissonance: f.dissonance,
-        session_key: f.session_key,
+        // Unverified wall-cues frames may not inject into another UID's SessionCluster.
+        session_key: 0,
         taint_flags: f.taint_flags,
         out_of_envelope: f.out_of_envelope,
         verified_trap: f.verified_trap,
@@ -542,9 +541,9 @@ mod tests {
 
     #[test]
     fn h2_mesh_obs_timestamp_uses_clock_monotonic() {
-        let before = super::now();
+        let before = super::super::now();
         let obs_ts = mesh_obs_now_ns();
-        let after = super::now();
+        let after = super::super::now();
         assert!(obs_ts >= before && obs_ts <= after);
         let raw = br#"{"type_tag":"mesh-obs","plane":2,"tactic":5,"e_value":4.8,"pid":42}"#;
         let obs = parse_mesh_obs(raw, obs_ts);

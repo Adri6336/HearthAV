@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import json
 import math
 import os
 from pathlib import Path
@@ -18,6 +19,7 @@ import threading
 import time
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import _paths  # noqa: F401
@@ -664,7 +666,74 @@ class TestHearthMeshV2BridgeAndDesktop(unittest.TestCase):
         self.assertLessEqual(len(received[0]), 512)
         self.assertNotIn(CANARY.encode("utf-8"), received[0])
         self.assertNotIn(b"drop.example", received[0])
-        self.assertIn(b'"kind":"mesh.obs"', received[0])
+        frame = json.loads(received[0])
+        self.assertEqual(frame["type_tag"], "mesh-obs")
+        self.assertEqual((frame["plane"], frame["tactic"]), (5, 1))
+        self.assertEqual(frame["e_value"], 5.0)
+        self.assertEqual(frame["artifact_ino"], 0)
+        self.assertTrue(0 < frame["peer_hash"] < 1 << 64)
+        self.assertEqual(set(frame), {
+            "type_tag", "plane", "tactic", "e_value", "artifact_ino", "peer_hash",
+            "cause_key", "epistemic_u", "delta_u_exp", "dissonance", "independent_physical",
+        })
+
+    def test_probe_packet_has_no_claim_of_process_or_response_authority(self) -> None:
+        for tampered in (False, True):
+            observation = bridge._observation_from_deep_probe(
+                304, (10, 204), {"e_deep": 92.0, "provenance": {"tampered": tampered},
+                                 "opinion": {"u": 1.1, "dissonance": 0.125}},
+                start_ticks=842, ts_ns=400,
+            )
+            self.assertEqual(observation.pid, 304)
+            self.assertIs(observation.hard_invariant, tampered)
+            with patch.object(bridge, "_send_authenticated_wall_cue_frame", return_value=True) as send:
+                self.assertTrue(bridge.send_mesh_obs_ipc(observation))
+            self.assertTrue(send.call_args.kwargs["verify_owner"])
+            self.assertEqual(send.call_args.args[0], {
+                "type_tag": "mesh-obs", "plane": 0, "tactic": 5 if tampered else 2,
+                "e_value": 50.0, "artifact_ino": observation.artifact_ino, "peer_hash": 0,
+                "cause_key": observation.cause_key, "epistemic_u": 1.0,
+                "delta_u_exp": -1.0, "dissonance": 0.125, "independent_physical": True,
+            })
+
+    def test_invalid_or_untargetable_observation_never_connects(self) -> None:
+        common = dict(ts_ns=9, plane="static", tactic="execution", e_value=3, artifact_ino=4)
+        with patch.object(bridge, "_send_authenticated_wall_cue_frame") as send:
+            self.assertFalse(bridge.emit_hearthshell_intent({"tier_num": 4}))
+            for change in (
+                {"plane": "integrity"}, {"tactic": "persistence"}, {"plane": []},
+                {"artifact_ino": 0}, {"artifact_ino": True}, {"artifact_ino": -1},
+                {"artifact_ino": 1 << 64}, {"peer_hash": 15}, {"cause_key": CANARY},
+                {"independent_physical": False}, {"independent_physical": 1},
+                {"plane": "intent", "tactic": "initial_access", "peer_hash": 10},
+                {"e_value": 1 << 5000},
+            ):
+                obs = rules.MeshObservation(**(common | change))
+                self.assertFalse(bridge.send_mesh_obs_ipc(obs))
+            send.assert_not_called()
+
+    def test_frames_stay_finite_and_bounded_and_propagate_rejection(self) -> None:
+        limit = (1 << 64) - 1
+        obs = rules.MeshObservation(
+            90, "static", "execution", math.nan, artifact_ino=limit, cause_key=limit,
+            epistemic_u=-math.inf, dissonance=math.inf, delta_u_exp=0.123456,
+            benign_role=CANARY, edge_kind=CANARY, session_key=43, verified_trap=True,
+            taint_flags=12, out_of_envelope=True, hard_invariant=True, cue_nonce=2,
+        )
+        with patch.object(bridge, "_send_authenticated_wall_cue_frame", return_value=False) as send:
+            self.assertFalse(bridge.send_mesh_obs_ipc(obs))
+        frame = send.call_args.args[0]
+        wire = json.dumps(frame, allow_nan=False, separators=(",", ":"))
+        self.assertLessEqual(len(wire), 512)
+        self.assertNotIn(CANARY, wire)
+        self.assertEqual(frame["e_value"], 1.0)
+        self.assertEqual(frame["epistemic_u"], -1.0)
+        self.assertEqual(frame["dissonance"], 0.0)
+        self.assertEqual(frame["delta_u_exp"], 0.1235)
+        self.assertTrue(set(frame).isdisjoint({
+            "pid", "start_ns", "lineage", "hard_invariant", "verified_trap", "taint_flags",
+            "out_of_envelope", "session_key", "cue_seq",
+        }))
 
     def test_monitor_configure_dynamic_ac_battery_sync_bug_fixed(self) -> None:
         src = Path(monitor.__file__).read_text(encoding="utf-8")
