@@ -27,6 +27,7 @@ from hearthshell_gate import (
     COMMANDS,
     GateDecision,
     SHELL_START,
+    _has_smuggled_shell_exec,
     classify_clipboard_text,
     extract_cli_segments,
     looks_like_bash,
@@ -38,6 +39,166 @@ from hearthshell_sandbox import (
 )
 
 MAX_STEPS, MAX_STEP_CHARS = 64, 1024
+SAMPLE_SLICE_BYTES = 8192
+SAMPLE_CHUNK_BYTES = 65536
+SAMPLE_OVERLAP_BYTES = 512
+MAX_SAMPLE_INSPECT_BYTES = 16 * 1024 * 1024
+
+
+_BINARY_MAGICS = (b"\x89PNG\r\n\x1a\n", b"\x7fELF", b"PK\x03\x04", b"GIF8", b"\x1f\x8b\x08", b"\xfd7zXZ\x00")
+
+
+def _decode_sample_slice(raw: bytes) -> str | None:
+    """Strip NUL bytes and tolerate stray invalid UTF-8 bytes while rejecting binary blobs."""
+    if not raw or raw.startswith(_BINARY_MAGICS):
+        return None if raw else ""
+    stripped = raw.replace(b"\0", b"")
+    if not stripped:
+        return ""
+    decoded = stripped.decode("utf-8", errors="replace")
+    ctrl = sum(1 for ch in decoded if ord(ch) < 0x20 and ch not in "\t\r\n")
+    repl = decoded.count("\ufffd")
+    if ctrl * 10 > len(decoded) or (repl > 2 and repl * 5 > len(decoded)):
+        ascii_lines = [
+            cleaned_ln
+            for ln in decoded.split("\n")
+            if len(cleaned_ln := "".join(c for c in ln if 0x20 <= ord(c) < 0x7F or c == "\t").strip()) >= 4
+        ]
+        ascii_text = "\n".join(ascii_lines)
+        if ascii_text and _has_smuggled_shell_exec(ascii_text):
+            return ascii_text
+        return None
+    return decoded
+
+
+def _extract_smuggled_slice(decoded: str) -> bytes | None:
+    if not _has_smuggled_shell_exec(decoded):
+        return None
+    lines = decoded.split("\n")
+    for idx, ln in enumerate(lines):
+        s = ln.lstrip("\ufffd \t\r")
+        if not s or (s.startswith("#") and not s.startswith("#!")):
+            continue
+        if _has_smuggled_shell_exec(s):
+            return s.encode("utf-8", errors="replace")[:SAMPLE_SLICE_BYTES]
+        if idx + 1 < len(lines) and _has_smuggled_shell_exec(s + "\n" + lines[idx + 1]):
+            return (s + "\n" + lines[idx + 1]).encode("utf-8", errors="replace")[:SAMPLE_SLICE_BYTES]
+    return decoded.encode("utf-8", errors="replace")[:SAMPLE_SLICE_BYTES]
+
+
+def _find_smuggled_slice(view: memoryview) -> bytes | None:
+    """Scan bounded chunks with 512-byte overlap and return the first suspicious slice."""
+    total = len(view)
+    off = 0
+    while off < total:
+        end = min(total, off + SAMPLE_CHUNK_BYTES)
+        chunk = bytes(view[max(0, off - SAMPLE_OVERLAP_BYTES) : end])
+        decoded = _decode_sample_slice(chunk)
+        if decoded:
+            hit = _extract_smuggled_slice(decoded)
+            if hit is not None:
+                return hit
+        off = end
+    return None
+
+
+def build_unreviewable_sample(raw: bytes | bytearray | memoryview, *, oversized: bool) -> dict:
+    """Capture bounded head, middle, tail (8 KiB each) + optional matched slice from raw bytes."""
+    view = memoryview(raw)
+    n = len(view)
+    head = bytes(view[:SAMPLE_SLICE_BYTES])
+    if n > SAMPLE_SLICE_BYTES * 2:
+        mid_start = max(SAMPLE_SLICE_BYTES, (n - SAMPLE_SLICE_BYTES) // 2)
+        middle = bytes(view[mid_start : mid_start + SAMPLE_SLICE_BYTES])
+    else:
+        middle = b""
+    tail = bytes(view[-SAMPLE_SLICE_BYTES:]) if n > SAMPLE_SLICE_BYTES else b""
+    if n <= MAX_SAMPLE_INSPECT_BYTES:
+        had_nul = (b"\0" in raw) if isinstance(raw, (bytes, bytearray)) else (b"\0" in view.tobytes())
+    else:
+        had_nul = b"\0" in head or b"\0" in middle or b"\0" in tail
+    matched = _find_smuggled_slice(view) if (oversized and SAMPLE_SLICE_BYTES * 3 < n <= MAX_SAMPLE_INSPECT_BYTES) else None
+    return {
+        "__hearthshell_sample__": True,
+        "head": head,
+        "middle": middle,
+        "tail": tail,
+        "matched": matched or b"",
+        "had_nul": had_nul,
+        "oversized": bool(oversized),
+    }
+
+
+def _strip_comment_and_space_padding(text: str) -> str:
+    """Strip leading blank, replacement (`\\ufffd`), and `# ...` padding lines (keeping `#!`)."""
+    lines = text.replace("\r\n", "\n").split("\n")
+    idx = 0
+    while idx < len(lines):
+        s = lines[idx].lstrip("\ufffd \t\r")
+        if not s or (s.startswith("#") and not s.startswith("#!")):
+            idx += 1
+            continue
+        return "\n".join([s, *lines[idx + 1 :]]).strip()
+    return ""
+
+
+def _sample_from_gtk_payload(payload, length, *, allow_sample, oversized):
+    if not allow_sample:
+        return None
+    raw = payload.get_data() if length else b""
+    if isinstance(raw, (bytes, bytearray, memoryview)) and len(raw) > 0:
+        return build_unreviewable_sample(raw, oversized=oversized)
+    return None
+
+
+def _decode_gtk_payload_bytes(payload, length, *, allow_sample):
+    """Validate GTK UTF-8 selection bytes and return `(text, blocked, sample)`."""
+    if length < 0:
+        return None, False, None
+    if length > MAX_PASTE_BYTES:
+        sample = _sample_from_gtk_payload(payload, length, allow_sample=allow_sample, oversized=True)
+        return None, True, sample
+    raw = payload.get_data() if length else b""
+    if raw is None or len(raw) != length:
+        return None, True, None
+    if b"\0" in raw:
+        sample = build_unreviewable_sample(raw, oversized=False) if allow_sample else None
+        return None, True, sample
+    try:
+        return raw.decode("utf-8"), False, None
+    except UnicodeError:
+        return None, True, None
+
+
+def _inspect_unreviewable_sample(sample: dict) -> str | None:
+    """Return a bounded NUL-free preview if an oversize/NUL sample carries CLI threats."""
+    had_nul = bool(sample.get("had_nul"))
+    oversized = bool(sample.get("oversized"))
+    if not (had_nul or oversized):
+        return None
+
+    parts: list[str] = []
+    seen: set[str] = set()
+    for key in ("head", "middle", "tail", "matched"):
+        raw_slice = bytes(sample.get(key) or b"")
+        decoded = _decode_sample_slice(raw_slice)
+        if not decoded:
+            continue
+        cleaned = _strip_comment_and_space_padding(decoded)
+        if not cleaned or cleaned in seen:
+            continue
+        seen.add(cleaned)
+        if had_nul:
+            hit = _has_smuggled_shell_exec(cleaned) or looks_like_bash(cleaned)
+        else:
+            dec = classify_clipboard_text(cleaned)
+            hit = _has_smuggled_shell_exec(cleaned) or dec.spoof_triggered
+        if hit:
+            parts.append(cleaned)
+    if not parts:
+        return None
+    preview = "\n".join(parts)[: MAX_PASTE_BYTES - 128]
+    return preview if reviewable(preview) else None
 
 
 def plain_step(step):
@@ -864,25 +1025,30 @@ class Inspector:
         self.manual_request = manual
         seq = self.serial
 
-        def received(clipboard, text, blocked=False):
+        def received(clipboard, text, blocked=False, sample=None):
             if seq != self.serial:
                 return
             manual, self.manual_request = self.manual_request, None
             if self.window is not None:
-                if not self.window.is_active() or (not manual and hash(text) == self.restored):
+                if not self.window.is_active() or (not manual and sample is None and hash(text) == self.restored):
                     return
                 self.restored = None
                 if self.pending is not None:
                     if not blocked and (not text or text == self.pending):
                         return
                     self.dismiss()
-            if manual and not reviewable(text):
+            if manual and (sample is not None or not reviewable(text)):
                 self.advance()
                 # A dismissible message for Ctrl+K. Never a copyable selection.
                 self.pending = ""
                 self.drawer.unavailable()
                 return
-            if not manual and not looks_like_bash(text):
+            if not manual and sample is not None:
+                preview = _inspect_unreviewable_sample(sample)
+                if preview is None:
+                    return
+                text = preview
+            elif not manual and not looks_like_bash(text):
                 return
             self.advance()
             self.pending = text
@@ -891,9 +1057,41 @@ class Inspector:
 
         self.read(received, selection=True)
 
+    def _process_gtk_utf8_payload(self, clipboard, payload, *, selection, boundary, set_boundary, confirm_boundary, complete):
+        """Process one GTK UTF-8 selection payload with boundary recheck and bounded sampling."""
+        length = payload.get_length() if payload is not None else -1
+        x11 = False
+        if length >= MAX_PASTE_BYTES and self.window is None:
+            display = clipboard.get_display()
+            x11 = "x11" in type(display).__name__.lower()
+            if x11 and length > MAX_PASTE_BYTES and display.supports_selection_notification():
+                self.x11_oversize = True
+        text, blocked, sample = _decode_gtk_payload_bytes(
+            payload, length, allow_sample=selection and not self.manual_request
+        )
+        if blocked or length < 0:
+            return complete(clipboard, None, blocked=blocked, sample=sample)
+        raw = text.encode("utf-8")
+        if boundary is not None:
+            if raw != boundary:
+                return complete(clipboard, None, blocked=True, sample=sample)
+            return complete(clipboard, text)
+        if selection and x11 and length == MAX_PASTE_BYTES:
+            set_boundary(raw)
+            if self.loop is not None:
+                self.loop.idle_add(confirm_boundary)
+            else:
+                confirm_boundary()
+            return
+        complete(clipboard, text)
+
     def read(self, received, selection=False):
         if self.owner is None:
-            self.clipboard.read(PRIVATE_TARGETS, lambda text: received(self.clipboard, text))
+            def _on_wayland_read(value):
+                is_sample = isinstance(value, dict) and value.get("__hearthshell_sample__")
+                received(self.clipboard, None if is_sample else value, bool(is_sample), sample=value if is_sample else None)
+
+            self.clipboard.read(PRIVATE_TARGETS, _on_wayland_read)
             return
         if self.x11_oversize:
             # Repeated X11 transfers of one over-budget selection can return
@@ -915,13 +1113,17 @@ class Inspector:
                 self.loop.source_remove(timer)
                 timer = None
 
-        def complete(clipboard, text, *_, blocked=False):
+        def complete(clipboard, text, *_, blocked=False, sample=None):
             callback = received
             cancel()
             if callback and seq == self.serial:
                 if self.window is not None and not self.window.is_active():
                     text = None
-                callback(clipboard, text, blocked)
+                    sample = None
+                if sample is not None:
+                    callback(clipboard, text, blocked, sample=sample)
+                else:
+                    callback(clipboard, text, blocked)
 
         def expired():
             nonlocal timer
@@ -942,45 +1144,24 @@ class Inspector:
                 ask(self.clipboard.request_targets, targets)
             return False
 
-        def utf8(clipboard, payload, *_):
+        def set_boundary(value):
             nonlocal boundary
+            boundary = value
+
+        def utf8(clipboard, payload, *_):
             if received is None or seq != self.serial:
                 return
             if self.window is not None and not self.window.is_active():
                 return complete(clipboard, None)
-            # Request one advertised format. A failed or oversized transfer
-            # ends this read before any encoding fallback or Python copy.
-            length = payload.get_length() if payload is not None else -1
-            x11 = False
-            if length >= MAX_PASTE_BYTES and self.window is None:
-                # Foreground-only GTK and X11 without owner notifications
-                # must recheck the current selection on each manual request.
-                display = clipboard.get_display()
-                x11 = "x11" in type(display).__name__.lower()
-                if x11 and length > MAX_PASTE_BYTES and display.supports_selection_notification():
-                    self.x11_oversize = True
-            if length < 0 or length > MAX_PASTE_BYTES:
-                return complete(clipboard, None, blocked=length > MAX_PASTE_BYTES)
-            raw = payload.get_data() if length else b""
-            if raw is None or len(raw) != length or b"\0" in raw:
-                return complete(clipboard, None, blocked=True)
-            if boundary is not None:
-                if raw != boundary:
-                    return complete(clipboard, None, blocked=True)
-            elif selection and x11 and length == MAX_PASTE_BYTES:
-                # An interrupted X11 transfer can end at exactly the cap.
-                # Recheck formats and bytes within the original deadline.
-                boundary = raw
-                if self.loop is not None:
-                    self.loop.idle_add(confirm_boundary)
-                else:
-                    confirm_boundary()
-                return
-            try:
-                text = raw.decode("utf-8")
-            except UnicodeError:
-                return complete(clipboard, None, blocked=True)
-            complete(clipboard, text)
+            self._process_gtk_utf8_payload(
+                clipboard,
+                payload,
+                selection=selection,
+                boundary=boundary,
+                set_boundary=set_boundary,
+                confirm_boundary=confirm_boundary,
+                complete=complete,
+            )
 
         def targets(clipboard, atoms, *args):
             if received is None or seq != self.serial:

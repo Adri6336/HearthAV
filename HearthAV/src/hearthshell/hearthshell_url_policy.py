@@ -44,7 +44,7 @@ OFFICIAL_PROVIDERS: tuple[ProviderEntry, ...] = (
     ProviderEntry("HashiCorp", ("releases.hashicorp.com", "apt.releases.hashicorp.com"), notes="Official HashiCorp releases"),
     ProviderEntry("Go Project (Google)", ("go.dev", "dl.google.com"), notes="Official Go / Google signed binaries"),
     ProviderEntry("Node.js / NodeSource", ("nodejs.org", "deb.nodesource.com"), notes="Official Node.js distribution"),
-    ProviderEntry("Python Software Foundation", ("www.python.org", "pypi.org", "files.pythonhosted.org"), notes="Official Python / PyPI"),
+    ProviderEntry("Python Software Foundation", ("www.python.org",), notes="Official Python distribution"),
     ProviderEntry("Astral (uv / ruff)", ("astral.sh",), path_prefixes=("/uv/", "/ruff/"), notes="Official Astral installer"),
     ProviderEntry("Tailscale Inc.", ("tailscale.com", "pkgs.tailscale.com"), notes="Official Tailscale distribution"),
     ProviderEntry("Homebrew", ("brew.sh",), notes="Official Homebrew site"),
@@ -77,7 +77,7 @@ MULTI_TENANT_HOSTS: frozenset[str] = frozenset({
     "pastebin.com", "hastebin.com", "dpaste.org", "termbin.com", "ix.io", "0x0.st",
     "transfer.sh", "file.io", "ngrok.io", "ngrok-free.app", "trycloudflare.com",
     "cdn.discordapp.com", "discord.com", "dropbox.com", "dl.dropboxusercontent.com",
-    "drive.google.com", "docs.google.com",
+    "drive.google.com", "docs.google.com", "pypi.org", "files.pythonhosted.org",
 })
 
 URL_SHORTENERS: frozenset[str] = frozenset({

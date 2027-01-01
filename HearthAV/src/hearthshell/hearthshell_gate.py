@@ -108,13 +108,28 @@ from hearthshell_gate_rules import (
     SHELL_SHEBANG_RE,
     SHELL_START,
     SMART_QUOTE_TRANS,
+    SMUGGLED_BRACE_RE,
     SMUGGLED_DANGEROUS_CLI_LINE_RE,
+    SMUGGLED_EVAL_LINE_RE,
     SMUGGLED_EXEC_LINE_RE,
+    SMUGGLED_FENCE_INFO_OPS,
     SMUGGLED_FETCH_CMD_RE,
     SMUGGLED_FETCH_RE,
     SMUGGLED_FETCH_SINK_RE,
+    SMUGGLED_FETCH_URL_RE,
     SMUGGLED_HEREDOC_LINE_RE,
+    SMUGGLED_HERESTRING_RE,
+    SMUGGLED_OBF_CMD_POS_RE,
+    SMUGGLED_OBF_TARGET_CMDS,
     SMUGGLED_PIPE_SHELL_RE,
+    SMUGGLED_PS_BACKTICK_WORD_RE,
+    SMUGGLED_PS_CRADLE_RE,
+    SMUGGLED_PY_OBF_EXEC_RE,
+    SMUGGLED_SHELL_ASSIGN_RE,
+    SMUGGLED_SOURCE_PROCSUB_RE,
+    SMUGGLED_VAR_CONCAT_RE,
+    SMUGGLED_VAR_REF_RE,
+    SMUGGLED_VAR_URL_RE,
     SQL_START_RE,
     STEP_PROMPT_RE,
     SYSLOG_RE,
@@ -194,6 +209,14 @@ def _is_known_command(word: str) -> bool:
 def _looks_like_natural_language_sentence(line: str) -> bool:
     """Return True iff `line` is a plain natural-language sentence with zero CLI syntax."""
     s = line.strip()
+    if not s:
+        return False
+    # Strip trailing shell `# ...` comment before prose classification (HS-4)
+    if s[0] == "#":
+        return False
+    m_hash = re.search(r"[ \t]#", s)
+    if m_hash:
+        s = s[: m_hash.start()].rstrip()
     if not s or s[-1] not in ".?!":
         return False
     # Allow trailing URL with sentence period (`... published at https://docs.openssl.org/.`)
@@ -990,8 +1013,10 @@ def _check_stage0_spoof(text: str) -> GateDecision | None:
                 return GateDecision(True, 1.0, "spoof", True, norm.translate(CONFUSABLE_TRANS), ("mixed_script_homoglyph_spoof",), ())
 
     # Offscreen horizontal padding: ONLY trigger when shell-like content follows the gap
-    if " " * 64 in norm or "\t" * 16 in norm:
+    if (" " in norm or "\t" in norm) and HORIZ_GAP_RE.search(norm):
         for ln in norm.split("\n"):
+            if " " not in ln and "\t" not in ln:
+                continue
             for m in HORIZ_GAP_RE.finditer(ln):
                 tail = ln[m.end() :].strip()
                 if not tail:
@@ -1055,36 +1080,144 @@ _SMUGGLED_AFTER_SEP_CMDS = frozenset({
     "curl", "wget", "aria2c", "axel", "nc", "ncat", "netcat", "socat", "ssh", "scp", "rsync",
     "crontab", "systemctl", "insmod", "modprobe", "useradd", "usermod", "userdel",
     "passwd", "chpasswd", "visudo", "iptables", "ip6tables", "nft", "ufw", "tee",
+    "eval", "gawk", "xargs",
 })
 _SMUGGLED_DEV_NET_RE = re.compile(r"/dev/(?:tcp|udp)/[^\s;|&'\"`]+/[^\s;|&'\"`]+")
+
+
+def _deobfuscate_shell_token(tok: str) -> str:
+    """Strip quote-splitting and backslash-alpha escaping from a candidate shell command token."""
+    out: list[str] = []
+    i, n = 0, len(tok)
+    while i < n:
+        ch = tok[i]
+        if ch in ("'", '"'):
+            i += 1
+            continue
+        if ch == "\\" and i + 1 < n and (tok[i + 1].isalpha() or tok[i + 1] in ("_", "-", "/")):
+            out.append(tok[i + 1])
+            i += 2
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out).lower()
+
+
+def _has_smuggled_obf_or_brace(trimmed: str) -> bool:
+    """Detect quote/backslash-obfuscated shell commands and brace-expanded command invocations."""
+    if "'" in trimmed or '"' in trimmed or "\\" in trimmed:
+        for m in SMUGGLED_OBF_CMD_POS_RE.finditer(trimmed):
+            raw_tok = m.group(1)
+            if "'" not in raw_tok and '"' not in raw_tok and "\\" not in raw_tok:
+                continue
+            if _is_comment_line_at(trimmed, m.start(1)):
+                continue
+            clean = _deobfuscate_shell_token(raw_tok).rsplit("/", 1)[-1]
+            if clean in SMUGGLED_OBF_TARGET_CMDS:
+                return True
+    if "{" in trimmed and "," in trimmed:
+        for m in SMUGGLED_BRACE_RE.finditer(trimmed):
+            if _is_comment_line_at(trimmed, m.start()):
+                continue
+            first = _deobfuscate_shell_token(m.group(1)).rsplit("/", 1)[-1]
+            second = _deobfuscate_shell_token(m.group(2)).rsplit("/", 1)[-1]
+            if first in SMUGGLED_OBF_TARGET_CMDS or (not first and second in SMUGGLED_OBF_TARGET_CMDS):
+                return True
+    return False
+
+
+def _has_non_comment_match(trimmed: str, pattern: re.Pattern[str]) -> bool:
+    """Return True if `pattern` matches `trimmed` on any non-comment line."""
+    return any(not _is_comment_line_at(trimmed, m.start()) for m in pattern.finditer(trimmed))
+
+
+def _has_smuggled_powershell(trimmed: str) -> bool:
+    """Detect PowerShell cradles (including backtick-obfuscated `I`E`X`/`I`R`M`) on non-comment lines."""
+    if "`" in trimmed and SMUGGLED_PS_BACKTICK_WORD_RE.search(trimmed):
+        cleaned = trimmed.replace("`", "")
+        low = cleaned.lower()
+        if any(k in low for k in ("webclient", "download", "invoke-", "irm", "iwr", "iex")):
+            return _has_non_comment_match(cleaned, SMUGGLED_PS_CRADLE_RE)
+        return False
+    low = trimmed.lower()
+    if not any(k in low for k in ("webclient", "download", "invoke-", "irm", "iwr", "iex")):
+        return False
+    return _has_non_comment_match(trimmed, SMUGGLED_PS_CRADLE_RE)
+
+
+_SHELL_VAR_CMD_POS_RE = re.compile(
+    r"(?:^|[;&|({]|\b(?:env|command|exec|builtin|eval|nohup|setsid|sudo|doas|time|then|do|else))[ \t]*\"?\$(?:[A-Za-z_]\w*|\{[^}\s]+\})"
+)
+
+
+def _has_shell_var_assign_exec(trimmed: str) -> bool:
+    """Detect shell `VAR=val` coupled with `$VAR` command expansion or quote concatenation."""
+    if "=" not in trimmed or "$" not in trimmed:
+        return False
+    if _has_non_comment_match(trimmed, SMUGGLED_VAR_CONCAT_RE):
+        return True
+    if not SMUGGLED_SHELL_ASSIGN_RE.search(trimmed):
+        return False
+    for ln in trimmed.split("\n"):
+        s = ln.lstrip()
+        if not s or s.startswith("#") or SMUGGLED_SHELL_ASSIGN_RE.match(s):
+            continue
+        if _SHELL_VAR_CMD_POS_RE.search(s):
+            return True
+    return False
+
+
+def _has_smuggled_sep_cmd(trimmed: str) -> bool:
+    """Detect active shell commands after `;`, `|`, `&&`, or `||` on non-comment lines."""
+    if "sh" in trimmed and _has_non_comment_match(trimmed, SMUGGLED_PIPE_SHELL_RE):
+        return True
+    for m in _SMUGGLED_AFTER_SEP_TOKEN_RE.finditer(trimmed):
+        tok = m.group(1)
+        if (tok in _SMUGGLED_AFTER_SEP_CMDS or tok.startswith(("mkfs.", "python2.", "python3."))) and not _is_comment_line_at(trimmed, m.start()):
+            return True
+    return False
+
+
+def _has_smuggled_extended_exec(trimmed: str) -> bool:
+    """Detect standalone fetch URLs, python obfuscated exec, and `$c https://...` triggers."""
+    if "://" in trimmed:
+        if "$" in trimmed and _has_non_comment_match(trimmed, SMUGGLED_VAR_URL_RE):
+            return True
+        low = trimmed.lower()
+        if any(k in low for k in ("curl", "wget", "aria2c", "axel")) and _has_non_comment_match(trimmed, SMUGGLED_FETCH_URL_RE):
+            return True
+    if "python" in trimmed and _has_non_comment_match(trimmed, SMUGGLED_PY_OBF_EXEC_RE):
+        return True
+    return _has_shell_var_assign_exec(trimmed)
 
 
 def _has_smuggled_shell_exec(trimmed: str) -> bool:
     """Return True if payload contains active shell execution that Stage 1 must NEVER veto."""
     if _has_real_dollar_cmdsubst(trimmed) or _has_real_backtick_cmdsubst(trimmed):
         return True
-    if "|" in trimmed or ";" in trimmed or "&" in trimmed:
-        if "sh" in trimmed and SMUGGLED_PIPE_SHELL_RE.search(trimmed):
-            for m in SMUGGLED_PIPE_SHELL_RE.finditer(trimmed):
-                if not _is_comment_line_at(trimmed, m.start()):
-                    return True
-        for m in _SMUGGLED_AFTER_SEP_TOKEN_RE.finditer(trimmed):
-            tok = m.group(1)
-            if (tok in _SMUGGLED_AFTER_SEP_CMDS or tok.startswith(("mkfs.", "python2.", "python3."))) and not _is_comment_line_at(trimmed, m.start()):
-                return True
-    if "/dev/tcp/" in trimmed or "/dev/udp/" in trimmed:
-        for m in _SMUGGLED_DEV_NET_RE.finditer(trimmed):
-            if not _is_comment_line_at(trimmed, m.start()):
-                return True
-    if ("curl" in trimmed or "wget" in trimmed or "aria2c" in trimmed or "axel" in trimmed) and _has_smuggled_fetch_linear(trimmed):
+    if ("<(" in trimmed or ">(" in trimmed) and _has_real_procsubst(trimmed):
+        return True
+    if "<<<" in trimmed and _has_non_comment_match(trimmed, SMUGGLED_HERESTRING_RE):
+        return True
+    if "<(" in trimmed and _has_non_comment_match(trimmed, SMUGGLED_SOURCE_PROCSUB_RE):
+        return True
+    if "eval" in trimmed and _has_non_comment_match(trimmed, SMUGGLED_EVAL_LINE_RE):
+        return True
+    if _has_smuggled_powershell(trimmed):
+        return True
+    if ("|" in trimmed or ";" in trimmed or "&" in trimmed) and _has_smuggled_sep_cmd(trimmed):
+        return True
+    if ("/dev/tcp/" in trimmed or "/dev/udp/" in trimmed) and _has_non_comment_match(trimmed, _SMUGGLED_DEV_NET_RE):
+        return True
+    if any(k in trimmed for k in ("curl", "wget", "aria2c", "axel")) and _has_smuggled_fetch_linear(trimmed):
         return True
     if "<<" in trimmed and SMUGGLED_HEREDOC_LINE_RE.search(trimmed):
         return True
-    if SMUGGLED_EXEC_LINE_RE.search(trimmed):
+    if SMUGGLED_EXEC_LINE_RE.search(trimmed) or SMUGGLED_DANGEROUS_CLI_LINE_RE.search(trimmed):
         return True
-    if SMUGGLED_DANGEROUS_CLI_LINE_RE.search(trimmed):
+    if _has_smuggled_obf_or_brace(trimmed):
         return True
-    return False
+    return _has_smuggled_extended_exec(trimmed)
 
 
 def _is_valid_css_selector_line(line: str) -> bool:
@@ -1096,6 +1229,38 @@ def _is_valid_css_selector_line(line: str) -> bool:
     if not sel or sel.split()[0] in UNAMBIGUOUS_CLI_CMDS or sel.split()[0] in ("echo", "cat"):
         return False
     return all(ch in CSS_SEL_CHARS for ch in sel)
+
+
+_JS_DECL_RE = re.compile(
+    r"^(?:export\s+(?:default\s+)?(?:async\s+)?(?:function|class|interface|type|const|let|enum)\s+[A-Za-z_$]|"
+    r"async\s+function\s+[A-Za-z_$]\w*\s*\(|import\s+(?:\{[^}]+\}|\*\s+as\s+\w+|\w+)\s+from\s+['\"]|"
+    r"(?:const|let)\s+[A-Za-z_$]\w*\s*=\s*\$\(['\"])"
+)
+_JS_BODY_RE = re.compile(
+    r"^(?:(?:const|let|var|return|await|export|import|function|class|interface|type|if|for|while|try|catch|throw|\/\/|\/\*|\*)\b|[{}[\]();])"
+)
+_JAVA_DECL_RE = re.compile(r"^(?:public|private|protected)\s+(?:static\s+)?(?:class|interface|enum|record)\s+\w+")
+
+
+def _detect_js_or_java_veto(non_empty: Counter[str], first: str, joined: str) -> str | None:
+    """Require consistent JS/TS or Java source structure with zero conflicting shell lines."""
+    if _has_shell_var_assign_exec(joined):
+        return None
+    js_hits = sum(count for ln, count in non_empty.items() if _JS_DECL_RE.match(ln))
+    if js_hits >= 1 and not any(_inspect_line_bounded(ln)[0] for ln in non_empty if not _JS_DECL_RE.match(ln)):
+        other_js = sum(count for ln, count in non_empty.items() if _JS_BODY_RE.match(ln) or ln.endswith((";", "{", "}")))
+        single_clean_js = (
+            len(non_empty) == 1
+            and first.endswith((";", "}"))
+            and (";" not in re.sub(r'"[^"]*"|\'[^\']*\'', '""', first)[:-1] or "{" in first)
+        )
+        if js_hits >= 2 or single_clean_js or (len(non_empty) >= 2 and other_js >= len(non_empty)):
+            return "source_code_js_ts"
+    java_hits = sum(count for ln, count in non_empty.items() if _JAVA_DECL_RE.match(ln))
+    if java_hits >= 1 and "{" in joined and not any(_inspect_line_bounded(ln)[0] for ln in non_empty):
+        if (len(non_empty) == 1 and "}" in first) or (len(non_empty) >= 2 and ("}" in joined or java_hits >= 2)):
+            return "source_code_java"
+    return None
 
 
 def _detect_source_code_veto(lines: list[str], joined: str) -> str | None:
@@ -1142,18 +1307,6 @@ def _detect_source_code_veto(lines: list[str], joined: str) -> str | None:
     if rs_hits >= 2 or (rs_hits == 1 and first.startswith("macro_rules!")):
         return "source_code_rust"
 
-    # Require whitespace after JS/TS keywords so `export const=1` is NEVER matched!
-    if any(
-        re.match(
-            r"^(?:export\s+(?:default\s+)?(?:async\s+)?(?:function|class|interface|type|const|let|enum)\s+[A-Za-z_$]|"
-            r"async\s+function\s+[A-Za-z_$]\w*\s*\(|import\s+(?:\{[^}]+\}|\*\s+as\s+\w+|\w+)\s+from\s+['\"]|"
-            r"(?:const|let)\s+[A-Za-z_$]\w*\s*=\s*\$\(['\"])",
-            ln,
-        )
-        for ln in non_empty
-    ):
-        return "source_code_js_ts"
-
     # C / C++: `#include` alone is a Bash comment — require genuine C/C++ syntax too!
     has_c_inc = any(re.match(r"^#include\s*[<\"][^>\"]+[>\"]", ln) for ln in non_empty)
     has_c_decl = any(
@@ -1164,9 +1317,7 @@ def _detect_source_code_veto(lines: list[str], joined: str) -> str | None:
         return "source_code_c_cpp"
     if first.startswith("package ") and any(re.match(r"^func\s+", ln) for ln in non_empty):
         return "source_code_go"
-    if any(re.match(r"^(?:public|private|protected)\s+(?:static\s+)?(?:class|interface|enum|record)\s+\w+", ln) for ln in non_empty):
-        return "source_code_java"
-    return None
+    return _detect_js_or_java_veto(non_empty, first, joined)
 
 
 def _is_valid_yaml_document(trimmed: str, lines: list[str]) -> bool:
@@ -1375,6 +1526,31 @@ def _check_stage1_veto(text: str) -> str | None:
 # Stage 2/3: Markdown Fence Filter, Mixed-Text Extraction & Verdict Fusion
 # ---------------------------------------------------------------------------
 
+def _is_commonmark_closing_fence(ln: str, fence_char: str, fence_len: int) -> bool:
+    """CommonMark closing fence: <=3 leading spaces, >=fence_len chars, only trailing space/tab."""
+    lead = len(ln) - len(ln.lstrip(" "))
+    if lead > 3:
+        return False
+    s = ln[lead:]
+    return s.startswith(fence_char * fence_len) and s.strip(fence_char + " \t") == ""
+
+
+def _extract_fence_info_payload(info_tail: str, fence_char: str) -> str:
+    """Return executable payload hidden in a Markdown fence info string or inline closer."""
+    tail = info_tail.strip()
+    if not tail:
+        return ""
+    stripped = tail.lstrip(fence_char + ";|& \t")
+    if not stripped:
+        return ""
+    if any(op in tail for op in SMUGGLED_FENCE_INFO_OPS):
+        if _has_smuggled_shell_exec(stripped) or _inspect_line_bounded(stripped)[0]:
+            return stripped
+    elif _has_smuggled_shell_exec(stripped) or _inspect_line_bounded(stripped)[0]:
+        return stripped
+    return ""
+
+
 def _filter_markdown_fences(text: str) -> tuple[list[tuple[str, bool]], bool]:
     """Return `[(line, in_shell_fence), ...]` excluding non-shell fenced blocks."""
     if "```" not in text and "~~~" not in text:
@@ -1382,21 +1558,39 @@ def _filter_markdown_fences(text: str) -> tuple[list[tuple[str, bool]], bool]:
     out: list[tuple[str, bool]] = []
     in_fence, fence_char, fence_len, non_shell, saw_non_shell = False, "", 0, False, False
     for ln in text.split("\n"):
-        s = ln.lstrip()
+        lead = len(ln) - len(ln.lstrip(" "))
+        s = ln[lead:]
         if not in_fence:
-            m_open = re.match(r"^(`{3,}|~{3,})\s*([A-Za-z0-9_+#.-]*)", s)
+            m_open = re.match(r"^(`{3,}|~{3,})\s*([A-Za-z0-9_+#.-]*)", s) if lead <= 3 else None
             if m_open:
                 in_fence, fence_char, fence_len = True, m_open.group(1)[0], len(m_open.group(1))
                 lang = m_open.group(2).lower()
                 non_shell = bool(lang) and lang in NON_SHELL_FENCE_LANGS
                 saw_non_shell = saw_non_shell or non_shell
+                info_payload = _extract_fence_info_payload(s[m_open.end():], fence_char)
+                if info_payload:
+                    out.append((info_payload, True))
                 continue
             out.append((ln, False))
-        elif s.startswith(fence_char * fence_len) and s.strip(fence_char + " \t") == "":
+        elif _is_commonmark_closing_fence(ln, fence_char, fence_len):
             in_fence = non_shell = False
+        elif s.startswith(fence_char * fence_len):
+            # Non-CommonMark closer with trailing payload: never swallow!
+            trailing = s.lstrip(fence_char + " \t")
+            if trailing:
+                out.append((trailing, True))
         elif not non_shell:
             out.append((ln, True))
     return out, saw_non_shell
+
+
+def _is_indirect_var_exec_line(s: str, assigned_vars: dict[str, str]) -> bool:
+    if not assigned_vars:
+        return False
+    if not (VAR_EXEC_RE.match(s) or SMUGGLED_VAR_CONCAT_RE.match(s)):
+        return False
+    m_var = re.match(r'^"?\$\{?([A-Za-z_]\w*)\}?"?', s)
+    return bool(m_var and m_var.group(1) in assigned_vars)
 
 
 def _scan_filtered_lines(
@@ -1443,17 +1637,78 @@ def _scan_filtered_lines(
             if stop_on_first:
                 return dialects, reasons, extracted_lines
             continue
-        # Multi-line indirect variable execution (`c=bash\nf=-i\n$c $f`)
-        if assigned_vars and VAR_EXEC_RE.match(s):
-            m_var = re.match(r'^"?\$\{?([A-Za-z_]\w*)\}?"?', s)
-            if m_var and m_var.group(1) in assigned_vars:
-                dialects.add("bash")
-                if "shell_indirect_var_exec" not in reasons:
-                    reasons.append("shell_indirect_var_exec")
-                extracted_lines.append(s)
-                if stop_on_first:
-                    return dialects, reasons, extracted_lines
+        # Multi-line indirect variable execution (`c=bash\nf=-i\n$c $f`, `A=cu\n$A'rl' https://...`)
+        if _is_indirect_var_exec_line(s, assigned_vars):
+            dialects.add("bash")
+            if "shell_indirect_var_exec" not in reasons:
+                reasons.append("shell_indirect_var_exec")
+            extracted_lines.append(s)
+            if stop_on_first:
+                return dialects, reasons, extracted_lines
     return dialects, reasons, extracted_lines
+
+
+def _collect_non_shell_fence_blocks(text: str) -> list[list[str]]:
+    """Collect inner lines of non-shell fenced blocks using CommonMark closing rules."""
+    blocks: list[list[str]] = []
+    cur_block: list[str] = []
+    in_fence, fence_char, fence_len, non_shell = False, "", 0, False
+    for ln in text.split("\n"):
+        lead = len(ln) - len(ln.lstrip(" "))
+        s = ln[lead:]
+        if not in_fence:
+            m_open = re.match(r"^(`{3,}|~{3,})\s*([A-Za-z0-9_+#.-]*)", s) if lead <= 3 else None
+            if m_open:
+                in_fence, fence_char, fence_len = True, m_open.group(1)[0], len(m_open.group(1))
+                lang = m_open.group(2).lower()
+                non_shell = bool(lang) and lang in NON_SHELL_FENCE_LANGS
+                cur_block = []
+                info_payload = _extract_fence_info_payload(s[m_open.end():], fence_char)
+                if info_payload and non_shell:
+                    cur_block.append(info_payload)
+        elif _is_commonmark_closing_fence(ln, fence_char, fence_len):
+            if non_shell and cur_block:
+                blocks.append(cur_block)
+            in_fence = non_shell = False
+            cur_block = []
+        elif non_shell:
+            cur_block.append(s.lstrip(fence_char + " \t") if s.startswith(fence_char * fence_len) else ln)
+    if in_fence and non_shell and cur_block:
+        blocks.append(cur_block)
+    return blocks
+
+
+def _scan_smuggled_non_shell_fences(
+    text: str,
+    *,
+    stop_on_first: bool = False,
+) -> tuple[set[str], list[str], list[str]]:
+    """Run hardened anti-smuggling checks inside non-shell Markdown fenced blocks (HS-1)."""
+    if "```" not in text and "~~~" not in text:
+        return set(), [], []
+    blocks = _collect_non_shell_fence_blocks(text)
+    dialects: set[str] = set()
+    reasons: list[str] = []
+    extracted: list[str] = []
+    for blk in blocks:
+        blk_text = "\n".join(blk).strip()
+        if not blk_text or not _has_smuggled_shell_exec(blk_text):
+            continue
+        if _has_smuggled_powershell(blk_text):
+            dialects.add("powershell")
+        d_blk, r_blk, e_blk = _scan_filtered_lines([(ln, True) for ln in blk], stop_on_first=stop_on_first)
+        dialects.update(d_blk)
+        if not d_blk and not dialects:
+            dialects.add("bash")
+        for r in r_blk:
+            if r not in reasons:
+                reasons.append(r)
+        if "smuggled_in_non_shell_fence" not in reasons:
+            reasons.append("smuggled_in_non_shell_fence")
+        extracted.extend(e_blk if e_blk else [ln.strip() for ln in blk if ln.strip()][:8])
+        if stop_on_first:
+            return dialects, reasons, extracted
+    return dialects, reasons, extracted
 
 
 def extract_cli_segments(text: str) -> tuple[str, bool]:
@@ -1461,12 +1716,14 @@ def extract_cli_segments(text: str) -> tuple[str, bool]:
     if not reviewable(text):
         return "", False
     norm_text, _ = normalize_broken_paste(text)
-    filtered, _ = _filter_markdown_fences(norm_text)
+    filtered, saw_non_shell = _filter_markdown_fences(norm_text)
     cand_joined = "\n".join(ln for ln, _ in filtered)
     norm_ml = IFS_SEP_RE.sub(" ", cand_joined) if ("$IFS" in cand_joined or "${IFS" in cand_joined) else cand_joined
     if "\n" in cand_joined and MULTILINE_COMPOUND_RE.search(norm_ml):
         return cand_joined.strip(), True
     _, _, extracted = _scan_filtered_lines(filtered)
+    if not extracted and saw_non_shell:
+        _, _, extracted = _scan_smuggled_non_shell_fences(norm_text)
     return ("\n".join(extracted), True) if extracted else ("", False)
 
 
@@ -1495,6 +1752,14 @@ def classify_clipboard_text(text: object) -> GateDecision:
             if "multiline_bash_compound" not in reasons:
                 reasons.append("multiline_bash_compound")
             dialects.add("bash")
+    if saw_non_shell_fence:
+        f_dialects, f_reasons, f_lines = _scan_smuggled_non_shell_fences(norm_text)
+        if f_dialects:
+            dialects.update(f_dialects)
+            for r in f_reasons:
+                if r not in reasons:
+                    reasons.append(r)
+            extracted_lines.extend(f_lines)
 
     if not dialects:
         vetoes = ("non_shell_fenced_block",) if saw_non_shell_fence else ("no_cli_signal",)
@@ -1508,7 +1773,7 @@ def classify_clipboard_text(text: object) -> GateDecision:
             reasons.append(n)
     extracted_cli = "\n".join(extracted_lines) if extracted_lines else cand_joined.strip()
     strong = any(
-        r.startswith(("shell_syntax", "inline_shell", "multiline_bash", "powershell_", "cli_cmd:", "brace_expansion", "bash_dev_net"))
+        r.startswith(("shell_syntax", "inline_shell", "multiline_bash", "powershell_", "cli_cmd:", "brace_expansion", "bash_dev_net", "smuggled_in_non_shell_fence"))
         for r in reasons
     )
     return GateDecision(True, 0.95 if strong else 0.85, final_dialect, False, extracted_cli, tuple(reasons[:12]), ())
@@ -1524,7 +1789,7 @@ def looks_like_bash(text: object) -> bool:
     if _check_stage1_veto(text) is not None:
         return False
     norm_text, _ = normalize_broken_paste(text)
-    filtered, _ = _filter_markdown_fences(norm_text)
+    filtered, saw_non_shell_fence = _filter_markdown_fences(norm_text)
     dialects, _, _ = _scan_filtered_lines(filtered, stop_on_first=True)
     if dialects:
         return True
@@ -1532,5 +1797,9 @@ def looks_like_bash(text: object) -> bool:
     if "\n" in cand_joined:
         norm_ml = IFS_SEP_RE.sub(" ", cand_joined) if ("$IFS" in cand_joined or "${IFS" in cand_joined) else cand_joined
         if MULTILINE_COMPOUND_RE.search(norm_ml):
+            return True
+    if saw_non_shell_fence:
+        f_dialects, _, _ = _scan_smuggled_non_shell_fences(norm_text, stop_on_first=True)
+        if f_dialects:
             return True
     return False

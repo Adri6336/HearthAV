@@ -111,6 +111,7 @@ class Server:
                     tp = raw_args["touch_proof"]
                     if (
                         not isinstance(tp, dict)
+                        or set(tp.keys()) != {"challenge", "signature"}
                         or not isinstance(tp.get("challenge"), str)
                         or not tp.get("challenge")
                         or not isinstance(tp.get("signature"), str)
@@ -142,6 +143,27 @@ def reject_constant(_):
     raise ValueError("Non-finite number")
 
 
+def _json_depth_ok(raw, limit=32):
+    depth, in_str, esc = 0, False, False
+    for b in raw:
+        if in_str:
+            if esc:
+                esc = False
+            elif b == 92:
+                esc = True
+            elif b == 34:
+                in_str = False
+        elif b == 34:
+            in_str = True
+        elif b in (91, 123):
+            depth += 1
+            if depth > limit:
+                return False
+        elif b in (93, 125) and depth > 0:
+            depth -= 1
+    return True
+
+
 def serve(details=False, stream=None, output=None, *, allow_decisions=False,
           require_physical_touch=True, authority_verifier=None, prompt_signer=None):
     stream = sys.stdin.buffer if stream is None else stream
@@ -155,9 +177,19 @@ def serve(details=False, stream=None, output=None, *, allow_decisions=False,
         if not line:
             return 0
         if len(line) > MAX_LINE:
-            while line and not line.endswith(b"\n"):
-                line = stream.readline(MAX_LINE+1)
             reply = error(None, -32600, "Message exceeds 64 KiB")
+            try:
+                print(encode(reply), file=output, flush=True)
+            except BrokenPipeError:
+                pass
+            if hasattr(stream, "close"):
+                try:
+                    stream.close()
+                except OSError:
+                    pass
+            return 1
+        if not _json_depth_ok(line, 32):
+            reply = error(None, -32700, "JSON nesting depth exceeds 32")
         else:
             try:
                 req = json.loads(line.decode("utf-8"), parse_constant=reject_constant)

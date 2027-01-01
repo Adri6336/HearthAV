@@ -24,6 +24,10 @@ static __always_inline int isolated(void) {
     if (!active || !*active) return 0;
     __u64 id = bpf_get_current_cgroup_id();
     if (bpf_map_lookup_elem(&quarantine_cgroup_map,&id)) return 1;
+    struct task_struct *task = bpf_get_current_task_btf();
+    struct task_taint *tt = task ? bpf_task_storage_get(&task_taint_storage, task, 0, 0) : 0;
+    if (tt)
+        return bpf_map_lookup_elem(&quarantine_lineage_map, &tt->root) != 0;
     struct proc_lineage *p = actor();
     return p && bpf_map_lookup_elem(&quarantine_lineage_map,&p->root);
 }

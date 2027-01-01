@@ -701,9 +701,10 @@ def should_request_response(
 
 
 class Scans(threading.Thread):
-    def __init__(self, tasks, emit, wake=None, probe_cache=None):
+    def __init__(self, tasks, emit, wake=None, probe_cache=None, *, report_rule_ids=False):
         super().__init__(daemon=True)
         self.tasks, self.emit = tasks, emit
+        self._report_rule_ids = report_rule_ids
         self.wake = wake
         self.probe_cache = probe_cache
         self.lock = threading.RLock()
@@ -757,6 +758,13 @@ class Scans(threading.Thread):
         with self.lock:
             return self.cache.get(path) == identity
 
+    def _emit_rule_kw(self, level, message):
+        if not self._report_rule_ids:
+            return {}
+        if level == "match":
+            return {"rule_id": "scan.match"}
+        return {"rule_id": "adaptive.file"} if message == adaptive.ALERT else {}
+
     def count(self, category):
         with self.lock:
             self.counts[category] += 1
@@ -809,7 +817,8 @@ class Scans(threading.Thread):
             else:
                 self.cache.pop(path, None)
         for level, message in view.findings:
-            if self.emit(level, path, message, view.sha) is not False:
+            rkw = self._emit_rule_kw(level, message)
+            if self.emit(level, path, message, view.sha, **rkw) is not False:
                 self.count(level)
                 p = self.settings
                 wants_response = bool(
@@ -1013,14 +1022,14 @@ class Monitor:
         self.tasks = Queue()
         self.reviews = ReviewWake()
         self.probe_cache = ProbeCache()
-        self.worker = Scans(self.tasks, self.emit, self.reviews.set, probe_cache=self.probe_cache)
+        self.worker = Scans(self.tasks, self.emit, self.reviews.set, probe_cache=self.probe_cache, report_rule_ids=True)
         self.verifier = response.DesktopVerifier() if response.DESKTOP else None
         if not self.verifier and os.environ.get("HEARTHAV_BOOT") == "1":
             self.worker.responder = log
         self.quick = EarlyReview(self.emit, self.new_path, probe_cache=self.probe_cache)
-        self.startup = bh.Startup(self.emit, self.tasks.submit, startup)
+        self.startup = bh.Startup(self.emit, self.tasks.submit, startup, report_rule_ids=True)
         self.processes = bh.Processes(self.emit, xdg_dirs("Downloads"), report_identity=True) if processes else None
-        self.burst = bh.Changes(self.emit)
+        self.burst = bh.Changes(self.emit, report_rule_ids=True)
         self.watch_profile = roots is None and startup is bh.STARTUP
         self.deception = None
         self.deception_enabled = self.watch_profile if deception_enabled is None else deception_enabled
@@ -1036,7 +1045,7 @@ class Monitor:
         self.immune_readonly_home = False
         self._immune_readonly_reported = False
         self._immune_ml_levels = {}
-        self.browser = browser.Browser(self.emit, self.tasks.submit)
+        self.browser = browser.Browser(self.emit, self.tasks.submit, report_rule_ids=True)
         self.shield = {}
         self.shield_misses = 0
         self.shield_wake = ShieldWake()
@@ -1794,6 +1803,9 @@ class Monitor:
                     sweep_at = 0
                 if now >= profile_at:
                     self.checkpoint_model()
+                    _, self._mesh_ckpt_saved_s = hearth_mesh.maybe_save_checkpoint(
+                        self.mesh, self._mesh_ckpt_path, self._mesh_ckpt_key,
+                        last_saved_s=self._mesh_ckpt_saved_s, now_s=now)
                     profile_at = now + (180 if self.power["economy"] else 60)
                 if previous_head != self.integrity:
                     print(("<5>" if self.integrity["valid"] else "<2>") +

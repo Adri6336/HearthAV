@@ -68,6 +68,9 @@ pub(super) fn is_anomalous_pt_interp(interp: &str) -> bool {
     if s.is_empty() {
         return false;
     }
+    if s.contains("..") || s.contains('\n') || s.contains('\r') {
+        return true;
+    }
     let safe_prefixes = [
         "/lib/",
         "/lib64/",
@@ -616,6 +619,47 @@ fn eval_rwx_and_wx_signals(
     }
 }
 
+fn eval_elf_overlay_and_mei(
+    data: &[u8],
+    elf_end: usize,
+    valid_structure: bool,
+    has_parse_warnings: bool,
+    signals: &mut Vec<(String, f64, String, String)>,
+    recovered_views: &mut Vec<(String, Vec<u8>)>,
+) {
+    let overlay_len = data.len().saturating_sub(elf_end);
+    if valid_structure && overlay_len >= 88 {
+        let _ = extract_pyinstaller_mei_views(data, elf_end, recovered_views);
+    }
+    if !valid_structure || overlay_len < MIN_OVERLAY_BYTES {
+        return;
+    }
+    let ov_end = elf_end.saturating_add(MAX_OVERLAY_SAMPLE_BYTES).min(data.len());
+    let ov_sample = data.get(elf_end..ov_end).unwrap_or(&[]);
+    let is_benign_trailer = crate::stage0::is_verified_elf_trailer(data, elf_end);
+    let (ov_h, ov_chi2) = entropy_and_chi2(ov_sample);
+    if !is_benign_trailer && ov_h > 7.5 && ov_chi2 < 650.0 {
+        signals.push((
+            "elf.high_entropy_overlay".to_string(),
+            7.5,
+            "T1027".to_string(),
+            format!(
+                "Trailing high-entropy ELF overlay ({overlay_len} B after elf_end={elf_end:#x}, H={ov_h:.3}, chi2={ov_chi2:.1})"
+            ),
+        ));
+        if has_parse_warnings {
+            signals.push((
+                "elf.corrupt_sht_with_overlay".to_string(),
+                8.5,
+                "T1027".to_string(),
+                format!(
+                    "Corrupt/warning ELF section headers paired with high-entropy overlay ({overlay_len} B, H={ov_h:.3})"
+                ),
+            ));
+        }
+    }
+}
+
 pub(super) fn analyze_elf(path: &Path, data: &[u8]) -> Stage3Result {
     let mut signals: Vec<(String, f64, String, String)> = Vec::new();
     let mut recovered_views: Vec<(String, Vec<u8>)> = Vec::new();
@@ -939,7 +983,7 @@ pub(super) fn analyze_elf(path: &Path, data: &[u8]) -> Stage3Result {
     let mut dt_rpaths: Vec<String> = Vec::new();
     let mut dt_audit_libs: Vec<String> = Vec::new();
     let mut dt_auxiliary_libs: Vec<String> = Vec::new();
-    let mut has_soname = false;
+    let mut _has_soname = false;
     let mut dynstr_slice: &[u8] = &[];
     let mut init_array_entries = 0usize;
     let mut init_array_va = 0u64;
@@ -987,7 +1031,7 @@ pub(super) fn analyze_elf(path: &Path, data: &[u8]) -> Stage3Result {
             } else if tag == DT_STRSZ {
                 strtab_sz = val as usize;
             } else if tag == DT_SONAME {
-                has_soname = true;
+                _has_soname = true;
             } else if tag == DT_RPATH || tag == DT_RUNPATH {
                 rpath_offs.push(val as usize);
             } else if tag == DT_AUDIT || tag == DT_DEPAUDIT {
@@ -1233,27 +1277,10 @@ pub(super) fn analyze_elf(path: &Path, data: &[u8]) -> Stage3Result {
 
     // 6. Trailing High-Entropy Overlay & PyInstaller MEI CArchive Extraction
     let elf_end = max_phdr_end.max(max_shdr_end);
-    let overlay_len = data.len().saturating_sub(elf_end);
-    let valid_structure = (!pt_loads.is_empty() || parsed_shnum > 0) && !has_parse_warnings;
-    if valid_structure && overlay_len >= 88 {
-        let _ = extract_pyinstaller_mei_views(data, elf_end, &mut recovered_views);
-    }
-    if valid_structure && overlay_len >= MIN_OVERLAY_BYTES {
-        let ov_end = elf_end.saturating_add(MAX_OVERLAY_SAMPLE_BYTES).min(data.len());
-        let ov_sample = data.get(elf_end..ov_end).unwrap_or(&[]);
-        let is_benign_trailer = crate::stage0::is_verified_elf_trailer(data, elf_end);
-        let (ov_h, ov_chi2) = entropy_and_chi2(ov_sample);
-        if !is_benign_trailer && ov_h > 7.5 && ov_chi2 < 650.0 {
-            signals.push((
-                "elf.high_entropy_overlay".to_string(),
-                7.5,
-                "T1027".to_string(),
-                format!(
-                    "Trailing high-entropy ELF overlay ({overlay_len} B after elf_end={elf_end:#x}, H={ov_h:.3}, chi2={ov_chi2:.1})"
-                ),
-            ));
-        }
-    }
+    let valid_structure = !pt_loads.is_empty() || parsed_shnum > 0;
+    eval_elf_overlay_and_mei(
+        data, elf_end, valid_structure, has_parse_warnings, &mut signals, &mut recovered_views,
+    );
 
     // 7. Multi-Scale Morphological Entropy & Packer Detection (incl. Localized 4 KiB Dilution!)
     let mut exec_chunks: Vec<&[u8]> = Vec::new();
@@ -1381,12 +1408,14 @@ pub(super) fn analyze_elf(path: &Path, data: &[u8]) -> Stage3Result {
     }
 
     // 8. Multi-Arch Static Raw-Syscall Instruction Slicer (x86-64 + Trampoline/Table + IA32 compat + ARM64!)
+    // Never throttle raw-syscall/XOR scans or suppress memfd_create+execve on spoofable DT_SONAME or import_count.
+    let has_verified_rt_marker = sections.contains_key(".gopclntab");
     let mut syscalls: HashSet<u32> = HashSet::new();
     let mut ia32_cross_abi = false;
     if !exec_chunks.is_empty() {
         if e_machine == EM_X86_64 && wide && le {
-            let back_win = if import_count > 30 { 24 } else { SYSCALL_BACK_WINDOW };
-            let x64_max_bytes = if import_count > 30 && has_interp && !has_rwx && parsed_shnum >= 10 {
+            let back_win = if has_verified_rt_marker { 24 } else { SYSCALL_BACK_WINDOW };
+            let x64_max_bytes = if has_verified_rt_marker && !has_rwx && parsed_shnum >= 10 {
                 512 * 1024
             } else {
                 MAX_EXEC_SCAN_BYTES
@@ -1400,8 +1429,8 @@ pub(super) fn analyze_elf(path: &Path, data: &[u8]) -> Stage3Result {
                 x64_max_bytes,
             ));
             // Wave 2 #2: Cross-ABI IA32 `int 0x80` inside 64-bit EM_X86_64 ELF!
-            let ia32_sites = if import_count > 20 { 64 } else { MAX_SYSCALL_SITES };
-            let ia32_bytes = if import_count > 20 { 256 * 1024 } else { MAX_EXEC_SCAN_BYTES };
+            let ia32_sites = if has_verified_rt_marker { 64 } else { MAX_SYSCALL_SITES };
+            let ia32_bytes = if has_verified_rt_marker { 256 * 1024 } else { MAX_EXEC_SCAN_BYTES };
             let compat = slice_ia32_syscalls(&exec_chunks, ia32_sites, ia32_bytes);
             if has_high_risk_syscall_cluster(&compat) {
                 ia32_cross_abi = true;
@@ -1480,7 +1509,7 @@ pub(super) fn analyze_elf(path: &Path, data: &[u8]) -> Stage3Result {
         && anomalous_init_ptrs.is_empty()
         && anomalous_fini_ptrs.is_empty()
         && parsed_shnum >= 10
-        && (export_count >= 50 || (has_soname && parsed_shnum >= 15 && (export_count >= 15 || import_count >= 15)))
+        && export_count >= 50
         && !has_rwx
         && bad_rpaths.is_empty();
     let is_legit_dynamic_runtime = (has_interp
@@ -1495,7 +1524,7 @@ pub(super) fn analyze_elf(path: &Path, data: &[u8]) -> Stage3Result {
 
     let mut starved_unknown_hi_ent_blob = false;
     let xor_targets: &[&str] = &[".rodata", ".data"];
-    let xor_cap = if is_legit_dynamic_runtime && (import_count > 30 || export_count >= 50) {
+    let xor_cap = if is_legit_dynamic_runtime && has_verified_rt_marker {
         32768
     } else {
         MAX_RODATA_XOR_BYTES
@@ -1766,10 +1795,11 @@ pub(super) fn analyze_elf(path: &Path, data: &[u8]) -> Stage3Result {
     }
 
     // 11. Calibrated In-Memory Execution & Linker Interposition Checks
+    // Never suppress memfd_create + execve on spoofable DT_SONAME or bare import_count.
     if syscalls.contains(&319)
         && syscalls.contains(&59)
         && !syscalls.contains(&322)
-        && !is_legit_dynamic_runtime
+        && !sections.contains_key(".gopclntab")
         && !is_go
     {
         signals.push((

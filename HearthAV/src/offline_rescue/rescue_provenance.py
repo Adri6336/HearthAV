@@ -836,51 +836,47 @@ class RpmProvenanceOracle:
                     tmp_f.write(chunk)
             uri = f"file:{quote(str(Path(tmp_path).resolve()))}?mode=ro&immutable=1"
             conn = sqlite3.connect(uri, uri=True, timeout=5.0)
-            cur = conn.execute("SELECT blob FROM Packages")
-            for (blob,) in cur:
-                if not isinstance(blob, (bytes, bytearray)):
-                    continue
+            conn.execute("PRAGMA trusted_schema = OFF")
+            ops = 0
+            def _progress() -> int:
+                nonlocal ops
+                ops += 1
+                return 1 if ops > 10_000 else 0
+            def _auth(action: int, arg1: str | None, *_rest: str | None) -> int:
+                # Deny SQLITE_FUNCTION, SQLITE_PRAGMA, SQLITE_ATTACH and all other actions.
+                return sqlite3.SQLITE_OK if (action == sqlite3.SQLITE_SELECT or (action == sqlite3.SQLITE_READ and arg1 in ("Packages", "sqlite_master", "sqlite_schema"))) else sqlite3.SQLITE_DENY
+            conn.set_progress_handler(_progress, 1000)
+            conn.set_authorizer(_auth)
+            tbl = conn.execute("SELECT type, sql FROM sqlite_master WHERE name='Packages'").fetchone()
+            if not tbl or tbl[0] != "table" or not isinstance(tbl[1], str) or not re.match(r"^\s*CREATE\s+TABLE\b", tbl[1], re.I) or re.search(r"\b(?:GENERATED|VIRTUAL|TRIGGER)\b|(?:AS|CHECK)\s*\(", tbl[1], re.I):
+                self.db_anomalies.append("rpm_packages_not_table"); return
+            for (blob,) in conn.execute("SELECT blob FROM Packages"):
+                if not isinstance(blob, (bytes, memoryview)): continue
+                if len(blob) > MAX_MANIFEST_BYTES:
+                    self.db_anomalies.append("rpm_header_oversize"); continue
                 hdr = _parse_rpm_header(bytes(blob))
                 if not hdr:
-                    self.db_anomalies.append("rpm_malformed_header")
-                    continue
-                pkg = hdr["name"] or "unknown"
-                alg = hdr["digest_alg"]
-                dirs = hdr["dirnames"]
-                idxs = hdr["dirindexes"]
-                names = hdr["basenames"]
-                digs = hdr["filedigests"]
+                    self.db_anomalies.append("rpm_malformed_header"); continue
+                pkg, alg = hdr["name"] or "unknown", hdr["digest_alg"]
+                dirs, idxs, names, digs = hdr["dirnames"], hdr["dirindexes"], hdr["basenames"], hdr["filedigests"]
                 for i, base in enumerate(names):
-                    if i >= len(idxs) or i >= len(digs):
-                        break
-                    didx = idxs[i]
-                    if didx >= len(dirs):
-                        continue
-                    dig = digs[i].strip().lower()
-                    if not dig:
-                        continue
-                    raw_path = f"{dirs[didx]}{base}"
-                    norm = _normalize_rel_path(raw_path)
+                    if i >= len(idxs) or i >= len(digs): break
+                    didx, dig = idxs[i], digs[i].strip().lower()
+                    if didx >= len(dirs) or not dig: continue
+                    norm = _normalize_rel_path(f"{dirs[didx]}{base}")
                     if norm is None:
-                        self.db_anomalies.append(f"rpm_path_traversal:{pkg}")
-                        continue
+                        self.db_anomalies.append(f"rpm_path_traversal:{pkg}"); continue
                     if not _is_valid_digest(dig):
-                        self.db_anomalies.append(f"rpm_malformed_digest:{pkg}:{norm}")
-                        continue
+                        self.db_anomalies.append(f"rpm_malformed_digest:{pkg}:{norm}"); continue
                     self.entries[norm] = (pkg, alg, dig)
-        except sqlite3.Error as exc:
-            self.db_anomalies.append(f"rpm_sqlite_error:{type(exc).__name__}")
-        except OSError as exc:
-            self.db_anomalies.append(f"rpm_io_error:{type(exc).__name__}")
+        except sqlite3.Error as exc: self.db_anomalies.append(f"rpm_sqlite_error:{type(exc).__name__}")
+        except OSError as exc: self.db_anomalies.append(f"rpm_io_error:{type(exc).__name__}")
         finally:
             os.close(fd)
-            if conn is not None:
-                conn.close()
+            if conn is not None: conn.close()
             if tmp_path:
-                try:
-                    os.unlink(tmp_path)
-                except OSError:
-                    pass
+                try: os.unlink(tmp_path)
+                except OSError: pass
 
     def verify_path(
         self, rel_path: str, *, actual_digest: str | None = None,

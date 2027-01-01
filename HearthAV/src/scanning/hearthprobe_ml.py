@@ -187,6 +187,49 @@ def _strip_comments_and_strings(text: str) -> str:
     return "\n".join(out)
 
 
+def _fallback_tree_result(
+    p: Path,
+    data: bytes,
+    signals: list[tuple[str, float, str, str]],
+    rw_score: float,
+) -> dict[str, Any]:
+    tree_hit = _score_compact_trees(p, data)
+    if tree_hit is not None:
+        signals.append(tree_hit)
+        return {
+            "anomaly_score": max(rw_score, tree_hit[1]),
+            "signals": signals,
+            "features": {"custom_cipher_rewrite": rw_score > 0.0, "monotonic_tree_hit": True},
+        }
+    return {"anomaly_score": rw_score, "signals": signals, "features": {"custom_cipher_rewrite": rw_score > 0.0}}
+
+
+def _finalize_script_score(
+    p: Path,
+    data: bytes,
+    converged: bool,
+    score: float,
+    rw_score: float,
+    reasons: list[str],
+    signals: list[tuple[str, float, str, str]],
+    features: dict[str, Any],
+) -> dict[str, Any]:
+    if converged:
+        sev = min(9.0, max(8.0, round(score, 1)))
+        detail = (
+            f"Calibrated statistical unknown-threat obfuscation convergence "
+            f"(score={score:.2f}): {', '.join(reasons)}"
+        )
+        signals.append(("stat.unknown_obfuscated_loader", sev, "T1027+T1059", detail))
+        return {"anomaly_score": max(rw_score, round(score, 3)), "signals": signals, "features": features}
+    tree_hit = _score_compact_trees(p, data)
+    if tree_hit is not None:
+        signals.append(tree_hit)
+        features["monotonic_tree_hit"] = True
+        return {"anomaly_score": max(rw_score, tree_hit[1]), "signals": signals, "features": features}
+    return {"anomaly_score": rw_score, "signals": signals, "features": features}
+
+
 def score_unknown_script_obfuscation(path: Path, data: bytes) -> dict[str, Any]:
     """Compute calibrated statistical anomaly features & signals for unknown obfuscated scripts.
 
@@ -265,11 +308,7 @@ def score_unknown_script_obfuscation(path: Path, data: bytes) -> dict[str, Any]:
         )) and bool(_RE_DYN_EXEC_SINK.search(code))
     )
     if not (has_reflection or has_dyn_exec):
-        return {
-            "anomaly_score": rw_score,
-            "signals": signals,
-            "features": {"custom_cipher_rewrite": rw_score > 0.0},
-        }
+        return _fallback_tree_result(p, data, signals, rw_score)
 
     # 2. Bit-shift / XOR / modular byte-reconstruction feature extraction
     has_loop = bool(_RE_LOOP.search(code))
@@ -457,20 +496,16 @@ def score_unknown_script_obfuscation(path: Path, data: bytes) -> dict[str, Any]:
         "custom_cipher_rewrite": rw_score > 0.0,
     }
 
-    if converged:
-        sev = min(9.0, max(8.0, round(score, 1)))
-        detail = (
-            f"Calibrated statistical unknown-threat obfuscation convergence "
-            f"(score={score:.2f}): {', '.join(reasons)}"
-        )
-        signals.append(("stat.unknown_obfuscated_loader", sev, "T1027+T1059", detail))
+    return _finalize_script_score(p, data, converged, score, rw_score, reasons, signals, features)
 
-    final_score = max(rw_score, round(score, 3) if converged else 0.0)
-    return {
-        "anomaly_score": final_score,
-        "signals": signals,
-        "features": features,
-    }
+
+def _score_compact_trees(path: Path, data: bytes) -> tuple[str, float, str, str] | None:
+    """Fallback to Wave 2 compact monotonic GBDT (`script_text`)."""
+    try:
+        import hearthprobe_ml_trees as _ml_trees  # type: ignore[import-not-found]
+    except Exception:
+        return None
+    return _ml_trees.score_script_text_trees(path, data)
 
 
 __all__ = ["score_unknown_script_obfuscation"]

@@ -738,7 +738,10 @@ class TestCertifiedProvenanceAndPinning(unittest.TestCase):
         )
         self.assertTrue(ok_res["verified"])
         self.assertTrue(ok_res["crypto_verified"])
-        self.assertEqual(ok_res["tier"], "P5")
+        # HS-5: offline bundle without trusted builder.id / Rekor SET proof is capped at P4
+        self.assertEqual(ok_res["tier"], "P4")
+        self.assertFalse(ok_res["rekor_set_verified"])
+        self.assertFalse(ok_res["builder_trusted"])
 
         # Fail closed when private key material is passed as root_ca_pem
         priv_in_ca = hs_prov.verify_sigstore_bundle(

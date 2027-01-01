@@ -237,6 +237,212 @@ class TestAuditPolicyRegressions(unittest.TestCase):
         self.assertEqual(mode, 0o600)
         self.assertEqual(dst.read_bytes(), payload)
 
+    def test_w1a_cli_always_requires_touch_and_missing_state_pubkey_fails_closed(self) -> None:
+        # Even without SSH_* env vars and without enrolled FIDO2 key, audit.cli mark-safe/undo-safe
+        # MUST pass require_physical_touch=True (closing `env -u SSH_*` bypass).
+        captured: list[dict] = []
+
+        def fake_invoke(_tool, _args, _details=False, **kw):
+            captured.append(kw)
+            return {"ok": True}
+
+        with patch.dict(os.environ, {}, clear=True), \
+                patch.object(audit, "STATE", self.root / "empty_state"), \
+                patch.object(audit, "invoke", side_effect=fake_invoke), \
+                patch("sys.stdout", io.StringIO()):
+            self.assertEqual(audit.cli(["mark-safe", "1", "--review-token", "a" * 64]), 0)
+            self.assertEqual(audit.cli(["undo-safe", "1", "--review-token", "a" * 64]), 0)
+        self.assertEqual(len(captured), 2)
+        self.assertTrue(all(c["require_physical_touch"] is True for c in captured))
+
+        # authority_gate must fail closed when pubkey_sha256 is absent from authority-state.json.
+        import struct
+        seed = b"\x61" * 32
+        pub_line = _make_sk_pub(seed)
+        gate = ag.AuthorityGate(
+            self.root / "auth_w1a",
+            boot_id_provider=lambda: "boot-w1a",
+            clock_ns_provider=lambda: 1000,
+        )
+        gate.enroll_fido2(pub_line, verify_required=True)
+        digest = ag.target_digest("mcp", "hearthav_mark_safe", 1)
+        ch = gate.create_challenge("mcp", "hearthav_mark_safe", digest)
+
+        # Build a valid sk-ed25519 SSHSIG over ch.wire_bytes using seed.
+        def _scalarmult(s: int, pt=ag._BASE):
+            q = ag._IDENTITY
+            while s > 0:
+                if s & 1:
+                    q = ag._ed_add(q, pt)
+                pt = ag._ed_double(pt)
+                s >>= 1
+            return q
+
+        def _enc(pt) -> bytes:
+            zinv = pow(pt[2], ag._P - 2, ag._P)
+            return ((pt[1] * zinv) % ag._P | (((pt[0] * zinv) % ag._P & 1) << 255)).to_bytes(32, "little")
+
+        h = hashlib.sha512(seed).digest()
+        a = (int.from_bytes(h[:32], "little") & ((1 << 254) - 8)) | (1 << 254)
+        pub32 = _enc(_scalarmult(a))
+        signed_data = (
+            b"SSHSIG" + ag._ssh_str(ag.SSHSIG_NAMESPACE.encode()) + ag._ssh_str(b"")
+            + ag._ssh_str(b"sha512") + ag._ssh_str(hashlib.sha512(ch.wire_bytes).digest())
+        )
+        sk_msg = hashlib.sha256(b"ssh:hearthav").digest() + bytes([ag.FIDO_FLAG_UP | ag.FIDO_FLAG_UV]) + struct.pack(">I", 5) + hashlib.sha256(signed_data).digest()
+        r = int.from_bytes(hashlib.sha512(h[32:] + sk_msg).digest(), "little") % ag._L
+        r_enc = _enc(_scalarmult(r))
+        k = int.from_bytes(hashlib.sha512(r_enc + pub32 + sk_msg).digest(), "little") % ag._L
+        s_enc = ((r + k * a) % ag._L).to_bytes(32, "little")
+        sig_blob = (
+            ag._ssh_str(ag.SK_ED25519_KEY_TYPE.encode()) + ag._ssh_str(r_enc + s_enc)
+            + bytes([ag.FIDO_FLAG_UP | ag.FIDO_FLAG_UV]) + struct.pack(">I", 5)
+        )
+        pub_blob = ag._ssh_str(ag.SK_ED25519_KEY_TYPE.encode()) + ag._ssh_str(pub32) + ag._ssh_str(b"ssh:hearthav")
+        sshsig_raw = (
+            b"SSHSIG" + struct.pack(">I", 1) + ag._ssh_str(pub_blob)
+            + ag._ssh_str(ag.SSHSIG_NAMESPACE.encode()) + ag._ssh_str(b"")
+            + ag._ssh_str(b"sha512") + ag._ssh_str(sig_blob)
+        )
+        armored = (
+            "-----BEGIN SSH SIGNATURE-----\n"
+            + base64.b64encode(sshsig_raw).decode("ascii")
+            + "\n-----END SSH SIGNATURE-----\n"
+        )
+        # Drop pubkey_sha256 from authority-state.json.
+        ag._write_private_json(gate.state_path, {"v": 1, "boot_id": "boot-w1a", "last_counter": 0, "consumed_nonces": {}})
+        res = gate.verify_fido2_proof(
+            ch, armored, expected_domain="mcp", expected_action="hearthav_mark_safe", expected_target_digest=digest,
+        )
+        self.assertFalse(res.ok)
+        self.assertEqual(res.reason, "authority_state_key_mismatch")
+
+    def test_w1a_local_console_session_verifies_systemd_session_file(self) -> None:
+        sdir = self.root / "sessions"
+        sdir.mkdir()
+        (sdir / "10").write_text("REMOTE=yes\nSTATE=active\n", encoding="utf-8")
+        (sdir / "11").write_text("REMOTE=no\nSTATE=closing\n", encoding="utf-8")
+        (sdir / "12").write_text("REMOTE=no\nSTATE=active\n", encoding="utf-8")
+        with patch.object(ag, "_SYSTEMD_SESSIONS_DIR", sdir):
+            self.assertEqual(ag._has_local_console_session({"XDG_SESSION_ID": "10", "DISPLAY": ":0"}), (False, "remote_session_denied"))
+            self.assertEqual(ag._has_local_console_session({"XDG_SESSION_ID": "11"}), (False, "inactive_session_denied"))
+            self.assertEqual(ag._has_local_console_session({"XDG_SESSION_ID": "12"}), (True, "ok"))
+            self.assertEqual(ag._has_local_console_session({"XDG_SESSION_ID": "999"}), (False, "unverified_systemd_session"))
+            self.assertEqual(ag._has_local_console_session({"XDG_SESSION_ID": "../12"}), (False, "remote_session_denied"))
+
+    def test_w1b_systemd_host_fails_closed_against_env_var_spoofing(self) -> None:
+        sdir = self.root / "systemd_sessions"
+        sdir.mkdir()
+        (sdir / "42").write_text("REMOTE=no\nSTATE=active\n", encoding="utf-8")
+        spoofed_env = {"DISPLAY": ":0", "WAYLAND_DISPLAY": "wayland-0", "XDG_SEAT": "seat0"}
+
+        real_read_text = Path.read_text
+
+        def fake_sessionid(path_self: Path, *args, **kwargs):
+            if str(path_self) == "/proc/self/sessionid":
+                return "4294967295\n"
+            return real_read_text(path_self, *args, **kwargs)
+
+        # Unset XDG_SESSION_ID + 4294967295 /proc/self/sessionid must fail closed on systemd host.
+        with patch.object(Path, "read_text", fake_sessionid):
+            self.assertEqual(
+                ag._has_local_console_session(spoofed_env, _sessions_dir=sdir),
+                (False, "unverified_systemd_session"),
+            )
+
+        # Unmapped /proc/self/sessionid (missing session file) must also fail closed.
+        def fake_missing_sessionid(path_self: Path, *args, **kwargs):
+            if str(path_self) == "/proc/self/sessionid":
+                return "777\n"
+            return real_read_text(path_self, *args, **kwargs)
+
+        with patch.object(Path, "read_text", fake_missing_sessionid):
+            self.assertEqual(
+                ag._has_local_console_session(spoofed_env, _sessions_dir=sdir),
+                (False, "unverified_systemd_session"),
+            )
+
+        # Valid REMOTE=no, STATE=active session file succeeds via /proc/self/sessionid or XDG_SESSION_ID.
+        def fake_valid_sessionid(path_self: Path, *args, **kwargs):
+            if str(path_self) == "/proc/self/sessionid":
+                return "42\n"
+            return real_read_text(path_self, *args, **kwargs)
+
+        with patch.object(Path, "read_text", fake_valid_sessionid):
+            self.assertEqual(ag._has_local_console_session(spoofed_env, _sessions_dir=sdir), (True, "ok"))
+        self.assertEqual(ag._has_local_console_session({"XDG_SESSION_ID": "42"}, _sessions_dir=sdir), (True, "ok"))
+
+    def test_w1a_mcp_advisories_narrowed_and_touch_proof_in_specs(self) -> None:
+        import decisions
+        removed = (
+            "script.reverse_shell", "script.recursive_encryption", "script.credentials_transfer",
+            "developer.agent_hijack", "file.memory_execution", "file.secret_stores",
+            "sensor.credential_egress", "sensor.persistence_write", "fusion.major",
+            "process.remote_credentials", "agent.denied",
+        )
+        for rid in removed:
+            with self.subTest(rule_id=rid):
+                self.assertNotIn(rid, decisions.MCP_ADVISORIES)
+                self.assertTrue(decisions.mcp_restricted("review", rid))
+        for tool_name in ("hearthav_mark_safe", "hearthav_undo_safe"):
+            props = audit.SPECS[tool_name]["inputSchema"]["properties"]
+            self.assertIn("touch_proof", props)
+            self.assertEqual(props["touch_proof"]["required"], ["challenge", "signature"])
+        # Extra unexpected key in touch_proof is rejected by Server.handle.
+        srv = audit_mcp.Server(allow_decisions=True, authority_verifier=lambda *_a: True)
+        srv.handle({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-11-25"}})
+        resp = srv.handle({
+            "jsonrpc": "2.0", "id": 2, "method": "tools/call",
+            "params": {"name": "hearthav_mark_safe", "arguments": {
+                "id": 1, "review_token": "b" * 64, "touch_proof": {"challenge": "c", "signature": "s", "extra": "x"},
+            }},
+        })
+        self.assertTrue(resp["result"]["isError"])
+
+    def test_w1a_guard_gaps_unhealthy_and_passwd_line_by_line(self) -> None:
+        import guard
+        check = {"ok": True, "manifest": "a" * 64, "failures": []}
+        current = {"entries": {}, "gaps": ["/etc/systemd/system:budget_exhausted"]}
+        with patch.object(guard, "report"):
+            _st, pub = guard.advance({}, check, [], current, 100)
+        self.assertFalse(pub["healthy"])
+        self.assertIn("startup_coverage_gaps", pub["problems"])
+
+        fake_root = self.root / "sysroot"
+        (fake_root / "etc").mkdir(parents=True)
+        (fake_root / "etc" / "passwd").write_bytes(
+            b"root:x:0:0:root:/root:/bin/sh\n"
+            b"CORRUPT_LINE_NO_COLONS\n"
+            b"evil:x:0:0:evil:/root:/bin/sh\n"
+        )
+        _vals, missing, flags, _diffs = guard.kernel_view(fake_root)
+        self.assertNotIn("uid_zero_accounts", missing)
+        self.assertIn("malformed_passwd_line", flags)
+        self.assertIn("unexpected_uid_zero", flags)
+
+    def test_w1a_events_runtime_alerts_keep_pid_distinct_and_60s_window(self) -> None:
+        import events
+        import time as _time
+        sdir = self.root / "ev_state"
+        with patch.object(events, "STATE", sdir):
+            log = events.Log()
+            self.addCleanup(log.close)
+            t0 = int(_time.time())
+            with patch.object(events.time, "time", return_value=t0):
+                log.emit("review", "/usr/bin/bash", "Remote shell activity (PID 101)", "")
+                log.emit("review", "/usr/bin/bash", "Remote shell activity (PID 202)", "")
+                # Same PID within 60s coalesces.
+                log.emit("review", "/usr/bin/bash", "Remote shell activity (PID 101)", "")
+            rows_t0 = log.db.execute("SELECT reason FROM events ORDER BY id").fetchall()
+            self.assertEqual([r[0] for r in rows_t0], [
+                "Remote shell activity (PID 101)",
+                "Remote shell activity (PID 202)",
+            ])
+            # After > 60s, same PID emits again (window capped at 60s instead of 86400s).
+            with patch.object(events.time, "time", return_value=t0 + 61):
+                log.emit("review", "/usr/bin/bash", "Remote shell activity (PID 101)", "")
+            self.assertEqual(log.db.execute("SELECT COUNT(*) FROM events").fetchone()[0], 3)
+
 
 if __name__ == "__main__":
     unittest.main()

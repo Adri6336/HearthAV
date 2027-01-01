@@ -447,6 +447,13 @@ pub(super) fn decompress_zip_entry(
             }
             out
         }
+        93 => {
+            let (out, lim) = decode_zstd_bounded(comp_slice, cap);
+            if let Some(l) = lim {
+                state.add_limit(l);
+            }
+            out
+        }
         _ => {
             state.add_limit("archive:unsupported_method:zip".to_string());
             return None;
@@ -516,11 +523,8 @@ pub(super) fn inspect_zip_bytes(
         return false;
     };
 
-    if entries.is_empty() {
-        return false;
-    }
-
-    // ZIP EOCD comment carving (comment_len > 0 after 22-byte EOCD header — closes BYP3-03c)
+    // ZIP EOCD comment carving BEFORE empty-entries early return (handles 0-entry ZIPs carrying EOCD payloads)
+    let mut eocd_comment_handled = false;
     if let Some((eocd_pos, _)) = eocd_info {
         let comment_len = read_u16_le(data, eocd_pos + 20).unwrap_or(0) as usize;
         let eocd_end = eocd_pos.saturating_add(22 + comment_len);
@@ -531,24 +535,42 @@ pub(super) fn inspect_zip_bytes(
         }
         if comment_len >= 16 {
             let c_start = eocd_pos + 22;
-            let c_end = c_start.saturating_add(comment_len).min(data.len());
+            let c_end = c_start.saturating_add(comment_len.min(65_535)).min(data.len());
             if let Some(comment) = data.get(c_start..c_end).filter(|c| c.len() >= 16) {
-                if is_valid_elf_at(comment, 0) {
+                let mut search = 0usize;
+                let mut elf_rel = None;
+                while let Some(rel) = comment.get(search..).and_then(|s| memmem::find(s, b"\x7fELF")) {
+                    let pos = search.saturating_add(rel);
+                    if is_valid_elf_at(comment, pos) {
+                        elf_rel = Some(pos);
+                        break;
+                    }
+                    search = pos.saturating_add(4);
+                }
+                if let Some(rel) = elf_rel {
+                    eocd_comment_handled = true;
+                    let elf_slice = comment.get(rel..).unwrap_or(comment);
+                    let elf_off = c_start.saturating_add(rel);
                     state.add_signal(
                         "polyglot.zip_eocd_comment_elf",
                         8.5,
                         format!(
-                            "ZIP EOCD comment embeds ELF binary ({} B at offset {c_start})",
-                            comment.len()
+                            "ZIP EOCD comment embeds ELF binary ({} B at offset {elf_off})",
+                            elf_slice.len()
                         ),
                     );
-                    state.add_view(format!("{vprefix}!zip_eocd_comment_elf@{c_start}"), comment);
+                    state.add_view(format!("{vprefix}!zip_eocd_comment_elf@{elf_off}"), elf_slice);
                 } else {
+                    eocd_comment_handled = true;
                     let c_tag = format!("{vprefix}!zip_eocd_comment@{c_start}");
                     state.add_member(c_tag, comment, "", depth + 1);
                 }
             }
         }
+    }
+
+    if entries.is_empty() {
+        return eocd_comment_handled;
     }
 
     // Check prefixed ZIP bypass (non-zero offset ZIP with non-benign extension)

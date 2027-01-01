@@ -449,6 +449,23 @@ def _handle_ar_or_cpio(
     return False
 
 
+def _handle_incomplete_zip(
+    data: bytes,
+    vprefix: str,
+    depth: int,
+    state: _ScanState,
+    already_carved: set[int],
+) -> None:
+    state.add_limit("archive:zip_directory_incomplete")
+    _carve_zip_lfh_entries(data, 0, vprefix, depth, state)
+    # Only fall back to non-zero magic carving for embedded ELFs so truncated JARs
+    # do not emit false `carve.embedded_jvm_class` hits on stored `.class` bytes.
+    if depth == 0 and b"\x7fELF" in data[4:]:
+        _carve_non_zero_magics(
+            data, vprefix, depth, state, already_carved, is_root_elf=False,
+        )
+
+
 def _inspect_recursive(
     data: bytes,
     vprefix: str,
@@ -482,8 +499,7 @@ def _inspect_recursive(
                 data, vprefix, depth, state, root_path=root_path, eocd=eocd
             )
         if not zip_handled and data.startswith(b"PK\x03\x04"):
-            state.add_limit("archive:zip_directory_incomplete")
-            _carve_zip_lfh_entries(data, 0, vprefix, depth, state)
+            _handle_incomplete_zip(data, vprefix, depth, state, already_carved)
             return
 
     # 2–4. Standalone gzip / bzip2 / XZ. Keep carved-stream validation

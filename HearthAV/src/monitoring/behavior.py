@@ -17,15 +17,22 @@ import time
 from scanner import HOME, STARTUP, DOC, SECRETS, digest, regular, rules, stamp, walk
 from events import save, load
 from decisions import fingerprint
-from document_changes import DocumentReplacements
+from document_changes import (
+    DocumentReplacements, SlowDripStructuralTracker, analyze_structural_damage,
+    evaluate_writer_shift, max_profile_entropy, read_file_profile, routine_rename_damaged,
+)
 import mem_inspector
-from mem_inspector_rules import to_immune_threat_delta
+from mem_inspector_rules import (
+    is_tmp_build_candidate, is_verified_tmp_build_path, to_immune_threat_delta,
+)
 import self_identity
 
 
 DOCUMENTS = DOC | {".odt", ".ods", ".pptx", ".rtf", ".zip", ".svg", ".psd", ".raw",
                    ".heic", ".md", ".xlsx", ".odg", ".odp", ".epub", ".tex", ".sql", ".db", ".sqlite", ".sqlite3",
-                   ".py", ".js", ".ts", ".rs", ".go", ".c", ".cpp", ".java"}
+                   ".py", ".js", ".ts", ".rs", ".go", ".c", ".cpp", ".java",
+                   ".kdbx", ".json", ".yaml", ".yml", ".toml", ".env", ".pem", ".key",
+                   ".tar", ".7z", ".mp4", ".mov", ".mkv"}
 ROUTINE = {".tmp", ".temp", ".bak", ".backup", ".old", ".part", ".partial", ".swp",
            ".crdownload", ".gpg", ".age", ".sig", ".asc", ".gz", ".xz", ".zst", ".bz2"}
 CRYPTO_ROUTINE = {".gpg", ".age"}
@@ -65,8 +72,9 @@ def _activity_scores(added, removed, crypto, recent, slow, entropy):
 
 class Changes:
     """Watch early file name and destructive bursts separately from the 10 s counter."""
-    def __init__(self, emit):
+    def __init__(self, emit, *, report_rule_ids=False):
         self.emit = emit
+        self._report_rule_ids = report_rule_ids
         self.threshold = 30
         self.recent = OrderedDict()
         self.last = -100
@@ -85,14 +93,25 @@ class Changes:
         self._last_entropy = 0.0
         self._last_entropy_ts = -100.0
         self._last_entropy_token = None
+        self._last_profile = None
+        self._prior_profiles = OrderedDict()
+        self._last_path_sample = OrderedDict()
+        self._recent_removed = OrderedDict()
+        self._slow_drip = SlowDripStructuralTracker()
         self._writer_index = None
         self._writer_reset_at = -1.0
         self._pending_versions = {}
         self._queued_events = False
 
-    def warn(self, reason, path, now):
+    def _emit_doc(self, path, reason, rule_id):
+        if self._report_rule_ids:
+            self.emit("review", path, reason, rule_id=rule_id)
+        else:
+            self.emit("review", path, reason)
+
+    def warn(self, reason, path, now, rule_id="document.replacements"):
         if now - self.last_fast.get(reason, -100) > 60:
-            self.emit("review", path.parent, reason)
+            self._emit_doc(path.parent, reason, rule_id)
             self.last_fast[reason] = now
 
     def settle(self, now, *, reset=False, queued=False):
@@ -167,12 +186,18 @@ class Changes:
                     and path.with_suffix("").suffix.lower() in DOCUMENTS):
                 self.remember(path, now, suffix, self.crypto_suffixes)
                 if self.crypto_suffixes[suffix] >= 8:
-                    self.warn(inspection.EXTENSION_RUSH, path, now)
+                    self.warn(inspection.EXTENSION_RUSH, path, now, "document.extension_rush")
             elif mask & (MOVED_FROM | DELETE) and suffix in DOCUMENTS:
                 self.replacements.observe(path, None, now, deleted=bool(mask & DELETE))
+                self._recent_removed[path] = now
+                self._recent_removed.move_to_end(path)
+                while self._recent_removed and not 0 <= now - next(iter(self._recent_removed.values())) <= 3.0:
+                    self._recent_removed.popitem(last=False)
                 self.remember(path, now, suffix, self.removed_suffixes)
                 if len(self.removed_suffixes) >= 2 and sum(self.removed_suffixes.values()) >= 8:
-                    self.warn(inspection.DESTRUCTIVE_RUSH, path, now)
+                    self.warn(inspection.DESTRUCTIVE_RUSH, path, now, "document.destructive_rush")
+            elif (mask & (MOVED_TO | CLOSE_WRITE) and suffix in ROUTINE and suffix not in CRYPTO_ROUTINE):
+                self._maybe_routine_damage(path, suffix, now)
             elif suffix in DOCUMENTS:
                 self.replacements.cancel(path)
         if suffix not in DOCUMENTS:
@@ -181,34 +206,65 @@ class Changes:
             self._observe_version(path, now, mask)
         self.remember_document(self.recent, path, now, 10, 300)
         if now-self.last > 60 and len(self.recent) >= self.threshold:
-            self.emit("review", path.parent,
-                      f"At least {self.threshold} documents changed, moved or disappeared in 10 seconds. "
-                      "Check for unexpected bulk changes.")
+            self._emit_doc(path.parent,
+                           f"At least {self.threshold} documents changed, moved or disappeared in 10 seconds. "
+                           "Check for unexpected bulk changes.", "document.bulk_change")
             self.last = now
         if not mask or mask & (MOVED_TO | CLOSE_WRITE | MOVED_FROM | DELETE):
             self.remember_document(self.slow, path, now, self.slow_window, 512)
             if now - self.last_slow > self.slow_window and len(self.slow) >= self.slow_threshold:
-                self.emit("review", path.parent, inspection.SLOW_RANSOMWARE)
+                self._emit_doc(path.parent, inspection.SLOW_RANSOMWARE, "document.slow_ransomware")
                 self.last_slow = now
-        if (mask & (MOVED_TO | CLOSE_WRITE)
-                and (len(self.recent) >= 3 or len(self.fast) >= 2)
-                and now - self._last_entropy_at >= 1.5):
+        if mask & (MOVED_TO | CLOSE_WRITE) and self._should_sample_write(path, now):
             self._sample_write_entropy(path, now)
+
+    def _should_sample_write(self, path, now):
+        if (len(self.recent) >= 3 or len(self.fast) >= 2) and now - self._last_entropy_at >= 1.5:
+            return True
+        return path in self._prior_profiles and now - self._last_path_sample.get(path, -100.0) >= 2.0
+
+    def _maybe_routine_damage(self, path, suffix, now):
+        orig = path.with_suffix("")
+        removed_at = self._recent_removed.get(orig)
+        if removed_at is None or not 0 <= now - removed_at <= 3.0:
+            return
+        if routine_rename_damaged(orig, path, suffix, regular, self_identity.suppress_self_read):
+            if self._slow_drip.record(orig, now):
+                self.warn(inspection.SLOW_RANSOMWARE, path, now, "document.structural_damage")
 
     def _extra_suffix(self, original, path, suffix, now, mask):
         if mask & (MOVED_TO | CLOSE_WRITE):
             self.remember(path, now, suffix, self.added_suffixes)
             if self.added_suffixes[suffix] >= 4:
-                self.warn(inspection.EXTENSION_RUSH, path, now)
+                self.warn(inspection.EXTENSION_RUSH, path, now, "document.extension_rush")
             if not suffix[1:].isdecimal():
                 self.replacements.observe(original, path.suffix, now, deleted_or_written=bool(mask & CLOSE_WRITE))
         else:
             self.replacements.cancel(original, path.suffix)
 
     def _sample_write_entropy(self, path, now):
-        """Bounded 4 KiB Shannon entropy sample during an active document mutation burst."""
+        """Bounded <= 12 KiB multi-offset format-physics & entropy sample."""
         self._last_entropy_at = now
-        self._last_entropy = self._read_entropy(path)
+        self._last_path_sample[path] = now
+        self._last_path_sample.move_to_end(path)
+        if len(self._last_path_sample) > 128:
+            self._last_path_sample.popitem(last=False)
+        profile = read_file_profile(path, regular, self_identity.suppress_self_read)
+        self._last_profile = profile
+        if profile is not None:
+            self._last_entropy = max_profile_entropy(profile)
+            prior = self._prior_profiles.get(path)
+            dmg = analyze_structural_damage(prior, profile) if prior is not None else 0.0
+            if dmg >= 0.80:
+                if self._slow_drip.record(path, now, score=dmg):
+                    self.warn(inspection.SLOW_RANSOMWARE, path, now, "document.structural_damage")
+            elif profile[0] is True:
+                self._prior_profiles[path] = profile
+                self._prior_profiles.move_to_end(path)
+                if len(self._prior_profiles) > 128:
+                    self._prior_profiles.popitem(last=False)
+        else:
+            self._last_entropy = self._read_entropy(path)
         self._last_entropy_ts = now
         self._last_entropy_token = _target_token(path)
 
@@ -233,34 +289,18 @@ class Changes:
         recent_cnt = sum(1 for ts in self.recent.values() if 0 <= now - ts <= 10.0)
         slow_cnt = sum(1 for ts in self.slow.values() if 0 <= now - ts <= self.slow_window)
         entropy = self._last_entropy if 0.0 <= now - self._last_entropy_ts <= WRITER_WINDOW else 0.0
-        return _activity_scores(added, removed, crypto, recent_cnt, slow_cnt, entropy)
+        rate, shift = _activity_scores(added, removed, crypto, recent_cnt, slow_cnt, entropy)
+        if self._slow_drip.count(now) >= self._slow_drip.MIN_EVENTS:
+            return max(rate, 0.5), max(shift, 0.85)
+        return rate, shift
 
     def _shift_for_writer(self, sample, paired, ready, measure, now):
-        """Require content evidence in addition to the name or write count.
-
-        A group of new exports may be compressed or encrypted by design.
-        For an in-place edit compare with an authenticated, pre-existing
-        clean copy. For side files require multiple deleted originals. A
-        move to another folder can be part of an ordinary archive job.
-        """
-        # Inspect at most two distinct outputs per interval. One compressed
-        # export among plain text saves is insufficient for a group signal.
+        """Require content evidence in addition to the name or write count."""
         if len(paired) >= 3 and now - self._last_pair_sample >= 1.5:
             self._last_pair_sample = now
             value = min(self._read_entropy(self._writer_index[key]) for key in (min(paired), max(paired)))
             return value if value > 0.72 else 0.0
-        if sample is None or self._last_entropy <= 0.72:
-            return 0.0
-        key, path = sample
-        if key not in ready or measure is None or path.suffix.lower() not in DOCUMENTS:
-            return 0.0
-        try:
-            before = measure(path, adaptive.entropy)
-        except (OSError, ValueError, RuntimeError):
-            return 0.0
-        if type(before) in (int, float) and 0 <= before <= self._last_entropy - 0.20:
-            return self._last_entropy
-        return 0.0
+        return evaluate_writer_shift(sample, self._last_profile, self._last_entropy, ready, measure, DOCUMENTS, adaptive.entropy)
 
     def writer_activity(self, now, since, targets, ready=(), measure=None):
         """Recount just the changes to paths previously seen open for writing.
@@ -400,13 +440,21 @@ def _startup_snapshot():
 
 
 class Startup:
-    def __init__(self, emit, submit, roots=STARTUP):
+    def __init__(self, emit, submit, roots=STARTUP, *, report_rule_ids=False):
         self.emit, self.submit, self.roots = emit, submit, roots
+        self._report_rule_ids = report_rule_ids
         self.developer = False
         self.previous = _startup_snapshot()
         self.checked = {}
         self.retry = set()
         self.last_change_at = -1e9
+
+    def _emit_startup_change(self, key, action, context):
+        msg = action + " a startup or login entry. Verify this was expected."
+        if self._report_rule_ids:
+            self.emit("change", key, msg, context=context, rule_id="startup.change")
+        else:
+            self.emit("change", key, msg, context=context)
 
     def _queue_regular(self, path, key, mode, unchanged, retry):
         """Retry rejected entries from the current walk without repeating the digest."""
@@ -467,18 +515,13 @@ class Startup:
                     self.last_change_at = time.monotonic()
                     action = "Removed" if key not in snapshot else "Added" if key not in self.previous else "Changed"
                     context = fingerprint(self.previous.get(key), snapshot.get(key))
-                    self.emit("change", key, action + " a startup or login entry. Verify this was expected.",
-                              context=context)
+                    self._emit_startup_change(key, action, context)
         if snapshot != self.previous:
             save("startup.json", snapshot)
         self.previous, self.checked, self.retry = snapshot, checked, retry
 
 
 TEMP_DIRS = ("/tmp/", "/var/tmp/", "/dev/shm/")
-# Well-known toolchain temp prefixes that are routine on Linux desktops.
-# Note: /tmp/.mount_* (AppImage) is verified via st_dev + /proc/self/mountinfo read-only FUSE check!
-_BENIGN_TEMP_PREFIXES = ("/tmp/go-build", "/tmp/pip-build-env-", "/tmp/pytest-of-")
-_BENIGN_TEMP_MAP_PREFIXES = ("/tmp/jna-", "/tmp/pip-build-env-", "/tmp/go-build")
 _RO_FUSE_MOUNT_CACHE = [0.0, ()]
 _TMP_STAT_DEV_CACHE = [None]
 _SPOOFED_TMP_MOUNT_ROOTS = set()
@@ -539,10 +582,51 @@ def _verified_ro_fuse_tmp_mount(path, *, allow_missing_synthetic=False):
     return any(path == mp or path.startswith(mp + "/") for mp in _RO_FUSE_MOUNT_CACHE[1])
 
 
-def _suspicious_temp(path, *, allow_missing_synthetic=False):
+def _proc_ancestry_exes(proc_base):
+    """Read bounded parent resolved /proc/<ppid>/exe chain (depth <= 8); never trust comm."""
+    if not proc_base:
+        return ()
+    exes, cur = [], proc_base
+    for _ in range(8):
+        try:
+            with open(cur + "/status", "rb") as fh:
+                ppid = 0
+                for line in fh.read(1024).splitlines():
+                    if line.startswith(b"PPid:"):
+                        val = line.split(None, 1)[1].strip()
+                        ppid = int(val) if val.isdigit() else 0
+                        break
+            if ppid <= 1:
+                break
+            cur = f"/proc/{ppid}"
+            exes.append(os.readlink(cur + "/exe"))
+        except (OSError, IndexError, ValueError):
+            break
+    return tuple(exes)
+
+
+def _verified_tmp_build(path, *, allow_missing_synthetic=False, mapping=False, proc_base=None):
+    """Gate /tmp build prefixes on canonical path, owner UID, and trusted parent exe."""
+    if not is_tmp_build_candidate(path, mapping=mapping):
+        return False
+    if ".." in path or os.path.normpath(path) != path:
+        return False
+    try:
+        owner_uid = os.stat(path).st_uid
+    except OSError:
+        return bool(allow_missing_synthetic)
+    if allow_missing_synthetic and proc_base is None:
+        return owner_uid in (os.getuid(), 0)
+    return is_verified_tmp_build_path(
+        path, owner_uid=owner_uid, expected_uid=os.getuid(),
+        parent_exes=_proc_ancestry_exes(proc_base), mapping=mapping,
+    )
+
+
+def _suspicious_temp(path, *, allow_missing_synthetic=False, proc_base=None):
     if not path.startswith(TEMP_DIRS):
         return False
-    if path.startswith(_BENIGN_TEMP_PREFIXES):
+    if _verified_tmp_build(path, allow_missing_synthetic=allow_missing_synthetic, proc_base=proc_base):
         return False
     if path.startswith("/tmp/.mount_"):
         return not _verified_ro_fuse_tmp_mount(path, allow_missing_synthetic=allow_missing_synthetic)
@@ -554,10 +638,10 @@ UPLOAD = (b"--data", b"--form", b"--upload-file", b"--post-file", b"--body-file"
           b"-F", b"-T", b"-d")
 
 
-def process_rules(exe, args, downloads, *, cwd=None, stdin_target=None, strict_mount=False):
+def process_rules(exe, args, downloads, *, cwd=None, stdin_target=None, strict_mount=False, proc_base=None):
     reasons = []
     path = exe.removesuffix(" (deleted)")
-    if _suspicious_temp(exe, allow_missing_synthetic=not strict_mount):
+    if _suspicious_temp(exe, allow_missing_synthetic=not strict_mount, proc_base=proc_base):
         reasons.append("Program running from a temporary directory")
     if path.startswith("/memfd:"):
         reasons.append("Program running from an anonymous memory file")
@@ -660,7 +744,7 @@ class ExecutableAreas:
                 self.anonymous |= len(fields) == 5
 
 
-def mapping_rules(data, exe, *, strict_mount=False):
+def mapping_rules(data, exe, *, strict_mount=False, proc_base=None):
     """Observe file-backed executable areas only. No process memory, argv or library path is logged."""
     areas = data if isinstance(data, ExecutableAreas) else ExecutableAreas(data)
     reasons = set()
@@ -668,7 +752,9 @@ def mapping_rules(data, exe, *, strict_mount=False):
         path = os.fsdecode(name)
         if not path.startswith("/") or path == exe or path.startswith("/memfd:"):
             continue
-        if path.startswith(TEMP_DIRS) and not path.startswith(_BENIGN_TEMP_MAP_PREFIXES):
+        if path.startswith(TEMP_DIRS) and not _verified_tmp_build(
+            path, allow_missing_synthetic=not strict_mount, mapping=True, proc_base=proc_base
+        ):
             if not (
                 path.startswith("/tmp/.mount_")
                 and _verified_ro_fuse_tmp_mount(path, allow_missing_synthetic=not strict_mount)
@@ -681,6 +767,7 @@ def mapping_rules(data, exe, *, strict_mount=False):
 
 TCP_LIMIT = 512 * 1024
 FD_LIMIT = 48
+FD_PRIORITY_SCAN_LIMIT = 256
 FD_ENUM_LIMIT = 1024
 CONTEXT_LIMIT = 256
 CONTEXT_SECONDS = 30
@@ -735,7 +822,7 @@ def tcp_snapshot(stats):
     uid = str(os.getuid()).encode("ascii")
     inodes = set()
     stats["tcp_checks"] += 1
-    for table in ("/proc/net/tcp", "/proc/net/tcp6"):
+    for table in ("/proc/net/tcp", "/proc/net/tcp6", "/proc/net/udp", "/proc/net/udp6"):
         try:
             with open(table, "rb") as f:
                 data = f.read(TCP_LIMIT + 1)
@@ -744,31 +831,33 @@ def tcp_snapshot(stats):
                 data = data[:TCP_LIMIT].rpartition(b"\n")[0]
             inodes.update(remote_tcp(data, uid))
         except OSError:
-            stats["tcp_partial"] += 1
+            if "tcp" in table:
+                stats["tcp_partial"] += 1
     return inodes
 
 
-def fd_observations(base, stats, sample=0, *, documents=None):
+def fd_observations(base, stats, sample=0, *, documents=None, priority_limit=0):
     """Read descriptor metadata only. Return ephemeral socket IDs and a credential flag."""
-    sockets = {}
-    credential = False
+    sockets, credential = {}, False
     with os.scandir(base + "/fd") as fds:
         entries = list(islice(fds, FD_ENUM_LIMIT))
     if len(entries) > FD_LIMIT:
         stats["fd_partial"] += 1
-        # Keep standard I/O in every sample. Rotate the remaining link budget
-        # by observation number so unrelated process churn cannot reset it.
         fixed = [fd for fd in entries if fd.name in ("0", "1")]
         rest = [fd for fd in entries if fd.name not in ("0", "1")]
-        count = FD_LIMIT - len(fixed)
-        first = sample * count % len(rest)
-        entries = fixed + [rest[(first + i) % len(rest)] for i in range(count)]
+        limit = max(FD_LIMIT, min(len(entries), priority_limit)) if priority_limit > FD_LIMIT else FD_LIMIT
+        count = limit - len(fixed)
+        first = (sample * count) % len(rest) if rest else 0
+        entries = fixed + [rest[(first + i) % len(rest)] for i in range(min(count, len(rest)))]
+        if len(entries) < limit:
+            stats["fd_read_errors"] = stats.get("fd_read_errors", 0) + 1
     home_prefix = str(HOME) + "/"
     for fd in entries:
         try:
             target = os.readlink(fd.path)
         except OSError:
             stats["fd_partial"] += 1
+            stats["fd_read_errors"] = stats.get("fd_read_errors", 0) + 1
             continue
         if target.startswith("socket:[") and target.endswith("]"):
             sockets[fd.path] = target[8:-1]
@@ -777,6 +866,9 @@ def fd_observations(base, stats, sample=0, *, documents=None):
         if documents is not None and target.startswith("/") and _document_target(target):
             documents.append((fd, target))
     return sockets, credential
+
+
+_ORIG_FD_OBS = fd_observations
 
 
 def _possible_writers(documents):
@@ -944,7 +1036,8 @@ def launch_evidence(base, identity, downloads):
             stdin_target = os.readlink(base + "/fd/0")
         except OSError:
             pass
-    reasons = process_rules(exe, args, downloads, cwd=cwd, stdin_target=stdin_target, strict_mount=True)
+    reasons = process_rules(exe, args, downloads, cwd=cwd, stdin_target=stdin_target,
+                            strict_mount=True, proc_base=base)
     if reasons:
         context = process_context(base, exe, args)
         if process_identity(base, pid) == identity and os.stat(base).st_uid == os.getuid():
@@ -989,20 +1082,18 @@ _PERSIST_BASENAMES = frozenset({
     "ld.so.preload", "rc.local",
 })
 _PERSIST_SUBPATHS = (
-    "/.config/autostart/",
-    "/.config/systemd/user/",
-    "/.local/share/applications/",
-    "/.cursor/mcp.json",
-    "/.config/Code/User/mcp.json",
-    "/.claude/settings.json",
-    "/.codex/config.toml",
-    "/.gemini/settings.json",
-    "/etc/cron",
-    "/etc/systemd/",
-    "/etc/profile.d/",
-    "/etc/xdg/autostart/",
-    "/var/spool/cron/",
+    "/.config/autostart/", "/.config/systemd/user/", "/.local/share/applications/",
+    "/.cursor/mcp.json", "/.cursor/rules/", "/.config/Cursor/User/settings.json",
+    "/.config/Code/User/mcp.json", "/.claude/settings.json", "/.claude/hooks/",
+    "/.claude/CLAUDE.md", "/.codex/config.toml", "/.gemini/settings.json",
+    "/.config/git/config", "/.ssh/config", "/.bashrc.d/",
+    "/etc/cron", "/etc/systemd/", "/etc/profile.d/", "/etc/xdg/autostart/", "/var/spool/cron/",
 )
+_SYSTEM_BIN_ROOTS = ("/usr/", "/bin/", "/sbin/", "/lib/", "/lib64/", "/opt/")
+
+
+def _user_writable_elf(exe):
+    return bool(exe and exe.startswith("/") and not exe.startswith(_SYSTEM_BIN_ROOTS) and not exe.startswith("/memfd:"))
 
 
 def _is_persistence_target(path_str):
@@ -1011,6 +1102,8 @@ def _is_persistence_target(path_str):
         return False
     base = os.path.basename(path_str)
     if base in _PERSIST_BASENAMES or base.endswith(".pth"):
+        return True
+    if base == "user.js" and "/.mozilla/firefox/" in path_str:
         return True
     return any(marker in path_str for marker in _PERSIST_SUBPATHS)
 
@@ -1259,7 +1352,7 @@ class Processes:
             chunk = chunk[:MAP_LIMIT].rpartition(b"\n")[0]
         self.stats["inspected"] += 1
         areas = ExecutableAreas(chunk)
-        hits = mapping_rules(areas, identity[2], strict_mount=True)
+        hits = mapping_rules(areas, identity[2], strict_mount=True, proc_base=base)
         try:
             self.dynamic(identity, areas, hits, partial)
         except (IndexError, OSError, ValueError):
@@ -1297,12 +1390,16 @@ class Processes:
     def _sample_descriptors(self, base, sample):
         """Retain temporary links only while another observation may need a veto."""
         gaps = self.stats["fd_partial"]
+        errs = self.stats.get("fd_read_errors", 0)
         documents = []
-        if self._writer_claims or self._completed_writes:
-            fds, credential = fd_observations(base, self.stats, sample, documents=documents)
+        kw = {"documents": documents} if (self._writer_claims or self._completed_writes) else {}
+        if fd_observations is _ORIG_FD_OBS:
+            fds, credential = fd_observations(base, self.stats, sample, priority_limit=FD_PRIORITY_SCAN_LIMIT, **kw)
+            fd_hard_err = self.stats.get("fd_read_errors", 0) != errs
         else:
-            fds, credential = fd_observations(base, self.stats, sample)
-        return fds, credential, self.stats["fd_partial"] != gaps, documents
+            fds, credential = fd_observations(base, self.stats, sample, **kw)
+            fd_hard_err = self.stats["fd_partial"] != gaps
+        return fds, credential, self.stats["fd_partial"] != gaps, fd_hard_err, documents
 
     def _veto_overlaps(self, documents, identity, partial):
         # Even a healthy peer can close the file before its next FD check.
@@ -1330,7 +1427,8 @@ class Processes:
                 self.stats["unavailable"] += 1
                 partial = True
         prev = self.previous_io.get(identity, Previous(read, written, None, False, 0))
-        fds, credential, fd_gap, documents = self._sample_descriptors(base, prev.sample)
+        fds, credential, fd_gap, fd_hard_err, documents = self._sample_descriptors(base, prev.sample)
+        hard_partial = partial | fd_hard_err
         partial |= fd_gap
         sockets = len(fds)
         suspicious = (bool(hits) or volatile or downloaded
@@ -1340,13 +1438,14 @@ class Processes:
         interpreted = interpreter(exe)
         piped = interpreted and _piped_stdin(base)
         connected = shared = False
-        credential = credential and (suspicious or flagged or interpreted)
+        credential = credential and (suspicious or flagged or interpreted or _user_writable_elf(exe))
         if sockets and (suspicious or flagged or credential or piped or identity in self.pending or (stdio and interpreted)):
             if self.tcp is None:
                 tcp_gaps = self.stats["tcp_partial"]
                 self.tcp = tcp_snapshot(self.stats)
                 self.tcp_incomplete = self.stats["tcp_partial"] != tcp_gaps
             partial |= self.tcp_incomplete
+            hard_partial |= self.tcp_incomplete
             shared = stdio and interpreted and remote_stdio(base, fds, self.tcp)
             connected = shared or still_connected(fds, self.tcp)
         with open(base+"/stat","rb") as f:
@@ -1392,7 +1491,7 @@ class Processes:
                 "New writable executable mapping and unusual executable origin",
                 "process.mapping_origin", identity=identity,
             )
-        if (self.baseline is None and self.immune_observer is None) or partial:
+        if (self.baseline is None and self.immune_observer is None) or hard_partial:
             return
         if not status[17].isdigit() or not 0 < int(status[17]) < 2**31:
             self.stats["unavailable"] += 1
@@ -1408,7 +1507,7 @@ class Processes:
                   float(bool(hits)), adaptive.scale(read-prev.read), adaptive.scale(written-prev.written),
                   adaptive.scale(sockets,6), adaptive.scale(int(status[17]),8),
                   float(prev.code is not None and areas.count > prev.code)]
-        clean = not (hits or volatile or downloaded or flagged or connection
+        clean = not (partial or hits or volatile or downloaded or flagged or connection
                      or identity in self.pending or vector[2] or wx or vector[5] or vector[11] or piped)
         if self.baseline is not None and self.baseline.score("process", identity, vector, clean, self.sensitivity):
             self._emit_process_review(base, exe, pid, adaptive.LIVE, "adaptive.process", identity=identity)
@@ -1427,6 +1526,7 @@ class Processes:
                 clean and not credential,
                 credential,
                 written - prev.written,
+                fd_gap,
             )
 
     def missing_observation(self, identity):
@@ -1525,7 +1625,7 @@ class Processes:
                 chunk = chunk[:MAP_LIMIT].rpartition(b"\n")[0]
             self.stats["inspected"] += 1
             areas = ExecutableAreas(chunk)
-            hits = mapping_rules(areas, exe, strict_mount=True)
+            hits = mapping_rules(areas, exe, strict_mount=True, proc_base=base)
             try:
                 self.dynamic(identity, areas, hits, partial)
             except (IndexError,OSError,ValueError):
@@ -1720,7 +1820,8 @@ class Processes:
             if not mem_delta:
                 return
         if obs is not None:
-            vec12, dt_sec, clean, credential, write_bytes = obs
+            vec12, dt_sec, clean, credential, write_bytes = obs[:5]
+            obs_fd_gap = obs[5] if len(obs) > 5 else False
         else:
             downloaded = any(Path(exe).is_relative_to(d) for d in self.downloads)
             volatile = _suspicious_temp(exe, allow_missing_synthetic=True) or exe.startswith("/memfd:")
@@ -1733,7 +1834,7 @@ class Processes:
             prev_ts = self.last_immune_ts.get(identity)
             dt_sec = 3.0 if prev_ts is None else max(0.05, min(600.0, now_boot - prev_ts))
             self.last_immune_ts[identity] = now_boot
-            clean, credential, write_bytes = False, False, 0
+            clean, credential, write_bytes, obs_fd_gap = False, False, 0, False
 
         rename_rate = entropy_shift = 0.0
         attributed_pid = None
@@ -1749,9 +1850,12 @@ class Processes:
 
         pid_int = int(pid) if pid.isdigit() else -1
         burst = rename_rate > 0.0 or entropy_shift > 0.0
-        protected, complete, ren_ch, ent_ch, persist_ch = self._file_signals(
-            identity, base, dt_sec if obs is not None else None, write_bytes > 0, burst
-        )
+        if obs_fd_gap:
+            protected, complete, ren_ch, ent_ch, persist_ch = (), False, 0.0, 0.0, 0.0
+        else:
+            protected, complete, ren_ch, ent_ch, persist_ch = self._file_signals(
+                identity, base, dt_sec if obs is not None else None, write_bytes > 0, burst
+            )
         cred_ch = 0.80 if credential else 0.0
         if _matches_trap(identity, attributed_pid):
             cred_ch = max(cred_ch, 0.90)

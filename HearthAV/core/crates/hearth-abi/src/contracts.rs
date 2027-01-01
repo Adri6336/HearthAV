@@ -247,6 +247,31 @@ const _: () = assert!(core::mem::offset_of!(ProcLineage, zone) == 60);
 const _: () = assert!(core::mem::offset_of!(ProcLineage, flags) == 64);
 const _: () = assert!(core::mem::offset_of!(ProcLineage, reserved) == 68);
 
+/// Non-evictable per-task lineage, taint, and quarantine state stored in task_taint_storage.
+///
+/// C type: `struct task_taint` (24 bytes, align 8).
+/// Source header: `HearthAV/core/bpf/include/hearth_abi.h`.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TaskTaint {
+    /// Field `root` at byte offset `0` (`8` bytes).
+    pub root: u64,
+    /// Field `uid` at byte offset `8` (`4` bytes).
+    pub uid: u32,
+    /// Field `zone` at byte offset `12` (`4` bytes).
+    pub zone: u32,
+    /// Field `flags` at byte offset `16` (`4` bytes).
+    pub flags: u32,
+    /// Field `quarantined` at byte offset `20` (`4` bytes).
+    pub quarantined: u32,
+}
+const _: () = assert!(core::mem::size_of::<TaskTaint>() == 24);
+const _: () = assert!(core::mem::offset_of!(TaskTaint, root) == 0);
+const _: () = assert!(core::mem::offset_of!(TaskTaint, uid) == 8);
+const _: () = assert!(core::mem::offset_of!(TaskTaint, zone) == 12);
+const _: () = assert!(core::mem::offset_of!(TaskTaint, flags) == 16);
+const _: () = assert!(core::mem::offset_of!(TaskTaint, quarantined) == 20);
+
 /// Zone-scoped DNS allowlist lookup key.
 ///
 /// C type: `struct dns_key` (24 bytes, align 4).
@@ -928,6 +953,7 @@ mod tests {
         assert_eq!(core::mem::size_of::<Frame>(), 128);
         assert_eq!(core::mem::size_of::<Settings>(), 120);
         assert_eq!(core::mem::size_of::<ProcLineage>(), 72);
+        assert_eq!(core::mem::size_of::<TaskTaint>(), 24);
         assert_eq!(core::mem::size_of::<DnsKey>(), 24);
         assert_eq!(core::mem::size_of::<BtrfsLayout>(), 16);
         assert_eq!(core::mem::size_of::<WakeState>(), 8);

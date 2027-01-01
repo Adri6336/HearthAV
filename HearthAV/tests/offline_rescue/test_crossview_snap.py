@@ -654,6 +654,29 @@ class TestGuardOfflineScanRecommendation(unittest.TestCase):
         self.assertIn("firmware_state_changed", p1["last_critical"]["reasons"])
         self.assertTrue(p1["offline_scan_recommended"])
 
+    def test_w1a_snapshot_rejects_disallowed_sig_algs_with_or_without_key(self) -> None:
+        base = {
+            "schema": snap.SNAPSHOT_SCHEMA,
+            "snap_seq": 1,
+            "prev_snap_sha256": "0" * 64,
+            "utc_epoch_ns": 1_700_000_500_000_000_000,
+            "quiesced": True,
+            "live_claims": {"efi_secure_boot": 1},
+            "tier_a_inventory": [],
+        }
+        for bad_alg in ("NONE", "ED25519", ""):
+            doc = dict(base, sig_alg=bad_alg, signature={"alg": bad_alg, "sig_hex": "aa" * 32})
+            for vk in (None, b"k" * 32):
+                with self.subTest(alg=bad_alg, has_key=vk is not None):
+                    res = snap.verify_live_snapshot(doc, verify_key=vk)
+                    self.assertFalse(res["valid"])
+                    self.assertIsNone(res["snapshot"])
+                    self.assertTrue(
+                        any(f["code"] == "CV_SNAPSHOT_SIG_INVALID" and f["severity"] == "CRITICAL_COMPROMISE"
+                            for f in res["findings"]),
+                        res["findings"],
+                    )
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

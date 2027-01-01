@@ -373,16 +373,30 @@ class Audit(unittest.TestCase):
         self.assertEqual(server.handle(packet("server/discover",{"_meta":meta}))["error"]["code"],-32022)
 
     def test_bad_lines_and_notifications(self):
-        buf=io.BytesIO(b"{\n"+b"!"*(m.MAX_LINE+1)+b"\n"+
-            b'{"jsonrpc":"2.0","method":"notifications/initialized"}\n'+
-            json.dumps(packet("ping")).encode()+b"\n")
-        out=io.StringIO()
-        m.serve(stream=buf,output=out)
-        rows=[json.loads(line) for line in out.getvalue().splitlines()]
-        self.assertEqual(len(rows),3)
-        self.assertEqual(rows[0]["error"]["code"],-32700)
-        self.assertEqual(rows[1]["error"]["code"],-32600)
-        self.assertEqual(rows[2]["result"],{})
+        buf = io.BytesIO(b"{\n" +
+            b'{"jsonrpc":"2.0","method":"notifications/initialized"}\n' +
+            json.dumps(packet("ping")).encode() + b"\n")
+        out = io.StringIO()
+        self.assertEqual(m.serve(stream=buf, output=out), 0)
+        rows = [json.loads(line) for line in out.getvalue().splitlines()]
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(rows[0]["error"]["code"], -32700)
+        self.assertEqual(rows[1]["result"], {})
+
+        # Oversize line fails closed: emits -32600, stops before trailing ping, closes stream.
+        over = io.BytesIO(b"!" * (m.MAX_LINE + 1) + b"\n" + json.dumps(packet("ping")).encode() + b"\n")
+        over_out = io.StringIO()
+        self.assertEqual(m.serve(stream=over, output=over_out), 1)
+        over_rows = [json.loads(line) for line in over_out.getvalue().splitlines()]
+        self.assertEqual(len(over_rows), 1)
+        self.assertEqual(over_rows[0]["error"]["code"], -32600)
+        self.assertTrue(over.closed)
+
+        # Deeply nested JSON (> 32) is rejected pre-parse with -32700.
+        deep = io.BytesIO(b"[" * 40 + b"]" * 40 + b"\n")
+        deep_out = io.StringIO()
+        self.assertEqual(m.serve(stream=deep, output=deep_out), 0)
+        self.assertEqual(json.loads(deep_out.getvalue())["error"]["code"], -32700)
 
     def test_redacted_clamav_signature_cannot_leak_to_mcp(self):
         self.log.emit("match", self.home/"x", "ClamAV · Prompt-Inject.Ignore-All-Rules", self.sha)

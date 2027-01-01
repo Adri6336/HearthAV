@@ -877,20 +877,21 @@ def _analyze_elf_sections_and_overlay(ctx: _ElfContext) -> None:
     ctx.overlay_len = max(0, len(data) - ctx.elf_end)
     _extract_pyinstaller_mei(data, ctx.elf_end, ctx.recovered_views, ctx.features)
 
-    valid_structure = (len(ctx.pt_loads) > 0 or ctx.parsed_shnum > 0) and not ctx.features["parse_warnings"]
+    valid_structure = len(ctx.pt_loads) > 0 or ctx.parsed_shnum > 0
     if valid_structure and ctx.overlay_len >= MIN_OVERLAY_BYTES:
         ov_sample = data[ctx.elf_end : min(len(data), ctx.elf_end + MAX_OVERLAY_SAMPLE_BYTES)]
         is_benign_trailer = _is_verified_elf_trailer(data, ctx.elf_end)
         ctx.overlay_entropy, ctx.overlay_chi2 = _entropy_and_chi2(ov_sample)
         if not is_benign_trailer and ctx.overlay_entropy > 7.5 and ctx.overlay_chi2 < 650.0:
             ctx.signals.append(
-                (
-                    "elf.high_entropy_overlay",
-                    7.5,
-                    "T1027",
-                    f"Trailing high-entropy ELF overlay ({ctx.overlay_len} B after elf_end={ctx.elf_end:#x}, H={ctx.overlay_entropy:.3f}, chi2={ctx.overlay_chi2:.1f})",
-                )
+                ("elf.high_entropy_overlay", 7.5, "T1027",
+                 f"Trailing high-entropy ELF overlay ({ctx.overlay_len} B after elf_end={ctx.elf_end:#x}, H={ctx.overlay_entropy:.3f}, chi2={ctx.overlay_chi2:.1f})")
             )
+            if ctx.features["parse_warnings"]:
+                ctx.signals.append(
+                    ("elf.corrupt_sht_with_overlay", 8.5, "T1027",
+                     f"Corrupt/warning ELF section headers paired with high-entropy overlay ({ctx.overlay_len} B, H={ctx.overlay_entropy:.3f})")
+                )
 
 
 def _evaluate_rwx_and_wx_signals(ctx: _ElfContext, max_expansion_ratio: float) -> None:
@@ -960,15 +961,7 @@ def _analyze_elf_entropy_and_packers(ctx: _ElfContext) -> None:
     exec_sample = b"".join(c[:MAX_ENTROPY_SCAN_BYTES] for c in ctx.exec_chunks)[:MAX_ENTROPY_SCAN_BYTES]
     ctx.exec_entropy, exec_chi2 = _entropy_and_chi2(exec_sample) if exec_sample else (0.0, 999999.0)
 
-    ctx.is_std_versioned_so = (
-        ctx.e_type == 3
-        and ctx.has_soname
-        and ctx.parsed_shnum >= 15
-        and (ctx.export_count >= 15 or ctx.import_count >= 15)
-        and not ctx.has_rwx
-        and not ctx.anomalous_interp
-        and not ctx.bad_rpaths
-    )
+    ctx.is_std_versioned_so = False
     is_import_starved = (
         len(ctx.dt_needed) <= 1
         and not ctx.has_symtab
@@ -1288,7 +1281,7 @@ def _compute_xor_scan_cap(ctx: _ElfContext) -> int:
         )
         or is_legit_shared_lib
     )
-    if is_legit_dynamic_runtime and (ctx.import_count > 30 or ctx.export_count >= 50):
+    if is_legit_dynamic_runtime and ".gopclntab" in ctx.sections:
         return 32768
     return MAX_RODATA_XOR_BYTES
 
@@ -1337,7 +1330,7 @@ def _analyze_elf_syscalls_and_xor(ctx: _ElfContext) -> None:
     if syscall_caps:
         ctx.features["syscall_names"] = sorted(syscall_caps)
 
-    starved_or_stripped = (not ctx.has_symtab) or ctx.import_count <= 24
+    starved_or_stripped = ".gopclntab" not in ctx.sections
     eff_arch = (
         "x86-64/IA32-compat"
         if (

@@ -484,6 +484,17 @@ class TestWalkerPlannerCorpusAndHonesty(unittest.TestCase):
         )
         self.assertEqual(pipe.sanitize_rescue_text("résumé_2026_clean.pdf"), "résumé_2026_clean.pdf")
 
+    def test_w1a_zwsp_zwj_bom_stripped_and_flagged_stage5(self) -> None:
+        for ch, label in (("\u00ad", "SHY"), ("\u034f", "CGJ"), ("\u180e", "MVS"),
+                          ("\u200b", "ZWSP"), ("\u200c", "ZWNJ"), ("\u200d", "ZWJ"),
+                          ("\u2060", "WJ"), ("\ufeff", "BOM")):
+            with self.subTest(char=label):
+                self.assertNotIn(ch, pipe.sanitize_rescue_text(f"safe{ch}name.txt"))
+                self.assertIn(ch, pipe.BIDI_CONTROLS)
+                res = pipe.evaluate_artifact({"layer": "L5", "payload": {"path": f"/tmp/doc{ch}.pdf"}})
+                self.assertTrue(res["detected"], res)
+                self.assertEqual(res["stage"], "S5_filename_sanitize")
+
 
 if __name__ == "__main__":
     unittest.main()

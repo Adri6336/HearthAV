@@ -38,13 +38,14 @@ from typing import Any, Callable
 from hearth_mesh_rules import (
     CALIBRATOR_MAX, CALIBRATOR_MAX_SLOTS, CALIBRATOR_MIN, CAUSE_RING_SLOTS,
     CHECKPOINT_MAGIC, CHECKPOINT_MAX_BYTES, CHECKPOINT_VERSION,
+    CONFUSED_DEPUTY_ROLES,
     CUE_DECEPTION_ARM_LURE, CUE_DEEP_PROBE, CUE_FREEZE_LEARNERS,
     CUE_IMMUNE_PRE_SHADOW, CUE_MEM_INSPECT, CUE_PROBE_SCAN,
     CUE_WALL_EGRESS_HOLD, CUE_WALL_EGRESS_SCRUTINY, CUE_WALL_WATCH_IOC,
     MAX_CLUSTER_COLD, MAX_CLUSTER_CONTRIB_PER_PID, MAX_CLUSTER_HOT, MAX_CLUSTER_RECORDS, MAX_PLANE_E,
     ORTHOGONAL_PLANES, PLANE_DECEPTION, PLANE_IMMUNE, PLANE_INTEGRITY,
     PLANE_INTENT, PLANE_KERNEL, PLANE_MEMORY, PLANE_STATIC,
-    TAC_CREDENTIAL, TAC_DEFENSE_EVASION, TAC_EXECUTION, TAC_IMPACT,
+    TAC_CREDENTIAL, TAC_DEFENSE_EVASION, TAC_EXECUTION, TAC_EXFIL_C2, TAC_IMPACT,
     TAC_INITIAL_ACCESS, TAC_PERSISTENCE, TAC_PRIV_ESC, VALID_TACTICS,
     CueCommand, MeshObservation, MeshVerdict, detect_mesh_power_profile,
     execute_deep_probe_cue, mesh_boottime_ns, read_power_telemetry,
@@ -578,6 +579,70 @@ def handle_deep_probe_result(
     return res
 
 
+_EXACT_ALERT_SPECS: dict[str, tuple[str, str, float, str]] = {
+    "process.remote_credentials": (PLANE_KERNEL, TAC_CREDENTIAL, 5.2, "cred"),
+    "process.credential_then_tcp": (PLANE_KERNEL, TAC_EXFIL_C2, 5.2, "cred"),
+    "adaptive.process": (PLANE_MEMORY, TAC_DEFENSE_EVASION, 3.8, "mem"),
+    "adaptive.file": (PLANE_STATIC, TAC_EXECUTION, 3.2, "static"),
+    "startup.change": (PLANE_KERNEL, TAC_PERSISTENCE, 4.0, "persist"),
+    "browser.extension": (PLANE_STATIC, TAC_PERSISTENCE, 3.8, "persist"),
+    "scan.match": (PLANE_STATIC, TAC_EXECUTION, 5.4, "static"),
+}
+_CHANGE_ALERT_RULES: frozenset[str] = frozenset({"startup.change", "browser.extension"})
+
+
+def _is_kernel_out_of_envelope(role: str, tactic: str) -> bool:
+    return role in CONFUSED_DEPUTY_ROLES and tactic in (TAC_CREDENTIAL, TAC_PERSISTENCE)
+
+
+def _make_extra_alert_obs(
+    rule_id: str, now: int, pid: int, start_ns: int, lineage_id: int, role: str, bucket_s: int,
+) -> MeshObservation | None:
+    if rule_id.startswith("immune."):
+        is_refresh = "refresh" in rule_id
+        ev = 1.6 if is_refresh else (
+            5.8 if ("frozen" in rule_id or "persist" in rule_id or "stasis" in rule_id) else 4.0
+        )
+        return MeshObservation(
+            ts_ns=now,
+            plane=PLANE_IMMUNE,
+            tactic=TAC_PERSISTENCE if "persist" in rule_id else TAC_IMPACT,
+            e_value=ev,
+            pid=pid,
+            start_ns=start_ns,
+            lineage_id=lineage_id,
+            benign_role=role,
+            cause_key=keyed_token_u64("imm", f"{rule_id}:{pid}:{bucket_s}"),
+        )
+    spec = _EXACT_ALERT_SPECS.get(rule_id)
+    if spec is not None:
+        plane, tactic, ev, ns = spec
+    elif rule_id.startswith("document."):
+        ev = 3.6 if rule_id == "document.bulk_change" else 4.8
+        plane, tactic, ns = PLANE_KERNEL, TAC_IMPACT, "doc"
+    else:
+        return None
+    is_browser_self_ext = (rule_id == "browser.extension" and role == "browser")
+    out_of_env = (not is_browser_self_ext) and (
+        (rule_id == "browser.extension")
+        or (role in CONFUSED_DEPUTY_ROLES and (
+            tactic == TAC_CREDENTIAL or (tactic == TAC_PERSISTENCE and rule_id in _CHANGE_ALERT_RULES)
+        ))
+    )
+    return MeshObservation(
+        ts_ns=now,
+        plane=plane,
+        tactic=tactic,
+        e_value=ev,
+        pid=pid,
+        start_ns=start_ns,
+        lineage_id=lineage_id,
+        benign_role=role,
+        out_of_envelope=out_of_env,
+        cause_key=keyed_token_u64(ns, f"{rule_id}:{pid}:{bucket_s}"),
+    )
+
+
 def observation_from_alert(
     rule_id: str,
     reason: str,
@@ -620,6 +685,8 @@ def observation_from_alert(
     now = mesh_boottime_ns() if ts_ns is None else int(ts_ns)
     bucket_s = now // 1_000_000_000
 
+    if rule_id in _EXACT_ALERT_SPECS:
+        return _make_extra_alert_obs(rule_id, now, pid, start_ns, lineage_id, role, bucket_s)
     if rule_id in ("coverage.telemetry_loss", "coverage.audit_loss", "coverage.cross_view"):
         return MeshObservation(
             ts_ns=now,
@@ -739,6 +806,7 @@ def observation_from_alert(
             start_ns=start_ns,
             lineage_id=lineage_id,
             benign_role=role,
+            out_of_envelope=_is_kernel_out_of_envelope(role, tac),
             cause_key=keyed_token_u64("kern", f"{rule_id}:{pid}:{bucket_s}"),
         )
     if rule_id.startswith(("process.", "mem.")):
@@ -754,23 +822,7 @@ def observation_from_alert(
             benign_role=role,
             cause_key=keyed_token_u64("mem", f"{rule_id}:{pid}:{bucket_s}"),
         )
-    if rule_id.startswith("immune."):
-        is_refresh = "refresh" in rule_id
-        ev = 1.6 if is_refresh else (
-            5.8 if ("frozen" in rule_id or "persist" in rule_id or "stasis" in rule_id) else 4.0
-        )
-        return MeshObservation(
-            ts_ns=now,
-            plane=PLANE_IMMUNE,
-            tactic=TAC_PERSISTENCE if "persist" in rule_id else TAC_IMPACT,
-            e_value=ev,
-            pid=pid,
-            start_ns=start_ns,
-            lineage_id=lineage_id,
-            benign_role=role,
-            cause_key=keyed_token_u64("imm", f"{rule_id}:{pid}:{bucket_s}"),
-        )
-    return None
+    return _make_extra_alert_obs(rule_id, now, pid, start_ns, lineage_id, role, bucket_s)
 
 
 def sync_learning_state(mesh: Any, paused: bool) -> bool:
@@ -1093,6 +1145,7 @@ def dispatch_mesh_immune_response(
     *,
     probe: _ProbeIdentity | None = None,
     observed_process: _ObservedProcess | None = None,
+    tainted_paths: tuple[Path, ...] = (),
 ) -> bool:
     """Keep R3 at reversible stasis. R4 permits healing and R5 requires offline review."""
     if verdict is None or obs is None or verdict.response_level not in (3, 4):
@@ -1126,7 +1179,7 @@ def dispatch_mesh_immune_response(
             expected_start_ticks=start,
             score=0.96 if heal else 0.88,
             corroborated=heal,
-            tainted_paths=(),
+            tainted_paths=tuple(tainted_paths),
             detector_sources=(verdict.rule_id,),
             canary_tripped=bool(heal and obs.plane == PLANE_DECEPTION and obs.verified_trap),
         )
@@ -1275,7 +1328,10 @@ def dispatch_monitor_signal(
         raw_rule = context.get("rule_id")
         if isinstance(raw_rule, str) and raw_rule:
             rule_id = raw_rule
-    if mesh is None or not rule_id or level not in ("review", "match", "error"):
+    if mesh is None or not rule_id or (
+        level not in ("review", "match", "error")
+        and not (level == "change" and rule_id in _CHANGE_ALERT_RULES)
+    ):
         return None
     trusted_pid, start_ticks, exe_str, reason = _alert_actor(
         monitor, rule_id, subject, reason, context, observed_process,
@@ -1301,7 +1357,12 @@ def dispatch_monitor_signal(
     if should_freeze and hasattr(monitor, "lost_evidence"):
         monitor.lost_evidence()
     if allow_response and verdict.response_level >= 3:
-        dispatch_mesh_immune_response(monitor, verdict, obs, observed_process=observed_process)
+        tainted: tuple[Path, ...] = ()
+        if obs.tactic == TAC_PERSISTENCE and isinstance(subject, (str, Path)):
+            sp = Path(os.path.realpath(str(subject)))
+            if sp.is_absolute() and ".." not in sp.parts:
+                tainted = (sp,)
+        dispatch_mesh_immune_response(monitor, verdict, obs, observed_process=observed_process, tainted_paths=tainted)
     if verdict.cues and (observed_process is not None or obs.plane == PLANE_DECEPTION):
         if not _current_target(monitor, obs, None, observed_process):
             return verdict

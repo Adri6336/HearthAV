@@ -111,10 +111,34 @@ _CTRL_RE = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 _MULTI_SPACE_RE = re.compile(r" {2,}")
 _AMP_UNESCAPED_RE = re.compile(r"&(?!(?:amp|lt|gt);)")
 
+_SAFE_PICKLE_EXACT: frozenset[str] = frozenset({
+    "torch._utils._rebuild_tensor", "torch._utils._rebuild_tensor_v2",
+    "torch._utils._rebuild_tensor_v3", "torch._utils._rebuild_device_tensor_from_numpy",
+    "torch._utils._rebuild_parameter", "torch._utils._rebuild_parameter_with_state",
+    "torch._utils._rebuild_qtensor", "torch._utils._rebuild_sparse_tensor",
+    "torch._utils._rebuild_sparse_csr_tensor", "torch._utils._rebuild_nested_tensor",
+    "torch._utils._rebuild_from_type_v2",
+    "torch.FloatStorage", "torch.LongStorage", "torch.ByteStorage",
+    "torch.HalfStorage", "torch.BFloat16Storage", "torch.IntStorage",
+    "collections.OrderedDict",
+    "builtins.set", "builtins.frozenset", "builtins.slice", "builtins.complex",
+    "builtins.bytes", "builtins.bytearray", "builtins.range",
+    "numpy.core.multiarray._reconstruct", "numpy._core.multiarray._reconstruct",
+    "numpy.ndarray", "numpy.dtype",
+    "_codecs.encode",
+})
+
+
+def _is_safe_pickle_qualname(qual: str) -> bool:
+    """Exact strict safe-global allowlist for Pickle/PyTorch ML serialization."""
+    return qual.replace(" ", ".") in _SAFE_PICKLE_EXACT
+
+
 _DANGEROUS_PICKLE_MODULES: frozenset[str] = frozenset({
     "os", "posix", "nt", "subprocess", "builtins", "__builtin__", "importlib",
     "socket", "pty", "shutil", "ctypes", "urllib", "requests", "commands",
     "popen2", "sys", "signal", "code", "runpy", "webbrowser", "http",
+    "timeit", "pydoc", "pdb", "asyncio", "logging",
 })
 _DANGEROUS_PICKLE_ATTRS: frozenset[str] = frozenset({
     "system", "popen", "exec", "eval", "compile", "__import__", "execv", "execl",
@@ -122,10 +146,14 @@ _DANGEROUS_PICKLE_ATTRS: frozenset[str] = frozenset({
     "setattr", "getattr", "delattr", "import_module", "urlopen", "urlretrieve",
     "register_forward_hook", "register_backward_hook", "register_full_backward_hook",
     "register_forward_pre_hook", "register_module_forward_hook",
+    "timeit", "pipepager", "locate", "runeval", "dictConfig", "load",
+    "create_subprocess_shell",
 })
 _SLEEPY_PICKLE_TOKENS: frozenset[str] = frozenset({
     "setattr", "getattr", "delattr", "attrgetter", "methodcaller", "import_module",
     "__globals__", "__builtins__", "__subclasses__", "__setstate__",
+    "__reduce__", "__reduce_ex__", "__getattr__", "__getattribute__",
+    "__setitem__", "__setattr__", "__dict__", "__del__", "__delattr__", "__init_subclass__",
     "register_forward_hook", "register_backward_hook", "register_full_backward_hook",
     "register_forward_pre_hook",
 })
@@ -133,14 +161,29 @@ _SAFE_SAFETENSORS_DTYPES: frozenset[str] = frozenset({
     "BOOL", "U8", "I8", "I16", "U16", "F16", "BF16", "I32", "U32", "F32", "F64",
     "I64", "U64", "F8_E4M3", "F8_E5M2", "F8_E8M0", "C64",
 })
+import unicodedata
+
 _JINJA_SSTI_RE = re.compile(
-    r"(?:__class__|__mro__|__subclasses__|__globals__|__builtins__|__init__|"
-    r"cycler|lipsum|namespace|joiner|os\.popen|os\.system|subprocess|"
-    r"\beval\s*\(|\bexec\s*\(|\bimport\b|\|\s*attr\s*\(|request\.application|config\.items)",
+    r"(?:__class__|__mro__|__subclasses__|__globals__|__builtins__|__init__|__import__|"
+    r"(?:cycler|lipsum|namespace|joiner)(?:\.__init__|\.__globals__|\s*\|\s*attr)|"
+    r"os\.popen|os\.system|subprocess|dict\s*\|\s*list|"
+    r"\beval\s*\(|\bexec\s*\(|\bimport\b|\battr\s*\(|\|\s*(?:attr|map|select)\b|"
+    r"request\.application|config\.items)",
     re.IGNORECASE,
 )
+_JINJA_GADGET_IN_TMPL_RE = re.compile(r"\b(?:cycler|lipsum|namespace|joiner)\b", re.IGNORECASE)
+_JINJA_CONCAT_SPLIT_RE = re.compile(r"(['\"])\s*[~+]\s*\1")
+_JINJA_PIPE_WS_RE = re.compile(r"[ \t]*\|[ \t]*")
+_JINJA_SPLIT_FRAGMENTS: tuple[str, ...] = (
+    "__cl", "ass__", "__sub", "__glob", "__imp", "__built",
+    "ssalc", "lave", "cexe", "tropmi",
+    "class", "mro", "globals", "builtins", "subclasses",
+)
+_JINJA_OBF_OPS: tuple[str, ...] = ("~", "+", "|format", "|join", "|replace", "[::-1]", "dict|list")
 _HEX_ESC_RE = re.compile(r"\\x([0-9a-fA-F]{2})")
 _UNI_ESC_RE = re.compile(r"\\u([0-9a-fA-F]{4})")
+_UNI8_ESC_RE = re.compile(r"\\U([0-9a-fA-F]{8})")
+_OCT_ESC_RE = re.compile(r"\\([0-7]{1,3})")
 _PICKLE_PROTO0_GLOBAL_RE = re.compile(rb"(?:^|[\x00-\x1f(])(?:c|i)[A-Za-z_][A-Za-z0-9_.]*\n[A-Za-z_][A-Za-z0-9_.]*\n")
 GGUF_MAX_STR_ARRAY_ELEMS: int = 4_096
 GGUF_MAX_STR_ARRAY_BYTES: int = 4 * 1024 * 1024
@@ -985,18 +1028,17 @@ def classify_file_nature(
 # 4. Zero-Execution AI/ML Artifact Auditors
 # ---------------------------------------------------------------------------
 def _check_pickle_qualname(qual: str, findings: set[str]) -> bool:
-    """Flag dangerous globals or Sleepy-Pickle hook/attribute gadgets. Returns sleepy flag."""
+    """Enforce strict safe-global allowlist & Sleepy-Pickle hook detection. Returns sleepy flag."""
     norm = qual.replace(" ", ".")
     if "." in norm:
-        mod, attr = norm.rsplit(".", 1)
-        root_mod = mod.split(".", 1)[0]
+        _mod, attr = norm.rsplit(".", 1)
     else:
-        mod, attr, root_mod = "", norm, norm
+        attr = norm
     sleepy = False
     if attr in _SLEEPY_PICKLE_TOKENS or any(tok in norm for tok in ("__globals__", "__builtins__", "__subclasses__", "register_forward_hook", "register_backward_hook")):
         sleepy = True
         findings.add(f"pickle.sleepy_gadget:{norm[:80]}")
-    if root_mod in _DANGEROUS_PICKLE_MODULES or attr in _DANGEROUS_PICKLE_ATTRS:
+    if not _is_safe_pickle_qualname(norm):
         findings.add(f"pickle.dangerous_global:{norm[:80]}")
     return sleepy
 
@@ -1011,6 +1053,28 @@ def _stack_push(stack: list[Any], val: Any, findings: set[str] | None = None) ->
 
 def _stack_pop(stack: list[Any]) -> Any:
     return stack.pop() if stack else None
+
+
+def _check_pickle_call_sink(name: str, callee: Any, findings: set[str]) -> None:
+    """Flag non-allowlisted callable invocation for REDUCE/NEWOBJ/NEWOBJ_EX/OBJ."""
+    if isinstance(callee, str) and callee.startswith("<global:"):
+        unsafe_call = not _is_safe_pickle_qualname(callee[8:-1])
+    else:
+        unsafe_call = any(
+            f.startswith(("pickle.dangerous_global:", "pickle.sleepy_gadget:", "pickle.ext_ref:"))
+            for f in findings
+        )
+    if unsafe_call:
+        findings.add("ml.pickle.unsafe_callable_exec")
+        findings.add(f"pickle.call_sink:{name}")
+
+
+def _check_sleepy_token(arg: str, findings: set[str]) -> bool:
+    arg_check = _HEX_ESC_RE.sub(lambda m: _safe_chr(int(m.group(1), 16), m.group(0)), arg) if "\\x" in arg else arg
+    if arg in _SLEEPY_PICKLE_TOKENS or arg_check in _SLEEPY_PICKLE_TOKENS:
+        findings.add(f"pickle.sleepy_token:{arg_check}")
+        return True
+    return False
 
 
 def audit_pickle_bytes(data: bytes) -> dict[str, Any]:
@@ -1053,9 +1117,7 @@ def audit_pickle_bytes(data: bytes) -> dict[str, Any]:
             elif name in ("SHORT_BINUNICODE", "BINUNICODE", "BINUNICODE8", "UNICODE", "STRING", "BINSTRING", "SHORT_BINSTRING"):
                 if isinstance(arg, str):
                     _stack_push(stack, arg, findings)
-                    if arg in _SLEEPY_PICKLE_TOKENS:
-                        sleepy = True
-                        findings.add(f"pickle.sleepy_token:{arg}")
+                    sleepy = _check_sleepy_token(arg, findings) or sleepy
                 else:
                     _stack_push(stack, None, findings)
             elif name in ("BINBYTES", "SHORT_BINBYTES", "BINBYTES8", "BYTEARRAY8"):
@@ -1114,23 +1176,22 @@ def audit_pickle_bytes(data: bytes) -> dict[str, Any]:
                 globals_seen.append(qual)
                 if _check_pickle_qualname(qual, findings):
                     sleepy = True
+                if not _is_safe_pickle_qualname(qual):
+                    findings.add("ml.pickle.unsafe_callable_exec")
                 findings.add(f"pickle.inst_call:{qual[:80]}")
                 _stack_push(stack, f"<inst:{qual}>", findings)
             elif name in ("EXT1", "EXT2", "EXT4"):
                 findings.add(f"pickle.ext_ref:{name}:{arg}")
                 _stack_push(stack, f"<ext:{arg}>", findings)
             elif name == "OBJ":
-                _resolve_arg_to_mark()
-                if findings:
-                    findings.add("pickle.call_sink:OBJ")
+                items = _resolve_arg_to_mark()
+                _check_pickle_call_sink("OBJ", items[0] if items else None, findings)
                 _stack_push(stack, "<obj>", findings)
             elif name in ("REDUCE", "NEWOBJ", "NEWOBJ_EX"):
                 if name == "NEWOBJ_EX":
-                    _stack_pop(stack); _stack_pop(stack); _stack_pop(stack)
-                elif name in ("REDUCE", "NEWOBJ"):
-                    _stack_pop(stack); _stack_pop(stack)
-                if any(f.startswith(("pickle.dangerous_global:", "pickle.sleepy_gadget:")) for f in findings):
-                    findings.add(f"pickle.call_sink:{name}")
+                    _stack_pop(stack)
+                _stack_pop(stack)
+                _check_pickle_call_sink(name, _stack_pop(stack), findings)
                 _stack_push(stack, f"<res:{name}>", findings)
             elif name == "BUILD":
                 state = _stack_pop(stack)
@@ -1177,14 +1238,116 @@ def _looks_like_pickle_stream(head: bytes) -> bool:
     return bool(_PICKLE_PROTO0_GLOBAL_RE.search(sample)) or sample.startswith((b"(S'", b"(V", b"}q", b"]q"))
 
 
-def audit_pytorch_zip(data: bytes) -> dict[str, Any]:
-    """Pure zipfile inspection of pickle & disguised members without decompressing huge blobs."""
+def _find_valid_zip_eocd(data: bytes) -> tuple[int, int, int, int, int] | None:
+    """Walk backward over `PK\\x05\\x06` EOCD records validating `cd_off + cd_sz <= eocd_pos`."""
+    n = len(data)
+    if n < 22:
+        return None
+    eocd_lo = max(0, n - 65_557)
+    end = n
+    while end > eocd_lo:
+        idx = data.rfind(b"PK\x05\x06", eocd_lo, end)
+        if idx == -1 or idx + 22 > n:
+            break
+        total = min(struct.unpack_from("<H", data, idx + 10)[0], PYTORCH_MAX_MEMBERS)
+        cd_sz, cd_off, cmt_len = struct.unpack_from("<IIH", data, idx + 12)
+        if cd_sz > 0 and cd_off + cd_sz <= idx:
+            return idx, total, cd_sz, cd_off, cmt_len
+        end = idx
+    return None
+
+
+def _manual_scan_pytorch_cd(data: bytes, pk0: int, eocd_info: tuple[int, int, int, int, int]) -> tuple[list[str], list[str]]:
+    """Bounded manual Central Directory reader mirroring Rust `scan_pytorch_zip_pickle`."""
+    eocd, total, cd_sz, cd_off, _cmt = eocd_info
+    delta = min(max(0, eocd - (cd_off + cd_sz)), pk0)
+    pos = cd_off if data[cd_off : cd_off + 4] == b"PK\x01\x02" else cd_off + delta
+    cd_end = min(eocd, cd_off + cd_sz + delta)
     findings: list[str] = []
     pkl_members: list[str] = []
+    count = 0
+    while pos + 46 <= cd_end and count < total and data[pos : pos + 4] == b"PK\x01\x02":
+        count += 1
+        method = struct.unpack_from("<H", data, pos + 10)[0]
+        comp_sz = struct.unpack_from("<I", data, pos + 20)[0]
+        name_len, extra_len, cmt_len = struct.unpack_from("<HHH", data, pos + 28)
+        lfh_raw = struct.unpack_from("<I", data, pos + 42)[0]
+        name = data[pos + 46 : min(cd_end, pos + 46 + name_len)].decode("utf-8", errors="ignore")
+        next_cd = pos + 46 + name_len + extra_len + cmt_len
+        if next_cd <= pos:
+            break
+        pos = next_cd
+        lfh_off = lfh_raw if data[lfh_raw : lfh_raw + 4] == b"PK\x03\x04" else lfh_raw + pk0
+        if data[lfh_off : lfh_off + 4] != b"PK\x03\x04" or lfh_off + 30 > len(data):
+            continue
+        l_nlen, l_xlen = struct.unpack_from("<HH", data, lfh_off + 26)
+        b_start = lfh_off + 30 + l_nlen + l_xlen
+        raw = data[b_start : min(len(data), b_start + comp_sz)]
+        if method == 0:
+            blob = raw[: PYTORCH_MAX_PKL_BYTES + 1]
+        elif method == 8:
+            try:
+                blob = zlib.decompressobj(-zlib.MAX_WBITS).decompress(raw, PYTORCH_MAX_PKL_BYTES + 1)
+            except zlib.error:
+                continue
+        else:
+            continue
+        low = name.lower()
+        is_pkl_ext = low.endswith(".pkl") or low.endswith(".pickle") or low == "data.pkl" or low.endswith("/data.pkl")
+        if not is_pkl_ext and not _looks_like_pickle_stream(blob[:256]):
+            continue
+        if len(blob) > PYTORCH_MAX_PKL_BYTES:
+            if is_pkl_ext:
+                findings.append(f"pytorch.pkl_bomb:{name[:64]}")
+            continue
+        res = audit_pickle_bytes(blob)
+        if is_pkl_ext or res["valid_pickle"] or res["threat"]:
+            pkl_members.append(name)
+        if res["threat"]:
+            findings.extend(f"pytorch.{name}:{f}" for f in res["findings"])
+    return findings, pkl_members
+
+
+def _prepare_pytorch_zip_slice(data: bytes) -> tuple[int, tuple[int, int, int, int, int] | None, bytes, list[str]]:
+    """Locate prefixed ZIP start and validated EOCD, returning slice + overlay findings."""
+    findings: list[str] = []
+    pk0 = data.find(b"PK\x03\x04", 0, min(len(data), 65_536))
+    eocd_info = _find_valid_zip_eocd(data)
+    if eocd_info is None:
+        return pk0, None, (data[pk0:] if pk0 >= 0 else data), findings
+    eocd, _tot, _cd_sz, _cd_off, cmt_len = eocd_info
+    zip_end = eocd + 22 + cmt_len
+    zip_slice = data[pk0 : min(len(data), zip_end)] if 0 <= pk0 < eocd else data
+    if len(data) > zip_end + 16:
+        findings.append(f"pytorch.trailing_eocd_overlay:{len(data) - zip_end}")
+    return pk0, eocd_info, zip_slice, findings
+
+
+def _fallback_manual_pytorch_zip(
+    data: bytes,
+    pk0: int,
+    eocd_info: tuple[int, int, int, int, int] | None,
+    findings: list[str],
+    exc: Exception,
+) -> dict[str, Any]:
+    if pk0 >= 0 and eocd_info is not None:
+        m_findings, m_pkls = _manual_scan_pytorch_cd(data, pk0, eocd_info)
+        findings.extend(m_findings)
+        if m_pkls or m_findings:
+            uniq = sorted(set(findings))
+            return {"valid_zip": True, "threat": bool(uniq), "findings": uniq, "pkl_members": m_pkls}
+    return {"valid_zip": False, "threat": False, "findings": [f"pytorch.invalid_zip:{str(exc)[:64]}"], "pkl_members": []}
+
+
+def audit_pytorch_zip(data: bytes) -> dict[str, Any]:
+    """Prefixed/CD-validated zipfile inspection of pickle & disguised members."""
+    pkl_members: list[str] = []
+    pk0, eocd_info, zip_slice, findings = _prepare_pytorch_zip_slice(data)
+
     try:
-        zf = zipfile.ZipFile(io.BytesIO(data), "r")
+        zf = zipfile.ZipFile(io.BytesIO(zip_slice), "r")
     except Exception as exc:
-        return {"valid_zip": False, "threat": False, "findings": [f"pytorch.invalid_zip:{str(exc)[:64]}"], "pkl_members": []}
+        return _fallback_manual_pytorch_zip(data, pk0, eocd_info, findings, exc)
 
     with zf:
         infos = zf.infolist()
@@ -1207,14 +1370,21 @@ def audit_pytorch_zip(data: bytes) -> dict[str, Any]:
                 if is_pkl_ext:
                     findings.append(f"pytorch.pkl_bomb:{name[:64]}")
                 continue
-            with zf.open(info, "r") as fh:
-                if is_pkl_ext:
-                    blob = fh.read(PYTORCH_MAX_PKL_BYTES + 1)
-                else:
-                    peek = fh.read(256)
-                    if not _looks_like_pickle_stream(peek):
-                        continue
-                    blob = peek + fh.read(max(0, PYTORCH_MAX_PKL_BYTES + 1 - len(peek)))
+            if info.flag_bits & 0x1:
+                findings.append(f"pytorch.encrypted_member:{name[:64]}")
+                continue
+            try:
+                with zf.open(info, "r") as fh:
+                    if is_pkl_ext:
+                        blob = fh.read(PYTORCH_MAX_PKL_BYTES + 1)
+                    else:
+                        peek = fh.read(256)
+                        if not _looks_like_pickle_stream(peek):
+                            continue
+                        blob = peek + fh.read(max(0, PYTORCH_MAX_PKL_BYTES + 1 - len(peek)))
+            except (RuntimeError, ValueError, OSError, zipfile.BadZipFile, zlib.error, EOFError):
+                findings.append(f"pytorch.unreadable_member:{name[:64]}")
+                continue
             if len(blob) > PYTORCH_MAX_PKL_BYTES:
                 if is_pkl_ext:
                     findings.append(f"pytorch.pkl_bomb:{name[:64]}")
@@ -1227,14 +1397,6 @@ def audit_pytorch_zip(data: bytes) -> dict[str, Any]:
                     findings.append(f"pytorch.{name}:{f}")
         if len(pkl_members) > 1:
             findings.append(f"pytorch.multiple_pkl_members:{len(pkl_members)}")
-
-    # Detect trailing overlay polyglot after ZIP End-Of-Central-Directory record
-    eocd = data.rfind(b"PK\x05\x06")
-    if eocd != -1 and eocd + 22 <= len(data):
-        comment_len = struct.unpack_from("<H", data, eocd + 20)[0]
-        zip_end = eocd + 22 + comment_len
-        if len(data) > zip_end + 16:
-            findings.append(f"pytorch.trailing_eocd_overlay:{len(data) - zip_end}")
 
     uniq = sorted(set(findings))
     return {"valid_zip": True, "threat": bool(uniq), "findings": uniq, "pkl_members": pkl_members}
@@ -1346,12 +1508,46 @@ def _extract_jinja_expressions(text: str, *, max_expr_len: int = 16384, max_expr
     return exprs
 
 
+def _safe_chr(codepoint: int, fallback: str) -> str:
+    return chr(codepoint) if 0 <= codepoint <= 0x10FFFF else fallback
+
+
 def _unescape_jinja_expr(expr: str) -> str:
-    """Decode \\xHH and \\uHHHH escapes so obfuscated SSTI tokens match."""
-    if "\\" not in expr:
-        return expr
-    out = _HEX_ESC_RE.sub(lambda m: chr(int(m.group(1), 16)), expr)
-    return _UNI_ESC_RE.sub(lambda m: chr(int(m.group(1), 16)), out)
+    """Decode \\xHH, \\uHHHH, \\UHHHHHHHH, and octal \\NNN (up to 2 passes) + NFKC."""
+    out = expr
+    for _ in range(2):
+        if "\\" not in out:
+            break
+        nxt = _HEX_ESC_RE.sub(lambda m: _safe_chr(int(m.group(1), 16), m.group(0)), out)
+        nxt = _UNI_ESC_RE.sub(lambda m: _safe_chr(int(m.group(1), 16), m.group(0)), nxt)
+        nxt = _UNI8_ESC_RE.sub(lambda m: _safe_chr(int(m.group(1), 16), m.group(0)), nxt)
+        nxt = _OCT_ESC_RE.sub(lambda m: _safe_chr(int(m.group(1), 8), m.group(0)), nxt)
+        if nxt == out:
+            break
+        out = nxt
+    return _JINJA_PIPE_WS_RE.sub("|", unicodedata.normalize("NFKC", out))
+
+
+def _gguf_skip_str_array(data: bytes, pos: int, alen: int) -> tuple[list[str], int]:
+    """Stream-skip a GGUF string array while collecting bounded leading elements."""
+    strs: list[str] = []
+    bytes_acc = 0
+    idx = 0
+    while idx < alen and pos < len(data):
+        if pos + 8 > len(data):
+            return strs, len(data)
+        slen = struct.unpack_from("<Q", data, pos)[0]
+        pos += 8
+        if pos + slen > len(data):
+            return strs, len(data)
+        if idx < GGUF_MAX_STR_ARRAY_ELEMS and bytes_acc <= GGUF_MAX_STR_ARRAY_BYTES and slen <= GGUF_MAX_STR_BYTES:
+            s = data[pos : pos + slen].decode("utf-8", errors="ignore")
+            bytes_acc += len(s)
+            if bytes_acc <= GGUF_MAX_STR_ARRAY_BYTES:
+                strs.append(s)
+        pos += slen
+        idx += 1
+    return strs, pos
 
 
 def _gguf_skip_value(data: bytes, pos: int, vtype: int, depth: int = 0) -> tuple[list[str], int]:
@@ -1363,37 +1559,29 @@ def _gguf_skip_value(data: bytes, pos: int, vtype: int, depth: int = 0) -> tuple
         return ([s] if s is not None else []), pos
     if vtype in _GGUF_SCALAR_SIZES:
         return [], min(len(data), pos + _GGUF_SCALAR_SIZES[vtype])
-    if vtype == 9:
-        if pos + 12 > len(data):
-            return [], len(data)
-        elem_t, alen = struct.unpack_from("<IQ", data, pos)
-        pos += 12
-        if alen > GGUF_MAX_ARRAY_LEN:
-            return [], len(data)
-        if elem_t in _GGUF_SCALAR_SIZES:
-            return [], min(len(data), pos + alen * _GGUF_SCALAR_SIZES[elem_t])
-        strs: list[str] = []
-        bytes_acc = 0
-        for idx in range(alen):
-            if pos >= len(data):
-                break
-            if elem_t == 8 and (idx >= GGUF_MAX_STR_ARRAY_ELEMS or bytes_acc > GGUF_MAX_STR_ARRAY_BYTES):
-                if pos + 8 > len(data):
-                    return strs, len(data)
-                slen = struct.unpack_from("<Q", data, pos)[0]
-                pos += 8
-                if slen > GGUF_MAX_STR_BYTES or pos + slen > len(data):
-                    return strs, len(data)
-                pos += slen
-                continue
-            sub, pos = _gguf_skip_value(data, pos, elem_t, depth + 1)
-            if idx < GGUF_MAX_STR_ARRAY_ELEMS and bytes_acc <= GGUF_MAX_STR_ARRAY_BYTES:
-                for item in sub:
-                    bytes_acc += len(item)
-                    if bytes_acc <= GGUF_MAX_STR_ARRAY_BYTES:
-                        strs.append(item)
-        return strs, pos
-    return [], len(data)
+    if vtype != 9 or pos + 12 > len(data):
+        return [], len(data)
+    elem_t, alen = struct.unpack_from("<IQ", data, pos)
+    pos += 12
+    if elem_t in _GGUF_SCALAR_SIZES:
+        skip_bytes = alen * _GGUF_SCALAR_SIZES[elem_t]
+        return ([], pos + skip_bytes) if pos + skip_bytes <= len(data) else ([], len(data))
+    if elem_t == 8:
+        return _gguf_skip_str_array(data, pos, alen)
+    if alen > GGUF_MAX_ARRAY_LEN:
+        return [], len(data)
+    strs: list[str] = []
+    bytes_acc = 0
+    for idx in range(alen):
+        if pos >= len(data):
+            break
+        sub, pos = _gguf_skip_value(data, pos, elem_t, depth + 1)
+        if idx < GGUF_MAX_STR_ARRAY_ELEMS and bytes_acc <= GGUF_MAX_STR_ARRAY_BYTES:
+            for item in sub:
+                bytes_acc += len(item)
+                if bytes_acc <= GGUF_MAX_STR_ARRAY_BYTES:
+                    strs.append(item)
+    return strs, pos
 
 
 def audit_gguf_bytes(data: bytes) -> dict[str, Any]:
@@ -1419,7 +1607,15 @@ def audit_gguf_bytes(data: bytes) -> dict[str, Any]:
             if "{{" not in sval and "{%" not in sval:
                 continue
             exprs = _extract_jinja_expressions(sval)
-            if exprs and any(_JINJA_SSTI_RE.search(e) or _JINJA_SSTI_RE.search(_unescape_jinja_expr(e)) for e in exprs):
+            if exprs and any(
+                _JINJA_SSTI_RE.search(e)
+                or _JINJA_GADGET_IN_TMPL_RE.search(e)
+                or _JINJA_SSTI_RE.search(ue := _unescape_jinja_expr(e))
+                or _JINJA_GADGET_IN_TMPL_RE.search(ue)
+                or _JINJA_SSTI_RE.search(_JINJA_CONCAT_SPLIT_RE.sub("", ue))
+                or (any(op in (el := ue.lower()) for op in _JINJA_OBF_OPS) and any(frag in el for frag in _JINJA_SPLIT_FRAGMENTS))
+                for e in exprs
+            ):
                 if is_tmpl:
                     findings.append("gguf.jinja2_ssti_chat_template")
                 else:

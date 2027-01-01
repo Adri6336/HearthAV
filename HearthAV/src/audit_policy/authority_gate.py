@@ -52,6 +52,7 @@ SYSTEM_AUTHORITY_PUB_PATH = Path("/etc/hearthd/authority.pub")
 POLKIT_POLICY_PATH = Path("/usr/share/polkit-1/actions/org.hearthav.authority.policy")
 PKCHECK_PATH = Path("/usr/bin/pkcheck")
 _BOOT_ID_PATH = Path("/proc/sys/kernel/random/boot_id")
+_SYSTEMD_SESSIONS_DIR = Path("/run/systemd/sessions")
 
 VALID_DOMAINS: frozenset[str] = frozenset({"mcp", "cli", "immune", "unlock", "ssh_migrate"})
 POLKIT_ACTIONS: dict[str, str] = {
@@ -647,14 +648,50 @@ def _proc_start_ticks(pid: int) -> int | None:
         return None
 
 
-def _has_local_console_session(env: Mapping[str, str]) -> tuple[bool, str]:
+_SESSION_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
+
+
+def _verify_systemd_session(sid: str, sessions_dir: Path | None = None) -> tuple[bool, str]:
+    base = _SYSTEMD_SESSIONS_DIR if sessions_dir is None else sessions_dir
+    if not _SESSION_ID_RE.fullmatch(sid) or sid in (".", ".."):
+        return False, "remote_session_denied"
+    try:
+        fd = os.open(str(base / sid), os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK)
+        with os.fdopen(fd, "r", encoding="utf-8", errors="replace") as fh:
+            raw = fh.read(16385)
+    except OSError:
+        return False, "unverified_systemd_session"
+    if len(raw) > 16384:
+        return False, "unverified_systemd_session"
+    meta = dict(line.split("=", 1) for line in raw.splitlines() if "=" in line and not line.startswith("#"))
+    if meta.get("REMOTE", "").strip() != "no":
+        return False, "remote_session_denied"
+    if meta.get("STATE", "").strip() != "active":
+        return False, "inactive_session_denied"
+    return True, "ok"
+
+
+def _has_local_console_session(
+    env: Mapping[str, str],
+    *,
+    _sessions_dir: Path | None = None,
+) -> tuple[bool, str]:
     for key in _REMOTE_SESSION_ENVS:
         if env.get(key):
             return False, "remote_session_denied"
-    has_display = bool(env.get("WAYLAND_DISPLAY") or env.get("DISPLAY") or env.get("XDG_SESSION_ID"))
-    if has_display:
-        return True, "ok"
-    if env.get("XDG_SEAT", "").startswith("seat"):
+    sdir = _SYSTEMD_SESSIONS_DIR if _sessions_dir is None else _sessions_dir
+    sid = env.get("XDG_SESSION_ID", "")
+    if sid:
+        return _verify_systemd_session(sid, sdir)
+    if sdir.is_dir():
+        proc_sid = ""
+        with suppress(OSError):
+            proc_sid = Path("/proc/self/sessionid").read_text(encoding="ascii").strip()
+        if proc_sid.isdecimal() and proc_sid != "4294967295" and (sdir / proc_sid).exists():
+            return _verify_systemd_session(proc_sid, sdir)
+        return False, "unverified_systemd_session"
+    has_display = bool(env.get("WAYLAND_DISPLAY") or env.get("DISPLAY"))
+    if has_display or env.get("XDG_SEAT", "").startswith("seat"):
         return True, "ok"
     try:
         if sys.stdin is not None and sys.stdin.isatty():
@@ -1118,11 +1155,10 @@ class AuthorityGate:
                 if type(raw_ctr) is not int or raw_ctr < 0:
                     return GateResult(False, "fido2", "authority_state_corrupt", expected_domain, expected_action)
                 state_sha = state.get("pubkey_sha256")
-                if state_sha is not None:
-                    if not isinstance(state_sha, str) or not hmac.compare_digest(state_sha, enrolled.sha256_hex):
-                        return GateResult(
-                            False, "fido2", "authority_state_key_mismatch", expected_domain, expected_action
-                        )
+                if not isinstance(state_sha, str) or not hmac.compare_digest(state_sha, enrolled.sha256_hex):
+                    return GateResult(
+                        False, "fido2", "authority_state_key_mismatch", expected_domain, expected_action
+                    )
                 last_counter = raw_ctr
                 raw_nonces = state.get("consumed_nonces", {})
                 if not isinstance(raw_nonces, dict):

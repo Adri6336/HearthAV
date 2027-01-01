@@ -435,11 +435,14 @@ class Watcher(unittest.TestCase):
     def test_focus_only_backend_rereads_after_oversize_without_owner_notification(self):
         self.watcher.window = Mock()
         self.watcher.window.is_active.return_value = True
+        benign_large = b"A" * (inspector.MAX_PASTE_BYTES + 1)
         too_large = Mock()
-        too_large.get_length.return_value = inspector.MAX_PASTE_BYTES + 1
+        too_large.get_length.return_value = len(benign_large)
+        too_large.get_data.return_value = benign_large
         self.clip.request_contents = Mock(side_effect=lambda _, cb: cb(self.clip, too_large))
         self.clip.put("Blue label")
-        too_large.get_data.assert_not_called()
+        self.assertIsNone(self.watcher.pending)
+        self.assertFalse(self.clip.writes)
         del self.clip.request_contents
         self.clip.text = "pwd"
         self.watcher.refocus()

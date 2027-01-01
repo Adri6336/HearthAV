@@ -488,15 +488,18 @@ class Decisions(unittest.TestCase):
                                   env={"HOME":str(self.home), "PATH":"/usr/bin:/bin"}, timeout=150)
         self.emit()
         token = self.get()["decision"]["review_token"]
-        result = cli("audit","mark-safe","1","--review-token",token)
-        self.assertEqual(result.returncode,0,result.stdout)
-        self.assertTrue(json.loads(result.stdout)["decision"]["marked_safe"])
+        # Headless CLI without local console session or FIDO2 proof must fail closed (AP-1).
+        denied = cli("audit","mark-safe","1","--review-token",token)
+        self.assertEqual(denied.returncode,2,denied.stdout+denied.stderr)
+        self.assertIn("authorization_required",denied.stdout+denied.stderr)
+        # Complete the round-trip via the internal log API.
+        self.log.decide(1,token,True)
+        self.assertTrue(self.get()["decision"]["marked_safe"])
         check=cli("scan",str(self.sample))
         self.assertEqual(check.returncode,0,check.stdout+check.stderr)
         self.assertNotIn(REASON,check.stdout)
         self.assertTrue(self.get()["decision"]["suppressed_observations"])
-        undo=cli("audit","undo-safe","1","--review-token",self.get()["decision"]["review_token"])
-        self.assertEqual(undo.returncode,0)
+        self.log.decide(1,self.get()["decision"]["review_token"],False)
         check=cli("scan",str(self.sample))
         self.assertEqual(check.returncode,1,check.stdout+check.stderr)
         self.assertIn(REASON,check.stdout)

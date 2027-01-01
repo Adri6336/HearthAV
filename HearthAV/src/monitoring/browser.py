@@ -21,8 +21,10 @@ CHROMIUM = (".config/chromium", ".config/google-chrome", ".config/BraveSoftware/
             ".var/app/com.google.Chrome/config/google-chrome", "snap/chromium/common/chromium")
 FIREFOX = (".mozilla", ".var/app/org.mozilla.firefox/.mozilla", "snap/firefox/common/.mozilla")
 SENSITIVE = {"cookies", "nativeMessaging", "webRequestBlocking", "debugger", "proxy",
-             "clipboardRead", "management", "downloads.open", "history"}
+             "clipboardRead", "management", "downloads.open", "history", "scripting"}
 WIDE = {"<all_urls>", "*://*/*", "https://*/*", "http://*/*"}
+TARGETED_SENSITIVE_HOSTS = ("github.com", "gitlab.com", "aws.amazon.com", "mail.google.com", "accounts.google.com", "okta.com")
+MAX_PREFERENCES = 2 * 1024 * 1024
 CHECKPOINT = "browser-v1.json"
 MAX_FILES, MAX_ENTRIES = 16384, 120000
 MAX_MANIFEST = 256 * 1024
@@ -86,8 +88,8 @@ def permission_details(data):
                 complete = False
         return result
 
-    permissions = strings(doc, "permissions")
-    host_permissions = strings(doc, "host_permissions")
+    permissions = strings(doc, "permissions") | strings(doc, "optional_permissions")
+    host_permissions = strings(doc, "host_permissions") | strings(doc, "optional_host_permissions")
     content_matches = set()
     scripts = doc.get("content_scripts", [])
     if not isinstance(scripts, list):
@@ -99,7 +101,8 @@ def permission_details(data):
             else:
                 complete = False
     hosts = permissions | host_permissions | content_matches
-    broad = bool(hosts & WIDE and permissions & SENSITIVE)
+    targeted_sensitive = any(h and any(t in h.lower() for t in TARGETED_SENSITIVE_HOSTS) for h in hosts)
+    broad = bool((hosts & WIDE or (targeted_sensitive and "scripting" in permissions)) and permissions & SENSITIVE)
     canonical = json.dumps(
         [sorted(permissions), sorted(host_permissions), sorted(content_matches)],
         ensure_ascii=True,
@@ -133,9 +136,10 @@ def wide_permissions(data):
 
 class Browser:
     """Incrementally sample selected files. Retain hashed identities, never a user profile."""
-    def __init__(self, emit, submit, home=HOME):
+    def __init__(self, emit, submit, home=HOME, *, report_rule_ids=False):
         self.home = Path(home)
         self.emit, self.submit = emit, submit
+        self._report_rule_ids = report_rule_ids
         self.checkpoint = None
         self.dirty = False
         self.retry = set()
@@ -215,6 +219,24 @@ class Browser:
                     self.gaps += 1
                 yield None
 
+    @staticmethod
+    def _opt_regular(path, kind):
+        try:
+            if stat.S_ISREG(path.lstat().st_mode):
+                return (path, kind)
+        except OSError:
+            pass
+        return None
+
+    def _walk_profile_dir(self, profile, mode, ext_name, aux_name, aux_kind):
+        if stat.S_ISDIR(mode):
+            yield from self.extension(profile / ext_name)
+            aux = self._opt_regular(profile / aux_name, aux_kind)
+            if aux is not None:
+                yield aux
+        elif stat.S_ISLNK(mode):
+            self.gaps += 1
+
     def targets(self):
         bridges = []
         for base in CHROMIUM:
@@ -222,24 +244,15 @@ class Browser:
             bridges.append(root/"NativeMessagingHosts")
             for profile, mode in self.children(root, progress=True):
                 yield None
-                if profile is None:
-                    continue
-                if (profile.name in ("Default", "Guest Profile") or profile.name.startswith("Profile ")):
-                    if stat.S_ISDIR(mode):
-                        yield from self.extension(profile/"Extensions")
-                    elif stat.S_ISLNK(mode):
-                        self.gaps += 1
+                if profile is not None and (profile.name in ("Default", "Guest Profile") or profile.name.startswith("Profile ")):
+                    yield from self._walk_profile_dir(profile, mode, "Extensions", "Preferences", "prefs")
         for base in FIREFOX:
             root = self.home/base
             bridges.append(root/"native-messaging-hosts")
             for profile, mode in self.children(root/"firefox", progress=True):
                 yield None
-                if profile is None:
-                    continue
-                if stat.S_ISDIR(mode):
-                    yield from self.extension(profile/"extensions")
-                elif stat.S_ISLNK(mode):
-                    self.gaps += 1
+                if profile is not None:
+                    yield from self._walk_profile_dir(profile, mode, "extensions", "user.js", "userjs")
         for folder in bridges:
             for item, mode in self.children(folder, progress=True):
                 if item is not None and item.suffix == ".json":
@@ -248,6 +261,57 @@ class Browser:
                         continue
                     self.gaps += 1
                 yield None
+
+    def _emit_browser(self, level, subject, msg, *args, rule_id="browser.extension", context=None):
+        kw = {}
+        if context is not None:
+            kw["context"] = context
+        if self._report_rule_ids:
+            kw["rule_id"] = rule_id
+        if kw:
+            try:
+                self.emit(level, subject, msg, *args, **kw)
+                return
+            except TypeError:
+                pass
+        self.emit(level, subject, msg, *args)
+
+    @staticmethod
+    def _unpacked_or_external_prefs(data):
+        """Inspect only extensions.settings for unpacked (loc 4) or external (loc 3/6/7) entries."""
+        try:
+            doc = json.loads(data)
+            settings = doc.get("extensions", {}).get("settings", {}) if isinstance(doc, dict) else {}
+        except (ValueError, RecursionError, AttributeError):
+            return []
+        if not isinstance(settings, dict):
+            return []
+        flagged = []
+        for ext_id, meta in settings.items():
+            if not isinstance(meta, dict):
+                continue
+            loc = meta.get("location")
+            if loc in (3, 4, 6, 7) and _clean_extension_id(ext_id):
+                flagged.append((ext_id, loc))
+        return flagged
+
+    def _inspect_prefs_file(self, fd, path, st, unchanged):
+        if unchanged or st.st_size > MAX_PREFERENCES:
+            return
+        data = os.pread(fd, st.st_size, 0)
+        if len(data) != st.st_size:
+            return
+        for ext_id, loc in self._unpacked_or_external_prefs(data):
+            msg = f"Browser extension loaded via {'unpacked' if loc == 4 else 'external'} source"
+            self._emit_browser("review", path, msg, rule_id="browser.extension",
+                               context={"extension_id": ext_id, "location": loc})
+
+    def _handle_aux_target(self, fd, path, st, kind, unchanged):
+        if kind == "prefs":
+            self._inspect_prefs_file(fd, path, st, unchanged)
+        elif not unchanged and self.checkpoint is not None:
+            self._emit_browser("change", path, "Firefox user.js changed. Verify this was expected.",
+                               rule_id="startup.change")
 
     def save_inventory(self, current, *, incomplete):
         self.retry.clear()
@@ -320,6 +384,10 @@ class Browser:
                         identity = hashlib.sha256(repr(stamp(st)).encode()).hexdigest()
                         cached = self.checkpoint.get(key) if self.checkpoint is not None else None
                         unchanged = cached == identity
+                        if kind in ("prefs", "userjs"):
+                            self._handle_aux_target(fd, path, st, kind, unchanged)
+                            current[key] = identity
+                            continue
                         if kind == "manifest":
                             # The partial digest marks a previously failed permission
                             # check. Reassess ordinary legacy digests on forced scans.
@@ -346,27 +414,21 @@ class Browser:
                                     ext_id = _extract_extension_id(path, manifest_ext_id)
                                     sha = hashlib.sha256(data).hexdigest()
                                     if ext_id and perm_digest:
-                                        try:
-                                            self.emit(
-                                                "review",
-                                                path,
-                                                BROAD,
-                                                sha,
-                                                context={"extension_id": ext_id, "permissions_digest": perm_digest},
-                                            )
-                                        except TypeError:
-                                            self.emit("review", path, BROAD, sha)
+                                        self._emit_browser(
+                                            "review", path, BROAD, sha, rule_id="browser.extension",
+                                            context={"extension_id": ext_id, "permissions_digest": perm_digest},
+                                        )
                                     else:
-                                        self.emit("review", path, BROAD, sha)
+                                        self._emit_browser("review", path, BROAD, sha, rule_id="browser.extension")
                         if not unchanged and self.checkpoint is not None:
                             if kind == "bridge":
-                                self.emit("change", path, BRIDGE)
+                                self._emit_browser("change", path, BRIDGE, rule_id="browser.extension")
                             else:
                                 # Coalesce multi-file extension auto-updates to one notice per extension folder.
                                 ext_group = path.parent
                                 if ext_group not in changed_extensions:
                                     changed_extensions.add(ext_group)
-                                    self.emit("change", path, CODE)
+                                    self._emit_browser("change", path, CODE, rule_id="browser.extension")
                         if not unchanged or self.force_scan or key in self.retry:
                             self.submit(path, False, st.st_size)
                         current[key] = identity

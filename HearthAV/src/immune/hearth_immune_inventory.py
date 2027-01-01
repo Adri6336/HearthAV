@@ -251,6 +251,9 @@ class Inventory:
             home / ".local" / "share" / "gnome-shell" / "extensions",
             home / ".ssh" / "config.d",
             home / ".local" / "share" / "flatpak" / "overrides",
+            home / ".claude" / "hooks",
+            home / ".cursor" / "rules",
+            home / ".bashrc.d",
         }
         try:
             for vector, targets in roots.items():
@@ -333,6 +336,8 @@ def _vector_roots(h: Path, s: Path, repos: Sequence[Path], py_sp_dirs: list[Path
             h / ".bashrc",
             h / ".bash_profile",
             h / ".bash_login",
+            h / ".bash_logout",
+            h / ".bashrc.d",
             h / ".profile",
             h / ".zshrc",
             h / ".zshenv",
@@ -368,10 +373,14 @@ def _vector_roots(h: Path, s: Path, repos: Sequence[Path], py_sp_dirs: list[Path
             h / ".yarnrc.yml",
             h / ".mcp.json",
             h / ".claude" / "settings.json",
+            h / ".claude" / "hooks",
+            h / ".claude" / "CLAUDE.md",
             h / ".config" / "Code" / "User" / "tasks.json",
             h / ".config" / "Code" / "User" / "settings.json",
             h / ".config" / "Code" / "User" / "mcp.json",
+            h / ".config" / "Cursor" / "User" / "settings.json",
             h / ".cursor" / "mcp.json",
+            h / ".cursor" / "rules",
             *git_hook_dirs,
         ],
         PersistenceVector.BROWSER_NMH: [

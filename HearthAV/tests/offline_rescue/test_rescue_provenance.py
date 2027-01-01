@@ -407,6 +407,58 @@ class TestElfFdoNoteAndCorpus(unittest.TestCase):
                 self.assertEqual(res["status"], "verified")
                 self.assertTrue(res["anchored"])
 
+    def test_w1a_rpmdb_rejects_recursive_view_packages(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            db_path = root / "usr" / "lib" / "sysimage" / "rpm" / "rpmdb.sqlite"
+            db_path.parent.mkdir(parents=True)
+            conn = sqlite3.connect(str(db_path))
+            try:
+                conn.execute(
+                    "CREATE VIEW Packages AS WITH RECURSIVE cnt(x) AS "
+                    "(SELECT 1 UNION ALL SELECT x+1 FROM cnt WHERE x < 1000000) "
+                    "SELECT x AS blob FROM cnt"
+                )
+                conn.commit()
+            finally:
+                conn.close()
+            oracle = rp.RpmProvenanceOracle(root)
+            oracle.load()
+            self.assertEqual(oracle.entries, {})
+            self.assertTrue(
+                any(a == "rpm_packages_not_table" or a.startswith("rpm_sqlite_error:") for a in oracle.db_anomalies),
+                oracle.db_anomalies,
+            )
+
+    def test_w1b_rpmdb_rejects_generated_zeroblob_and_checks_constraints(self) -> None:
+        ddls = (
+            (
+                "CREATE TABLE Packages (id INT, blob BLOB GENERATED ALWAYS AS (zeroblob(100000000)) VIRTUAL)",
+                "INSERT INTO Packages (id) VALUES (1)",
+            ),
+            (
+                "CREATE TABLE Packages (id INT CHECK (length(blob) >= 0), blob BLOB)",
+                None,
+            ),
+        )
+        for idx, (ddl, ins) in enumerate(ddls):
+            with self.subTest(case=idx), tempfile.TemporaryDirectory() as td:
+                root = Path(td)
+                db_path = root / "usr" / "lib" / "sysimage" / "rpm" / "rpmdb.sqlite"
+                db_path.parent.mkdir(parents=True)
+                conn = sqlite3.connect(str(db_path))
+                try:
+                    conn.execute(ddl)
+                    if ins:
+                        conn.execute(ins)
+                    conn.commit()
+                finally:
+                    conn.close()
+                oracle = rp.RpmProvenanceOracle(root)
+                oracle.load()
+                self.assertEqual(oracle.entries, {})
+                self.assertIn("rpm_packages_not_table", oracle.db_anomalies)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -480,17 +480,23 @@ class Log:
                         ledger.add(self.db, "suppressed", "scanner", finding=ledger.digest(value))
                         return False
                 # An event-only decision never hides a later observation via deduplication.
-                # Strip volatile (PID N) suffixes so repeating process/kernel alerts coalesce.
-                # Deduplicate routine change events within a 1-hour window.
-                base_reason = decisions.PID.sub("", reason)
-                window = 3600 if level == "change" else 86400
+                # For runtime alerts (empty sha, PID suffix, or process/sensor/deception/memory rule),
+                # keep PID distinct and cap the dedup window at 60s so one alert cannot blind the ledger.
+                is_runtime = (
+                    not sha
+                    or decisions.PID.search(reason) is not None
+                    or bool(rule_id and rule_id.startswith(("process.", "sensor.", "deception.", "memory.")))
+                )
+                window = 60 if is_runtime else (3600 if level == "change" else 86400)
+                base_reason = reason if is_runtime else decisions.PID.sub("", reason)
                 candidates = self.db.execute("""SELECT reason FROM events e WHERE at > ? AND level=?
                     AND path=? AND sha=? AND rule_id=? AND
                     ((? IS NULL AND (safety_key IS NULL OR safety_key LIKE 'event:%')) OR safety_key=?)
                     AND NOT EXISTS (SELECT 1 FROM approvals WHERE key=e.safety_key)
                     AND NOT EXISTS (SELECT 1 FROM dismissed_events d WHERE d.event_id=e.id AND d.at>=e.at AND d.at<=?)""",
                     (now-window, level, name, sha, rule_id, value, value, now + 60)).fetchall()
-                duplicate = any(decisions.PID.sub("", row[0]) == base_reason for row in candidates)
+                duplicate = any((row[0] if is_runtime else decisions.PID.sub("", row[0])) == base_reason
+                                for row in candidates)
                 if not duplicate:
                     append_event(self.db, now, level, name, reason, sha, value, rule_id=rule_id)
             # Major traps and file matches have distinct safety instructions.

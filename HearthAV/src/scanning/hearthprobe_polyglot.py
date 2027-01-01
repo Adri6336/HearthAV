@@ -287,6 +287,160 @@ def _inspect_png_text_chunks(data: bytes, vprefix: str, state: _ScanState) -> No
         pos = chunk_end
 
 
+def _is_escaped_byte(buf: bytes, idx: int) -> bool:
+    bs = 0
+    p = idx
+    while p > 0 and buf[p - 1] == 0x5C:
+        bs += 1
+        p -= 1
+    return (bs % 2) == 1
+
+
+def _slice_outermost_pdf_dict(cleaned: bytes) -> bytes:
+    """Walk backward from the last `>>` respecting escaped `(...)` PDF strings."""
+    end_dict = cleaned.rfind(b">>")
+    if end_dict == -1:
+        return cleaned
+    depth = 0
+    in_paren_rev = 0
+    i = end_dict
+    while i >= 0:
+        b = cleaned[i]
+        if not _is_escaped_byte(cleaned, i):
+            if b == 0x29:
+                in_paren_rev += 1
+                i -= 1
+                continue
+            if b == 0x28 and in_paren_rev > 0:
+                in_paren_rev -= 1
+                i -= 1
+                continue
+        if in_paren_rev == 0 and i + 1 < len(cleaned):
+            pair = cleaned[i : i + 2]
+            if pair == b">>":
+                depth += 1
+                i -= 1
+                continue
+            if pair == b"<<":
+                depth -= 1
+                if depth == 0:
+                    return cleaned[i : end_dict + 2]
+        i -= 1
+    return cleaned
+
+
+def _extract_pdf_stream_dict_stripped(hdr: bytes) -> bytes:
+    """Strip `%...` PDF line comments respecting `(...)` escaped literal strings,
+    then extract innermost `<< ... >>` dict before `stream`."""
+    out = bytearray()
+    in_comment = False
+    paren_depth = 0
+    escaped = False
+    for b in hdr:
+        if in_comment:
+            if b in (0x0A, 0x0D):
+                in_comment = False
+                out.append(b)
+            continue
+        if paren_depth > 0:
+            out.append(b)
+            if escaped:
+                escaped = False
+            elif b == 0x5C:  # '\\'
+                escaped = True
+            elif b == 0x28:  # '('
+                paren_depth += 1
+            elif b == 0x29:  # ')'
+                paren_depth -= 1
+            continue
+        if b == 0x28:
+            paren_depth = 1
+            out.append(b)
+        elif b == 0x25:  # '%'
+            in_comment = True
+        else:
+            out.append(b)
+    return _slice_outermost_pdf_dict(bytes(out))
+
+
+def _decode_pdf_hex_names(buf: bytes) -> bytes:
+    out = bytearray()
+    i = 0
+    n = len(buf)
+    in_name = False
+    while i < n:
+        b = buf[i]
+        if b == 0x2F:
+            in_name = True
+            out.append(b)
+            i += 1
+            continue
+        if in_name:
+            if b in b" \t\r\n()<>[]{}%":
+                in_name = False
+                out.append(b)
+                i += 1
+                continue
+            if b == 0x23 and i + 2 < n:
+                hx = buf[i + 1 : i + 3]
+                try:
+                    out.append(int(hx.decode("ascii"), 16))
+                    i += 3
+                    continue
+                except (UnicodeDecodeError, ValueError):
+                    pass
+        out.append(b)
+        i += 1
+    return bytes(out)
+
+
+def _pdf_dict_is_image_subtype(hdr_dict: bytes) -> bool:
+    """Return True iff `/Subtype /Image` appears at dict depth 1 outside `(...)` strings."""
+    i = 0
+    depth = 0
+    paren_depth = 0
+    escaped = False
+    n = len(hdr_dict)
+    while i < n:
+        b = hdr_dict[i]
+        if paren_depth > 0:
+            if escaped:
+                escaped = False
+            elif b == 0x5C:
+                escaped = True
+            elif b == 0x28:
+                paren_depth += 1
+            elif b == 0x29:
+                paren_depth -= 1
+            i += 1
+            continue
+        if b == 0x28:
+            paren_depth = 1
+            i += 1
+            continue
+        pair = hdr_dict[i : i + 2]
+        if pair == b"<<":
+            depth += 1
+            i += 2
+            continue
+        if pair == b">>":
+            depth = max(0, depth - 1)
+            i += 2
+            continue
+        if depth == 1 and hdr_dict[i : i + 8] == b"/Subtype":
+            pos = i + 8
+            while pos < n and hdr_dict[pos] in (0x20, 0x09, 0x0D, 0x0A):
+                pos += 1
+            if hdr_dict[pos : pos + 6] == b"/Image":
+                nxt = hdr_dict[pos + 6 : pos + 7]
+                if not nxt or nxt in (b" ", b"\t", b"\r", b"\n", b"/", b">", b"]", b")"):
+                    return True
+            i = pos
+            continue
+        i += 1
+    return False
+
+
 def _inspect_pdf_flate_streams(data: bytes, vprefix: str, state: _ScanState) -> None:
     """Bounded PDF /FlateDecode stream extractor mirroring Rust stage0 parity."""
     if not data.startswith(b"%PDF-") or len(data) < 32:
@@ -310,10 +464,10 @@ def _inspect_pdf_flate_streams(data: bytes, vprefix: str, state: _ScanState) -> 
         elif body_start == s_pos + 6:
             continue
 
-        hdr = data[max(0, s_pos - 512) : s_pos]
+        hdr = _decode_pdf_hex_names(_extract_pdf_stream_dict_stripped(data[max(0, s_pos - 4096) : s_pos]))
         if not (b"/FlateDecode" in hdr or b"/Fl " in hdr or b"/Fl]" in hdr or b"/Fl/" in hdr):
             continue
-        if b"/Subtype /Image" in hdr or b"/Subtype/Image" in hdr:
+        if _pdf_dict_is_image_subtype(hdr):
             continue
         is_embedded_file = b"/EmbeddedFile" in hdr
 

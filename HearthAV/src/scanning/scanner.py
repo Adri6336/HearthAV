@@ -30,13 +30,15 @@ SAMPLE = 512 * 1024
 STALE = 72 * 3600
 PRIORITY = {"match": 0, "review": 1, "change": 2, "error": 3, "limit": 4}
 STARTUP = tuple(HOME / p for p in (
-    ".bashrc", ".profile", ".bash_profile", ".bash_login", ".zshrc", ".zprofile",
-    ".config/fish/config.fish", ".ssh/authorized_keys", ".config/autostart",
-    ".config/systemd/user", ".local/share/systemd/user", ".config/environment.d",
-    ".xprofile", ".xinitrc", ".pam_environment", ".xsession", ".xsessionrc",
-    ".local/share/dbus-1/services", ".config/systemd/user-generators",
+    ".bashrc", ".profile", ".bash_profile", ".bash_login", ".bash_logout", ".bashrc.d",
+    ".zshrc", ".zprofile", ".config/fish/config.fish", ".ssh/authorized_keys", ".ssh/config",
+    ".config/autostart", ".config/systemd/user", ".local/share/systemd/user",
+    ".config/environment.d", ".xprofile", ".xinitrc", ".pam_environment", ".xsession",
+    ".xsessionrc", ".local/share/dbus-1/services", ".config/systemd/user-generators",
     ".local/share/systemd/user-generators", ".config/autostart-scripts",
     ".local/share/gnome-shell/extensions", ".config/gnome-session/sessions",
+    ".config/git/config", ".claude/hooks", ".claude/CLAUDE.md",
+    ".cursor/rules", ".config/Cursor/User/settings.json",
 )) + tuple(Path(p) for p in ("/etc/ld.so.preload", "/etc/cron.d", "/etc/crontab",
                             "/etc/xdg/autostart", "/etc/systemd/system"))
 
@@ -974,13 +976,15 @@ HTTP_UPLOAD = re.compile(
     rb"|\bhttps?\.request[ \t]*[\({][^\n]{0,220}\bmethod[ \t]*=[ \t]*['\"](?:post|put)['\"]"
     rb"|(?:http::tiny|lwp::)[^\n]{0,80}->(?:post|post_form|put)[ \t]*\("
 )
-SECRETS = re.compile(rb"\.npmrc|\.pypirc|\.docker/config\.json|\.kube/config|\.config/gh/hosts|\.git-credentials|\.azure/|\.config/gcloud|\.netrc|login data|\.ssh/id_|key4\.db|\.aws/credentials|wallet\.dat|logins\.json|cookies\.sqlite|secret-tool|\.local/share/keyrings|\.local/share/kwalletd|kwallet-query")
+SECRETS = re.compile(rb"\.npmrc|\.pypirc|\.docker/config\.json|\.kube/config|\.config/gh/hosts|\.git-credentials|\.azure/|\.config/gcloud|\.netrc|login data|\.ssh/id_|key4\.db|\.aws/credentials|wallet\.dat|logins\.json|cookies\.sqlite|secret-tool|\.local/share/keyrings|\.local/share/kwalletd|kwallet-query|(?:google-chrome|chromium|bravesoftware/brave-browser|microsoft-edge|vivaldi)/[^/\n]{1,64}/(?:cookies|local state)|\.kdbx\b|bitwarden|1password|\.password-store|private-keys-v1\.d")
 _SECRETS_LITERALS = (
     b".npmrc", b".pypirc", b".docker/config.json", b".kube/config",
     b".config/gh/hosts", b".git-credentials", b".azure/", b".config/gcloud",
     b".netrc", b"login data", b".ssh/id_", b"key4.db",
     b".aws/credentials", b"wallet.dat", b"logins.json", b"cookies.sqlite",
     b"secret-tool", b".local/share/keyrings", b".local/share/kwalletd", b"kwallet-query",
+    b"local state", b".kdbx", b"bitwarden", b"1password", b".password-store",
+    b"private-keys-v1.d",
 )
 REMOTE = re.compile(rb"\b(?:curl|wget)\b|https?://|urlopen\(|requests\.get\(|get(?:string|bytearray|stream)?async[ \t]*\(|httpclient\b")
 PERSIST = re.compile(rb"\.config/autostart|systemctl\s{1,24}--user|authorized_keys|\.bashrc|crontab\b")
@@ -1366,6 +1370,9 @@ def _samples(path, fd, st):
         gap = "Over 256 MiB. Only the initial heuristic sample was read." if size > LIMIT else None
         if size <= archive_cap:
             return head, head + _read_at(fd, size - SAMPLE, SAMPLE), None
+        if size > SAMPLE + 65536 and head.startswith(b"PK\x03\x04"):
+            tail = _read_at(fd, 65536, size - 65536)
+            return head, head + tail, gap
         return head, head, gap
     elif _scriptlike(path, head, st.st_mode):
         budget, gap = TEXT_BUDGET, inspection.SCRIPT_GAP
@@ -1520,6 +1527,35 @@ def _probe(path, fd, st, head, content, gap, *, probe_cache=None):
     return hits
 
 
+def _elf_probe_slice(fd, st, head, content):
+    """Return contiguous head/PHT slice for ELF structural checks (never concat EOF tail)."""
+    target_len = min(st.st_size, 2 * 1024 * 1024)
+    if fd < 0 or target_len <= len(head):
+        return content[:BINARY_BUDGET // 8]
+    try:
+        return head + _read_at(fd, target_len - len(head), len(head))
+    except (OSError, MemoryError):
+        return content[:BINARY_BUDGET // 8]
+
+
+def _elf_tail_polyglot_hits(path, fd, st, head, gap):
+    """Inspect bounded 64 KiB EOF tail separately for sampled ELFs."""
+    target_len = 2 * 1024 * 1024
+    if not (gap and head.startswith(b"\x7fELF")) or fd < 0 or st.st_size <= target_len:
+        return []
+    tail_len = min(65536, st.st_size - target_len)
+    try:
+        tail = _read_at(fd, tail_len, st.st_size - tail_len)
+    except (OSError, MemoryError):
+        return []
+    if not tail:
+        return []
+    try:
+        return [("review", reason) for reason in _load_probe().inspect_bytes(path, tail, raw_size=len(tail))]
+    except Exception:
+        return []
+
+
 def _static(path, fd, st, *, offline=False, probe_cache=None):
     try:
         head, content, gap = _samples(path, fd, st)
@@ -1561,21 +1597,13 @@ def _static(path, fd, st, *, offline=False, probe_cache=None):
     # For sampled ELFs (> 8 MiB), pass a clean contiguous head slice (up to 2 MiB)
     # to HearthProbe rather than newline-stitched discontinuous windows that corrupt
     # ELF program/section header offsets.
-    probe_content = content
-    if gap and head.startswith(b"\x7fELF"):
-        target_len = min(st.st_size, 2 * 1024 * 1024)
-        if fd >= 0 and target_len > len(head):
-            try:
-                probe_content = head + _read_at(fd, target_len - len(head), len(head))
-            except (OSError, MemoryError):
-                probe_content = content[:BINARY_BUDGET // 8]
-        else:
-            probe_content = content[:BINARY_BUDGET // 8]
+    probe_content = _elf_probe_slice(fd, st, head, content) if (gap and head.startswith(b"\x7fELF")) else content
     # Always fuse deep HearthProbe findings with static rules whenever we have
     # a complete buffer or archive directory metadata succeeded, preventing a
     # single shallow rule hit from masking deeper threats or specific limits.
     if complete_buffer or not archive_incomplete:
         probe_hits = _probe(path, fd, st, head, probe_content, gap, probe_cache=probe_cache)
+        probe_hits.extend(_elf_tail_polyglot_hits(path, fd, st, head, gap))
     # Keep the exact original samples and their findings. In the offline
     # environment apply binary rules to all bytes up to the signature ceiling.
     # HearthProbe retains its separate bounded parser budget. Only retire a

@@ -11,6 +11,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 import hashlib
 import os
+import pwd
+import re
 import struct
 from typing import Any
 
@@ -44,11 +46,122 @@ SYS_LIB_PREFIXES: tuple[str, ...] = (
     "/sbin/",
     "/usr/sbin/",
 )
-BENIGN_TMP_BUILD_PREFIXES: tuple[str, ...] = (
+# Never blindly allowlist /tmp build prefixes; require verified owner & toolchain ancestry.
+BENIGN_TMP_BUILD_PREFIXES: tuple[str, ...] = ()
+CANDIDATE_TMP_BUILD_PREFIXES: tuple[str, ...] = (
     "/tmp/go-build",
     "/tmp/pip-build-env-",
     "/tmp/pytest-of-",
 )
+CANDIDATE_TMP_MAP_PREFIXES: tuple[str, ...] = (
+    "/tmp/jna-",
+    "/tmp/pip-build-env-",
+    "/tmp/go-build",
+)
+_TMP_TOOLCHAIN_ANCESTORS: tuple[tuple[str, frozenset[str]], ...] = (
+    ("/tmp/go-build", frozenset({"go"})),
+    ("/tmp/pip-build-env-", frozenset({"pip", "pip3", "python", "python3", "uv", "hatch"})),
+    ("/tmp/pytest-of-", frozenset({"pytest", "python", "python3"})),
+    ("/tmp/jna-", frozenset({"java", "javaw"})),
+)
+
+
+_PYTHON_VER_RE = re.compile(r"python3\.\d+")
+_TRUSTED_TOOLCHAIN_EXE_PREFIXES: tuple[str, ...] = (
+    "/usr/bin/",
+    "/usr/local/bin/",
+    "/bin/",
+    "/usr/libexec/",
+    "/nix/store/",
+)
+
+
+def _user_home_dir(expected_uid: int | None) -> str:
+    """Resolve canonical home dir for expected_uid via pwd (never trust env or /tmp)."""
+    if expected_uid is None or expected_uid <= 0:
+        return ""
+    try:
+        home = pwd.getpwuid(expected_uid).pw_dir
+    except (KeyError, OSError, OverflowError):
+        return ""
+    if not home or not home.startswith("/") or ".." in home or os.path.normpath(home) != home:
+        return ""
+    return home.rstrip("/")
+
+
+def _is_trusted_toolchain_exe(
+    exe_path: str,
+    allowed_names: frozenset[str],
+    *,
+    expected_uid: int | None = None,
+    user_home: str = "",
+) -> bool:
+    """Verify parent executable resolves canonically under a trusted toolchain directory."""
+    if (
+        not exe_path
+        or not exe_path.startswith("/")
+        or ".." in exe_path
+        or "//" in exe_path
+        or "/./" in exe_path
+        or "\x00" in exe_path
+        or exe_path.endswith(" (deleted)")
+        or os.path.normpath(exe_path) != exe_path
+    ):
+        return False
+    home = user_home if user_home else _user_home_dir(expected_uid)
+    user_prefixes = (
+        (f"{home}/.rustup/toolchains/", f"{home}/.cargo/bin/") if home else ()
+    )
+    trusted = exe_path.startswith(_TRUSTED_TOOLCHAIN_EXE_PREFIXES) or (
+        bool(user_prefixes) and exe_path.startswith(user_prefixes)
+    )
+    if not trusted:
+        return False
+    base = os.path.basename(exe_path).lower()
+    return base in allowed_names or bool(_PYTHON_VER_RE.fullmatch(base))
+
+
+def is_tmp_build_candidate(path: str, *, mapping: bool = False) -> bool:
+    """Return True if path begins with a candidate toolchain temp build prefix."""
+    prefixes = CANDIDATE_TMP_MAP_PREFIXES if mapping else CANDIDATE_TMP_BUILD_PREFIXES
+    return path.startswith(prefixes)
+
+
+def is_verified_tmp_build_path(
+    path: str,
+    *,
+    owner_uid: int | None = None,
+    expected_uid: int | None = None,
+    parent_comms: tuple[str, ...] | list[str] = (),
+    parent_exes: tuple[str, ...] | list[str] = (),
+    mapping: bool = False,
+) -> bool:
+    """Allow /tmp build prefixes only when canonical, owner matches, and parent /proc exe is trusted."""
+    if (
+        not path
+        or ".." in path
+        or "//" in path
+        or "/./" in path
+        or "\x00" in path
+        or path.endswith("/")
+        or path.endswith(" (deleted)")
+        or os.path.normpath(path) != path
+        or not is_tmp_build_candidate(path, mapping=mapping)
+    ):
+        return False
+    if owner_uid is None or expected_uid is None or owner_uid not in (expected_uid, 0):
+        return False
+    # Never trust attacker-writable /proc/<ppid>/comm; require resolved parent /proc/<ppid>/exe paths.
+    if not parent_exes:
+        return False
+    user_home = _user_home_dir(expected_uid)
+    for prefix, allowed in _TMP_TOOLCHAIN_ANCESTORS:
+        if path.startswith(prefix):
+            return any(
+                _is_trusted_toolchain_exe(str(exe), allowed, expected_uid=expected_uid, user_home=user_home)
+                for exe in parent_exes
+            )
+    return False
 INTERPRETER_NAMES: frozenset[str] = frozenset({
     "python", "python3", "bash", "sh", "dash", "zsh",
     "node", "nodejs", "perl", "ruby", "php", "pwsh", "lua",

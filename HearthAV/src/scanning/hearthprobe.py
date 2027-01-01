@@ -34,6 +34,7 @@ from typing import Any, Callable
 from hearthprobe_containers import has_archive_header, inspect_containers_and_carve
 from hearthprobe_deobfuscate import deobfuscate_views
 from hearthprobe_acg import analyze_script_acg
+from hearthprobe_cross_file import analyze_archive_cross_file
 from hearthprobe_binary import analyze_binary_and_bytecode
 from hearthprobe_ml import score_unknown_script_obfuscation
 from hearthprobe_explain import (
@@ -496,6 +497,97 @@ def _run_binary_pipeline(
 # ---------------------------------------------------------------------------
 # Public Entry Point
 # ---------------------------------------------------------------------------
+def _emit_pickle_signals(
+    findings: list[str],
+    collector: list[dict[str, Any]],
+    add_limit: Callable[[str], None] | None,
+    src_label: str,
+) -> None:
+    """Surface all high-risk pickle findings into live HearthProbe signals and limits."""
+    seen: set[str] = set()
+
+    def _push(code: str, sev: float, detail: str) -> None:
+        if code not in seen:
+            seen.add(code)
+            collector.append({"code": code, "severity": sev, "mitre": "T1059", "detail": detail, "stage": "stage3"})
+
+    for f in findings:
+        if "ml.pickle.unsafe_callable_exec" in f:
+            _push("ml.pickle.unsafe_callable_exec", 9.0, f"{src_label} invokes non-allowlisted Python callable(s).")
+        if "pickle.build_setstate_tamper" in f:
+            _push("ml.pickle.build_setstate_tamper", 8.5, f"{src_label} combines BUILD with unsafe global or dunder hook.")
+        if "pickle.sleepy_gadget:" in f or "pickle.sleepy_token:" in f:
+            _push("ml.pickle.sleepy_attr_hook", 8.0, f"{src_label} contains Sleepy-Pickle attribute hook gadget.")
+        if "pickle.ext_ref:" in f:
+            _push("ml.pickle.extension_registry", 6.5, f"{src_label} uses EXT1/EXT2/EXT4 registry opcodes.")
+        if "pickle.dangerous_global:" in f:
+            _push("ml.pickle.global_import", 5.5, f"{src_label} imports non-allowlisted Python callable(s).")
+        if "pickle.op_limit_exceeded" in f:
+            _push("ml.pickle.truncated_stream", 6.5, f"{src_label} opcode walk hit safety limit before STOP.")
+            if add_limit is not None:
+                add_limit("ml.pickle.truncated_stream")
+
+
+def _run_ml_artifact_checks(
+    path: Path,
+    data: bytes,
+    collector: list[dict[str, Any]],
+    add_limit: Callable[[str], None] | None = None,
+) -> None:
+    """Wire live zero-execution ML artifact auditors (Pickle/PyTorch/Safetensors/GGUF)."""
+    ext = path.suffix.lower()
+    is_zip = data.startswith(b"PK\x03\x04")
+    is_gguf = ext == ".gguf" or data.startswith(b"GGUF")
+    is_pickle = not is_zip and (ext in (".pkl", ".pickle") or (len(data) >= 2 and data[0] == 0x80 and 2 <= data[1] <= 5))
+    is_safetensors = ext == ".safetensors" or (
+        len(data) >= 24
+        and data[8:9] == b"{"
+        and 16 <= int.from_bytes(data[:8], "little") <= 64 * 1024 * 1024
+        and b'"data_offsets"' in data[8 : min(len(data), 4096)]
+    )
+    if not (is_pickle or is_zip or is_gguf or is_safetensors):
+        return
+    try:
+        import hearthprobe_deep_rules as _ml_rules  # type: ignore[import-not-found]
+    except Exception:
+        return
+    if is_pickle:
+        res = _ml_rules.audit_pickle_bytes(data)
+        _emit_pickle_signals(list(res.get("findings", ())), collector, add_limit, "Pickle stream")
+    elif is_zip and (ext in (".pt", ".pth", ".ckpt", ".bin", ".zip") or b"data.pkl" in data[:65536] or b".pkl" in data[-65536:]):
+        res = _ml_rules.audit_pytorch_zip(data)
+        _emit_pickle_signals(list(res.get("findings", ())), collector, add_limit, "PyTorch ZIP pickle member")
+    if is_gguf:
+        res = _ml_rules.audit_gguf_bytes(data)
+        if any(f.startswith("gguf.jinja2_ssti") for f in res.get("findings", ())):
+            collector.append({
+                "code": "ml.gguf.jinja_ssti",
+                "severity": 8.5,
+                "mitre": "T1059",
+                "detail": "GGUF metadata/chat template contains Jinja2 SSTI markers.",
+                "stage": "stage3",
+            })
+    if is_safetensors:
+        res = _ml_rules.audit_safetensors_bytes(data)
+        for f in res.get("findings", ()):
+            if "overlapping_spans" in f:
+                collector.append({
+                    "code": "ml.safetensors.span_overlap",
+                    "severity": 7.0,
+                    "mitre": "T1203",
+                    "detail": "Safetensors header declares overlapping tensor byte ranges.",
+                    "stage": "stage3",
+                })
+            elif "offset_oob" in f or "header_oob" in f:
+                collector.append({
+                    "code": "ml.safetensors.span_oob",
+                    "severity": 7.5,
+                    "mitre": "T1203",
+                    "detail": "Safetensors tensor span is inverted or extends beyond file bounds.",
+                    "stage": "stage3",
+                })
+
+
 def _primary_archive_skip_flags(
     s0: dict[str, Any], data: bytes, limits: list[str]
 ) -> tuple[bool, bool]:
@@ -600,6 +692,7 @@ def scan_bytes(
     # already unpacked the archive members into extracted_views.
     stage3_runs = 0
     reentry_queue: list[tuple[str, bytes]] = []
+    _run_ml_artifact_checks(p, data, collected_signals, _add_limit)
     _pure_outer_archive, _failed_comp_stream = _primary_archive_skip_flags(s0, data, limits)
     if _is_binary_or_bytecode(p, data):
         stage3_runs += 1
@@ -616,6 +709,9 @@ def scan_bytes(
 
     # Extracted Views Dispatch (Bounded Total Work Budget)
     extracted_views = s0.get("extracted_views", [])
+    if len(extracted_views) >= 2:
+        for code, sev, mitre, detail in analyze_archive_cross_file(extracted_views):
+            collected_signals.append({"code": code, "severity": float(sev), "mitre": _map_mitre(code, mitre), "detail": detail, "stage": "stage2"})
     stage1_budget = MAX_STAGE1_BUDGET_BYTES
     views_analyzed = 0
 

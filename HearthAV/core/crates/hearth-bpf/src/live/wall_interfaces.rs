@@ -68,6 +68,30 @@ fn attach(prog: BorrowedFd<'_>, index: u32) -> Option<(OwnedFd, bool)> {
     None
 }
 
+fn is_physical_xdp_interface(name: &str, dev_path: &std::path::Path) -> bool {
+    const EXCLUDED: &[&str] = &[
+        "docker",
+        "br-",
+        "veth",
+        "virbr",
+        "cni",
+        "podman",
+        "lxc",
+        "flannel",
+        "cali",
+        "wg",
+        "tailscale",
+    ];
+    if EXCLUDED.iter().any(|p| name.starts_with(p)) {
+        return false;
+    }
+    dev_path.join("device").exists()
+        && !dev_path.join("bridge").exists()
+        && !dev_path.join("master").exists()
+        && !dev_path.join("bonding").exists()
+        && !dev_path.join("tun_flags").exists()
+}
+
 fn devices() -> Result<(BTreeSet<u32>, usize)> {
     let mut indices = BTreeSet::new();
     let mut skipped = 0;
@@ -76,7 +100,13 @@ fn devices() -> Result<(BTreeSet<u32>, usize)> {
             skipped += 1;
             break;
         }
-        let path = entry?.path();
+        let entry = entry?;
+        let path = entry.path();
+        let name = entry.file_name();
+        let Some(name_str) = name.to_str() else {
+            skipped += 1;
+            continue;
+        };
         let index = |s: &str| {
             fs::read_to_string(path.join(s))
                 .ok()?
@@ -84,11 +114,15 @@ fn devices() -> Result<(BTreeSet<u32>, usize)> {
                 .parse::<u32>()
                 .ok()
         };
-        // Ethernet only. Loopback, point-to-point and tunnel devices can
-        // have arbitrary link headers, so leave them to the socket plane.
+        // Physical Ethernet only. Exclude virtual/container/VM/tunnel devices,
+        // bridges, loopback, and point-to-point interfaces to avoid self-DoS.
         match (index("type"), index("ifindex")) {
             (Some(1), Some(i)) if i > 0 && i <= i32::MAX as u32 => {
-                indices.insert(i);
+                if is_physical_xdp_interface(name_str, &path) {
+                    indices.insert(i);
+                } else {
+                    skipped += 1;
+                }
             }
             (None, _) | (_, None) => skipped += 1,
             _ => {}
@@ -293,5 +327,52 @@ mod tests {
         ] {
             assert!(neighbor_key(2, ip.parse().unwrap(), mac).is_err());
         }
+    }
+
+    #[test]
+    fn xdp_excludes_virtual_container_vm_tunnel_and_bridge_interfaces() {
+        let root = std::env::temp_dir().join(format!("hearth-xdp-if-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let phys = root.join("eth0");
+        let bridge = root.join("mybr0");
+        let virt = root.join("tuneth0");
+        fs::create_dir_all(phys.join("device")).unwrap();
+        fs::create_dir_all(bridge.join("device")).unwrap();
+        fs::create_dir_all(bridge.join("bridge")).unwrap();
+        fs::create_dir_all(&virt).unwrap();
+
+        for name in ["eth0", "enp0s31f6", "wlan0"] {
+            assert!(is_physical_xdp_interface(name, &phys), "{name} should qualify");
+        }
+        for name in [
+            "docker0",
+            "br-1234567890ab",
+            "vethdeadbeef",
+            "virbr0",
+            "cni0",
+            "podman0",
+            "lxcbr0",
+            "flannel.1",
+            "cali01234",
+            "wg0",
+            "tailscale0",
+        ] {
+            assert!(
+                !is_physical_xdp_interface(name, &phys),
+                "{name} must be excluded even with device/"
+            );
+        }
+        assert!(!is_physical_xdp_interface("mybr0", &bridge));
+        assert!(!is_physical_xdp_interface("tuneth0", &virt));
+        for marker in ["master", "bonding", "tun_flags"] {
+            let excluded = root.join(format!("nic_{marker}"));
+            fs::create_dir_all(excluded.join("device")).unwrap();
+            fs::create_dir_all(excluded.join(marker)).unwrap();
+            assert!(
+                !is_physical_xdp_interface("enp9s0", &excluded),
+                "interface with {marker}/ must be excluded"
+            );
+        }
+        let _ = fs::remove_dir_all(&root);
     }
 }

@@ -46,6 +46,8 @@ struct v4_key { __u32 bits; __u8 ip[4]; };
 struct v6_key { __u32 bits; __u8 ip[16]; };
 struct self_cfg { __u32 daemon, mode; __u64 start, until; };
 #define OBSERVED_SOCK 4
+struct task_taint { __u64 root; __u32 uid, zone, flags, quarantined; };
 _Static_assert(sizeof(struct settings)==120, "enrollment ABI");
 _Static_assert(sizeof(struct proc_lineage)==72, "lineage ABI");
 _Static_assert(sizeof(struct dns_key)==24, "DNS key ABI");
+_Static_assert(sizeof(struct task_taint)==24, "task taint ABI");

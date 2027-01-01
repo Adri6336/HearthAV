@@ -459,42 +459,38 @@ pub fn verify_live_snapshot(
     let payload_bytes = canonical_json_bytes(&Value::Object(body_map));
     let snap_sha256 = hex::encode(Sha256::digest(&payload_bytes));
 
+    if alg != "HMAC-SHA256" && alg != "HMAC-SHA256-LSK" {
+        let mut ev = Map::new();
+        ev.insert("alg".to_string(), Value::String(alg.to_string()));
+        ev.insert("snap_seq".to_string(), Value::from(snap_seq));
+        ev.insert("snap_sha256".to_string(), Value::String(snap_sha256));
+        return fail_result(
+            "CV_SNAPSHOT_SIG_INVALID", SeverityTier::CriticalCompromise,
+            format!("Unsupported snapshot signature algorithm ({alg})"), ev, &["CV_SNAPSHOT_CHAIN_BROKEN"],
+        );
+    }
     if let Some(key) = verify_key {
-        let sig_ok = if alg == "HMAC-SHA256" || alg == "HMAC-SHA256-LSK" {
-            hex::decode(sig_hex)
-                .map(|sig_bytes| hmac_sha256_verify(key, &payload_bytes, &sig_bytes))
-                .unwrap_or(false)
-        } else {
-            false
-        };
-
+        let sig_ok = hex::decode(sig_hex)
+            .map(|sig_bytes| hmac_sha256_verify(key, &payload_bytes, &sig_bytes))
+            .unwrap_or(false);
         if !sig_ok {
             let mut ev = Map::new();
             ev.insert("alg".to_string(), Value::String(alg.to_string()));
             ev.insert("snap_seq".to_string(), Value::from(snap_seq));
             ev.insert("snap_sha256".to_string(), Value::String(snap_sha256));
             return fail_result(
-                "CV_SNAPSHOT_SIG_INVALID",
-                SeverityTier::CriticalCompromise,
-                format!("Live snapshot cryptographic signature verification failed ({alg})"),
-                ev,
-                &["CV_SNAPSHOT_CHAIN_BROKEN"],
+                "CV_SNAPSHOT_SIG_INVALID", SeverityTier::CriticalCompromise,
+                format!("Live snapshot cryptographic signature verification failed ({alg})"), ev, &["CV_SNAPSHOT_CHAIN_BROKEN"],
             );
         }
-    } else if alg == "HMAC-SHA256"
-        || alg == "HMAC-SHA256-LSK"
-        || alg.to_ascii_uppercase().starts_with("HMAC")
-    {
+    } else {
         let mut ev = Map::new();
         ev.insert("alg".to_string(), Value::String(alg.to_string()));
         ev.insert("snap_seq".to_string(), Value::from(snap_seq));
         ev.insert("snap_sha256".to_string(), Value::String(snap_sha256));
         return fail_result(
-            "CV_SNAPSHOT_SIG_UNVERIFIED",
-            SeverityTier::HighRisk,
-            format!("Live snapshot claims signature ({alg}) but no verification key was supplied"),
-            ev,
-            &["CV_SNAPSHOT_CHAIN_BROKEN"],
+            "CV_SNAPSHOT_SIG_UNVERIFIED", SeverityTier::HighRisk,
+            format!("Live snapshot claims signature ({alg}) but no verification key was supplied"), ev, &["CV_SNAPSHOT_CHAIN_BROKEN"],
         );
     }
 
@@ -685,27 +681,25 @@ mod tests {
     fn test_verify_live_snapshot_fails_closed_without_key_for_hmac() {
         let key = b"0123456789abcdef0123456789abcdef";
         let body = serde_json::json!({
-            "schema": SNAPSHOT_SCHEMA,
-            "snap_seq": 1,
-            "prev_snap_sha256": "0".repeat(64),
-            "utc_epoch_ns": 1_700_000_500_000_000_000u64,
-            "quiesced": true,
-            "live_claims": {"efi_secure_boot": 1},
-            "tier_a_inventory": []
+            "schema": SNAPSHOT_SCHEMA, "snap_seq": 1, "prev_snap_sha256": "0".repeat(64),
+            "utc_epoch_ns": 1_700_000_500_000_000_000u64, "quiesced": true,
+            "live_claims": {"efi_secure_boot": 1}, "tier_a_inventory": []
         });
-        let Ok(signed) = sign_live_snapshot(&body, key, "HMAC-SHA256-LSK", "0x81000042") else {
-            panic!("sign failed");
-        };
-        let Ok(raw) = serde_json::to_vec(&signed) else {
-            panic!("serialize failed");
-        };
+        let Ok(signed) = sign_live_snapshot(&body, key, "HMAC-SHA256-LSK", "0x81000042") else { panic!("sign failed"); };
+        let Ok(raw) = serde_json::to_vec(&signed) else { panic!("serialize failed"); };
         let res = verify_live_snapshot(&raw, None, None);
-        assert!(!res.valid, "must fail closed when verify_key is None on HMAC snapshot");
-        assert!(res.snapshot.is_none());
-        assert!(
-            res.findings.iter().any(|f| f.code == "CV_SNAPSHOT_SIG_UNVERIFIED"),
-            "expected CV_SNAPSHOT_SIG_UNVERIFIED, got {:?}",
-            res.findings
-        );
+        assert!(!res.valid && res.snapshot.is_none());
+        assert!(res.findings.iter().any(|f| f.code == "CV_SNAPSHOT_SIG_UNVERIFIED"));
+        for bad_alg in ["NONE", "ED25519", ""] {
+            let mut bad = body.clone();
+            bad["sig_alg"] = Value::String(bad_alg.to_string());
+            bad["signature"] = serde_json::json!({"alg": bad_alg, "sig_hex": "aa".repeat(32)});
+            let raw_bad = serde_json::to_vec(&bad).unwrap_or_default();
+            for vk in [None, Some(key.as_slice())] {
+                let r = verify_live_snapshot(&raw_bad, vk, None);
+                assert!(!r.valid && r.snapshot.is_none(), "alg={bad_alg:?} key={}", vk.is_some());
+                assert!(r.findings.iter().any(|f| f.code == "CV_SNAPSHOT_SIG_INVALID" && f.severity == SeverityTier::CriticalCompromise));
+            }
+        }
     }
 }

@@ -23,9 +23,48 @@ int BPF_PROG(wall_mmap,struct file *file,unsigned long reqprot,
     (void)ctx; (void)reqprot; (void)flags;
     // mmap_file accepts a null file pointer. Compare a scalar copy like
     // the file guard to avoid a verifier assumption about BTF arguments.
-    __u64 addr;
-    if (!ret && (prot & PROT_EXEC) && !bpf_probe_read_kernel(&addr,sizeof(addr),&file) &&
-        !addr) hw_mark(HW_ANON_EXEC);
+    __u64 addr = 0;
+    if (ret || !(prot & PROT_EXEC) || bpf_probe_read_kernel(&addr,sizeof(addr),&file))
+        return ret;
+    if (!addr) {
+        hw_mark(HW_ANON_EXEC);
+        return ret;
+    }
+    if (!monitored()) return ret;
+    struct inode *inode = BPF_CORE_READ(file, f_inode);
+    if (!inode || BPF_CORE_READ(inode, i_uid.val) < HEARTH_USER_UID_MIN) return ret;
+    __u32 uid = (__u32)bpf_get_current_uid_gid();
+    __u32 dev = inode_dev_id(inode);
+    struct origin_key okey = {
+        {BPF_CORE_READ(inode, i_ino), dev, BPF_CORE_READ(inode, i_generation)}, uid, 0
+    };
+    struct hint *hit = bpf_map_lookup_elem(&origins, &okey);
+    __u64 now = bpf_ktime_get_ns();
+    if (hit && hit->producer != 0 && recent(now, hit->ts, 900)) {
+        struct task_struct *task = bpf_get_current_task_btf();
+        struct proc_lineage *parent_l = actor();
+        struct task_taint init = {
+            .root = (parent_l && parent_l->uid == uid)
+                ? parent_l->root
+                : (task->group_leader->start_boottime ^ ((__u64)task->tgid << 32)),
+            .uid = uid,
+            .zone = (parent_l && parent_l->uid == uid) ? parent_l->zone : 0,
+            .flags = ((parent_l && parent_l->uid == uid) ? parent_l->flags : 0) | DOWNLOAD_ORIGIN,
+        };
+        struct task_taint *tt = bpf_task_storage_get(&task_taint_storage, task, &init, BPF_LOCAL_STORAGE_GET_F_CREATE);
+        if (tt && tt->uid == uid && !(tt->flags & DOWNLOAD_ORIGIN))
+            tt->flags |= DOWNLOAD_ORIGIN;
+        hw_mark(HW_USER_IMAGE);
+        if (telemetry_allow(RATE_MEM, 16)) {
+            struct frame e = {};
+            current(&e, MPROTECT);
+            e.ino = okey.inode.ino;
+            e.dev = dev;
+            e.generation = okey.inode.generation;
+            e.category = DOWNLOAD;
+            emit(&e);
+        }
+    }
     return ret;
 }
 
@@ -94,7 +133,8 @@ static __always_inline int hw_destination(struct sock *sk, const void *name, int
         __builtin_memcpy(peer.ip,&ip,4);
     } else if (bpf_probe_read_kernel(peer.ip,16,&sk->__sk_common.skc_v6_daddr)) return 0;
     normalize(&peer);
-    return hw_target(rule,peer.family,sk->sk_protocol,bpf_ntohs(port),peer.ip);
+    __u8 proto = sk->sk_protocol == 262 ? 6 : (__u8)sk->sk_protocol;
+    return hw_target(rule,peer.family,proto,bpf_ntohs(port),peer.ip);
 }
 
 static __always_inline int hw_covert_protocol(__u16 type, __u16 protocol) {
@@ -114,7 +154,7 @@ static __always_inline int hw_socket(struct socket *sock, const void *name, int 
         hw_mark(HW_RAW_SOCKET);
         return 0;
     }
-    if (!((sock->type == 1 && sk->sk_protocol == 6) ||
+    if (!((sock->type == 1 && (sk->sk_protocol == 6 || sk->sk_protocol == 262)) ||
           (sock->type == 2 && sk->sk_protocol == 17))) return 0;
     // Ignore caller-supplied msg_name on established TCP sockets (skc_dport != 0);
     // only unconnected TCP (e.g., MSG_FASTOPEN) honors msg_name.

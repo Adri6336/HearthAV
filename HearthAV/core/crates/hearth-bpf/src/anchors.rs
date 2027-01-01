@@ -208,13 +208,17 @@ fn user_mode_safe(mode: u32, expected_uid: u32, file_gid: u32, primary_gid: Opti
     (mode & 0o020 == 0) || primary_gid == Some(file_gid)
 }
 
+pub const PROTECT_FULL: u32 = 1;
+pub const PROTECT_RENAME_ONLY: u32 = 2;
+
 fn save_guarded_file(
-    ids: &mut Vec<[u8; 16]>,
+    ids: &mut Vec<([u8; 16], u32)>,
     pins: &mut Vec<File>,
     file: File,
     expected_uid: u32,
     primary_gid: Option<u32>,
     limit: usize,
+    flag: u32,
 ) -> Result<bool> {
     let st = file.metadata()?;
     if st.uid() != expected_uid
@@ -224,13 +228,16 @@ fn save_guarded_file(
         return Err(bad("untrusted protected deployment object"));
     }
     let ident = super::live::identity(st.dev(), st.ino())?;
-    if ids.contains(&ident) {
+    if let Some((_, existing)) = ids.iter_mut().find(|(id, _)| *id == ident) {
+        if flag == PROTECT_FULL {
+            *existing = PROTECT_FULL;
+        }
         return Ok(false);
     }
     if ids.len() >= limit {
         return Err(bad("too many protected deployment objects"));
     }
-    ids.push(ident);
+    ids.push((ident, flag));
     pins.push(file);
     Ok(true)
 }
@@ -252,7 +259,7 @@ fn pin_user_guarded_tree(
     home: &Anchor,
     uid: u32,
     primary_gid: Option<u32>,
-    ids: &mut Vec<[u8; 16]>,
+    ids: &mut Vec<([u8; 16], u32)>,
     pins: &mut Vec<File>,
     user_budget: usize,
     global_limit: usize,
@@ -261,17 +268,43 @@ fn pin_user_guarded_tree(
         return 0;
     }
     let mut used = 0usize;
-    let try_save = |ids: &mut Vec<[u8; 16]>,
-                    pins: &mut Vec<File>,
-                    used: &mut usize,
-                    file: File| {
+    let try_save_flag = |ids: &mut Vec<([u8; 16], u32)>,
+                         pins: &mut Vec<File>,
+                         used: &mut usize,
+                         file: File,
+                         flag: u32| {
         if *used >= user_budget || ids.len() >= global_limit {
             return;
         }
-        if let Ok(true) = save_guarded_file(ids, pins, file, uid, primary_gid, global_limit) {
+        if let Ok(true) =
+            save_guarded_file(ids, pins, file, uid, primary_gid, global_limit, flag)
+        {
             *used += 1;
         }
     };
+    let try_save = |ids: &mut Vec<([u8; 16], u32)>,
+                    pins: &mut Vec<File>,
+                    used: &mut usize,
+                    file: File| {
+        try_save_flag(ids, pins, used, file, PROTECT_FULL);
+    };
+    // Priority 0: ancestor directories pinned rename/rmdir-only so attackers cannot
+    // swap ~/.local, ~/.local/share, ~/.config, ~/.config/systemd, or ~/.config/systemd/user
+    // while keeping normal file_open and child creation working inside them.
+    for ancestor in [
+        &[".local"][..],
+        &[".local", "share"][..],
+        &[".config"][..],
+        &[".config", "systemd"][..],
+        &[".config", "systemd", "user"][..],
+    ] {
+        if used >= user_budget || ids.len() >= global_limit {
+            break;
+        }
+        if let Ok(dir) = home.user_subpath(ancestor, uid) {
+            try_save_flag(ids, pins, &mut used, dir.dir, PROTECT_RENAME_ONLY);
+        }
+    }
     // Priority 1: desktop runtime directory, user systemd service, and post-reboot activator.
     let desktop_dir = home
         .user_subpath(&[".local", "share", "hearthav-desktop"], uid)
@@ -538,10 +571,10 @@ impl Anchors {
     /// enrolled desktop runtime/unit/activator paths up to the 512-slot
     /// `protected_disk` eBPF map budget. The service ledger, runtime sockets
     /// and other writable application data stay available to recovery tools.
-    pub fn guarded_for_uids(&mut self, uids: &[u32]) -> Result<Vec<[u8; 16]>> {
+    pub fn guarded_for_uids(&mut self, uids: &[u32]) -> Result<Vec<([u8; 16], u32)>> {
         const LIMIT: usize = 512;
         fn save_guarded(
-            ids: &mut Vec<[u8; 16]>,
+            ids: &mut Vec<([u8; 16], u32)>,
             pins: &mut Vec<File>,
             file: File,
             expected_uid: u32,
@@ -555,8 +588,8 @@ impl Anchors {
                 return Err(bad("too many protected deployment objects"));
             }
             let ident = super::live::identity(st.dev(), st.ino())?;
-            if !ids.contains(&ident) {
-                ids.push(ident);
+            if !ids.iter().any(|(id, _)| *id == ident) {
+                ids.push((ident, PROTECT_FULL));
                 pins.push(file);
             }
             Ok(())
@@ -891,11 +924,24 @@ mod tests {
         let py_st = fs::metadata(base.join("u1/.local/share/hearthav-desktop/desktop.py"))?;
         let pc_st = fs::metadata(base.join("u1/.local/share/hearthav-desktop/__pycache__"))?;
         let pyc_st = fs::metadata(base.join("u1/.local/share/hearthav-desktop/__pycache__/desktop.cpython-312.pyc"))?;
-        assert!(ids.contains(&crate::live::identity(svc_st.dev(), svc_st.ino())?));
-        assert!(ids.contains(&crate::live::identity(act_st.dev(), act_st.ino())?));
-        assert!(ids.contains(&crate::live::identity(py_st.dev(), py_st.ino())?));
-        assert!(ids.contains(&crate::live::identity(pc_st.dev(), pc_st.ino())?));
-        assert!(ids.contains(&crate::live::identity(pyc_st.dev(), pyc_st.ino())?));
+        assert!(ids.contains(&(crate::live::identity(svc_st.dev(), svc_st.ino())?, PROTECT_FULL)));
+        assert!(ids.contains(&(crate::live::identity(act_st.dev(), act_st.ino())?, PROTECT_FULL)));
+        assert!(ids.contains(&(crate::live::identity(py_st.dev(), py_st.ino())?, PROTECT_FULL)));
+        assert!(ids.contains(&(crate::live::identity(pc_st.dev(), pc_st.ino())?, PROTECT_FULL)));
+        assert!(ids.contains(&(crate::live::identity(pyc_st.dev(), pyc_st.ino())?, PROTECT_FULL)));
+        for anc in [
+            "u1/.local",
+            "u1/.local/share",
+            "u1/.config",
+            "u1/.config/systemd",
+            "u1/.config/systemd/user",
+        ] {
+            let st = fs::metadata(base.join(anc))?;
+            assert!(
+                ids.contains(&(crate::live::identity(st.dev(), st.ino())?, PROTECT_RENAME_ONLY)),
+                "missing PROTECT_RENAME_ONLY for {anc}"
+            );
+        }
         // Verify all shared-GID cases are rejected as non-private UPG (RC-37 & RC-47).
         assert!(!is_private_upg_gid("alice:x:1000:100::/home/alice:/bin/sh\n", "users:x:100:alice,bob\n", 1000, 100));
         assert!(is_private_upg_gid("alice:x:1000:1000::/home/alice:/bin/sh\n", "alice:x:1000:\n", 1000, 1000));

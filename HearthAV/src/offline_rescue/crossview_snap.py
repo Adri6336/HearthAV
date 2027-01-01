@@ -1157,32 +1157,26 @@ def verify_live_snapshot(
     payload_bytes = canonical_json_bytes(body)
     snap_sha256 = hashlib.sha256(payload_bytes).hexdigest()
 
+    if alg not in ("HMAC-SHA256", "HMAC-SHA256-LSK"):
+        return _fail("CV_SNAPSHOT_SIG_INVALID", "CRITICAL_COMPROMISE",
+                     f"Unsupported snapshot signature algorithm ({alg})",
+                     {"alg": alg, "snap_seq": doc["snap_seq"], "snap_sha256": snap_sha256}, ["CV_SNAPSHOT_CHAIN_BROKEN"])
     if verify_key is not None:
         sig_ok = False
         try:
-            sig_bytes = bytes.fromhex(sig_hex)
-            if alg in ("HMAC-SHA256-LSK", "HMAC-SHA256") and isinstance(verify_key, (bytes, bytearray)):
+            if isinstance(verify_key, (bytes, bytearray)):
                 expected = hmac.new(bytes(verify_key), payload_bytes, hashlib.sha256).digest()
-                sig_ok = hmac.compare_digest(expected, sig_bytes)
+                sig_ok = hmac.compare_digest(expected, bytes.fromhex(sig_hex))
         except Exception:
             sig_ok = False
-
         if not sig_ok:
-            return _fail(
-                "CV_SNAPSHOT_SIG_INVALID",
-                "CRITICAL_COMPROMISE",
-                f"Live snapshot cryptographic signature verification failed ({alg})",
-                {"alg": alg, "snap_seq": doc["snap_seq"], "snap_sha256": snap_sha256},
-                ["CV_SNAPSHOT_CHAIN_BROKEN"],
-            )
-    elif alg.upper().startswith("HMAC"):
-        return _fail(
-            "CV_SNAPSHOT_SIG_UNVERIFIED",
-            "HIGH_RISK",
-            f"Live snapshot claims signature ({alg}) but no verification key was supplied",
-            {"alg": alg, "snap_seq": doc["snap_seq"], "snap_sha256": snap_sha256},
-            ["CV_SNAPSHOT_CHAIN_BROKEN"],
-        )
+            return _fail("CV_SNAPSHOT_SIG_INVALID", "CRITICAL_COMPROMISE",
+                         f"Live snapshot cryptographic signature verification failed ({alg})",
+                         {"alg": alg, "snap_seq": doc["snap_seq"], "snap_sha256": snap_sha256}, ["CV_SNAPSHOT_CHAIN_BROKEN"])
+    else:
+        return _fail("CV_SNAPSHOT_SIG_UNVERIFIED", "HIGH_RISK",
+                     f"Live snapshot claims signature ({alg}) but no verification key was supplied",
+                     {"alg": alg, "snap_seq": doc["snap_seq"], "snap_sha256": snap_sha256}, ["CV_SNAPSHOT_CHAIN_BROKEN"])
 
     # 4. Hash-chain, sequence, and timestamp monotonicity checks
     if prev_snapshot_meta is not None:

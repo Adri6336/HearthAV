@@ -61,6 +61,7 @@ enum rate_class {
     RATE_SENSITIVE_FILE = 3,
     RATE_CONNECT = 4,
     RATE_SYSCALL = 5,
+    RATE_HONEY = 6,
 };
 
 __noinline __u32 current_cred_epoch(void) {
@@ -164,20 +165,46 @@ __noinline int telemetry_allow(__u32 bucket, __u32 task_limit) {
 // The process cache is advisory. A dedicated cgroup binding is authoritative
 // even after LRU eviction. Never inherit a recycled PID or a different UID.
 static __always_inline void enrich(struct frame *e) {
-    struct process_key key = {e->start, e->pid, 0};
-    struct proc_lineage *p = bpf_map_lookup_elem(&proc_lineage_map, &key);
-    if (p && p->uid == e->uid) {
-        e->taint_flags = p->flags;
-        e->agent_zone_id = p->zone;
+    struct task_struct *task = bpf_get_current_task_btf();
+    struct task_taint *tt = task ? bpf_task_storage_get(&task_taint_storage, task, 0, 0) : 0;
+    if (tt && tt->uid == e->uid) {
+        e->taint_flags = tt->flags;
+        e->agent_zone_id = tt->zone;
+    } else {
+        struct process_key key = {e->start, e->pid, 0};
+        struct proc_lineage *p = bpf_map_lookup_elem(&proc_lineage_map, &key);
+        if (p && p->uid == e->uid) {
+            e->taint_flags = p->flags;
+            e->agent_zone_id = p->zone;
+        }
     }
     __u32 *zone = bpf_map_lookup_elem(&agent_cgroups, &e->cgroup);
     if (zone) e->agent_zone_id = *zone;
     if (e->agent_zone_id) e->taint_flags |= AGENT_LINEAGE;
 }
 
-static __noinline void lineage(struct frame *e) {
+static __always_inline void sync_task_taint(struct task_struct *task,
+                                            const struct proc_lineage *next) {
+    if (!task) return;
+    struct task_taint init = {
+        .root = next->root, .uid = next->uid, .zone = next->zone,
+        .flags = next->flags, .quarantined = 0,
+    };
+    struct task_taint *tt = bpf_task_storage_get(&task_taint_storage, task, &init, BPF_LOCAL_STORAGE_GET_F_CREATE);
+    if (tt) {
+        tt->root = init.root;
+        tt->uid = init.uid;
+        tt->zone = init.zone;
+        tt->flags = init.flags;
+        tt->quarantined = 0;
+    }
+}
+
+static __noinline void lineage(struct frame *e, struct task_struct *task, struct task_struct *parent_task) {
     struct process_key self = {e->start,e->pid,0};
     struct process_key parent = {e->pstart,e->ppid,0};
+    struct task_taint *tt = task ? bpf_task_storage_get(&task_taint_storage, task, 0, 0) : 0;
+    struct task_taint *ptt = parent_task ? bpf_task_storage_get(&task_taint_storage, parent_task, 0, 0) : 0;
     struct proc_lineage *p = bpf_map_lookup_elem(&proc_lineage_map, &self);
     if (!p) p = bpf_map_lookup_elem(&proc_lineage_map, &parent);
     struct proc_lineage next = {.tgid=e->pid,.ppid=e->ppid,.start=e->start,.pstart=e->pstart,
@@ -187,6 +214,15 @@ static __noinline void lineage(struct frame *e) {
         next.exe = p->exe;
         next.zone = p->zone;
         next.flags = p->flags;
+    }
+    if (tt && tt->uid == e->uid) {
+        next.root = tt->root;
+        next.zone = tt->zone;
+        next.flags |= tt->flags;
+    } else if (ptt && ptt->uid == e->uid) {
+        next.root = ptt->root;
+        next.zone = ptt->zone;
+        next.flags |= ptt->flags;
     }
     if (e->kind == EXEC) {
         next.exe = (struct file_key){e->ino,e->dev,e->generation};
@@ -199,6 +235,7 @@ static __noinline void lineage(struct frame *e) {
     if (zone) next.zone = *zone;
     if (next.zone) next.flags |= AGENT_LINEAGE;
     bpf_map_update_elem(&proc_lineage_map,&self,&next,BPF_ANY);
+    sync_task_taint(task, &next);
 }
 
 static __noinline int emit(struct frame *e) {
@@ -229,6 +266,9 @@ static __noinline int emit(struct frame *e) {
             && e->category != PERSISTENCE
             && e->category != SENSITIVE_PERSISTENCE
             && e->category != MEMFD_EXEC
+            && e->kind != ANON_EXEC
+            && e->kind != RWX
+            && e->kind != MPROTECT
             && e->kind != IO_URING
             && e->kind != PTRACE
             && e->kind != VM_WRITEV
@@ -622,7 +662,7 @@ int BPF_PROG(on_fork, struct task_struct *parent, struct task_struct *child) {
             __u64 ts = *input;
             bpf_map_update_elem(&inputs, &to, &ts, BPF_ANY);
         }
-        lineage(&e);
+        lineage(&e, child, parent);
         emit(&e);
     }
     return 0;
@@ -645,7 +685,7 @@ int BPF_PROG(on_exec, struct task_struct *task, int old_pid, struct linux_binprm
             if (e.category == OTHER && interpreter(file->f_path.dentry))
                 e.category = INTERPRETER;
         }
-        lineage(&e);
+        lineage(&e, task, task->real_parent);
         emit(&e);
     } else if (privileged_audit()) {
         struct file *file = bprm->file;
@@ -680,9 +720,32 @@ int BPF_PROG(on_exit_group, struct task_struct *task) {
 SEC("fentry/security_file_open")
 int BPF_PROG(on_open, struct file *file) {
     (void)ctx;
-    const struct settings *cfg = monitored_cfg();
     struct inode *inode = file->f_inode;
-    if (!cfg || (inode->i_mode & 0170000) != 0100000) return 0;
+    if ((inode->i_mode & 0170000) != 0100000) return 0;
+    __u32 dev = inode_dev_id(inode);
+    __u32 zero = 0;
+    __u32 *h_act = bpf_map_lookup_elem(&honey_active, &zero);
+    if (h_act && *h_act) {
+        struct anchor hkey = {.ino = inode->i_ino, .dev = dev};
+        if (bpf_map_lookup_elem(&honey_inodes, &hkey)) {
+            struct task_struct *task = bpf_get_current_task_btf();
+            if (!daemon_task(task)) {
+                __u32 uid = (__u32)bpf_get_current_uid_gid();
+                struct rate_key rk = {task->group_leader->start_boottime, (__u32)task->tgid, RATE_HONEY};
+                if (rate_bucket_allow(&telemetry_rate, &rk, bpf_ktime_get_ns(), 8, uid, 0)) {
+                    struct frame he = {};
+                    current(&he, OPEN);
+                    metadata(&he, inode);
+                    he.category = CREDENTIAL;
+                    he.reason = THREAT;
+                    emit(&he);
+                }
+                return 0;
+            }
+        }
+    }
+    const struct settings *cfg = monitored_cfg();
+    if (!cfg) return 0;
     unsigned int mode = file->f_mode;
     // Keep a single verifier path into the 256-component walk. Short-circuit
     // tests here can make the kernel reverify it for each access mode.
@@ -692,7 +755,6 @@ int BPF_PROG(on_open, struct file *file) {
     int read = access & 1;                  // FMODE_READ
     int write = access & (2 | O_TRUNC);     // FMODE_WRITE or truncation
     __u32 cat = read_class(location);
-    __u32 dev = inode_dev_id(inode);
     // Defer current() and frame assembly until needed; skip ordinary read-only opens
     // whose inode has no active download-origin hint.
     if (!write && (cat == OTHER || cat == CACHE_DATA)) {
@@ -868,6 +930,7 @@ static __always_inline int network(struct socket *sock, void *name, int len, __u
     }
     __u16 stype = (__u16)(sock->type & 15);
     __u16 sk_proto = sk->sk_protocol;
+    if (stype == 1 && sk_proto == 262) sk_proto = 6; // IPPROTO_MPTCP == TCP parity
     int covert = is_covert_protocol(stype, sk_proto);
     if (!covert && stype != 1 && stype != 2) return 0;
     if (family != 2 && family != 10) return 0;

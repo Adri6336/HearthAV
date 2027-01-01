@@ -467,6 +467,178 @@ pub(super) fn inspect_png_ancillary_chunks(data: &[u8], vprefix: &str, state: &m
     }
 }
 
+/// Strip `%...` PDF line comments while respecting escaped `(...)` literal strings,
+/// then extract the innermost `<< ... >>` dict slice immediately preceding `stream`.
+fn extract_pdf_stream_dict_stripped(hdr: &[u8]) -> Vec<u8> {
+    let mut no_comments = Vec::with_capacity(hdr.len());
+    let mut in_comment = false;
+    let mut paren_depth = 0usize;
+    let mut escaped = false;
+    for &b in hdr {
+        if in_comment {
+            if b == b'\n' || b == b'\r' {
+                in_comment = false;
+                no_comments.push(b);
+            }
+            continue;
+        }
+        if paren_depth > 0 {
+            no_comments.push(b);
+            if escaped {
+                escaped = false;
+            } else if b == b'\\' {
+                escaped = true;
+            } else if b == b'(' {
+                paren_depth = paren_depth.saturating_add(1);
+            } else if b == b')' {
+                paren_depth = paren_depth.saturating_sub(1);
+            }
+            continue;
+        }
+        if b == b'(' {
+            paren_depth = 1;
+            no_comments.push(b);
+        } else if b == b'%' {
+            in_comment = true;
+        } else {
+            no_comments.push(b);
+        }
+    }
+    if let Some(end_dict) = memmem::rfind(&no_comments, b">>") {
+        let mut depth = 0usize;
+        let mut i = end_dict;
+        let mut in_paren_rev = 0usize;
+        loop {
+            let b = no_comments.get(i).copied().unwrap_or(0);
+            let is_esc = {
+                let mut bs = 0usize;
+                let mut p = i;
+                while p > 0 && no_comments.get(p - 1) == Some(&b'\\') {
+                    bs += 1;
+                    p -= 1;
+                }
+                bs % 2 == 1
+            };
+            if !is_esc {
+                if b == b')' {
+                    in_paren_rev = in_paren_rev.saturating_add(1);
+                    if i == 0 { break; }
+                    i -= 1;
+                    continue;
+                }
+                if b == b'(' && in_paren_rev > 0 {
+                    in_paren_rev = in_paren_rev.saturating_sub(1);
+                    if i == 0 { break; }
+                    i -= 1;
+                    continue;
+                }
+            }
+            if in_paren_rev == 0 {
+                if i + 1 < no_comments.len() && no_comments.get(i..i + 2) == Some(b">>") {
+                    depth = depth.saturating_add(1);
+                    if i == 0 { break; }
+                    i -= 1;
+                    continue;
+                }
+                if i + 1 < no_comments.len() && no_comments.get(i..i + 2) == Some(b"<<") {
+                    depth = depth.saturating_sub(1);
+                    if depth == 0 {
+                        return no_comments.get(i..end_dict + 2).unwrap_or(&[]).to_vec();
+                    }
+                }
+            }
+            if i == 0 { break; }
+            i -= 1;
+        }
+    }
+    no_comments
+}
+
+/// Return true iff `/Subtype /Image` appears strictly at dictionary depth 1
+/// outside escaped `(...)` PDF literal strings.
+fn pdf_dict_is_image_subtype(dict: &[u8]) -> bool {
+    let mut i = 0usize;
+    let mut depth = 0usize;
+    let mut paren_depth = 0usize;
+    let mut escaped = false;
+    while i < dict.len() {
+        let b = dict.get(i).copied().unwrap_or(0);
+        if paren_depth > 0 {
+            if escaped { escaped = false; }
+            else if b == b'\\' { escaped = true; }
+            else if b == b'(' { paren_depth = paren_depth.saturating_add(1); }
+            else if b == b')' { paren_depth = paren_depth.saturating_sub(1); }
+            i += 1;
+            continue;
+        }
+        if b == b'(' { paren_depth = 1; i += 1; continue; }
+        if i + 1 < dict.len() && dict.get(i..i + 2) == Some(b"<<") {
+            depth = depth.saturating_add(1);
+            i += 2;
+            continue;
+        }
+        if i + 1 < dict.len() && dict.get(i..i + 2) == Some(b">>") {
+            depth = depth.saturating_sub(1);
+            i += 2;
+            continue;
+        }
+        if depth == 1 && dict.get(i..i + 8) == Some(b"/Subtype") {
+            let mut pos = i + 8;
+            while dict.get(pos).is_some_and(|&c| matches!(c, b' ' | b'\t' | b'\r' | b'\n')) {
+                pos += 1;
+            }
+            if dict.get(pos..pos + 6) == Some(b"/Image") {
+                let next_ok = dict.get(pos + 6).is_none_or(|&c| {
+                    matches!(c, b' ' | b'\t' | b'\r' | b'\n' | b'/' | b'>' | b']' | b')')
+                });
+                if next_ok {
+                    return true;
+                }
+            }
+            i = pos;
+            continue;
+        }
+        i += 1;
+    }
+    false
+}
+
+fn decode_pdf_hex_names(buf: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(buf.len());
+    let mut i = 0usize;
+    let mut in_name = false;
+    while i < buf.len() {
+        let b = buf[i];
+        if b == b'/' {
+            in_name = true;
+            out.push(b);
+            i += 1;
+            continue;
+        }
+        if in_name {
+            if matches!(b, b' ' | b'\t' | b'\r' | b'\n' | b'(' | b')' | b'<' | b'>' | b'[' | b']' | b'{' | b'}' | b'%') {
+                in_name = false;
+                out.push(b);
+                i += 1;
+                continue;
+            }
+            if b == b'#' && i + 2 < buf.len() {
+                if let (Some(h1), Some(h2)) = (
+                    (buf[i + 1] as char).to_digit(16),
+                    (buf[i + 2] as char).to_digit(16),
+                ) {
+                    out.push(((h1 << 4) | h2) as u8);
+                    i += 3;
+                    continue;
+                }
+            }
+        }
+        out.push(b);
+        i += 1;
+    }
+    out
+}
+
 /// Bounded PDF `/FlateDecode` embedded object stream extractor (closes D5-06b).
 pub(super) fn inspect_pdf_flate_streams(data: &[u8], vprefix: &str, state: &mut ScanState) {
     if !data.starts_with(b"%PDF-") || data.len() < 32 {
@@ -501,23 +673,23 @@ pub(super) fn inspect_pdf_flate_streams(data: &[u8], vprefix: &str, state: &mut 
             continue;
         }
 
-        // Inspect preceding object dictionary window (up to 512 bytes)
-        let hdr_start = s_pos.saturating_sub(512);
-        let hdr = data.get(hdr_start..s_pos).unwrap_or(&[]);
-        let is_flate = memmem::find(hdr, b"/FlateDecode").is_some()
-            || memmem::find(hdr, b"/Fl ").is_some()
-            || memmem::find(hdr, b"/Fl]").is_some()
-            || memmem::find(hdr, b"/Fl/").is_some();
+        // Inspect preceding object dictionary window (up to 4096 bytes), stripping PDF
+        // `%...` comments, decoding `#HH` name escapes, and skipping `(...)` strings.
+        let hdr_start = s_pos.saturating_sub(4096);
+        let hdr_raw = data.get(hdr_start..s_pos).unwrap_or(&[]);
+        let hdr = decode_pdf_hex_names(&extract_pdf_stream_dict_stripped(hdr_raw));
+        let is_flate = memmem::find(&hdr, b"/FlateDecode").is_some()
+            || memmem::find(&hdr, b"/Fl ").is_some()
+            || memmem::find(&hdr, b"/Fl]").is_some()
+            || memmem::find(&hdr, b"/Fl/").is_some();
         if !is_flate {
             continue;
         }
         // Skip raster image pixel streams for performance
-        if memmem::find(hdr, b"/Subtype /Image").is_some()
-            || memmem::find(hdr, b"/Subtype/Image").is_some()
-        {
+        if pdf_dict_is_image_subtype(&hdr) {
             continue;
         }
-        let is_embedded_file = memmem::find(hdr, b"/EmbeddedFile").is_some();
+        let is_embedded_file = memmem::find(&hdr, b"/EmbeddedFile").is_some();
 
         let max_stream_end = body_start.saturating_add(MAX_MEMBER_BYTES).min(scan_end);
         let Some(rem_buf) = data.get(body_start..max_stream_end) else {

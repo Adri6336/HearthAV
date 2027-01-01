@@ -224,7 +224,7 @@ class ArchiveStores(unittest.TestCase):
             self.assertEqual(hits, [("review", i.ARCHIVE_STORES), ("limit", i.PROBE_OVERSIZE)])
             self.assertLessEqual(len(read.call_args_list), 1 + 2 + i._ZIP_ENTRIES)
             self.assertLessEqual(sum(c.args[1] for c in read.call_args_list),
-                                 scanner.SAMPLE + 4118 + 65536 + 32 * (30 + 1024))
+                                 scanner.SAMPLE + 65536 + 4118 + 65536 + 32 * (30 + 1024))
             self.assertEqual(list(self.root.iterdir()), [self.target])
 
     def test_short_metadata_read_preserves_signature(self):

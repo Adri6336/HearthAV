@@ -795,6 +795,74 @@ def _is_structured_container(data: bytes) -> bool:
     return _looks_like_safetensors(data)
 
 
+def _extract_elf_xor_probe_slice(data: bytes) -> bytes:
+    """Extract ELF `.rodata`/`.data`/trailing-overlay bytes for Mantovani/Friedman XOR probing."""
+    if len(data) < 64 or data[:4] != b"\x7fELF":
+        return b""
+    ei_class, ei_data = data[4], data[5]
+    if ei_class not in (1, 2) or ei_data not in (1, 2):
+        return data[:262144]
+    endian = "<" if ei_data == 1 else ">"
+    wide = ei_class == 2
+    chunks: list[bytes] = []
+    max_end = 0
+    try:
+        if wide:
+            e_phoff, e_shoff = struct.unpack_from(endian + "QQ", data, 32)
+            e_phentsize, e_phnum, e_shentsize, e_shnum, e_shstrndx = struct.unpack_from(endian + "HHHHH", data, 54)
+        else:
+            e_phoff, e_shoff = struct.unpack_from(endian + "II", data, 28)
+            e_phentsize, e_phnum, e_shentsize, e_shnum, e_shstrndx = struct.unpack_from(endian + "HHHHH", data, 42)
+        for i in range(min(e_phnum, 64)):
+            off = e_phoff + i * e_phentsize
+            if off + e_phentsize > len(data):
+                break
+            if wide:
+                _pt, _pf, p_off, _va, _pa, p_filesz = struct.unpack_from(endian + "IIQQQQ", data, off)
+            else:
+                _pt, p_off, _va, _pa, p_filesz, _ms, _pf, _al = struct.unpack_from(endian + "IIIIIIII", data, off)
+            max_end = max(max_end, p_off + p_filesz)
+        if e_shoff > 0 and e_shnum > 0 and e_shentsize >= (64 if wide else 40) and e_shstrndx < e_shnum:
+            max_end = max(max_end, e_shoff + e_shnum * e_shentsize)
+            sh_base = e_shoff + e_shstrndx * e_shentsize
+            if sh_base + e_shentsize <= len(data):
+                if wide:
+                    _, _, _, _, st_off, st_sz = struct.unpack_from(endian + "IIQQQQ", data, sh_base)
+                else:
+                    _, _, _, _, st_off, st_sz = struct.unpack_from(endian + "IIIIII", data, sh_base)
+                shstr = data[st_off : min(len(data), st_off + min(st_sz, 65536))]
+                for i in range(min(e_shnum, 256)):
+                    so = e_shoff + i * e_shentsize
+                    if so + e_shentsize > len(data):
+                        break
+                    if wide:
+                        s_nm, s_ty, _, _, s_off, s_sz = struct.unpack_from(endian + "IIQQQQ", data, so)
+                    else:
+                        s_nm, s_ty, _, _, s_off, s_sz = struct.unpack_from(endian + "IIIIII", data, so)
+                    if s_ty == 8 or s_off >= len(data) or s_sz == 0:
+                        continue
+                    nul = shstr.find(b"\x00", s_nm)
+                    sname = shstr[s_nm : nul if nul != -1 else len(shstr)]
+                    if sname in (b".rodata", b".data"):
+                        chunks.append(data[s_off : min(len(data), s_off + min(s_sz, 131072))])
+        if 0 < max_end < len(data):
+            chunks.append(data[max_end : min(len(data), max_end + 131072)])
+    except struct.error:
+        pass
+    return b"".join(chunks)[:262144] if chunks else data[:262144]
+
+
+def _select_xor_probe_buf(
+    data: bytes,
+    is_elf: bool,
+    is_non_xor_structured: bool,
+) -> bytes:
+    """Select the byte slice eligible for Mantovani/Friedman XOR probing."""
+    if is_elf:
+        return _extract_elf_xor_probe_slice(data)
+    return b"" if is_non_xor_structured else data
+
+
 def _run_deep_rules_on_bytes(data: bytes, name: str, *, total_file_size: int | None = None) -> dict[str, Any]:
     rules = _optional_import("hearthprobe_deep_rules")
     if rules is None:
@@ -805,11 +873,12 @@ def _run_deep_rules_on_bytes(data: bytes, name: str, *, total_file_size: int | N
     is_zip = data[:4] == b"PK\x03\x04" or (low.endswith((".pt", ".pth", ".ckpt", ".pth.tar", ".zip", ".bin")) and b"PK\x05\x06" in data[-65557:])
     is_gguf = low.endswith(".gguf") or data[:4] == b"GGUF"
     is_pickle = low.endswith((".pkl", ".pickle")) or _looks_like_pickle(data)
-    is_structured_bin = is_safetensors or is_zip or is_gguf or is_pickle or data[:4] == b"\x7fELF" or data.startswith((b"\x89PNG", b"\xff\xd8\xff", b"GIF8", b"%PDF"))
+    is_non_xor_structured = is_safetensors or is_zip or is_gguf or is_pickle or data.startswith((b"\x89PNG", b"\xff\xd8\xff", b"GIF8", b"%PDF"))
 
-    if hasattr(rules, "analyze_block_info_theory") and len(data) >= 256 and not is_structured_bin:
+    probe_buf = _select_xor_probe_buf(data, data[:4] == b"\x7fELF", is_non_xor_structured)
+    if hasattr(rules, "analyze_block_info_theory") and len(probe_buf) >= 256:
         try:
-            it = rules.analyze_block_info_theory(data[:262144])
+            it = rules.analyze_block_info_theory(probe_buf[:262144])
             if isinstance(it, dict):
                 if any(bool(it.get(k)) for k in ("packed_or_opaque", "is_opaque", "low_entropy_packed")):
                     is_opaque = True
@@ -821,9 +890,9 @@ def _run_deep_rules_on_bytes(data: bytes, name: str, *, total_file_size: int | N
                     findings.append("info_theory:xor_detected")
         except Exception:
             pass
-    if hasattr(rules, "detect_repeating_xor") and len(data) >= 64 and not is_structured_bin:
+    if hasattr(rules, "detect_repeating_xor") and len(probe_buf) >= 64:
         try:
-            xr = rules.detect_repeating_xor(data[:65536])
+            xr = rules.detect_repeating_xor(probe_buf[:65536])
             if isinstance(xr, dict) and bool(xr.get("detected")):
                 mal_sev = max(mal_sev, 7.2)
                 findings.append(f"xor:repeating_key_len_{int(xr.get('key_len', 0))}")

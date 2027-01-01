@@ -233,6 +233,7 @@ class EvidenceEngine:
         total_cold: int = 500,
         armed_cold: int = MAX_COLD_REAL,
         window_hours: float = 1.0,
+        cli_dev_read: bool = False,
     ) -> tuple[float, float, bool]:
         """Return log-scale points, a heuristic weight and the immediate alert flag."""
         if pillar == PILLAR_CANARY_MUTATION:
@@ -283,7 +284,7 @@ class EvidenceEngine:
             dir_factor = 0.35 ** max(0, distinct_dirs - 1)
             p0 = max(1e-12, min(0.5, min(p_pois, p_hyp) * context_factor * dir_factor))
             llr = min(14.0, max(1.5, math.log(0.85 / p0)))
-            return llr, p0, distinct_targets >= 3 and (not interactive_human or tainted)
+            return llr, p0, distinct_targets >= 3 and ((not interactive_human and not cli_dev_read) or tainted)
 
         return 1.0, 0.25, False
 
@@ -298,6 +299,7 @@ class EvidenceEngine:
         tainted: bool = False,
         total_cold: int = 500,
         armed_cold: int = MAX_COLD_REAL,
+        cli_dev_read: bool = False,
     ) -> dict:
         """Apply the current alert policy to one observed event."""
         self.total_signals += 1
@@ -333,6 +335,7 @@ class EvidenceEngine:
             total_cold=total_cold,
             armed_cold=armed_cold,
             window_hours=span_hours,
+            cli_dev_read=cli_dev_read,
         )
 
         # Rapid repeats remain in the raw event count but add no points.

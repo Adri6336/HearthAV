@@ -377,6 +377,19 @@ def _aux(model):
     return state
 
 
+_PROCESS_RISKY_INDICES = (0, 1, 2, 4, 5, 6, 11)
+# Exclude index 11 (new_code) so routine JIT/dlopen warmups never spike single-flip loss.
+_SALIENT_BINARY_INDICES = (0, 1, 2, 4, 5, 6)
+
+
+def _salient_loss(x, errors, salient_indices=()):
+    mse = sum(e * e for e in errors) / D
+    if not salient_indices:
+        return mse
+    salient_sq = max((e * e for i, e in enumerate(errors) if i in salient_indices and x[i] >= 0.5), default=0.0)
+    return max(mse, 0.40 * salient_sq)
+
+
 class Model:
     def __init__(self, state=None):
         rng = random.Random(760)
@@ -450,13 +463,13 @@ class Model:
     def ready(self):
         return self.samples >= WARM and self.age >= MIN_AGE
 
-    def observe(self, x, safe, sensitivity, *, corroborated=False):
+    def observe(self, x, safe, sensitivity, *, corroborated=False, salient_indices=()):
         _check_vector(x)
         aux = _aux(self)
         h = layer(self.encoder, x)
         y = layer(self.decoder, h)
         errors = [a - b for a, b in zip(x, y)]
-        loss = sum(e * e for e in errors) / D
+        loss = _salient_loss(x, errors, salient_indices)
         sigma, floor = THRESHOLDS[sensitivity]
         ceiling = THRESHOLD_CEILINGS[sensitivity]
         med, mad, q95 = aux.robust_stats(self.mean, self.variance)
@@ -647,9 +660,15 @@ class Baseline:
                 ordinary = (model.ready() and sum(bool(v) for v in vector[5:]) == 1
                             and not (vector[7] or vector[8] or vector[11]))
                 train = (not any(vector[5:]) or ordinary) and self.file_groups[group] < FILE_GROUP_LIMIT
+            elif kind == "process" and train and not model.ready():
+                if any(vector[i] > 0.0 for i in _PROCESS_RISKY_INDICES):
+                    train = False
             before = model.samples
-            novel, loss, threshold, ranks = model.observe(vector, train, sensitivity,
-                                                          corroborated=corroborated)
+            novel, loss, threshold, ranks = model.observe(
+                vector, train, sensitivity,
+                corroborated=corroborated,
+                salient_indices=_SALIENT_BINARY_INDICES if kind == "process" else (),
+            )
             updated = model.samples != before
             if updated:
                 self.used[kind] += 1

@@ -61,6 +61,7 @@
     "hearthprobe_binary_elf.py",
     "hearthprobe_container_common.py",
     "hearthprobe_containers.py",
+    "hearthprobe_cross_file.py",
     "hearthprobe_deep.py",
     "hearthprobe_deep_rules.py",
     "hearthprobe_deep_stream.py",
@@ -68,6 +69,7 @@
     "hearthprobe_deobfuscate.py",
     "hearthprobe_explain.py",
     "hearthprobe_ml.py",
+    "hearthprobe_ml_trees.py",
     "hearthprobe_polyglot.py",
     "hearthshell_actionable.py",
     "hearthshell_ast.py",
@@ -888,6 +890,13 @@
       "rescue": "/usr/lib/hearthav-rescue/hearthprobe_containers.py",
       "setup": "hearthprobe_containers.py"
     },
+    "src/scanning/hearthprobe_cross_file.py": {
+      "desktop": "/usr/lib/hearthav/hearthprobe_cross_file.py",
+      "offline": "/usr/lib/hearthav-offline/runtime/hearthprobe_cross_file.py",
+      "portable": "hearthprobe_cross_file.py",
+      "rescue": "/usr/lib/hearthav-rescue/hearthprobe_cross_file.py",
+      "setup": "hearthprobe_cross_file.py"
+    },
     "src/scanning/hearthprobe_deep.py": {
       "desktop": "/usr/lib/hearthav/hearthprobe_deep.py",
       "offline": "/usr/lib/hearthav-offline/runtime/hearthprobe_deep.py",
@@ -936,6 +945,13 @@
       "portable": "hearthprobe_ml.py",
       "rescue": "/usr/lib/hearthav-rescue/hearthprobe_ml.py",
       "setup": "hearthprobe_ml.py"
+    },
+    "src/scanning/hearthprobe_ml_trees.py": {
+      "desktop": "/usr/lib/hearthav/hearthprobe_ml_trees.py",
+      "offline": "/usr/lib/hearthav-offline/runtime/hearthprobe_ml_trees.py",
+      "portable": "hearthprobe_ml_trees.py",
+      "rescue": "/usr/lib/hearthav-rescue/hearthprobe_ml_trees.py",
+      "setup": "hearthprobe_ml_trees.py"
     },
     "src/scanning/hearthprobe_polyglot.py": {
       "desktop": "/usr/lib/hearthav/hearthprobe_polyglot.py",
@@ -1071,6 +1087,7 @@
     "hearthprobe_binary_elf.py",
     "hearthprobe_container_common.py",
     "hearthprobe_containers.py",
+    "hearthprobe_cross_file.py",
     "hearthprobe_deep.py",
     "hearthprobe_deep_rules.py",
     "hearthprobe_deep_stream.py",
@@ -1078,6 +1095,7 @@
     "hearthprobe_deobfuscate.py",
     "hearthprobe_explain.py",
     "hearthprobe_ml.py",
+    "hearthprobe_ml_trees.py",
     "hearthprobe_polyglot.py",
     "inspection.py",
     "mountpolicy.py",
@@ -1153,6 +1171,7 @@
     "hearthprobe_binary_elf.py",
     "hearthprobe_container_common.py",
     "hearthprobe_containers.py",
+    "hearthprobe_cross_file.py",
     "hearthprobe_deep.py",
     "hearthprobe_deep_rules.py",
     "hearthprobe_deep_stream.py",
@@ -1160,6 +1179,7 @@
     "hearthprobe_deobfuscate.py",
     "hearthprobe_explain.py",
     "hearthprobe_ml.py",
+    "hearthprobe_ml_trees.py",
     "hearthprobe_polyglot.py",
     "hearthshell_actionable.py",
     "hearthshell_ast.py",
@@ -1257,6 +1277,7 @@
     "hearthprobe_binary_elf.py",
     "hearthprobe_container_common.py",
     "hearthprobe_containers.py",
+    "hearthprobe_cross_file.py",
     "hearthprobe_deep.py",
     "hearthprobe_deep_rules.py",
     "hearthprobe_deep_stream.py",
@@ -1264,6 +1285,7 @@
     "hearthprobe_deobfuscate.py",
     "hearthprobe_explain.py",
     "hearthprobe_ml.py",
+    "hearthprobe_ml_trees.py",
     "hearthprobe_polyglot.py",
     "inspection.py",
     "mountpolicy.py",
@@ -1301,7 +1323,7 @@
     "setup_ui.py",
     "steam.py"
   ],
-  "sha256": "fc7c81783297ca6e8ed9fec868a7f9ac10dc97bb7ef3a0728591664e7c5f686d",
+  "sha256": "8c906502527203e89f9df660283317957e1b45450e186e8046bc204a2cca5b79",
   "shell_modules": [
     "bash_inspector",
     "bash_drawer",

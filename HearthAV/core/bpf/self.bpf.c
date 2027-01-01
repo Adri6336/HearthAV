@@ -93,15 +93,16 @@ static __always_inline int guard_request(int cmd,union bpf_attr *attr,int ret) {
         if (daemon_task(task)) return ret;
         __u32 type=attr->prog_type;
         if (task->tgid==1 && is_cgroup_bpf_prog(type)) return ret;
-        // Root container runtimes (runc/crun/Docker/Podman) require cgroup v2
-        // device-filter BPF programs; these cannot inspect or tamper with hearthd.
-        if ((__u32)bpf_get_current_uid_gid()==0 && type==BPF_PROG_TYPE_CGROUP_DEVICE) return ret;
+        __u32 uid = (__u32)bpf_get_current_uid_gid();
         if (is_audited_bpf_prog(type)) {
             struct frame e={};
             current(&e,MODULE);
             e.reason=BPF_ACTIVITY;
             emit(&e);
         }
+        // Root container runtimes (runc/crun/Docker/Podman) require cgroup v2
+        // device-filter BPF programs; these cannot inspect or tamper with hearthd.
+        if (uid==0 && type==BPF_PROG_TYPE_CGROUP_DEVICE) return ret;
         if (!ret && self_guard_active(task)) {
             return refuse(MODULE,SELF_DEFENSE);
         }
@@ -120,11 +121,12 @@ static __always_inline int guard_request(int cmd,union bpf_attr *attr,int ret) {
         }
         return 0;
     }
-    if (cmd==BPF_LINK_UPDATE || cmd==BPF_LINK_DETACH ||
+    if (cmd==BPF_LINK_CREATE || cmd==BPF_LINK_UPDATE || cmd==BPF_LINK_DETACH ||
         cmd==BPF_PROG_ATTACH || cmd==BPF_PROG_DETACH || cmd==BPF_OBJ_GET) {
         if (task->tgid==1) return 0;
-        if ((cmd==BPF_PROG_ATTACH || cmd==BPF_PROG_DETACH) &&
-            (__u32)bpf_get_current_uid_gid()==0 && attr->attach_type==BPF_CGROUP_DEVICE)
+        if ((__u32)bpf_get_current_uid_gid()==0 &&
+            ((cmd==BPF_LINK_CREATE && attr->link_create.attach_type==BPF_CGROUP_DEVICE) ||
+             ((cmd==BPF_PROG_ATTACH || cmd==BPF_PROG_DETACH) && attr->attach_type==BPF_CGROUP_DEVICE)))
             return 0;
         if (self_guard_active(task)) {
             return refuse(WRITE,SELF_DEFENSE);
@@ -136,14 +138,28 @@ static __always_inline int guard_request(int cmd,union bpf_attr *attr,int ret) {
 // Compare only administrator-selected, descriptor-pinned identities. Check
 // the parent as well for replacement and creation of configuration files.
 // Do not put the mutable ledger or runtime state behind a former daemon PID.
-static __always_inline int protected_inode(struct inode *node) {
+#define PROTECT_FULL 1u
+#define PROTECT_RENAME_ONLY 2u
+
+static __always_inline __u32 protected_inode_flag(struct inode *node) {
     if (!node) return 0;
     struct anchor key={.ino=node->i_ino,.dev=inode_dev_id(node)};
-    return bpf_map_lookup_elem(&protected_disk,&key)!=0;
+    __u32 *flag = bpf_map_lookup_elem(&protected_disk,&key);
+    return flag ? *flag : 0;
+}
+static __always_inline int protected_inode(struct inode *node) {
+    __u32 flag = protected_inode_flag(node);
+    return flag != 0 && flag != PROTECT_RENAME_ONLY;
 }
 static __always_inline int protected_path(struct dentry *d) {
     if (!d) return 0;
     if (protected_inode(d->d_inode)) return 1;
+    struct dentry *parent=d->d_parent;
+    return parent && protected_inode(parent->d_inode);
+}
+static __always_inline int protected_rename_target(struct dentry *d) {
+    if (!d) return 0;
+    if (protected_inode_flag(d->d_inode) != 0) return 1;
     struct dentry *parent=d->d_parent;
     return parent && protected_inode(parent->d_inode);
 }
@@ -167,7 +183,7 @@ int BPF_PROG(guard_rename, const struct path *from, struct dentry *old,
              const struct path *to,struct dentry *dest,unsigned int flags,int ret) {
     (void)ctx;(void)from;(void)to;(void)flags;
     if (ret) return ret;
-    return armed() && (protected_path(old) || protected_path(dest)) ? refuse(RENAME,SELF_DEFENSE) : 0;
+    return armed() && (protected_rename_target(old) || protected_rename_target(dest)) ? refuse(RENAME,SELF_DEFENSE) : 0;
 }
 SEC("lsm/path_truncate")
 int BPF_PROG(guard_truncate, const struct path *p, int ret) {
@@ -182,7 +198,8 @@ int BPF_PROG(guard_file_truncate, struct file *file, int ret) {
 SEC("lsm/path_rmdir")
 int BPF_PROG(guard_rmdir,const struct path *dir,struct dentry *d,int ret) {
     (void)ctx;(void)dir;
-    return ret ? ret : disk_deny(d,UNLINK);
+    if (ret) return ret;
+    return armed() && protected_rename_target(d) ? refuse(UNLINK,SELF_DEFENSE) : 0;
 }
 SEC("lsm/path_link")
 int BPF_PROG(guard_link,struct dentry *src,const struct path *dir,struct dentry *dest,int ret) {
@@ -214,37 +231,49 @@ int BPF_PROG(guard_mknod4,struct inode *dir,struct dentry *d,unsigned short mode
     if (ret) return ret;
     return armed() && protected_inode(dir) ? refuse(WRITE,SELF_DEFENSE) : 0;
 }
+static __always_inline int setattr_deny(struct dentry *d, struct iattr *attr, int ret) {
+    if (ret || !attr || !(attr->ia_valid & (1u | 2u | 4u | 8u))) return ret;
+    if (!armed()) return 0;
+    if (protected_path(d)) return refuse(WRITE,SELF_DEFENSE);
+    // Deny mode/uid/gid changes on PROTECT_RENAME_ONLY ancestor dirs while
+    // leaving child creation and mtime/atime updates allowed.
+    if ((attr->ia_valid & (1u | 2u | 4u)) && protected_rename_target(d))
+        return refuse(WRITE,SELF_DEFENSE);
+    return 0;
+}
 SEC("lsm/inode_setattr")
 int BPF_PROG(guard_setattr3,void *idmap,struct dentry *d,struct iattr *attr,int ret) {
     (void)ctx;(void)idmap;
-    if (ret || !attr || !(attr->ia_valid & (1u | 2u | 4u | 8u))) return ret;
-    return disk_deny(d,WRITE);
+    return setattr_deny(d,attr,ret);
 }
 SEC("lsm/inode_setattr")
 int BPF_PROG(guard_setattr2,struct dentry *d,struct iattr *attr,int ret) {
     (void)ctx;
-    if (ret || !attr || !(attr->ia_valid & (1u | 2u | 4u | 8u))) return ret;
-    return disk_deny(d,WRITE);
+    return setattr_deny(d,attr,ret);
+}
+static __always_inline int xattr_deny(struct dentry *d, int ret) {
+    if (ret) return ret;
+    return armed() && protected_rename_target(d) ? refuse(WRITE,SELF_DEFENSE) : 0;
 }
 SEC("lsm/inode_setxattr")
 int BPF_PROG(guard_setxattr6,void *idmap,struct dentry *d,const char *name,const void *value,unsigned long size,int flags,int ret) {
     (void)ctx;(void)idmap;(void)name;(void)value;(void)size;(void)flags;
-    return ret ? ret : disk_deny(d,WRITE);
+    return xattr_deny(d,ret);
 }
 SEC("lsm/inode_setxattr")
 int BPF_PROG(guard_setxattr5,struct dentry *d,const char *name,const void *value,unsigned long size,int flags,int ret) {
     (void)ctx;(void)name;(void)value;(void)size;(void)flags;
-    return ret ? ret : disk_deny(d,WRITE);
+    return xattr_deny(d,ret);
 }
 SEC("lsm/inode_removexattr")
 int BPF_PROG(guard_removexattr3,void *idmap,struct dentry *d,const char *name,int ret) {
     (void)ctx;(void)idmap;(void)name;
-    return ret ? ret : disk_deny(d,WRITE);
+    return xattr_deny(d,ret);
 }
 SEC("lsm/inode_removexattr")
 int BPF_PROG(guard_removexattr2,struct dentry *d,const char *name,int ret) {
     (void)ctx;(void)name;
-    return ret ? ret : disk_deny(d,WRITE);
+    return xattr_deny(d,ret);
 }
 
 SEC("lsm/bpf")

@@ -1387,6 +1387,8 @@ def advance(previous, inspection, services, current, now):
         problems.append("core_manifest_drift")
     if previous.get("corrupt"):
         problems.append("checkpoint_invalid")
+    if current["gaps"]:
+        problems.append("startup_coverage_gaps")
     latest = previous.get("last_incident")
     changed = previous.get("problems") != problems or previous.get("failures") != inspection["failures"]
     if problems and changed:
@@ -1397,35 +1399,29 @@ def advance(previous, inspection, services, current, now):
     if before is None or current["gaps"] != before["gaps"]:
         report(5, "startup_coverage", entries=len(current["entries"]), gaps=current["gaps"][:64])
     if changes:
-        for name in changes[:100]:
-            report(4, "startup_changed", path=name, before=old.get(name), after=new.get(name))
+        for name in changes[:100]: report(4, "startup_changed", path=name, before=old.get(name), after=new.get(name))
         report(4, "startup_delta", count=len(changes), detailed=min(100, len(changes)))
     sensitive = [k for k in changes if any(k == d or k.startswith(d+"/") for d in SENSITIVE)]
-    if sensitive:
-        report(2, "sensitive_configuration_changed", count=len(sensitive), paths=sensitive[:32])
+    if sensitive: report(2, "sensitive_configuration_changed", count=len(sensitive), paths=sensitive[:32])
     state = dict(version=RELEASE, manifest=inspection["manifest"], problems=problems,
                  core_unified=inspection.get("core_unified", False),
                  core_manifest=inspection.get("core_manifest"), core_observed=inspection.get("core_observed"),
                  last_sensitive_change=now if sensitive else previous.get("last_sensitive_change"),
                  failures=inspection["failures"], last_incident=latest, snapshot=current,
                  last_change=now if changes else previous.get("last_change"))
-    if previous.get("corrupt"):
-        state["corrupt"] = True
-    if (previous.get("version") == RELEASE and previous.get("manifest")
-            and not inspection.get("manifest_approved")):
+    if previous.get("corrupt"): state["corrupt"] = True
+    if previous.get("version") == RELEASE and previous.get("manifest") and not inspection.get("manifest_approved"):
         state["manifest"] = previous["manifest"]
     public = {k:v for k,v in state.items() if k not in ("snapshot","corrupt")}
     public.update(checked_at=now, startup_entries=len(current["entries"]),
                   startup_gaps=len(current["gaps"]), healthy=not problems)
     return state, public
 
-
-# Independent, read-only platform probes. Never trust sizes reported by virtual filesystems.
 EFI_GLOBAL = "8be4df61-93ca-11d2-aa0d-00e098032b8c"
 EFI_SECURITY = "d719b2cb-3d3a-4596-a3bc-dad00e67656f"
 TAINTS = {0: "proprietary", 1: "forced_load", 3: "forced_unload", 11: "firmware_workaround",
           12: "out_of_tree", 13: "unsigned", 15: "live_patch"}
-CRITICAL_FLAGS = {"forced_load", "forced_unload", "module_view_conflict", "unexpected_uid_zero"}
+CRITICAL_FLAGS = {"forced_load", "forced_unload", "module_view_conflict", "unexpected_uid_zero", "malformed_passwd_line"}
 OFFLINE_SCAN_REASONS = frozenset({"module_view_conflict", "privileged_files_changed", "firmware_state_changed"})
 POLICIES = {"modules_disabled": "kernel/modules_disabled", "kexec_disabled": "kernel/kexec_load_disabled",
             "bpf_restricted": "kernel/unprivileged_bpf_disabled", "ptrace": "kernel/yama/ptrace_scope"}
@@ -1484,28 +1480,30 @@ def kernel_view(root):
         flags = sorted(name for bit, name in TAINTS.items() if taint & (1 << bit))
     except (OSError, ValueError):
         missing.append("kernel_taint")
-    try:
-        accounts = read_file(root/"etc/passwd", 2**20).splitlines()
-        names = sorted(line.split(b":",1)[0] for line in accounts
-                       if line and int(line.split(b":")[2]) == 0)
-        if names != [b"root"]:
-            flags.append("unexpected_uid_zero")
+    try: accounts = read_file(root/"etc/passwd", 2**20).splitlines()
+    except OSError: missing.append("uid_zero_accounts")
+    else:
+        names, bad = [], False
+        for line in accounts:
+            if not line or line.lstrip().startswith(b"#"): continue
+            parts = line.split(b":")
+            try:
+                if len(parts) < 3: raise ValueError()
+                if int(parts[2]) == 0: names.append(parts[0])
+            except ValueError: bad = True
+        if sorted(names) != [b"root"]: flags.append("unexpected_uid_zero")
+        if bad: flags.append("malformed_passwd_line")
         values["uid_zero_count"] = len(names)
-    except (OSError, ValueError, IndexError):
-        missing.append("uid_zero_accounts")
     for key, path in POLICIES.items():
         try:
             value = int(virtual(root/"proc/sys"/path, 32))
-            if not 0 <= value <= 3:
-                raise ValueError()
+            if not 0 <= value <= 3: raise ValueError()
             values[key] = value
-        except (OSError, ValueError):
-            missing.append(key)
+        except (OSError, ValueError): missing.append(key)
     try:
         mode = virtual(root/"sys/kernel/security/lockdown").split(b"[",1)[-1].split(b"]",1)[0]
         values["lockdown"] = ["none","integrity","confidentiality"].index(mode.decode("ascii"))
-    except (OSError, ValueError):
-        missing.append("lockdown")
+    except (OSError, ValueError): missing.append("lockdown")
     return values, missing, flags, differences
 
 

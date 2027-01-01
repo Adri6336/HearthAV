@@ -83,7 +83,6 @@ fn prepare(
     lsm: bool,
     guard: bool,
     observe_udp: bool,
-    direct: bool,
     wall: WallPrograms,
 ) -> Result<Object> {
     let btf = Btf::from_vmlinux().map_err(Error::other)?;
@@ -147,12 +146,6 @@ fn prepare(
             "hearth_sb_mount" => lsm && arity("bpf_lsm_sb_mount") == 5,
             "hearth_move_mount" => lsm && arity("bpf_lsm_move_mount") == 2,
             "udp_packet" | "udp_verdict" => lsm && observe_udp,
-            "udp_session" => {
-                lsm && observe_udp
-                    && direct
-                    && arity("bpf_session_is_return") == 1
-                    && arity("bpf_session_cookie") == 1
-            }
             name if name.starts_with("guard_") => guard,
             "close_tcp" | "close_udp" => lsm && arity("bpf_sock_destroy") == 1,
             "audit_tasks" | "audit_task_starts" | "audit_progs" => lsm,
@@ -388,7 +381,6 @@ impl Delivery {
 pub struct Plane {
     _links: Vec<Link>,
     udp_reporting: bool,
-    udp_session: bool,
     priority: Lane,
     telemetry: Lane,
     wall: Option<wall::Wall>,
@@ -443,10 +435,9 @@ impl Plane {
                     .is_ok_and(|btf| btf.type_by_name::<Func>("nft_do_chain").is_some()));
         let wall = wall_mode.is_some();
         let load = |programs| {
-            let loaded = prepare(lsm, guard, observe_udp, observe_udp, programs);
+            let loaded = prepare(lsm, guard, observe_udp, programs);
             match loaded {
-                Err(_) if observe_udp => prepare(lsm, guard, true, false, programs)
-                    .or_else(|_| prepare(lsm, guard, false, false, programs)),
+                Err(_) if observe_udp => prepare(lsm, guard, false, programs),
                 other => other,
             }
         };
@@ -459,8 +450,8 @@ impl Plane {
         };
         let mut anchors = Anchors::open()?;
         if guard {
-            for identity in anchors.guarded_for_uids(uids)? {
-                put(&obj, "protected_disk", &identity, &1u32.to_ne_bytes())?;
+            for (identity, flag) in anchors.guarded_for_uids(uids)? {
+                put(&obj, "protected_disk", &identity, &flag.to_ne_bytes())?;
             }
             MapHandle::try_from(&map(&obj, "protected_disk")?)
                 .map_err(Error::other)?
@@ -520,33 +511,26 @@ impl Plane {
         let mut links = Vec::new();
         // Never combine entry and return probes from different mechanisms.
         // A partial pair is detached before trying the compatible path.
-        let mut udp_session = false;
         let mut observers = Vec::new();
-        for names in [&["udp_session"][..], &["udp_packet", "udp_verdict"][..]] {
-            for p in obj
-                .progs_mut()
-                .filter(|p| p.autoload() && names.iter().any(|&n| p.name() == n))
-            {
-                if let Ok(link) = p.attach() {
-                    if handover::native_link(link.as_fd()) {
-                        observers.push(link);
-                    }
+        let names = ["udp_packet", "udp_verdict"];
+        for p in obj
+            .progs_mut()
+            .filter(|p| p.autoload() && names.iter().any(|&n| p.name() == n))
+        {
+            if let Ok(link) = p.attach() {
+                if handover::native_link(link.as_fd()) {
+                    observers.push(link);
                 }
             }
-            if observers.len() == names.len() {
-                udp_session = names.len() == 1;
-                break;
-            }
+        }
+        if observers.len() != names.len() {
             observers.clear();
         }
         for p in obj
             .progs_mut()
             .filter(|p| p.autoload() && !p.section().as_encoded_bytes().starts_with(b"iter/"))
         {
-            if matches!(
-                p.name().to_str(),
-                Some("udp_verdict" | "udp_packet" | "udp_session")
-            ) {
+            if matches!(p.name().to_str(), Some("udp_verdict" | "udp_packet")) {
                 continue;
             }
             let section = p.section().as_encoded_bytes();
@@ -657,7 +641,6 @@ impl Plane {
             _links: links,
             wall,
             udp_reporting,
-            udp_session: udp_session && udp_reporting,
             priority,
             telemetry,
             _anchors: anchors.into_pins(),
@@ -707,7 +690,7 @@ impl Plane {
             udp_returned: u64::from_ne_bytes(*returned),
             udp_overflow: u64::from_ne_bytes(*overflow),
             udp_lost: u64::from_ne_bytes(*lost),
-            udp_session: self.udp_session,
+            udp_session: false,
             drops: self.drop_count()?,
         })
     }
@@ -1114,6 +1097,40 @@ impl Plane {
             self.membership("quarantine_lineage_map", key, 0)?;
             self.refresh_quarantine_active()
         }
+    }
+    /// Enroll up to 64 kernel-attributed `(dev, ino)` honey-credential decoy anchors,
+    /// replacing any stale entries and toggling `honey_active`.
+    pub fn set_honey_inodes(&mut self, anchors: &[hearth_abi::contracts::Anchor]) -> Result<()> {
+        if anchors.len() > 64 {
+            return Err(bad("too many honey decoy anchors"));
+        }
+        let m = map(&self.obj, "honey_inodes")?;
+        let stale: Vec<Vec<u8>> = m.keys().collect();
+        for key in stale {
+            let _ = m.delete(&key);
+        }
+        let one = 1u32.to_ne_bytes();
+        for a in anchors {
+            let mut key = [0u8; 16];
+            key[..8].copy_from_slice(&a.ino.to_ne_bytes());
+            key[8..12].copy_from_slice(&a.dev.to_ne_bytes());
+            m.update(&key, &one, MapFlags::ANY).map_err(Error::other)?;
+        }
+        put(
+            &self.obj,
+            "honey_active",
+            &ZERO,
+            &u32::from(!anchors.is_empty()).to_ne_bytes(),
+        )
+    }
+    /// Toggle battery-aware ringbuffer wakeup coalescing (`rb_battery_mode`).
+    pub fn set_battery_mode(&mut self, on_battery: bool) -> Result<()> {
+        put(
+            &self.obj,
+            "rb_battery_mode",
+            &ZERO,
+            &u32::from(on_battery).to_ne_bytes(),
+        )
     }
     fn refresh_zones_active(&self) -> Result<()> {
         let any = map(&self.obj, "agent_cgroups")?.keys().next().is_some();

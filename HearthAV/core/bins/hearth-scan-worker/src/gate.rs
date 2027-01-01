@@ -83,47 +83,145 @@ pub(super) fn grade_slice(
 }
 
 const YARA_SUBWINDOW: usize = 240 * 1024;
-const YARA_SUBWINDOW_OVERLAP: usize = 4 * 1024;
 
-/// Scan `data` with YARA-X, slicing large buffers into overlapping `< 256 KiB`
-/// sub-windows so `filesize`-bounded script rules still match inside multi-MiB
-/// oversized head/middle/tail windows (RV-B-09).
+/// Compute bounded `< 256 KiB` sub-window ranges: up to 4 quarter-bucketed
+/// marker-targeted hits from a linear chunked pre-scan (64 B overlap so markers
+/// never split across chunk edges), plus head/tail/quartile fallbacks.
+/// Strictly capped at 5 sub-windows (<= 6 total passes including full-buffer scan).
+/// Clean oversized ELFs with zero script/text markers still scan head + tail (<= 2 sub-windows).
+fn find_marker_offsets(data: &[u8], limit: usize) -> Vec<usize> {
+    const MARKERS: &[&[u8]] = &[
+        b"#!/", b"EICAR", b"<?php", b"<script", b"import ",
+        b"curl ", b"wget ", b"eval(", b"exec(", b"/bin/sh",
+        b"powershell", b"base64",
+    ];
+    let len = data.len();
+    if len == 0 || limit == 0 {
+        return Vec::new();
+    }
+    let quarter = (len / 4).max(1);
+    let mut bucket_hit: [Option<usize>; 4] = [None; 4];
+    let step = YARA_SUBWINDOW / 2;
+    let overlap = 64usize;
+    let mut pos = 0usize;
+    while pos < len {
+        let q = (pos / quarter).min(3);
+        if bucket_hit[q].is_none() {
+            let end = pos.saturating_add(step).saturating_add(overlap).min(len);
+            let chunk = data.get(pos..end).unwrap_or(&[]);
+            if MARKERS.iter().any(|m| {
+                m.len() <= chunk.len() && chunk.windows(m.len()).any(|w| w.eq_ignore_ascii_case(m))
+            }) {
+                bucket_hit[q] = Some(pos);
+                // Jump to start of next quarter so decoy markers in Q0 never shadow Q1..Q3.
+                let next_q = (q + 1).saturating_mul(quarter);
+                if next_q <= pos {
+                    break;
+                }
+                pos = next_q;
+                continue;
+            }
+        } else {
+            let next_q = (q + 1).saturating_mul(quarter);
+            if next_q <= pos {
+                break;
+            }
+            pos = next_q;
+            continue;
+        }
+        let next = pos.saturating_add(step);
+        if next <= pos || next >= len {
+            break;
+        }
+        pos = next;
+    }
+    bucket_hit.into_iter().flatten().take(limit).collect()
+}
+
+fn yara_subwindow_ranges(data: &[u8]) -> Vec<std::ops::Range<usize>> {
+    let len = data.len();
+    if len <= YARA_SUBWINDOW {
+        return Vec::new();
+    }
+    let marker_hits = find_marker_offsets(data, 4);
+    let mut ranges: Vec<std::ops::Range<usize>> = Vec::with_capacity(5);
+    let push_win = |rs: &mut Vec<std::ops::Range<usize>>, start: usize, cap: usize| {
+        if rs.len() >= cap {
+            return;
+        }
+        let s = start.min(len.saturating_sub(YARA_SUBWINDOW));
+        let e = s.saturating_add(YARA_SUBWINDOW).min(len);
+        let r = s..e;
+        if !r.is_empty() && !rs.iter().any(|existing| {
+            existing.start.abs_diff(r.start) < YARA_SUBWINDOW / 4
+        }) {
+            rs.push(r);
+        }
+    };
+    if data.starts_with(b"\x7fELF") && marker_hits.is_empty() {
+        push_win(&mut ranges, 0, 2);
+        push_win(&mut ranges, len.saturating_sub(YARA_SUBWINDOW), 2);
+        return ranges;
+    }
+    // Prioritize quarter-bucketed marker windows (up to 4), then fill with head / tail / quartiles.
+    for off in marker_hits {
+        push_win(&mut ranges, off, 5);
+    }
+    let base_starts = [
+        0usize,
+        len.saturating_sub(YARA_SUBWINDOW),
+        (len / 4).saturating_sub(YARA_SUBWINDOW / 2),
+        (len * 3 / 4).saturating_sub(YARA_SUBWINDOW / 2),
+        (len / 2).saturating_sub(YARA_SUBWINDOW / 2),
+    ];
+    for start in base_starts {
+        push_win(&mut ranges, start, 5);
+    }
+    ranges
+}
+
+/// Scan `data` with YARA-X using 1 full-buffer pass plus at most 3 bounded
+/// `< 256 KiB` sub-windows (head, middle, tail) so `filesize`-bounded script
+/// rules still match inside multi-MiB buffers without a rescan storm.
 /// Returns `(test_signature, any_other_yara_match)`.
 pub(super) fn scan_yara_windowed(
     data: &[u8],
     scanner: &mut yara_x::Scanner,
 ) -> io::Result<(bool, bool)> {
+    let (test_sig, yara, _scans) = scan_yara_windowed_counted(data, scanner)?;
+    Ok((test_sig, yara))
+}
+
+fn scan_yara_windowed_counted(
+    data: &[u8],
+    scanner: &mut yara_x::Scanner,
+) -> io::Result<(bool, bool, usize)> {
     let mut yara = false;
+    let mut scans = 1usize;
     {
         let result = scanner.scan(data).map_err(io::Error::other)?;
         for hit in result.matching_rules() {
             if hit.identifier() == "test_signature" {
-                return Ok((true, true));
+                return Ok((true, true, scans));
             }
             yara = true;
         }
     }
     if !yara && data.len() > YARA_SUBWINDOW {
-        let step = YARA_SUBWINDOW.saturating_sub(YARA_SUBWINDOW_OVERLAP);
-        let mut off = 0usize;
-        while off < data.len() {
-            let end = off.saturating_add(YARA_SUBWINDOW).min(data.len());
-            if let Some(sub) = data.get(off..end) {
+        for r in yara_subwindow_ranges(data) {
+            if let Some(sub) = data.get(r) {
+                scans = scans.saturating_add(1);
                 let result = scanner.scan(sub).map_err(io::Error::other)?;
                 for hit in result.matching_rules() {
                     if hit.identifier() == "test_signature" {
-                        return Ok((true, true));
+                        return Ok((true, true, scans));
                     }
                     yara = true;
                 }
             }
-            if end == data.len() {
-                break;
-            }
-            off = off.saturating_add(step);
         }
     }
-    Ok((false, yara))
+    Ok((false, yara, scans))
 }
 
 /// Evaluate a multi-MiB oversized file window with both windowed YARA-X and HearthProbe.
@@ -206,6 +304,9 @@ fn eligible_for_gate_denial(signal: &ProbeSignal) -> bool {
                     | "elf.raw_syscall_net_shell"
                     | "elf.dynamic_linker_hijack_and_execstack"
                     | "pyc.cred_egress_bytecode"
+                    | "ml.pickle.unsafe_callable_exec"
+                    | "ml.pickle.build_setstate_tamper"
+                    | "ml.gguf.jinja_ssti"
             )
         )
 }
@@ -454,5 +555,74 @@ mod tests {
             detail: "synthetic test".into(),
         };
         assert!(eligible_for_gate_denial(&sig));
+    }
+
+    #[test]
+    fn w2_ml_signals_are_eligible_for_gate_denial() {
+        for (code, sev) in [
+            ("ml.pickle.unsafe_callable_exec", 9.0),
+            ("ml.pickle.build_setstate_tamper", 8.5),
+            ("ml.gguf.jinja_ssti", 8.5),
+        ] {
+            let sig = ProbeSignal {
+                stage: "stage3".into(),
+                code: code.into(),
+                severity: sev,
+                mitre: "T1059".into(),
+                detail: "synthetic test".into(),
+            };
+            assert!(eligible_for_gate_denial(&sig), "{code} must be gate-deniable");
+        }
+    }
+
+    #[test]
+    fn w2_yara_windowed_bounds_scans_on_16mib_and_catches_head_mid_tail() -> io::Result<()> {
+        let mut compiler = yara_x::Compiler::new();
+        compiler
+            .add_source(
+                r##"rule small_script_payload {
+                    strings: $s = "#!/bin/sh\nTEST_PAYLOAD"
+                    condition: filesize < 256KB and $s
+                }"##,
+            )
+            .map_err(io::Error::other)?;
+        let rules = compiler.build();
+        let mut scanner = yara_x::Scanner::new(&rules);
+
+        let size = 16 * 1024 * 1024;
+        // Clean 16 MiB non-ELF buffer: strictly <= 6 scans (1 full + up to 5 sub-windows).
+        let clean = vec![b'A'; size];
+        let (is_test, matched, scans) = scan_yara_windowed_counted(&clean, &mut scanner)?;
+        assert!(!is_test && !matched);
+        assert!(scans <= 6, "expected <= 6 scans on 16 MiB buffer, got {scans}");
+
+        // Clean 16 MiB ELF header lacking script/text markers: scans head + tail (<= 3 total scans).
+        let mut clean_elf = vec![0u8; size];
+        clean_elf[..4].copy_from_slice(b"\x7fELF");
+        let (is_test, matched, elf_scans) = scan_yara_windowed_counted(&clean_elf, &mut scanner)?;
+        assert!(!is_test && !matched);
+        assert!(elf_scans <= 3, "clean ELF must scan at most full + head + tail, got {elf_scans}");
+
+        // Decoy `import ` comments at offset 0 must not shadow a real payload at 6 MiB.
+        let mut decoy_buf = vec![b' '; size];
+        decoy_buf[0..14].copy_from_slice(b"import os\n    ");
+        let six_mib = 6 * 1024 * 1024;
+        let payload = b"#!/bin/sh\nTEST_PAYLOAD";
+        decoy_buf[six_mib..six_mib + payload.len()].copy_from_slice(payload);
+        let (is_test, matched, decoy_scans) = scan_yara_windowed_counted(&decoy_buf, &mut scanner)?;
+        assert!(!is_test);
+        assert!(matched, "decoy marker at offset 0 must not shadow payload at 6 MiB");
+        assert!(decoy_scans <= 6, "expected <= 6 scans with decoy, got {decoy_scans}");
+
+        // Script payloads at head, 25%, 37% (targeted marker scan), 50%, 75%, and tail must match within <= 6 scans.
+        for offset in [0usize, size / 4, size * 37 / 100, size / 2, size * 3 / 4, size - payload.len()] {
+            let mut buf = vec![b' '; size];
+            buf[offset..offset + payload.len()].copy_from_slice(payload);
+            let (is_test, matched, hit_scans) = scan_yara_windowed_counted(&buf, &mut scanner)?;
+            assert!(!is_test);
+            assert!(matched, "expected match for payload at offset {offset}");
+            assert!(hit_scans <= 6, "expected <= 6 scans at offset {offset}, got {hit_scans}");
+        }
+        Ok(())
     }
 }

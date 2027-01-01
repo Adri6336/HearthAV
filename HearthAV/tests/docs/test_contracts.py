@@ -46,10 +46,10 @@ class TestContractsLive(unittest.TestCase):
         self.assertTrue(summary["ok"])
         self.assertTrue(summary["c_verified"])
         cov = summary["coverage"]
-        self.assertEqual(cov["active_core_covered"], 32)
-        self.assertEqual(cov["active_core_total"], 32)
-        self.assertEqual(cov["overall_covered"], 32)
-        self.assertEqual(cov["overall_total"], 38)
+        self.assertEqual(cov["active_core_covered"], 33)
+        self.assertEqual(cov["active_core_total"], 33)
+        self.assertEqual(cov["overall_covered"], 33)
+        self.assertEqual(cov["overall_total"], 39)
         self.assertEqual(cov["legacy_excluded"], 6)
 
     def test_generated_artifacts_match_renderers(self) -> None:

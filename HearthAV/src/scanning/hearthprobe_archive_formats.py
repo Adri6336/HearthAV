@@ -244,7 +244,10 @@ def _find_zip_eocd(
                 data, idx, total_entries, cd_size, cd_offset
             )
             if idx + 22 + comment_len == n:
-                return idx, total_entries, cd_size, cd_offset
+                direct_ok = cd_offset + 4 <= n and data[cd_offset : cd_offset + 4] == b"PK\x01\x02"
+                delta_ok = cd_size <= idx and data[idx - cd_size : idx - cd_size + 4] == b"PK\x01\x02"
+                if (cd_size > 0 and (direct_ok or delta_ok)) or (total_entries == 0 and comment_len >= 16):
+                    return idx, total_entries, cd_size, cd_offset
             if fallback is None and 0 < cd_size <= idx and idx + 22 <= n:
                 fallback = (idx, total_entries, cd_size, cd_offset)
         pos = idx - 1
@@ -610,6 +613,18 @@ def _carve_zip_lfh_entries(
     return extracted_any or bool(entries)
 
 
+def _find_valid_elf_in_comment(comment: bytes) -> int:
+    """Return offset of the first structurally valid ELF inside a ZIP EOCD comment, or -1."""
+    search = 0
+    while True:
+        idx = comment.find(b"\x7fELF", search)
+        if idx == -1:
+            return -1
+        if _is_valid_elf_at(comment, idx):
+            return idx
+        search = idx + 4
+
+
 def inspect_zip_bytes(
     data: bytes,
     vprefix: str,
@@ -639,15 +654,18 @@ def inspect_zip_bytes(
             state.add_limit("archive:zip_eocd_comment_truncated")
         elif comment_len >= 16:
             c_start = eocd_pos + 22
-            comment = data[c_start : c_start + comment_len]
-            if _is_valid_elf_at(comment, 0):
+            comment = data[c_start : c_start + min(comment_len, 65535)]
+            elf_rel = _find_valid_elf_in_comment(comment)
+            if elf_rel != -1:
                 eocd_comment_handled = True
+                elf_slice = comment[elf_rel:]
+                elf_off = c_start + elf_rel
                 state.add_signal(
                     "polyglot.zip_eocd_comment_elf",
                     8.5,
-                    f"ZIP EOCD comment embeds ELF binary ({len(comment)} B at offset {c_start})",
+                    f"ZIP EOCD comment embeds ELF binary ({len(elf_slice)} B at offset {elf_off})",
                 )
-                state.add_view(f"{vprefix}!zip_eocd_comment_elf@{c_start}", comment[:state.max_member_bytes])
+                state.add_view(f"{vprefix}!zip_eocd_comment_elf@{elf_off}", elf_slice[:state.max_member_bytes])
             else:
                 eocd_comment_handled = True
                 c_tag = f"{vprefix}!zip_eocd_comment@{c_start}"

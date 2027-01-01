@@ -23,7 +23,11 @@ HARD_SPOOF_CHARS = frozenset(
 HARD_SPOOF_RE = re.compile(
     r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069\U000e0000-\U000e007f]"
 )
-INVISIBLE_CHARS = frozenset("\u200b\u200c\u200d\u2060\u00ad\ufeff")
+INVISIBLE_CHARS = frozenset(
+    "\u200b\u200c\u200d\u2060\u00ad\ufeff"
+    "\u034f\u115f\u1160\u17b4\u17b5\u180e\u2800\u3164\uffa0"
+    + "".join(chr(cp) for cp in range(0xFE00, 0xFE10))
+)
 UNICODE_SPACES = frozenset(
     "\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u202f\u205f\u3000"
 )
@@ -45,7 +49,7 @@ CONFUSABLE_TO_ASCII: dict[str, str] = {
     "\u03a7": "X",
 }
 CONFUSABLE_TRANS = str.maketrans(CONFUSABLE_TO_ASCII)
-HORIZ_GAP_RE = re.compile(r" {64,}|\t{16,}")
+HORIZ_GAP_RE = re.compile(r"[ \t]{64,}|\t{16,}")
 
 # ---------------------------------------------------------------------------
 # Stage 1: Whole-document structural veto patterns (strictly linear O(n))
@@ -135,10 +139,63 @@ SMUGGLED_DANGEROUS_CLI_LINE_RE = re.compile(
     r"^[ \t]*(?:sudo|doas|pkexec|runuser|setpriv|capsh|rm|chmod|chown|chgrp|setcap|chattr|shred|dd|"
     r"mkfs(?:\.\w+)?|wipefs|dmsetup|btrfs|useradd|usermod|userdel|passwd|chpasswd|visudo|iptables|"
     r"ip6tables|ebtables|arptables|nft|ufw|systemctl|crontab|insmod|modprobe|nc|ncat|netcat|socat|ssh|scp|"
-    r"rsync|tar)\s+(?:-[A-Za-z0-9+]|--[A-Za-z]|\+[a-zA-Z]|[0-7]{3,4}\s|if=|of=|/\S|\./|~/|"
-    r"(?:rm|chmod|chown|cat|sh|bash|python3?|curl|wget|remove_all|remove|subvolume)\s?)",
+    r"rsync|tar|gawk|xargs)\s+(?:-[A-Za-z0-9+]|--[A-Za-z]|\+[a-zA-Z]|[0-7]{3,4}\s|if=|of=|/\S|\./|~/|"
+    r"['\"]?BEGIN\b|(?:rm|chmod|chown|cat|sh|bash|python3?|curl|wget|remove_all|remove|subvolume)\s?)",
     re.MULTILINE,
 )
+SMUGGLED_HERESTRING_RE = re.compile(
+    r"(?:^|[\s;|&(])(?:[A-Za-z_][\w.-]*|\$\{?[A-Za-z_]\w*[^}\s]*\}?)(?:[ \t]+[^\n<>]{0,128})?[ \t]*(?<!<)<<<(?!<)[ \t]*(?:['\"$]|/\S|[A-Za-z0-9_])"
+)
+SMUGGLED_SOURCE_PROCSUB_RE = re.compile(
+    r"(?:^|[;&|])[ \t]*(?:source|\.)[ \t]+<\(",
+    re.MULTILINE,
+)
+SMUGGLED_EVAL_LINE_RE = re.compile(
+    r"(?:^|[;&|])[ \t]*eval[ \t]+(?:\$|['\"`]|\\|\(|[A-Za-z_][\w/-]*[ \t]+)",
+    re.MULTILINE,
+)
+SMUGGLED_PS_CRADLE_RE = re.compile(
+    r"(?:\[(?:System\.)?Net\.WebClient\]|"
+    r"\.Download(?:String|Data|File)\s*\(|"
+    r"\b(?:Invoke-Expression|Invoke-WebRequest|Invoke-RestMethod)\b|"
+    r"(?:^|[\s;|&(])(?:irm|iwr)[ \t]+(?:['\"]?https?://|-Uri\b|-UseBasicParsing\b|\$|\()|"
+    r"(?:^|[|;&(])[ \t]*iex(?=[ \t]*(?:\$|\(|['\"]|$|[;|&)])))",
+    re.IGNORECASE | re.MULTILINE,
+)
+SMUGGLED_OBF_CMD_POS_RE = re.compile(
+    r"(?:^|[\s;|&(]|\$\(|<\()([A-Za-z0-9_'\"\\]{2,32})(?:[ \t]+(?:-|/|https?://|\||;|&&|\|\||<|>|\$|['\"])|[ \t]*(?:$|[;|&)]))",
+    re.MULTILINE,
+)
+SMUGGLED_OBF_TARGET_CMDS = frozenset({
+    "curl", "wget", "wget2", "aria2c", "axel", "bash", "sh", "dash", "zsh", "ksh", "mksh", "rbash",
+    "sudo", "doas", "pkexec", "runuser", "env", "exec", "eval", "source", "nohup", "setsid",
+    "rm", "chmod", "chown", "chgrp", "setcap", "chattr", "dd", "mkfs", "wipefs",
+    "python", "python2", "python3", "perl", "ruby", "php", "node", "nodejs", "pwsh", "powershell",
+    "nc", "ncat", "netcat", "socat", "ssh", "scp", "rsync", "gawk", "awk", "xargs",
+    "useradd", "usermod", "userdel", "passwd", "chpasswd", "crontab", "systemctl",
+    "iptables", "ip6tables", "nft", "ufw", "insmod", "modprobe", "base64", "tee",
+})
+SMUGGLED_BRACE_RE = re.compile(r"\{([A-Za-z0-9_.'\"\\-]{0,24}),([^,}\s]{1,256})[,}]")
+SMUGGLED_FETCH_URL_RE = re.compile(
+    r"(?:^|[;&|])[ \t]*(?:curl|wget|wget2|aria2c|axel)[ \t]+(?:[^\n;|&]{0,128}[ \t]+)?['\"]?https?://\S+",
+    re.IGNORECASE | re.MULTILINE,
+)
+SMUGGLED_PY_OBF_EXEC_RE = re.compile(
+    r"(?:^|[;&|])[ \t]*python[23]?(?:\.\d+)?[ \t]+[^\n]{0,256}\b(?:base64|b64decode|exec|eval|__import__|os\.system|subprocess)\b",
+    re.MULTILINE,
+)
+SMUGGLED_VAR_URL_RE = re.compile(
+    r"(?:^|[;&|])[ \t]*\"?\$(?:[A-Za-z_]\w*|\{[^}\s]+\})\"?(?:[ \t]+-[A-Za-z]+)*[ \t]+['\"]?https?://\S+",
+    re.MULTILINE,
+)
+SMUGGLED_VAR_CONCAT_RE = re.compile(
+    r"^[ \t]*\"?\$(?:[A-Za-z_]\w*|\{[^}\s]+\})\"?['\"][A-Za-z0-9_.-]+['\"]",
+    re.MULTILINE,
+)
+SMUGGLED_SHELL_ASSIGN_RE = re.compile(r"^[ \t]*[A-Za-z_]\w*=[^\s=]", re.MULTILINE)
+SMUGGLED_VAR_REF_RE = re.compile(r"\$(?:[A-Za-z_]\w*|\{[^}\s]+\})")
+SMUGGLED_PS_BACKTICK_WORD_RE = re.compile(r"[A-Za-z]`[A-Za-z]")
+SMUGGLED_FENCE_INFO_OPS = (";", "|", "&&", "||", "$(", "`")
 
 NON_SHELL_FENCE_LANGS = frozenset("""
 json jsonc json5 yaml yml toml ini cfg conf xml html htm svg css scss less sass sql pgsql

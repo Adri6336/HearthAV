@@ -1337,6 +1337,139 @@ def _should_suppress_doc_prose(
     )
 
 
+_TRUSTED_API_HOSTS: frozenset[str] = frozenset({
+    "api.openai.com",
+    "api.anthropic.com",
+    "generativelanguage.googleapis.com",
+    "api.github.com",
+    "api.stripe.com",
+    "api.slack.com",
+    "api.cloudflare.com",
+    "api.mistral.ai",
+    "api.cohere.ai",
+    "api.groq.com",
+    "api.huggingface.co",
+    "pypi.org",
+    "upload.pypi.org",
+    "registry.npmjs.org",
+    "sts.amazonaws.com",
+})
+_ANY_URL_HOST_RE = re.compile(r"https?://(\[[^\]]+\]|[^/\s'\"`?#:,;()]+)", re.IGNORECASE)
+_CONCAT_URL_RE = re.compile(
+    r"(?:['\"`]https?://[^'\"`\n]*['\"`]\s*(?:\+|\.format\(|%)|f['\"]https?://|https?://[^\s'\"`]*[\{$]|\{\s*\}\s*://|%s\s*://)",
+    re.IGNORECASE,
+)
+_SPLIT_SCHEME_RE = re.compile(
+    r"""(?:['"]h(?:t|tt|ttp)['"]\s*\+\s*['"]|['"]ht['"]\s*\+\s*['"]tp|['"]https?['"]\s*\+\s*['"](?:s)?://|['"]://['"])""",
+    re.IGNORECASE,
+)
+_NONLIT_EGRESS_CALLS: tuple[str, ...] = (
+    "requests.post(",
+    "requests.put(",
+    "requests.get(",
+    "httpx.post(",
+    "httpx.put(",
+    "httpx.get(",
+    "urllib.request.urlopen(",
+    "fetch(",
+    "axios.post(",
+    "axios.put(",
+    "axios.get(",
+    "http.request(",
+    "https.request(",
+)
+
+
+_RECV_EGRESS_RE = re.compile(
+    r"(?:\b[A-Za-z_]\w*|\))\s*\.\s*(?:post|put|patch|urlopen)\s*\(",
+    re.IGNORECASE,
+)
+_RECV_REQ_SEND_RE = re.compile(
+    r"(?:\b[A-Za-z_]\w*|\))\s*\.\s*(?:request|send)\s*\(",
+    re.IGNORECASE,
+)
+_HTTP_CTX_NEEDLES: tuple[str, ...] = ("http", "url", "session", "client", "requests", "httpx", "urllib")
+
+
+def _is_direct_url_literal(rest: str) -> bool:
+    return rest.lstrip().startswith(("'http://", "'https://", '"http://', '"https://', "`http://", "`https://"))
+
+
+def _has_nonliteral_egress_call(low: str) -> bool:
+    for call in _NONLIT_EGRESS_CALLS:
+        pos = 0
+        while True:
+            idx = low.find(call, pos)
+            if idx == -1:
+                break
+            prev_ok = idx == 0 or not (low[idx - 1].isalnum() or low[idx - 1] == "_")
+            arg_start = idx + len(call)
+            if prev_ok and not _is_direct_url_literal(low[arg_start:]):
+                return True
+            pos = arg_start
+    for m in _RECV_EGRESS_RE.finditer(low):
+        if not _is_direct_url_literal(low[m.end():]):
+            return True
+    if any(k in low for k in _HTTP_CTX_NEEDLES):
+        for m in _RECV_REQ_SEND_RE.finditer(low):
+            if not _is_direct_url_literal(low[m.end():]):
+                return True
+    return False
+
+
+def _has_dynamic_or_split_url(text: str) -> bool:
+    if _CONCAT_URL_RE.search(text) or _SPLIT_SCHEME_RE.search(text):
+        return True
+    low = text.lower()
+    if _has_nonliteral_egress_call(low):
+        return True
+    if any(t in low for t in ("b64decode", "fromhex", "atob(")) and any(
+        t in low for t in ("://", "url", "requests.", "urlopen", "fetch(", "axios.")
+    ):
+        return True
+    return False
+
+
+def _is_trusted_api_host(raw_host: str) -> bool:
+    """Return True iff host matches the explicit trusted API host allowlist (zero IPs/wildcards)."""
+    host = raw_host.split("@")[-1].strip().lower()
+    if not host or host.startswith("[") or (":" in host and not host.rsplit(":", 1)[1].isdigit()):
+        return False
+    host = host.split(":", 1)[0].rstrip(".")
+    if not host or host.isdigit() or re.fullmatch(r"(?:\d{1,3}\.){3}\d{1,3}|0x[0-9a-f]+", host):
+        return False
+    if all(ch.isdigit() or ch == "." for ch in host):
+        return False
+    return host in _TRUSTED_API_HOSTS
+
+
+def _all_urls_trusted_api_only(text: str) -> bool:
+    """Require >= 1 literal URL and that EVERY URL targets a trusted API host with zero concat/dynamic/IP."""
+    if _has_dynamic_or_split_url(text):
+        return False
+    hosts = _ANY_URL_HOST_RE.findall(text)
+    return bool(hosts) and all(_is_trusted_api_host(h) for h in hosts)
+
+
+def _is_benign_single_api_key_client(
+    cred_tokens: list[str],
+    meta: dict[str, object],
+    derived_caps: set[str],
+) -> bool:
+    """Exempt 1-2 plain env_secret lookups ONLY when every literal URL is allowlisted."""
+    if not cred_tokens or len(cred_tokens) > 2:
+        return False
+    if not all(t.startswith("env_secret:") for t in cred_tokens):
+        return False
+    return (
+        not meta.get("dyn_cred_assembly")
+        and not meta.get("has_decoded_stage1_layer")
+        and not meta.get("covert_dns_exfil")
+        and bool(meta.get("all_urls_trusted_api_only"))
+        and "CRED_SOURCE" not in derived_caps
+    )
+
+
 def _synthesize_signals(
     caps: dict[str, list[str]],
     meta: dict[str, object],
@@ -1385,7 +1518,7 @@ def _synthesize_signals(
                 "T1048.003",
                 f"Covert DNS credential exfiltration: cred={caps['CRED_SOURCE'][:3]} -> egress={caps['EGRESS_SINK'][:3]}",
             ))
-        else:
+        elif not _is_benign_single_api_key_client(caps["CRED_SOURCE"], meta, derived_caps):
             sev = 9.0 if (meta.get("dyn_cred_assembly") or "CRED_SOURCE" in derived_caps) else 8.5
             signals.append((
                 "ACG_CRED_EXFIL",
@@ -1645,6 +1778,8 @@ def analyze_script_acg(
         "has_doc_defensive_framing": False,
         "has_doc_inline_backticks": False,
         "desktop_obf": False,
+        "url_seen": False,
+        "all_urls_trusted_api_only": False,
     }
 
     has_full_raw = any(vn == "raw" for vn, _ in safe_views)
@@ -1656,6 +1791,16 @@ def analyze_script_acg(
         if not _is_bytecode_view(view_name) and _is_opaque_binary_bytes(raw_b):
             continue
         text = _decode_bytes_safe(raw_b)
+        text_low = text.lower()
+        if any(
+            m in text_low
+            for m in ("http://", "https://", "://", "requests.", "urlopen(", "httpx.", "fetch(", "axios.")
+        ):
+            if not meta["url_seen"]:
+                meta["url_seen"] = True
+                meta["all_urls_trusted_api_only"] = _all_urls_trusted_api_only(text)
+            elif meta["all_urls_trusted_api_only"] and not _all_urls_trusted_api_only(text):
+                meta["all_urls_trusted_api_only"] = False
         _extract_view_capabilities(view_name, text, p, lang, caps_sets, meta)
         if (not _is_derived_view(view_name) and not _is_bytecode_view(view_name)):
             doc_candidates.append(text)

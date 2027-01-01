@@ -165,7 +165,7 @@ static __noinline void hw_publish(struct __sk_buff *skb, struct hw_header *h,
     __u64 rb_flags = BPF_RB_FORCE_WAKEUP;
     __u32 zero = 0;
     const __u32 *bat = bpf_map_lookup_elem(&rb_battery_mode, &zero);
-    int tainted = (h->taint_flags & (MEMFD_ORIGIN | AGENT_LINEAGE | DOWNLOAD_ORIGIN)) != 0;
+    int tainted = (h->taint_flags & (MEMFD_ORIGIN | AGENT_LINEAGE | DOWNLOAD_ORIGIN | HW_FD_RECEIVED)) != 0;
     if (bat && *bat && !tainted) {
         struct wake_state *ws = bpf_map_lookup_elem(&hw_wake_state, &zero);
         __u64 avail = bpf_ringbuf_query(&hw_samples, BPF_RB_AVAIL_DATA);
@@ -232,18 +232,26 @@ static __always_inline int hw_packet(struct __sk_buff *skb, int ingress) {
     int offset = hw_transport(skb,&h,&frag_state);
     if (offset < 0) { HW_COUNT(malformed); return 1; }
     if (!offset) return 1;
-    // Exclude local service traffic, including enrolled DNS stub users.
-    if (h.family == 2 && h.remote[0] == 127) return 1;
+    // Exclude local service traffic except client-attributed DNS stub queries
+    // (127.0.0.1:53, 127.0.0.53:53, 127.0.0.54:53, ::1:53) so systemd-resolved
+    // never masks the caller. Non-53 loopback and DoT/DoH proxies remain outside
+    // this stub-attribution scope; hw_publish() rate-limits bulk flows (>=64 pkts/100ms).
+    if (h.family == 2 && h.remote[0] == 127) {
+        int is_local_dns = h.port == 53 && h.remote[1] == 0 && h.remote[2] == 0 &&
+                           (h.remote[3] == 53 || h.remote[3] == 54 || h.remote[3] == 1);
+        if (!is_local_dns) return 1;
+    }
     if (h.family == 10 && h.remote[15] == 1) {
         __u32 nonzero = 0;
 #pragma unroll
         for (int i = 0; i < 15; i++) nonzero |= h.remote[i];
-        if (!nonzero) return 1;
+        if (!nonzero && h.port != 53) return 1;
     }
     // Retain sampling under the socket's original tainted identity even across
-    // cross-lineage execve (id->shared > 1) so fork()+execve(/bin/sh) cannot
-    // blind HearthWall on MEMFD/AGENT/DOWNLOAD actors (RV-B-05).
-    int tainted_owner = (h.taint_flags & (MEMFD_ORIGIN | AGENT_LINEAGE | DOWNLOAD_ORIGIN)) != 0;
+    // cross-lineage execve (id->shared > 1) so fork()+execve(/bin/sh) or
+    // SCM_RIGHTS handoff cannot blind HearthWall on tainted actors (RV-B-05).
+    int tainted_owner = (id->taint_flags != 0) ||
+        (h.taint_flags & (MEMFD_ORIGIN | AGENT_LINEAGE | DOWNLOAD_ORIGIN | HW_FD_RECEIVED)) != 0;
     if (frag_state == 1) {
         id->frag_port = h.port;
         id->frag_local_port = h.local_port;
@@ -309,7 +317,7 @@ static __always_inline int hw_packet(struct __sk_buff *skb, int ingress) {
     // Cross-lineage shared sockets (id->shared > 1) suppress attributed samples
     // only for untainted owners; tainted owners (MEMFD/AGENT/DOWNLOAD) retain
     // sampling under their original tainted identity (RV-B-05).
-    if (id->shared > 1 && !tainted_owner) {
+    if (id->shared > 1 && !tainted_owner && !id->taint_flags) {
         if (!ingress && action == HW_THROTTLE && (h.payload_len || h.protocol != 6)) {
             struct hw_flow *flow = bpf_map_lookup_elem(&hw_flows,&key);
             if (!flow || flow->revision != revision) {
@@ -350,7 +358,7 @@ SEC("sockops")
 int wall_sockops(struct bpf_sock_ops *ops) {
     if (!(hw_revision() & 3) || !ops->sk) return 1;
     struct hw_identity *id = bpf_sk_storage_get(&hw_identity,ops->sk,0,0);
-    if (!id || (id->shared > 1 && !(id->taint_flags & (MEMFD_ORIGIN | AGENT_LINEAGE | DOWNLOAD_ORIGIN))))
+    if (!id || (id->shared > 1 && !id->taint_flags))
         return 1;
     if (ops->op == BPF_SOCK_OPS_ACTIVE_ESTABLISHED_CB) {
         HW_COUNT(established);

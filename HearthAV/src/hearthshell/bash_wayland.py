@@ -16,12 +16,52 @@ import time
 
 from gi.repository import GLib
 
+from hearthshell_gate import _has_smuggled_shell_exec
 from hearthshell_sandbox import MAX_PASTE_BYTES
 
 MANAGERS = ("ext_data_control_manager_v1", "zwlr_data_control_manager_v1")
 TEXT = ("text/plain;charset=utf-8", "UTF8_STRING", "text/plain")
 DISPLAY, REGISTRY, SYNC, SEAT, MANAGER, DEVICE = range(1, 7)
 IN = GLib.IO_IN | GLib.IO_ERR | GLib.IO_HUP
+SAMPLE_SLICE_BYTES = 8192
+SAMPLE_OVERLAP_BYTES = 512
+MAX_SAMPLE_DRAIN_BYTES = 16 * 1024 * 1024
+
+
+_BINARY_MAGICS = (b"\x89PNG\r\n\x1a\n", b"\x7fELF", b"PK\x03\x04", b"GIF8", b"\x1f\x8b\x08", b"\xfd7zXZ\x00")
+
+
+def _chunk_smuggled_slice(buf: bytes) -> bytes | None:
+    """Best-effort linear scan returning a bounded slice around smuggled shell execution."""
+    if not buf or buf.startswith(_BINARY_MAGICS):
+        return None
+    stripped = buf.replace(b"\0", b"")
+    if not stripped:
+        return None
+    decoded = stripped.decode("utf-8", errors="replace")
+    ctrl = sum(1 for ch in decoded if ord(ch) < 0x20 and ch not in "\t\r\n")
+    repl = decoded.count("\ufffd")
+    if ctrl * 10 > len(decoded) or (repl > 2 and repl * 5 > len(decoded)):
+        ascii_lines = [
+            cleaned_ln
+            for ln in decoded.split("\n")
+            if len(cleaned_ln := "".join(c for c in ln if 0x20 <= ord(c) < 0x7F or c == "\t").strip()) >= 4
+        ]
+        decoded = "\n".join(ascii_lines)
+        if not decoded:
+            return None
+    if not _has_smuggled_shell_exec(decoded):
+        return None
+    lines = decoded.split("\n")
+    for idx, ln in enumerate(lines):
+        s = ln.lstrip("\ufffd \t\r")
+        if not s or (s.startswith("#") and not s.startswith("#!")):
+            continue
+        if _has_smuggled_shell_exec(s):
+            return s.encode("utf-8", errors="replace")[:SAMPLE_SLICE_BYTES]
+        if idx + 1 < len(lines) and _has_smuggled_shell_exec(s + "\n" + lines[idx + 1]):
+            return (s + "\n" + lines[idx + 1]).encode("utf-8", errors="replace")[:SAMPLE_SLICE_BYTES]
+    return decoded.encode("utf-8", errors="replace")[:SAMPLE_SLICE_BYTES]
 
 
 def uint(*args):
@@ -126,18 +166,111 @@ class Transfer:
         self.fd, self.done = fd, done
         self.output = outgoing
         self.data = bytearray()
+        self.total = 0
+        self.overflow = False
+        self.had_nul = False
+        self.head = b""
+        self.middle = b""
+        self.tail = bytearray()
+        self.carry = bytearray()
+        self.matched = b""
         self.watch = None
         try:
             os.set_blocking(fd, False)
             mode = IN if outgoing is None else GLib.IO_OUT | GLib.IO_ERR | GLib.IO_HUP
             # Process queued ownership changes before completing a previous read.
             self.watch = GLib.io_add_watch(fd, GLib.PRIORITY_DEFAULT_IDLE, mode, self.ready)
-            self.timeout = GLib.timeout_add(2500, self.close)
+            self.timeout = GLib.timeout_add(2500, self._on_timeout)
         except (OSError, GLib.Error):
             if self.watch:
                 GLib.source_remove(self.watch)
             os.close(fd)
             raise
+
+    def _update_tail(self, chunk):
+        if len(chunk) >= SAMPLE_SLICE_BYTES:
+            self.tail = bytearray(chunk[-SAMPLE_SLICE_BYTES:])
+        else:
+            self.tail.extend(chunk)
+            excess = len(self.tail) - SAMPLE_SLICE_BYTES
+            if excess > 0:
+                del self.tail[:excess]
+
+    def _scan_stream_chunk(self, chunk):
+        if self.matched or not chunk:
+            return
+        scan_buf = bytes(self.carry) + chunk
+        hit = _chunk_smuggled_slice(scan_buf)
+        if hit is not None:
+            self.matched = hit
+        if len(chunk) >= SAMPLE_OVERLAP_BYTES:
+            self.carry = bytearray(chunk[-SAMPLE_OVERLAP_BYTES:])
+        else:
+            self.carry.extend(chunk)
+            excess = len(self.carry) - SAMPLE_OVERLAP_BYTES
+            if excess > 0:
+                del self.carry[:excess]
+
+    def _make_sample(self):
+        return {
+            "__hearthshell_sample__": True,
+            "head": self.head,
+            "middle": self.middle,
+            "tail": bytes(self.tail),
+            "matched": self.matched,
+            "had_nul": self.had_nul,
+            "oversized": self.overflow,
+        }
+
+    def _on_timeout(self):
+        return self.close(self._make_sample() if self.overflow else None)
+
+    def _handle_incoming(self, chunk):
+        if self.overflow:
+            if not chunk:
+                return self.close(self._make_sample())
+            self.total += len(chunk)
+            if not self.had_nul and b"\0" in chunk:
+                self.had_nul = True
+            self._scan_stream_chunk(chunk)
+            if not self.middle and self.total >= MAX_PASTE_BYTES * 2:
+                self.middle = chunk[:SAMPLE_SLICE_BYTES]
+            self._update_tail(chunk)
+            if self.total >= MAX_SAMPLE_DRAIN_BYTES:
+                return self.close(self._make_sample())
+            return True
+
+        self.data.extend(chunk)
+        self.total = len(self.data)
+        if self.total > MAX_PASTE_BYTES:
+            self.overflow = True
+            self.head = bytes(self.data[:SAMPLE_SLICE_BYTES])
+            mid_start = max(SAMPLE_SLICE_BYTES, (self.total - SAMPLE_SLICE_BYTES) // 2)
+            self.middle = bytes(self.data[mid_start : mid_start + SAMPLE_SLICE_BYTES])
+            self.tail = bytearray(self.data[-SAMPLE_SLICE_BYTES:])
+            self.had_nul = b"\0" in self.data
+            # Scan buffered body in 64 KiB slices with 512-byte overlap
+            buf = bytes(self.data)
+            self.data.clear()
+            for off in range(0, len(buf), 65536):
+                self._scan_stream_chunk(buf[off : off + 65536])
+                if self.matched:
+                    break
+            if not chunk or self.total >= MAX_SAMPLE_DRAIN_BYTES:
+                return self.close(self._make_sample())
+            return True
+        if chunk:
+            return True
+        if b"\0" in self.data:
+            self.had_nul = True
+            self.head = bytes(self.data[:SAMPLE_SLICE_BYTES])
+            if self.total > SAMPLE_SLICE_BYTES * 2:
+                mid_start = (self.total - SAMPLE_SLICE_BYTES) // 2
+                self.middle = bytes(self.data[mid_start : mid_start + SAMPLE_SLICE_BYTES])
+            self.tail = bytearray(self.data[-SAMPLE_SLICE_BYTES:]) if self.total > SAMPLE_SLICE_BYTES else bytearray()
+            self.data.clear()
+            return self.close(self._make_sample())
+        return self.close(self.data.decode())
 
     def ready(self, *_):
         try:
@@ -145,19 +278,14 @@ class Transfer:
                 self.output = self.output[os.write(self.fd, self.output):]
                 if self.output:
                     return True
-            else:
-                chunk = os.read(self.fd, 65536)
-                self.data.extend(chunk)
-                if len(self.data) <= MAX_PASTE_BYTES:
-                    if chunk:
-                        return True
-                    if b"\0" not in self.data:
-                        return self.close(self.data.decode())
+                return self.close()
+            chunk = os.read(self.fd, 65536)
+            return self._handle_incoming(chunk)
         except BlockingIOError:
             return True
         except (OSError, UnicodeError):
             pass
-        return self.close()
+        return self.close(self._make_sample() if self.overflow else None)
 
     def close(self, value=None):
         GLib.source_remove(self.watch)

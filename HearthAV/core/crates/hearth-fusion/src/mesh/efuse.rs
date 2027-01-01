@@ -449,6 +449,27 @@ impl BenignRole {
         {
             return Self::None;
         }
+        let Some(base) = path.rsplit('/').next() else {
+            return Self::None;
+        };
+        let browser_rt = matches!(
+            base,
+            "firefox" | "firefox-bin" | "firefox-esr" | "chromium" | "chromium-browser"
+                | "google-chrome" | "chrome" | "brave" | "brave-browser"
+        ) && ["/var/lib/flatpak/app/org.mozilla.firefox/", "/var/lib/flatpak/app/com.google.Chrome/",
+              "/var/lib/flatpak/app/org.chromium.Chromium/", "/var/lib/flatpak/app/com.brave.Browser/",
+              "/snap/firefox/", "/snap/chromium/", "/snap/brave/"]
+            .iter().any(|p| path.starts_with(p));
+        if browser_rt {
+            return Self::Browser;
+        }
+        let gaming_rt = matches!(base, "steam" | "gamescope" | "proton" | "wine64-preloader")
+            && ["/var/lib/flatpak/app/com.valvesoftware.Steam/", "/usr/share/steam/",
+                "/usr/lib/steam/", "/usr/lib/gamescope/"]
+            .iter().any(|p| path.starts_with(p));
+        if gaming_rt {
+            return Self::Gaming;
+        }
         let trusted_prefix = path.starts_with("/usr/bin/")
             || path.starts_with("/usr/sbin/")
             || path.starts_with("/usr/libexec/")
@@ -462,9 +483,6 @@ impl BenignRole {
         if path.starts_with("/usr/lib/hearthav/") || path == "/usr/sbin/hearthd" {
             return Self::Esys;
         }
-        let Some(base) = path.rsplit('/').next() else {
-            return Self::None;
-        };
         match base {
             "systemd" | "gnome-shell" | "kwin_wayland" | "kwin_x11" | "sway" | "Xorg"
             | "pipewire" | "wireplumber" | "dbus-daemon" | "dbus-broker" | "hearthd" => Self::Esys,

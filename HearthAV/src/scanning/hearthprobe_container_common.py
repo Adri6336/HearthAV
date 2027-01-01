@@ -368,23 +368,124 @@ def _verified_elf_trailer_end(data: bytes, elf_end: int) -> int | None:
                     ):
                         return n
 
-    # 3. PyInstaller CArchive MEI cookie (24 B or 88 B ending at EOF with valid TOC/pkg_len)
-    mei_magic = b"MEI\x0c\x0b\x0a\x0b\x0e"
-    for cookie_len in (88, 24):
-        if overlay_len >= cookie_len and n >= cookie_len:
-            cookie_pos = n - cookie_len
-            if cookie_pos >= elf_end and data[cookie_pos : cookie_pos + 8] == mei_magic:
-                pkg_len, toc_pos, toc_len, pyvers = struct.unpack_from(">IIII", data, cookie_pos + 8)
-                if (
-                    cookie_len <= pkg_len <= overlay_len
-                    and overlay_len - pkg_len <= 4096
-                    and toc_len >= 18
-                    and toc_pos + toc_len <= pkg_len
-                    and 20 <= pyvers <= 400
-                ):
-                    return n
+    # 3. PyInstaller CArchive MEI cookie (24 B or 88 B ending at EOF with valid TOC/pkg_len + entry)
+    if _is_verified_pyinstaller_mei(data, elf_end):
+        return n
+
+    # 4. Godot Engine PCK archive trailer (`GDPC` magic, version <= 3, bounded file count)
+    if _is_verified_godot_pck(data[elf_end:]):
+        return n
 
     return None
+
+
+def _is_verified_pyinstaller_mei(data: bytes, elf_end: int) -> bool:
+    """Validate PyInstaller MEI cookie, full TOC walk, and pure-NUL alignment gap."""
+    n = len(data)
+    overlay_len = n - elf_end
+    mei_magic = b"MEI\x0c\x0b\x0a\x0b\x0e"
+    for cookie_len in (88, 24):
+        if overlay_len < cookie_len or n < cookie_len:
+            continue
+        cookie_pos = n - cookie_len
+        if cookie_pos < elf_end or data[cookie_pos : cookie_pos + 8] != mei_magic:
+            continue
+        pkg_len, toc_pos, toc_len, pyvers = struct.unpack_from(">IIII", data, cookie_pos + 8)
+        gap_len = overlay_len - pkg_len
+        if not (
+            cookie_len <= pkg_len <= overlay_len
+            and gap_len <= 4096
+            and toc_len >= 18
+            and toc_pos + toc_len <= pkg_len - cookie_len
+            and 20 <= pyvers <= 400
+        ):
+            continue
+        pkg_start = n - pkg_len
+        if gap_len > 64 and any(b != 0 for b in data[elf_end:pkg_start]):
+            continue
+        toc_start = pkg_start + toc_pos
+        toc_end = toc_start + toc_len
+        if toc_start >= elf_end and toc_end <= cookie_pos and _has_valid_pyinstaller_toc_entry(data, toc_start, toc_end):
+            return True
+    return False
+
+
+def _has_valid_pyinstaller_toc_entry(data: bytes, toc_start: int, toc_end: int) -> bool:
+    """Walk the entire PyInstaller CArchive TOC and require it to end cleanly at toc_end."""
+    if toc_start >= toc_end or toc_end > len(data):
+        return False
+    pos = toc_start
+    count = 0
+    valid_codes = (ord("s"), ord("m"), ord("M"), ord("z"), ord("b"), ord("x"), ord("o"), ord("d"), ord("l"))
+    while pos < toc_end and count < 4096:
+        if pos + 18 > toc_end:
+            return False
+        entry_len = struct.unpack_from(">I", data, pos)[0]
+        if entry_len < 18 or entry_len > 4096 or pos + entry_len > toc_end:
+            return False
+        if data[pos + 17] not in valid_codes:
+            return False
+        name_raw = data[pos + 18 : pos + entry_len]
+        nul = name_raw.find(0)
+        name = name_raw[:nul] if nul != -1 else name_raw
+        if not (1 <= len(name) <= 512 and all(0x20 <= b <= 0x7E for b in name)):
+            return False
+        pos += entry_len
+        count += 1
+    return count >= 1 and pos == toc_end
+
+
+def _is_verified_godot_pck(overlay: bytes) -> bool:
+    """Structurally validate Godot `.pck` (`GDPC`, version <= 3, all entries <= 4096, tail <= 64 B)."""
+    n = len(overlay)
+    if n < 100 or overlay[:4] != b"GDPC":
+        return False
+    pack_ver = struct.unpack_from("<I", overlay, 4)[0]
+    if pack_ver > 3:
+        return False
+    file_count_off = 96 if pack_ver >= 2 else 84
+    if file_count_off + 4 > n:
+        return False
+    file_count = struct.unpack_from("<I", overlay, file_count_off)[0]
+    if file_count == 0 or file_count > 65_536:
+        return False
+    file_base = 0
+    if pack_ver >= 2:
+        file_base = struct.unpack_from("<Q", overlay, 24)[0]
+        if file_base > n:
+            return False
+    pos = file_count_off + 4
+    max_end = 0
+    for _ in range(min(file_count, 4096)):
+        if pos + 4 > n:
+            return False
+        path_len = struct.unpack_from("<I", overlay, pos)[0]
+        if path_len == 0 or path_len > 512:
+            return False
+        path_start = pos + 4
+        path_end = path_start + path_len
+        if path_end + 16 > n:
+            return False
+        raw_path = overlay[path_start:path_end]
+        nul = raw_path.find(0)
+        trimmed = raw_path[:nul] if nul != -1 else raw_path
+        try:
+            if not trimmed or not trimmed.decode("utf-8"):
+                return False
+        except UnicodeDecodeError:
+            return False
+        f_off, f_sz = struct.unpack_from("<QQ", overlay, path_end)
+        end = file_base + f_off + f_sz
+        if end > n:
+            return False
+        max_end = max(max_end, end)
+        meta_end = path_end + 32
+        if meta_end + 4 <= n and 1 <= struct.unpack_from("<I", overlay, meta_end)[0] <= 512:
+            pos = meta_end
+        else:
+            pos = path_end + 16
+    logical_end = max(max_end, pos)
+    return n - logical_end <= 64
 
 
 def _is_verified_elf_trailer(data: bytes, elf_end: int) -> bool:

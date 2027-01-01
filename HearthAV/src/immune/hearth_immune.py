@@ -927,6 +927,7 @@ class ImmuneEngine:
             lkm_sys_modules=overrides.get("lkm_sys_modules"),
             pkg_integrity_results=overrides.get("pkg_integrity_results"),
             verifier_db_ok=overrides.get("verifier_db_ok", True),
+            tainted_paths=signal.tainted_paths or None,
         )
 
         trust = self._latch_trust(inc_id, verification.effective_trust_level)

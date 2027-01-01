@@ -344,6 +344,19 @@ _Static_assert(offsetof(struct hc_proc_lineage, uid) == 56U, "proc_lineage.uid c
 _Static_assert(offsetof(struct hc_proc_lineage, zone) == 60U, "proc_lineage.zone contract offset mismatch");
 _Static_assert(offsetof(struct hc_proc_lineage, flags) == 64U, "proc_lineage.flags contract offset mismatch");
 _Static_assert(offsetof(struct hc_proc_lineage, reserved) == 68U, "proc_lineage.reserved contract offset mismatch");
+struct hc_task_taint {
+    uint64_t root;
+    uint32_t uid;
+    uint32_t zone;
+    uint32_t flags;
+    uint32_t quarantined;
+};
+_Static_assert(sizeof(struct hc_task_taint) == 24U, "task_taint contract size mismatch");
+_Static_assert(offsetof(struct hc_task_taint, root) == 0U, "task_taint.root contract offset mismatch");
+_Static_assert(offsetof(struct hc_task_taint, uid) == 8U, "task_taint.uid contract offset mismatch");
+_Static_assert(offsetof(struct hc_task_taint, zone) == 12U, "task_taint.zone contract offset mismatch");
+_Static_assert(offsetof(struct hc_task_taint, flags) == 16U, "task_taint.flags contract offset mismatch");
+_Static_assert(offsetof(struct hc_task_taint, quarantined) == 20U, "task_taint.quarantined contract offset mismatch");
 struct hc_dns_key {
     uint32_t zone;
     uint32_t family;

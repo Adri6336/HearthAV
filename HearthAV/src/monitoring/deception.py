@@ -725,6 +725,13 @@ class DeceptionManager:
             and (comm in INTERACTIVE_GUI_NAMES)
             and (_seat_recently_active() or _gui_session_active())
         )
+        cli_dev_read = (
+            (not is_mutation)
+            and (not tainted)
+            and (not attribution_timed_out)
+            and bool(comm)
+            and (comm in ("rg", "grep", "git", "tar", "rsync", "vim", "find"))
+        )
 
         # Pillar 1: Cold real-asset interactive human auto-disarm on single benign GUI read
         if pillar == PILLAR_COLD_REAL and not is_mutation:
@@ -737,6 +744,7 @@ class DeceptionManager:
                 tainted=tainted,
                 total_cold=max(len(self.cold_candidates), len(self.armed_cold) * 10, 200),
                 armed_cold=max(1, len(self.armed_cold)),
+                cli_dev_read=cli_dev_read,
             )
             if interactive_human and not decision["major"]:
                 # Normal human opened 1 old file at the desk -> silently disarm & rotate!

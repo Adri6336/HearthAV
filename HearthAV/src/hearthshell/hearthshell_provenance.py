@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import base64
 from dataclasses import dataclass
+import errno
 import hashlib
 import ipaddress
 import json
@@ -68,6 +69,15 @@ MAX_MULTI_HOP_DEPTH = 2
 
 _URL_IN_TEXT_RE = re.compile(r"https?://[A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=%-]{8,220}")
 _CLEAN_OPENSSL_ENV = {"PATH": "/usr/bin:/bin", "LC_ALL": "C", "OPENSSL_CONF": "/dev/null"}
+
+# Explicit trusted SLSA builder allowlist for P5 consideration (HS-5).
+TRUSTED_SLSA_BUILDERS: frozenset[str] = frozenset({
+    "https://github.com/actions/runner/github-hosted",
+    "https://github.com/slsa-framework/slsa-github-generator/.github/workflows/generator_generic_slsa3.yml",
+    "https://github.com/slsa-framework/slsa-github-generator/.github/workflows/builder_go_slsa3.yml",
+    "https://github.com/slsa-framework/slsa-github-generator/.github/workflows/builder_container_slsa3.yml",
+    "https://github.com/pypa/gh-action-pypi-publish",
+})
 
 
 # ============================================================================
@@ -428,6 +438,7 @@ def _openssl_verify_cert_chain_and_sig(
     *,
     ca_pem: bytes,
     chain_pems: list[bytes] | None = None,
+    attime: int | None = None,
 ) -> tuple[bool, str, dict[str, Any]]:
     """Verify leaf X.509 cert against trusted Fulcio CA, extract cert claims, and verify DSSE sig."""
     import subprocess
@@ -448,6 +459,8 @@ def _openssl_verify_cert_chain_and_sig(
             sig_f.write_bytes(sig_bytes)
 
             verify_cmd = ["/usr/bin/openssl", "verify", "-CAfile", str(ca_f)]
+            if attime is not None:
+                verify_cmd.extend(["-attime", str(int(attime))])
             if chain_pems:
                 untrusted_f = tdir / "chain.pem"
                 untrusted_f.write_bytes(b"\n".join(chain_pems) + b"\n")
@@ -488,6 +501,51 @@ def _der_or_pem_to_pem(raw: bytes) -> bytes:
         + base64.encodebytes(raw)
         + b"-----END CERTIFICATE-----\n"
     )
+
+
+def _extract_rekor_integrated_time(vm: dict[str, Any]) -> tuple[int | None, str | None]:
+    """Extract required Rekor `integratedTime` from `verificationMaterial.tlogEntries`."""
+    tlog_entries = vm.get("tlogEntries")
+    if not isinstance(tlog_entries, list) or not tlog_entries or not isinstance(tlog_entries[0], dict):
+        return None, "Sigstore bundle missing Rekor transparency log entry (`tlogEntries`)."
+    raw_t = tlog_entries[0].get("integratedTime")
+    if raw_t is None or not str(raw_t).isdigit() or int(raw_t) <= 0:
+        return None, "Sigstore Rekor entry missing valid `integratedTime`."
+    return int(raw_t), None
+
+
+def _evaluate_slsa_builder_tier(
+    stmt: dict[str, Any],
+    *,
+    issuer: str,
+    san: str,
+    expected_issuer: str | None,
+    expected_san_prefix: str | None,
+) -> dict[str, Any]:
+    """Compute provenance tier (P4 vs P5) using allowlisted builder.id, repo match, and Rekor SET state."""
+    pred = stmt.get("predicate") if isinstance(stmt.get("predicate"), dict) else {}
+    run_details = pred.get("runDetails") if isinstance(pred.get("runDetails"), dict) else {}
+    builder_obj = run_details.get("builder") if isinstance(run_details.get("builder"), dict) else (
+        pred.get("builder") if isinstance(pred.get("builder"), dict) else {}
+    )
+    builder_id = str(builder_obj.get("id") or "").strip()
+    builder_trusted = builder_id.split("@", 1)[0] in TRUSTED_SLSA_BUILDERS
+    repo_identity_matched = bool(
+        expected_issuer
+        and expected_san_prefix
+        and issuer == expected_issuer
+        and san.startswith(expected_san_prefix)
+    )
+    rekor_set_verified = False  # Offline Rekor SET/inclusion signature not verified here
+    has_slsa = "slsa.dev/provenance" in str(stmt.get("predicateType", ""))
+    tier = "P5" if (has_slsa and builder_trusted and repo_identity_matched and rekor_set_verified) else "P4"
+    return {
+        "tier": tier,
+        "rekor_set_verified": rekor_set_verified,
+        "builder_id": _safe(builder_id, 140),
+        "builder_trusted": builder_trusted,
+        "repo_identity_matched": repo_identity_matched,
+    }
 
 
 def verify_sigstore_bundle(
@@ -539,14 +597,11 @@ def verify_sigstore_bundle(
     if not digest_matched:
         return {"verified": False, "tier": "P1", "reason": "Attestation subject SHA-256 does NOT match downloaded artifact!"}
 
-    # 2. Extract Rekor log time & require Fulcio X.509 certificate chain verification
+    # 2. Require Rekor transparency log entry & integratedTime (fail closed when empty)
     vm = bundle.get("verificationMaterial") or {}
-    tlog_entries = vm.get("tlogEntries") or []
-    integrated_time: int | None = None
-    if isinstance(tlog_entries, list) and tlog_entries and isinstance(tlog_entries[0], dict):
-        raw_t = tlog_entries[0].get("integratedTime")
-        if raw_t is not None and str(raw_t).isdigit():
-            integrated_time = int(raw_t)
+    integrated_time, tlog_err = _extract_rekor_integrated_time(vm)
+    if tlog_err is not None or integrated_time is None:
+        return {"verified": False, "tier": "P1", "reason": tlog_err or "Missing Rekor `integratedTime`."}
 
     cert_obj = vm.get("certificate") if isinstance(vm.get("certificate"), dict) else {}
     raw_cert_b64 = cert_obj.get("rawBytes")
@@ -576,7 +631,7 @@ def verify_sigstore_bundle(
         cert_pem = _der_or_pem_to_pem(cert_raw)
         pae = _dsse_pae(payload_type, payload_bytes)
         ok_sig, sig_err, cert_claims = _openssl_verify_cert_chain_and_sig(
-            cert_pem, pae, sig_raw, ca_pem=ca_pem, chain_pems=chain_pems
+            cert_pem, pae, sig_raw, ca_pem=ca_pem, chain_pems=chain_pems, attime=integrated_time
         )
         if not ok_sig:
             return {"verified": False, "tier": "P1", "reason": sig_err}
@@ -591,7 +646,7 @@ def verify_sigstore_bundle(
     not_after = cert_claims.get("not_after")
 
     # 3. Enforce Rekor timestamp within Fulcio short-lived certificate window
-    if integrated_time is not None and isinstance(not_before, int) and isinstance(not_after, int):
+    if isinstance(not_before, int) and isinstance(not_after, int):
         if not (not_before <= integrated_time <= not_after):
             return {
                 "verified": False,
@@ -615,13 +670,25 @@ def verify_sigstore_bundle(
     if not san:
         return {"verified": False, "tier": "P1", "reason": "Verified X.509 certificate lacks verifiable SAN identity."}
 
-    has_slsa = "slsa.dev/provenance" in str(stmt.get("predicateType", ""))
-    tier = "P5" if has_slsa else "P4"
+    # 5. Award P5 ONLY when SLSA provenance has an allowlisted builder.id, exact
+    #    expected issuer + SAN repo match, AND offline Rekor SET verification.
+    meta = _evaluate_slsa_builder_tier(
+        stmt,
+        issuer=issuer,
+        san=san,
+        expected_issuer=expected_issuer,
+        expected_san_prefix=expected_san_prefix,
+    )
+    tier = str(meta["tier"])
     return {
         "verified": True,
         "tier": tier,
         "crypto_verified": True,
         "ca_chain_verified": True,
+        "rekor_set_verified": meta["rekor_set_verified"],
+        "builder_id": meta["builder_id"],
+        "builder_trusted": meta["builder_trusted"],
+        "repo_identity_matched": meta["repo_identity_matched"],
         "signer_identity": _safe(san, 140),
         "issuer": _safe(issuer, 120),
         "rekor_integrated_time": integrated_time,
@@ -697,39 +764,77 @@ def stage_verified_artifact(
     stage_dir: Path | None = None,
 ) -> dict[str, Any]:
     """Write an inspected artifact atomically to private mode-0400 storage keyed by SHA-256."""
-    import tempfile
+    import secrets
     sha = hashlib.sha256(data).hexdigest()
     root = stage_dir or (Path.home() / ".local" / "state" / "hearthav" / "staged")
+    if os.path.islink(root):
+        raise ValueError("Unsafe staged artifact directory (symlink)")
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
-    os.chmod(root, 0o700)
-    dest = root / sha
-    if os.path.lexists(dest):
-        st = dest.lstat()
-        if not stat.S_ISREG(st.st_mode) or stat.S_ISLNK(st.st_mode) or st.st_uid != os.getuid():
-            raise ValueError("Unsafe pre-existing staged artifact path")
-        if hashlib.sha256(dest.read_bytes()).hexdigest() != sha:
-            raise ValueError("Pre-existing staged artifact checksum mismatch")
-        return {"path": str(dest), "sha256": sha, "size_bytes": len(data)}
-
-    fd, tmp_name = tempfile.mkstemp(prefix=".hs-stage-", dir=str(root))
+    dir_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
     try:
-        os.fchmod(fd, 0o400)
-        view = memoryview(data)
-        off = 0
-        while off < len(view):
-            w = os.write(fd, view[off:])
-            if w <= 0:
-                raise OSError("Short write staging artifact")
-            off += w
-        os.fsync(fd)
-        os.close(fd)
-        fd = -1
-        os.replace(tmp_name, dest)
-    except Exception:
-        if fd >= 0:
-            os.close(fd)
-        Path(tmp_name).unlink(missing_ok=True)
+        dir_fd = os.open(root, dir_flags)
+    except OSError as exc:
+        if exc.errno in (errno.ELOOP, errno.ENOTDIR):
+            raise ValueError("Unsafe staged artifact directory") from exc
         raise
+    dest = root / sha
+    try:
+        dir_st = os.fstat(dir_fd)
+        if dir_st.st_uid != os.getuid():
+            raise ValueError("Unsafe staged artifact directory owner")
+        os.fchmod(dir_fd, 0o700)
+
+        try:
+            existing_fd = os.open(sha, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=dir_fd)
+        except FileNotFoundError:
+            existing_fd = -1
+        except OSError as exc:
+            if exc.errno == errno.ELOOP:
+                raise ValueError("Unsafe pre-existing staged artifact path") from exc
+            raise
+        if existing_fd >= 0:
+            try:
+                st = os.fstat(existing_fd)
+                if not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid():
+                    raise ValueError("Unsafe pre-existing staged artifact path")
+                h = hashlib.sha256()
+                while True:
+                    chunk = os.read(existing_fd, 65536)
+                    if not chunk:
+                        break
+                    h.update(chunk)
+                if h.hexdigest() != sha:
+                    raise ValueError("Pre-existing staged artifact checksum mismatch")
+            finally:
+                os.close(existing_fd)
+            return {"path": str(dest), "sha256": sha, "size_bytes": len(data)}
+
+        tmp_name = f".hs-stage-{secrets.token_hex(12)}"
+        tmp_flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC
+        fd = os.open(tmp_name, tmp_flags, 0o400, dir_fd=dir_fd)
+        try:
+            os.fchmod(fd, 0o400)
+            view = memoryview(data)
+            off = 0
+            while off < len(view):
+                w = os.write(fd, view[off:])
+                if w <= 0:
+                    raise OSError("Short write staging artifact")
+                off += w
+            os.fsync(fd)
+            os.close(fd)
+            fd = -1
+            os.replace(tmp_name, sha, src_dir_fd=dir_fd, dst_dir_fd=dir_fd)
+        except Exception:
+            if fd >= 0:
+                os.close(fd)
+            try:
+                os.unlink(tmp_name, dir_fd=dir_fd)
+            except FileNotFoundError:
+                pass
+            raise
+    finally:
+        os.close(dir_fd)
     return {"path": str(dest), "sha256": sha, "size_bytes": len(data)}
 
 

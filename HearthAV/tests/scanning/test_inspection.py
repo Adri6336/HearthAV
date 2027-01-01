@@ -482,7 +482,7 @@ class Live(unittest.TestCase):
     def test_tcp_budgets(self):
         p = b.Processes(self.fail, [])
         data = tcp_row(uid=os.getuid()) + b"x" * b.TCP_LIMIT
-        with patch("builtins.open", side_effect=[io.BytesIO(data), OSError("fixture")]):
+        with patch("builtins.open", side_effect=[io.BytesIO(data), OSError("fixture"), io.BytesIO(b""), OSError("fixture")]):
             self.assertEqual(b.tcp_snapshot(p.stats), {"42"})
         self.assertEqual((p.stats["tcp_checks"], p.stats["tcp_partial"]), (1, 2))
 

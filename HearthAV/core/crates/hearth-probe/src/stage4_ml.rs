@@ -577,6 +577,7 @@ pub fn extract_features(text: &str) -> MlFeatureSummary {
 /// Returns `Some(Signal)` only when calibrated linear margin AND multi-axis
 /// convergence thresholds are both satisfied (0% FP on real OS stdlib).
 pub fn score_unknown_script_obfuscation(path: &Path, data: &[u8]) -> Option<Signal> {
+    let orig_data = data;
     if data.len() < 128 {
         return None;
     }
@@ -612,7 +613,7 @@ pub fn score_unknown_script_obfuscation(path: &Path, data: &[u8]) -> Option<Sign
             && memchr::memmem::find(data, b"import_module").is_some()
             && memchr::memmem::find(data, b"getattr").is_some());
     if !has_bitop_bytes && !has_builtins_bytes {
-        return None;
+        return crate::stage4_ml_trees::score_script_text_trees(path, orig_data);
     }
     // Reject non-text buffers quickly
     let sample = data.get(..data.len().min(512))?;
@@ -715,6 +716,6 @@ pub fn score_unknown_script_obfuscation(path: &Path, data: &[u8]) -> Option<Sign
             "stage4_ml",
         ))
     } else {
-        None
+        crate::stage4_ml_trees::score_script_text_trees(path, orig_data)
     }
 }

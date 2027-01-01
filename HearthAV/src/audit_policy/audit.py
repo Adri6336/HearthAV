@@ -669,7 +669,12 @@ WRITES = {"hearthav_mark_safe": "Mark this exact reviewed finding safe and silen
 for name, action in WRITES.items():
     props = {"id": integer("Reviewed event ID.", 1),
              "review_token": {"type": "string", "pattern": "^[a-f0-9]{64}$",
-                              "description": "Current token from the event detail."}}
+                              "description": "Current token from the event detail."},
+             "touch_proof": {"type": "object", "additionalProperties": False,
+                             "required": ["challenge", "signature"],
+                             "properties": {"challenge": {"type": "string", "minLength": 1},
+                                            "signature": {"type": "string", "minLength": 1}},
+                             "description": "Optional FIDO2 physical-touch challenge and SSHSIG proof."}}
     extra_desc = ""
     if name == "hearthav_mark_safe":
         extra_desc = (" Requires decision.mcp_mark_eligible. Confirmed matches, protection and integrity "
@@ -748,10 +753,7 @@ def cli(argv, *, export_report=None):
                 invalid("Use --allow-decisions with config or schema only.")
             if details and action in ("triage", "investigate"):
                 invalid("Investigation views are always redacted.")
-            cli_touch = action in ("mark-safe", "undo-safe") and (
-                authority_gate.AuthorityGate(STATE).has_enrolled_file()
-                or any(os.environ.get(k) for k in ("SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY"))
-            )
+            cli_touch = action in ("mark-safe", "undo-safe")
             prompt_signer = (
                 authority_gate.interactive_prompt_signer
                 if (

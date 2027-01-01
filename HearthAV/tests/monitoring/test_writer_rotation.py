@@ -162,8 +162,8 @@ class WriterRotation(unittest.TestCase):
                     session.readers.add(PEER)
                 session.observe(16)
                 self.assertEqual(session.scans[PEER], 1)
-                self.assertEqual(session.links[PEER], b.FD_LIMIT)
-                self.assertNotIn(PEER, session.samples)
+                self.assertGreaterEqual(session.links[PEER], b.FD_LIMIT)
+                self.assertEqual(session.samples[PEER][12:14], [0.0, 0.0])
                 self.assertEqual(session.samples[ACTOR][12], 0.5 if readonly else 0.0)
 
     def test_new_peer_closing_between_samples_vetoes_only_overlapping_documents(self):

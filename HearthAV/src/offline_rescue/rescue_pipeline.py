@@ -55,12 +55,7 @@ except ImportError:
     except ImportError:
         crossview_snap = None  # type: ignore[assignment]
 
-FIRMWARE_BOUNDARY_NOTICE = (
-    "Epistemic boundary: Offline filesystem scanning cannot inspect motherboard SPI flash, "
-    "UEFI firmware implants (such as LoJax), ME/PSP firmware, or disk controller firmware. "
-    "No warnings in checked files means no known indicators were detected on disk—not proof "
-    "that firmware or hardware is free of compromise."
-)
+FIRMWARE_BOUNDARY_NOTICE = offline_report.FIRMWARE_BOUNDARY_NOTICE
 
 FORBIDDEN_REASSURANCE_PHRASES: tuple[str, ...] = (
     "guaranteed safe", "100% clean", "completely safe", "definitely benign",
@@ -78,8 +73,8 @@ _LUKS_MAGIC = b"LUKS\xba\xbe"
 _LUKS1_KEY_ENABLED = 0x00AC71F3
 SEVERITY_ORDER: tuple[str, ...] = ("CRITICAL", "HIGH", "MEDIUM", "LOW", "GAP")
 SEVERITY_RANK: dict[str, int] = {"CRITICAL": 4, "HIGH": 3, "MEDIUM": 2, "LOW": 1, "GAP": 0}
-BIDI_CONTROLS = frozenset("\u061c\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069")
-_WHITESPACE_CTRLS = frozenset("\n\r\t\x0b\x0c\u0085\u2028\u2029")
+BIDI_CONTROLS = offline_report._BIDI_CONTROLS
+_WHITESPACE_CTRLS = offline_report._WHITESPACE_CTRLS
 _DANGEROUS_CMDLINE_FLAGS = frozenset({
     "apparmor=0", "selinux=0", "enforcing=0", "nokaslr",
     "module.sig_enforce=0", "lockdown=none", "ima_appraise=off",

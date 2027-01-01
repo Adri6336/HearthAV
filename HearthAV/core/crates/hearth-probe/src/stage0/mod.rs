@@ -537,10 +537,79 @@ pub(crate) fn is_verified_elf_trailer(data: &[u8], elf_end: usize) -> bool {
     }
 
     // 3. PyInstaller CArchive MEI cookie (24 B or 88 B ending at EOF with valid TOC/pkg_len)
-    is_verified_pyinstaller_mei(data, elf_end)
+    if is_verified_pyinstaller_mei(data, elf_end) {
+        return true;
+    }
+
+    // 4. Godot Engine PCK archive trailer (`GDPC` magic, version <= 3, bounded file count)
+    is_verified_godot_pck(overlay)
 }
 
-/// Structurally verify a PyInstaller CArchive MEI cookie at EOF.
+/// Structurally verify a Godot `.pck` archive pack trailer (`GDPC`, version <= 3,
+/// bounded file count, ALL directory entries up to `min(file_count, 4096)`, and
+/// strict overlay-tail tolerance <= 64 B).
+pub(crate) fn is_verified_godot_pck(overlay: &[u8]) -> bool {
+    if overlay.len() < 100 || overlay.get(..4) != Some(b"GDPC") {
+        return false;
+    }
+    let u32_le = |off: usize| -> Option<u32> {
+        let b: [u8; 4] = overlay.get(off..off + 4)?.try_into().ok()?;
+        Some(u32::from_le_bytes(b))
+    };
+    let u64_le = |off: usize| -> Option<u64> {
+        let b: [u8; 8] = overlay.get(off..off + 8)?.try_into().ok()?;
+        Some(u64::from_le_bytes(b))
+    };
+    let Some(pack_ver) = u32_le(4) else { return false; };
+    if pack_ver > 3 { return false; }
+    let file_count_off = if pack_ver >= 2 { 96 } else { 84 };
+    let Some(file_count) = u32_le(file_count_off) else { return false; };
+    if file_count == 0 || file_count > 65_536 { return false; }
+    let file_base = if pack_ver >= 2 {
+        let Some(fb) = u64_le(24) else { return false; };
+        if fb > overlay.len() as u64 { return false; }
+        fb
+    } else {
+        0
+    };
+    let mut pos = file_count_off.saturating_add(4);
+    let mut max_end = 0u64;
+    let limit = (file_count as usize).min(4096);
+    for _ in 0..limit {
+        let Some(path_len) = u32_le(pos).map(|v| v as usize) else { return false; };
+        if path_len == 0 || path_len > 512 { return false; }
+        let path_start = pos.saturating_add(4);
+        let Some(path_end) = path_start.checked_add(path_len) else { return false; };
+        let Some(meta_end) = path_end.checked_add(32) else { return false; };
+        // Support compact 16-byte (offset+size) fixture entries as well as full 32-byte (+md5) entries
+        let entry_end = if meta_end <= overlay.len() {
+            meta_end
+        } else if let Some(e) = path_end.checked_add(16) {
+            e
+        } else {
+            return false;
+        };
+        if entry_end > overlay.len() { return false; }
+        let raw_path = overlay.get(path_start..path_end).unwrap_or(&[]);
+        let nul = raw_path.iter().position(|&b| b == 0).unwrap_or(raw_path.len());
+        let trimmed = raw_path.get(..nul).unwrap_or(&[]);
+        if trimmed.is_empty() || std::str::from_utf8(trimmed).is_err() { return false; }
+        let (Some(f_off), Some(f_sz)) = (u64_le(path_end), u64_le(path_end + 8)) else { return false; };
+        let Some(end) = file_base.checked_add(f_off).and_then(|s| s.checked_add(f_sz)) else { return false; };
+        if end > overlay.len() as u64 { return false; }
+        if end > max_end { max_end = end; }
+        pos = if entry_end == meta_end && u32_le(meta_end).is_some_and(|n| (1..=512).contains(&n)) {
+            meta_end
+        } else {
+            path_end.saturating_add(16)
+        };
+    }
+    let dir_end = pos as u64;
+    let logical_end = max_end.max(dir_end);
+    (overlay.len() as u64).saturating_sub(logical_end) <= 64
+}
+
+/// Structurally verify a PyInstaller CArchive MEI cookie, full TOC walk, and pure-NUL alignment gap.
 pub(crate) fn is_verified_pyinstaller_mei(data: &[u8], elf_end: usize) -> bool {
     let n = data.len();
     if elf_end == 0 || elf_end >= n {
@@ -559,20 +628,61 @@ pub(crate) fn is_verified_pyinstaller_mei(data: &[u8], elf_end: usize) -> bool {
                 if let (Some(pkg_len), Some(toc_pos), Some(toc_len), Some(pyvers)) =
                     (be32(8), be32(12), be32(16), be32(20))
                 {
+                    let gap_len = overlay_len.saturating_sub(pkg_len);
                     if pkg_len >= cookie_len
                         && pkg_len <= overlay_len
-                        && overlay_len.saturating_sub(pkg_len) <= 4096
+                        && gap_len <= 4096
                         && toc_len >= 18
-                        && toc_pos.saturating_add(toc_len) <= pkg_len
+                        && toc_pos.saturating_add(toc_len) <= pkg_len.saturating_sub(cookie_len)
                         && (20..=400).contains(&pyvers)
                     {
-                        return true;
+                        let pkg_start = n - pkg_len;
+                        let gap_ok = gap_len <= 64
+                            || data.get(elf_end..pkg_start).is_some_and(|g| g.iter().all(|&b| b == 0));
+                        let toc_start = pkg_start.saturating_add(toc_pos);
+                        let toc_end = toc_start.saturating_add(toc_len);
+                        if gap_ok
+                            && toc_start >= elf_end
+                            && toc_end <= cookie_pos
+                            && validate_full_pyinstaller_toc(data, toc_start, toc_end)
+                        {
+                            return true;
+                        }
                     }
                 }
             }
         }
     }
     false
+}
+
+fn validate_full_pyinstaller_toc(data: &[u8], toc_start: usize, toc_end: usize) -> bool {
+    if toc_start >= toc_end || toc_end > data.len() {
+        return false;
+    }
+    let mut pos = toc_start;
+    let mut count = 0usize;
+    while pos < toc_end && count < 4096 {
+        let Some(len_bytes) = data.get(pos..pos.saturating_add(4)) else { return false; };
+        let Ok(len_arr) = <[u8; 4]>::try_from(len_bytes) else { return false; };
+        let entry_len = u32::from_be_bytes(len_arr) as usize;
+        if entry_len < 18 || entry_len > 4096 || pos.saturating_add(entry_len) > toc_end {
+            return false;
+        }
+        let Some(&typecode) = data.get(pos + 17) else { return false; };
+        if !matches!(typecode, b's' | b'm' | b'M' | b'z' | b'b' | b'x' | b'o' | b'd' | b'l') {
+            return false;
+        }
+        let name_raw = data.get(pos + 18..pos + entry_len).unwrap_or(&[]);
+        let nul = name_raw.iter().position(|&b| b == 0).unwrap_or(name_raw.len());
+        let name = name_raw.get(..nul).unwrap_or(&[]);
+        if name.is_empty() || name.len() > 512 || !name.iter().all(|&b| (0x20..=0x7E).contains(&b)) {
+            return false;
+        }
+        pos = pos.saturating_add(entry_len);
+        count = count.saturating_add(1);
+    }
+    count >= 1 && pos == toc_end
 }
 
 pub fn is_valid_gzip_at(data: &[u8], pos: usize) -> bool {

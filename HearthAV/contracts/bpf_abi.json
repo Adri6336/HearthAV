@@ -63,19 +63,11 @@
       ]
     },
     {
-      "id": "hearth_abi.h:49",
-      "file": "HearthAV/core/bpf/include/hearth_abi.h",
-      "line": 49,
-      "structs": [
-        "settings"
-      ]
-    },
-    {
       "id": "hearth_abi.h:50",
       "file": "HearthAV/core/bpf/include/hearth_abi.h",
       "line": 50,
       "structs": [
-        "proc_lineage"
+        "settings"
       ]
     },
     {
@@ -83,7 +75,23 @@
       "file": "HearthAV/core/bpf/include/hearth_abi.h",
       "line": 51,
       "structs": [
+        "proc_lineage"
+      ]
+    },
+    {
+      "id": "hearth_abi.h:52",
+      "file": "HearthAV/core/bpf/include/hearth_abi.h",
+      "line": 52,
+      "structs": [
         "dns_key"
+      ]
+    },
+    {
+      "id": "hearth_abi.h:53",
+      "file": "HearthAV/core/bpf/include/hearth_abi.h",
+      "line": 53,
+      "structs": [
+        "task_taint"
       ]
     },
     {
@@ -95,17 +103,17 @@
       ]
     },
     {
-      "id": "hearth_maps.h:90",
+      "id": "hearth_maps.h:93",
       "file": "HearthAV/core/bpf/include/hearth_maps.h",
-      "line": 90,
+      "line": 93,
       "structs": [
         "rate_bucket"
       ]
     },
     {
-      "id": "hearth_maps.h:106",
+      "id": "hearth_maps.h:109",
       "file": "HearthAV/core/bpf/include/hearth_maps.h",
-      "line": 106,
+      "line": 109,
       "structs": [
         "outgoing_key"
       ]
@@ -484,6 +492,37 @@
         },
         {
           "name": "reserved",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "name": "task_taint",
+      "c_type": "struct task_taint",
+      "rust_name": "TaskTaint",
+      "header": "HearthAV/core/bpf/include/hearth_abi.h",
+      "doc": "Non-evictable per-task lineage, taint, and quarantine state stored in task_taint_storage.",
+      "expected_size": 24,
+      "packed": false,
+      "fields": [
+        {
+          "name": "root",
+          "type": "u64"
+        },
+        {
+          "name": "uid",
+          "type": "u32"
+        },
+        {
+          "name": "zone",
+          "type": "u32"
+        },
+        {
+          "name": "flags",
+          "type": "u32"
+        },
+        {
+          "name": "quarantined",
           "type": "u32"
         }
       ]

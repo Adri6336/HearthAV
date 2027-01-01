@@ -367,6 +367,30 @@ def mode_thresholds(mode: str) -> tuple[float, float, float, float]:
     return (R1_LOG_THRESH, R2_LOG_THRESH, R3_LOG_THRESH, R4_LOG_THRESH)
 
 
+_FLATPAK_SNAP_BROWSER_PREFIXES: tuple[str, ...] = (
+    "/var/lib/flatpak/app/org.mozilla.firefox/",
+    "/var/lib/flatpak/app/com.google.Chrome/",
+    "/var/lib/flatpak/app/org.chromium.Chromium/",
+    "/var/lib/flatpak/app/com.brave.Browser/",
+    "/snap/firefox/",
+    "/snap/chromium/",
+    "/snap/brave/",
+)
+_GAMING_RUNTIME_PREFIXES: tuple[str, ...] = (
+    "/var/lib/flatpak/app/com.valvesoftware.Steam/",
+    "/usr/share/steam/",
+    "/usr/lib/steam/",
+    "/usr/lib/gamescope/",
+)
+_RUNTIME_BROWSER_BASES: frozenset[str] = frozenset({
+    "firefox", "firefox-bin", "firefox-esr", "chromium", "chromium-browser",
+    "google-chrome", "chrome", "brave", "brave-browser",
+})
+_RUNTIME_GAMING_BASES: frozenset[str] = frozenset({
+    "steam", "gamescope", "proton", "wine64-preloader",
+})
+
+
 def classify_verified_benign_role(exe_path: str) -> str:
     """Classify a canonical system binary path into a verified benign role (100% parity with Rust).
 
@@ -383,11 +407,15 @@ def classify_verified_benign_role(exe_path: str) -> str:
         or exe_path.endswith("/")
     ):
         return ""
+    base = exe_path.rsplit("/", 1)[-1]
+    if exe_path.startswith(_FLATPAK_SNAP_BROWSER_PREFIXES) and base in _RUNTIME_BROWSER_BASES:
+        return "browser"
+    if exe_path.startswith(_GAMING_RUNTIME_PREFIXES) and base in _RUNTIME_GAMING_BASES:
+        return "gaming"
     if not exe_path.startswith(_TRUSTED_BIN_PREFIXES):
         return ""
     if exe_path.startswith("/usr/lib/hearthav/") or exe_path == "/usr/sbin/hearthd":
         return "esys"
-    base = exe_path.rsplit("/", 1)[-1]
     return _VERIFIED_BASENAME_ROLES.get(base, "")
 
 

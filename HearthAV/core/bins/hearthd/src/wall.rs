@@ -1311,6 +1311,20 @@ impl Host {
             let mesh_verdict = mesh.ingest(&obs);
             let cue_ts = if d.ts > 0 { d.ts } else { now() };
             self.dispatch_mesh_cues(pipeline, Some(d.uid), d.lineage, &mesh_verdict, cue_ts);
+            if mesh_verdict.response_level >= 3 {
+                mesh_orch::apply_mesh_cut_the_fuse(
+                    mesh.mode(),
+                    self.degraded,
+                    Some(d.uid),
+                    d.pid,
+                    d.lineage,
+                    &mesh_verdict,
+                    cue_ts,
+                    &mut self.wall,
+                    self.plane.as_mut(),
+                    &mut self.mesh_quarantines,
+                );
+            }
             if (mesh_verdict.response_level >= 3
                 || mesh_verdict.rule_id == "mesh.esys_advisory_only")
                 && self.clients.contains_key(&d.uid)

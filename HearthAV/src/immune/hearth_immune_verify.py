@@ -259,14 +259,24 @@ class PostHealVerifier:
                 flagged[point] = None
         return list(flagged)
 
-    def _check_persistence(self, findings: list[VerifyFinding], residuals: list[str]) -> None:
+    def _check_persistence(
+        self,
+        findings: list[VerifyFinding],
+        residuals: list[str],
+        *,
+        tainted_paths: Sequence[Path] | None = None,
+    ) -> None:
         """Keep incomplete evidence distinct from positive findings and clean scans."""
         healer = self.persist_healer
+        scoped = {os.path.realpath(str(p)) for p in tainted_paths} if tainted_paths else None
+        tainted_hits: list[tuple[str, dict[str, Any]]] = []
+        other_hits: list[tuple[str, dict[str, Any]]] = []
         seen: set[str] = set()
         direct = healer is None or self.mountinfo_path != healer.mountinfo_path
         if healer is not None:
             for diff in healer.scan_diffs(full_verify=True):
                 path, kind = diff["path"], diff["kind"]
+                norm_path = os.path.realpath(path)
                 if kind == "inventory_incomplete":
                     findings.append(self._incomplete_finding(diff["error"]))
                     direct = direct or not diff["error"].startswith("MOUNTINFO_")
@@ -278,15 +288,21 @@ class PostHealVerifier:
                         artifact=path,
                     ))
                 elif kind == "bind_mount_cloak":
-                    seen.add(path)
+                    seen.add(norm_path)
+                elif scoped is not None and norm_path in scoped:
+                    tainted_hits.append((norm_path, diff))
                 else:
-                    residuals.append(path)
-                    findings.append(VerifyFinding(
-                        code="PERSISTENCE_RESIDUAL",
-                        severity=TrustLevel.L2 if healer.is_system_path(path) else TrustLevel.L1,
-                        detail=f"Persistence residual ({kind}) in {diff['vector']}: {path}",
-                        artifact=path,
-                    ))
+                    # Never silently hide unexpected persistence residuals outside tainted_paths.
+                    other_hits.append((norm_path, diff))
+        for norm_path, diff in (*tainted_hits, *other_hits):
+            path, kind = diff["path"], diff["kind"]
+            residuals.append(norm_path)
+            findings.append(VerifyFinding(
+                code="PERSISTENCE_RESIDUAL",
+                severity=TrustLevel.L2 if healer.is_system_path(path) else TrustLevel.L1,
+                detail=f"Persistence residual ({kind}) in {diff['vector']}: {path}",
+                artifact=norm_path,
+            ))
         if direct:
             try:
                 seen.update(self._scan_direct_bind_mounts())
@@ -453,6 +469,7 @@ class PostHealVerifier:
         lkm_sys_modules: set[str] | None = None,
         pkg_integrity_results: dict[str, str] | None = None,
         verifier_db_ok: bool = True,
+        tainted_paths: Sequence[Path] | None = None,
     ) -> VerificationReport:
         """Report observed residuals and any required offline recovery."""
         t0 = time.perf_counter()
@@ -569,7 +586,7 @@ class PostHealVerifier:
                     pass
 
         self._check_live_fds(findings, survivor_pids, visible_pids)
-        self._check_persistence(findings, persistence_residuals)
+        self._check_persistence(findings, persistence_residuals, tainted_paths=tainted_paths)
 
         # ------------------------------------------------------------------
         # Check 5: Kernel / eBPF / LKM / Boot L3 & L4 Trust-Boundary Audit

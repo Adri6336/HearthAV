@@ -141,8 +141,11 @@ class Coverage(unittest.TestCase):
             for profile in ("Default", "Guest Profile", "Profile 1"):
                 directory = base / profile
                 directory.mkdir(parents=True, exist_ok=True)
-                for name in ("History", "Cookies", "Login Data", "Preferences"):
+                for name in ("History", "Cookies", "Login Data"):
                     (directory / name).write_text("excluded fixture")
+                prefs = directory / "Preferences"
+                prefs.write_text("{}")
+                selected.add(prefs)
                 extension = directory / "Extensions" / "sample" / "1"
                 selected.update(extension / name for name in ("manifest.json", "sample.js", "example.mjs", "math.wasm"))
         for relative in b.FIREFOX:
@@ -161,7 +164,7 @@ class Coverage(unittest.TestCase):
             report = self.collect()
         self.assertEqual((report["state"], report["files"]), ("observed", len(selected)))
         self.assertCountEqual([item.args[0] for item in read.call_args_list], selected)
-        self.assertCountEqual([row[0] for row in self.scans], selected)
+        self.assertCountEqual([row[0] for row in self.scans], {p for p in selected if p.name != "Preferences"})
         self.assertFalse(self.messages)
 
     def test_exact_manifest_budget_and_oversize_do_not_expand_reads(self):

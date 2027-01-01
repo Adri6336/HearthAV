@@ -1576,11 +1576,9 @@ pub(super) fn run() -> Result<()> {
     } else {
         hearth_fusion::mesh::MeshMode::Adaptive
     };
-    let mut mesh = hearth_fusion::mesh::MeshEngine::new(
-        mesh_mode,
-        hearth_fusion::mesh::MeshPower::Battery,
-    );
-    mesh_orch::sync_mesh_power(&mut mesh);
+    let mut mesh = hearth_fusion::mesh::MeshEngine::new(mesh_mode, hearth_fusion::mesh::MeshPower::Battery);
+    let mut last_battery: Option<bool> = None;
+    mesh_orch::init_mesh_runtime(&mut mesh, &mut host, &mut last_battery, &ids);
     let _ = pipeline.load_packages(Path::new("/etc/hearthd/package.index"));
     let mut analysis = analysis::Analysis::load(&mut pipeline, &ids, state, &mut host)?;
     let mut checkpoint = Instant::now();
@@ -1674,7 +1672,7 @@ pub(super) fn run() -> Result<()> {
             Err(_) => host.degrade_ledger(),
         }
         if checkpoint.elapsed() >= Duration::from_secs(10) {
-            mesh_orch::sync_mesh_power(&mut mesh);
+            mesh_orch::sync_mesh_power(&mut mesh, host.plane.as_mut(), &mut last_battery);
             let next_mode = if safe {
                 hearth_fusion::mesh::MeshMode::Shadow
             } else if host.policy().is_some_and(|p| p.profile() == Profile::Strict) {
@@ -1828,20 +1826,15 @@ pub(super) fn run() -> Result<()> {
                 heartbeat(&mut watch);
                 dirty |= host.serve_control(&ready, &mut control)?;
             }
+            mesh_orch::handle_honey_trap(&frame, &mut mesh, &mut host, &mut pipeline);
             if let Some(sat) = telemetry_saturation_frame(&frame) {
                 if host.clients.contains_key(&sat.uid) {
-                    host.wall
-                        .telemetry_flood_attributed(sat.uid, sat.lineage, sat.ts);
+                    host.wall.telemetry_flood_attributed(sat.uid, sat.lineage, sat.ts);
+                    let sat_v = mesh_orch::ingest_telemetry_saturation(&mut mesh, sat.pid, sat.lineage, sat.ts);
+                    host.dispatch_mesh_cues(&mut pipeline, Some(sat.uid), sat.lineage, &sat_v, sat.ts);
                     dirty |= host.record_ledger_limited(
-                        &mut ledger_limiter,
-                        sat.uid,
-                        "coverage.telemetry_saturation",
-                        json!({
-                            "uid": sat.uid,
-                            "pid": sat.pid,
-                            "lineage": sat.lineage,
-                            "ts": sat.ts
-                        }),
+                        &mut ledger_limiter, sat.uid, "coverage.telemetry_saturation",
+                        json!({"uid": sat.uid, "pid": sat.pid, "lineage": sat.lineage, "ts": sat.ts}),
                     );
                 }
                 continue;
@@ -2005,7 +1998,7 @@ pub(super) fn run() -> Result<()> {
                         fctx.parent_lineage,
                         fctx.session_key,
                         fctx.taint_flags,
-                        false,
+                        matches!(c.rule, "sensor.credential_egress" | "sensor.persistence_write"),
                     );
                     let cue_lineage = host.wall.remap_fusion_cues_for_wall(
                         c.uid,
