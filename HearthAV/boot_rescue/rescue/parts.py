@@ -65,8 +65,10 @@ def split(source, folder):
     return whole.hexdigest()
 
 
-def join(folder, output):
+def join(folder, output, expect_sha256=None):
     """Use only generated part names and publish the verified file without replacing anything."""
+    if expect_sha256 is not None and not re.fullmatch(r"[0-9a-f]{64}", expect_sha256):
+        raise ValueError("Invalid expected SHA-256 digest")
     directory = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
         with _regular(MANIFEST, directory) as manifest:
@@ -87,7 +89,7 @@ def join(folder, output):
                     digest = _copy(part, dest, size, whole)
                 if check != f"{digest}  {name}":
                     raise ValueError(f"Invalid name or SHA-256 for {name}")
-            if whole.hexdigest() != match[2]:
+            if whole.hexdigest() != match[2] or (expect_sha256 is not None and whole.hexdigest() != expect_sha256):
                 raise ValueError("Reassembled file failed SHA-256 verification")
             dest.flush()
             os.link(dest.name, output)
@@ -104,8 +106,12 @@ if __name__ == "__main__":
         command.set_defaults(action=action)
         command.add_argument("source", metavar=source, type=Path)
         command.add_argument("dest", metavar=dest, type=Path)
+        if action is join:
+            command.add_argument("--expect-sha256", dest="expect_sha256", default=None)
     args = parser.parse_args()
     try:
-        print("SHA-256", args.action(args.source, args.dest))
+        res = (args.action(args.source, args.dest, args.expect_sha256)
+               if args.action is join else args.action(args.source, args.dest))
+        print("SHA-256", res)
     except (OSError, ValueError) as error:
         parser.exit(1, f"{error}\n")

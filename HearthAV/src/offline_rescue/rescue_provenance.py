@@ -646,8 +646,6 @@ class DpkgProvenanceOracle:
                     reasons=reasons + ["local_dpkg_md5sums_diverges_from_apt_anchor"],
                 )
             anchored = True
-        elif self.anchor_verified and self.apt_inrelease_present and pkg_name in self.apt_pkg_digests:
-            anchored = True
 
         if not local_match:
             return self._verdict(

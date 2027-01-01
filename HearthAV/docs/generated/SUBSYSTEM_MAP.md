@@ -317,14 +317,14 @@ flowchart LR
 | Module | LOC | Fan-In | Fan-Out | Flags | Tests | Summary |
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
 | [`build-rescue.py`](../../packaging/build-rescue.py) | 224 | 0 | 0 | `subproc` | 2 | Build Debian Live Rescue in an unprivileged container, without handling a disk. |
-| [`crossview_snap.py`](../../src/offline_rescue/crossview_snap.py) | 1608 | 1 | 1 | — | 4 | HearthAV Live-to-Offline Cross-View Snapshot Bridge (`hearthboot-live-snap-v1`). |
+| [`crossview_snap.py`](../../src/offline_rescue/crossview_snap.py) | 1627 | 1 | 1 | — | 4 | HearthAV Live-to-Offline Cross-View Snapshot Bridge (`hearthboot-live-snap-v1`). |
 | [`offline.py`](../../src/offline_rescue/offline.py) | 480 | 0 | 0 | `subproc` | 3 | Standalone offline comparison. Run from trusted recovery media, outside the inspected OS. |
-| [`offline_report.py`](../../src/offline_rescue/offline_report.py) | 413 | 3 | 0 | — | 7 | Data-only boundary between the early scanner, the host and the desktop. |
-| [`recovery.py`](../../src/offline_rescue/recovery.py) | 1171 | 2 | 1 | `FFI` `subproc` | 14 | Scan offline ext4 volumes from a trusted recovery system. Run as an ordinary user. |
+| [`offline_report.py`](../../src/offline_rescue/offline_report.py) | 438 | 3 | 0 | — | 7 | Data-only boundary between the early scanner, the host and the desktop. |
+| [`recovery.py`](../../src/offline_rescue/recovery.py) | 1178 | 2 | 1 | `FFI` `subproc` | 14 | Scan offline ext4 volumes from a trusted recovery system. Run as an ordinary user. |
 | [`rescue_iso.py`](../../src/offline_rescue/rescue_iso.py) | 300 | 1 | 0 | — | 1 | Store the ISO boot layout once and recreate verified USB media during setup. |
-| [`rescue_pipeline.py`](../../src/offline_rescue/rescue_pipeline.py) | 1250 | 0 | 3 | `subproc` | 3 | HearthRescue v2 8-stage forensic-first / ClamAV-last & AI-APT persistence engine. |
+| [`rescue_pipeline.py`](../../src/offline_rescue/rescue_pipeline.py) | 1173 | 0 | 3 | `subproc` | 3 | HearthRescue v2 8-stage forensic-first / ClamAV-last & AI-APT persistence engine. |
 | [`rescue_power_therm.py`](../../src/offline_rescue/rescue_power_therm.py) | 985 | 1 | 0 | — | 3 | Tri-Domain Thermal & Battery/Energy Governor (HearthThermPower, H10b). |
-| [`rescue_provenance.py`](../../src/offline_rescue/rescue_provenance.py) | 1159 | 1 | 0 | — | 1 | Tamper-resistant multi-distro package provenance oracle for HearthRescue v2. |
+| [`rescue_provenance.py`](../../src/offline_rescue/rescue_provenance.py) | 1157 | 1 | 0 | — | 1 | Tamper-resistant multi-distro package provenance oracle for HearthRescue v2. |
 | [`tpm2_lsk.py`](../../src/offline_rescue/tpm2_lsk.py) | 389 | 1 | 0 | — | 1 | Pure-stdlib TPM 2.0 Live Snapshot Key (LSK) wire-protocol client for HearthAV. |
 
 ### Rust Crates & Binaries
@@ -336,7 +336,7 @@ flowchart LR
 | [`hearth-kernel-forensics`](../../core/crates/hearth-kernel-forensics) | `crate` | 10317 | — | HearthAV Zero-Unsafe Offline Kernel, Multi-Segment Initramfs, LKM (`.ko*`), |
 | [`hearth-provenance`](../../core/crates/hearth-provenance) | `crate` | 6798 | — | `hearth-provenance` — Offline `dpkg` provenance oracle and bounds-checked ELF provenance note inspector. |
 | [`hearth-rawfs`](../../core/crates/hearth-rawfs) | `crate` | 14869 | — | `hearth-rawfs` — HearthBoot Production Zero-Unsafe, Zero-Mount, Read-Only Raw-Disk & |
-| [`hearth-tpm-attest`](../../core/crates/hearth-tpm-attest) | `crate` | 11781 | — | HearthBoot Pillar A (`H1`): Zero-Unsafe Measured-Boot TPM 2.0 Policy Engine, |
+| [`hearth-tpm-attest`](../../core/crates/hearth-tpm-attest) | `crate` | 11820 | — | HearthBoot Pillar A (`H1`): Zero-Unsafe Measured-Boot TPM 2.0 Policy Engine, |
 
 ## 11. Static Scanning Engines (HearthProbe, ClamAV & ML) (`scanning_engines`)
 

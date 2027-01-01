@@ -35,6 +35,9 @@ use std::path::Path;
 pub struct HardwareEnrollmentPolicy {
     /// Enrolled Guardian Attestation Key (AK) public key (`GUARDIAN_AK_HANDLE = 0x8100_0040`).
     pub ak_pub: TpmPublicKey,
+    /// Enrolled Storage Root Key (SRK) public key (`SRK_HANDLE = 0x8100_0001`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub srk_pub: Option<TpmPublicKey>,
     /// Raw `TPMT_PUBLIC` wire bytes of the `PolicyAuthorize` signing authority key.
     pub policy_authority_pub_area: Vec<u8>,
     /// `PolicyAuthorize` domain reference label (e.g. `b"HearthBoot-v1"`).
@@ -96,6 +99,11 @@ impl HardwareEnrollmentPolicy {
     /// - Requires PCR `7` for `ProfileA`/`ProfileB` and PCR `14` for `ProfileB`,
     /// - Requires an enrolled baseline digest for every declared platform PCR.
     pub fn validate(&self) -> Result<(), TpmError> {
+        if self.srk_pub.is_none() {
+            return Err(TpmError::HardwareProtocol(
+                "HardwareEnrollmentPolicy must pin srk_pub".to_string(),
+            ));
+        }
         if !self.latch_pcr11 {
             return Err(TpmError::HardwareProtocol(
                 "HardwareEnrollmentPolicy must set latch_pcr11=true; unlatched Phase-0 ProofSeed unseal is forbidden"
@@ -463,20 +471,34 @@ pub fn attest_hardware_tpm_with_client<T: Read + Write>(
     device_label: &str,
     policy: &HardwareEnrollmentPolicy,
 ) -> Result<HardwareTpmAttestation, TpmError> {
-    // 1. Fresh 32-byte hardware boot nonce
-    let boot_nonce = client.get_random(32)?;
+    // 1. Fresh 32-byte boot nonce mixed from TPM RNG and host CSPRNG
+    let mut boot_nonce = client.get_random(32)?;
     if boot_nonce.len() != 32 || boot_nonce.iter().all(|&b| b == 0) {
         return Err(TpmError::HardwareProtocol(
             "TPM2_GetRandom returned degenerate boot nonce".to_string(),
         ));
     }
+    let host_nonce = crate::tpm2::csprng_32()?;
+    for (b, h) in boot_nonce.iter_mut().zip(host_nonce.iter()) {
+        *b ^= *h;
+    }
 
     // 2. Read & verify public metadata of SRK, Guardian AK, ProofSeed, and NV counters
     let srk_pub = client.read_public(SRK_HANDLE)?;
-    let ak_pub_info = client.read_public(GUARDIAN_AK_HANDLE)?;
-    if ak_pub_info.key != policy.ak_pub {
+    let expected_srk = policy.srk_pub.as_ref().ok_or_else(|| {
+        TpmError::HardwareProtocol("HardwareEnrollmentPolicy missing pinned srk_pub".to_string())
+    })?;
+    const SRK_ATTRS: u32 = 0x0003_0012; // FIXEDTPM | FIXEDPARENT | RESTRICTED | DECRYPT
+    const AK_ATTRS: u32 = 0x0005_0012; // FIXEDTPM | FIXEDPARENT | RESTRICTED | SIGN_ENCRYPT
+    if srk_pub.key != *expected_srk || (srk_pub.object_attributes & SRK_ATTRS) != SRK_ATTRS {
         return Err(TpmError::HardwareProtocol(
-            "TPM GUARDIAN_AK_HANDLE public key does not match enrolled Guardian AK".to_string(),
+            "TPM SRK_HANDLE key or attributes do not match enrolled SRK".to_string(),
+        ));
+    }
+    let ak_pub_info = client.read_public(GUARDIAN_AK_HANDLE)?;
+    if ak_pub_info.key != policy.ak_pub || (ak_pub_info.object_attributes & AK_ATTRS) != AK_ATTRS {
+        return Err(TpmError::HardwareProtocol(
+            "TPM GUARDIAN_AK_HANDLE key or attributes do not match enrolled Guardian AK".to_string(),
         ));
     }
     let ak_pub_sha256 = hex::encode(sha256_bytes(&ak_pub_info.public_area_bytes));

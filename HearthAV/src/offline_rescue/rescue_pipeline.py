@@ -141,91 +141,9 @@ def _canon_posix_path(raw_path: str) -> str:
     return posixpath.normpath(collapsed)
 
 
-# Strictly linear-time O(n) control-sequence patterns (disjoint negated char classes).
-_ANSI_C1_RE = re.compile(
-    r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)?|[PX^_][^\x1b]*(?:\x1b\\)?|[@-Z\\-_]?)"
-    r"|\x9b[0-?]*[ -/]*[@-~]?"
-    r"|\x9d[^\x07\x9c\x1b\x90\x98\x9b\x9d\x9e\x9f]*(?:\x07|\x9c)?"
-    r"|[\x90\x98\x9e\x9f][^\x9c\x1b\x90\x98\x9b\x9d\x9e\x9f]*\x9c?"
-)
-_ZALGO_RUN_RE = re.compile(r"([\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f]{2})[\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f]+")
-_CTRL_TRANSLATE = {
-    **{cp: None for cp in range(0x00, 0x20)},
-    0x7F: None,
-    **{cp: None for cp in range(0x80, 0xA0)},
-    **{ord(ch): None for ch in BIDI_CONTROLS},
-    **{cp: None for cp in range(0xD800, 0xE000)},
-    **{ord(ch): " " for ch in _WHITESPACE_CTRLS},
-}
-
-
-def _truncate_entity_safe(text: str, limit: int) -> str:
-    """Truncate text to `limit` chars without splitting an XML entity."""
-    if len(text) <= limit:
-        return text
-    cut = text[:limit]
-    amp = cut.rfind("&")
-    if amp >= 0 and amp >= limit - 7 and cut.find(";", amp) < 0:
-        cut = cut[:amp]
-    return cut
-
-
 def sanitize_rescue_text(value: str, limit: int = 512, *, escape_markup: bool = False) -> str:
-    """Sanitize untrusted filenames/strings into safe single-line text in `O(n)` time.
-
-    Strips ANSI CSI/OSC/DCS sequences, C1 CSI (`U+009B`), BiDi overrides/isolates,
-    NUL bytes, C0/C1 controls, lone UTF-16 surrogates, and excessive combining Zalgo
-    marks (`> 2` consecutive). Converts control whitespace (`\\n`, `\\r`, `\\t`,
-    `\\x0b`, `\\x0c`, `U+0085`, `U+2028`, `U+2029`) to spaces. Optionally applies
-    XML/Pango entity escaping with entity-safe truncation.
-    """
-    if not isinstance(value, str):
-        value = str(value)
-    if limit <= 0:
-        return ""
-
-    # C-speed linear-time stripping of ANSI/C1 escapes, controls, BiDi, surrogates, Zalgo runs, and spoof claims.
-    cleaned = _ANSI_C1_RE.sub("", value).translate(_CTRL_TRANSLATE)
-    if not cleaned.isascii():
-        cleaned = _ZALGO_RUN_RE.sub(r"\1", cleaned)
-    cleaned = offline_report.defang_spoof_claims(cleaned)
-
-    out: list[str] = []
-    out_len = 0
-    combining_run = 0
-    last_space = False
-    combining = unicodedata.combining
-
-    for ch in cleaned:
-        if out_len >= limit:
-            break
-        if ch == " ":
-            if last_space:
-                continue
-            last_space = True
-            combining_run = 0
-            out.append(" ")
-            out_len += 1
-            continue
-        last_space = False
-        if ord(ch) >= 0x300 and combining(ch):
-            if combining_run >= 2:
-                continue
-            combining_run += 1
-        else:
-            combining_run = 0
-        if escape_markup and ch in "&<>\"'":
-            esc = ch.translate(_XML_ESCAPE_TABLE)
-            if out_len + len(esc) > limit:
-                break
-            out.append(esc)
-            out_len += len(esc)
-        else:
-            out.append(ch)
-            out_len += 1
-
-    result = "".join(out)
-    return _truncate_entity_safe(result, limit) if escape_markup else result[:limit]
+    """Delegate untrusted text sanitization to `offline_report.sanitize_untrusted_text`."""
+    return offline_report.sanitize_untrusted_text(value, limit=limit, escape_markup=escape_markup)
 
 
 class NonFloodableFindingQueue:
@@ -664,22 +582,16 @@ def verify_crossview_snapshot(
         if not hmac.compare_digest(actual_sha.lower(), expected_sha256.lower()):
             return _cv_fail("CRITICAL", "snapshot_sha256_mismatch")
 
-    if crossview_snap is not None:
-        v_res = crossview_snap.verify_live_snapshot(snap_bytes, verify_key=verify_key)
-        if not v_res.get("valid", False):
-            codes = [str(f.get("code", "invalid")) for f in v_res.get("findings", [])]
-            return {"valid": False, "detected": True, "severity": "CRITICAL", "reasons": codes or ["snapshot_verification_failed"], "hidden_paths": [], "hash_lies": []}
-        doc = v_res["snapshot"]
-    else:
-        try:
-            doc = json.loads(snap_bytes.decode("utf-8", "strict"), parse_constant=_reject_json_constant)
-        except Exception:
-            return _cv_fail("CRITICAL", "snapshot_malformed_json")
-        if not isinstance(doc, dict) or not isinstance(doc.get("tier_a_inventory"), list):
-            return _cv_fail("CRITICAL", "snapshot_malformed_schema")
+    if crossview_snap is None:
+        return _cv_fail("CRITICAL", "crossview_verifier_unavailable")
+    v_res = crossview_snap.verify_live_snapshot(snap_bytes, verify_key=verify_key)
+    if not v_res.get("valid", False):
+        codes = [str(f.get("code", "invalid")) for f in v_res.get("findings", [])]
+        return {"valid": False, "detected": True, "severity": "CRITICAL", "reasons": codes or ["snapshot_verification_failed"], "hidden_paths": [], "hash_lies": []}
+    doc = v_res["snapshot"]
 
     live_map = {
-        _canon_posix_path(e["path"]): e
+        crossview_snap.canonicalize_path(e["path"]): e
         for e in doc.get("tier_a_inventory", [])
         if isinstance(e, dict) and isinstance(e.get("path"), str)
     }
@@ -752,13 +664,21 @@ class TieredSinglePassWalker:
     def _collect_entries(self) -> tuple[list[tuple[str, os.stat_result]], list[tuple[str, os.stat_result]]]:
         tier_a: list[tuple[str, os.stat_result]] = []
         bulk: list[tuple[str, os.stat_result]] = []
-        stack: list[Path] = [self.root]
+        try:
+            root_dev = os.lstat(self.root).st_dev
+        except OSError:
+            return tier_a, bulk
+        stack: list[tuple[Path, int]] = [(self.root, 0)]
         seen_dirs: set[tuple[int, int]] = set()
         while stack:
-            cur = stack.pop()
+            cur, depth = stack.pop()
+            if depth > 32:
+                continue
             try:
                 dst = os.lstat(cur)
             except OSError:
+                continue
+            if dst.st_dev != root_dev:
                 continue
             dkey = (dst.st_dev, dst.st_ino)
             if dkey in seen_dirs:
@@ -774,15 +694,14 @@ class TieredSinglePassWalker:
                     st = entry.stat(follow_symlinks=False)
                 except OSError:
                     continue
+                if st.st_dev != root_dev:
+                    continue
                 child_path = Path(entry.path)
                 if stat.S_ISDIR(st.st_mode):
-                    stack.append(child_path)
+                    stack.append((child_path, depth + 1))
                 elif stat.S_ISREG(st.st_mode):
                     rel = "/" + child_path.relative_to(self.root).as_posix()
-                    if _is_tier_a_path(rel):
-                        tier_a.append((rel, st))
-                    else:
-                        bulk.append((rel, st))
+                    (tier_a if _is_tier_a_path(rel) else bulk).append((rel, st))
         bulk.sort(key=lambda item: (item[1].st_dev, item[1].st_ino))
         return tier_a, bulk
 
@@ -819,10 +738,14 @@ class TieredSinglePassWalker:
                     except OSError:
                         pass
                 hasher = hashlib.sha256()
+                total_read = 0
                 while True:
                     chunk = os.read(fd, 65536)
                     if not chunk:
                         break
+                    total_read += len(chunk)
+                    if total_read > self.max_file_bytes:
+                        raise OSError("file grew past max_file_bytes")
                     hasher.update(chunk)
                 digest = hasher.hexdigest()
                 dup_of = seen_hashes.get(digest)

@@ -1345,7 +1345,11 @@ impl SoftwareTpm2 {
             return false;
         };
         let expected_magic = format!("0x{TPM2_GENERATED_VALUE:08x}");
-        if parsed.magic != expected_magic {
+        let expected_type = format!("0x{TPM2_ST_ATTEST_QUOTE:04x}");
+        if parsed.magic != expected_magic
+            || parsed.attest_type != expected_type
+            || serde_json::to_vec(&bundle.attest).ok().as_deref() != Some(attest_bytes.as_slice())
+        {
             return false;
         }
         parsed.qualifying_data_hex == hex::encode(expected_qualifying_data)
