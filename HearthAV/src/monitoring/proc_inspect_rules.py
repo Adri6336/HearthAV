@@ -132,41 +132,49 @@ _SENSITIVE_KEY_RE = re.compile(
 )
 
 _SECRET_FLAG_NAMES = (
-    r"token|password|passwd|pass|pwd|secret|api[-_]?key|auth|bearer|"
+    r"token|password|passwd|pass|passphrase|pwd|secret|api[-_]?key|auth|bearer|"
     r"access[-_]?key(?:[-_]?id)?|private[-_]?key|client[-_]?secret|"
     r"credential|jwt|cookie|db[-_]?pass(?:word)?|gh[-_]?token|github[-_]?token"
 )
 _ARG_SECRET_FLAG_RE = re.compile(
-    rf"^(--?(?:[a-z0-9][a-z0-9_-]*[-_])?(?:{_SECRET_FLAG_NAMES}))([=:])(.+)$",
+    rf"^(--?(?:[a-z0-9][a-z0-9_-]{{0,48}}[-_])?(?:{_SECRET_FLAG_NAMES}))([=:])(.+)$",
     re.IGNORECASE,
 )
 _ARG_SECRET_FLAG_ONLY_RE = re.compile(
-    rf"^--?(?:[a-z0-9][a-z0-9_-]*[-_])?(?:{_SECRET_FLAG_NAMES})$",
+    rf"^--?(?:[a-z0-9][a-z0-9_-]{{0,48}}[-_])?(?:{_SECRET_FLAG_NAMES})$",
     re.IGNORECASE,
 )
 _SHORT_ATTACHED_PW_RE = re.compile(r"^-p(?!ort\b|id\b|ath\b|rofile\b|refix\b|rint\b).{2,}$")
+_ENV_SECRET_KEY_RE = re.compile(
+    r"^[A-Za-z0-9_]{0,128}(?:KEY|SECRET|TOKEN|PASS|PWD|CRED|PRIVATE_KEY|API_KEY|AUTH|COOKIE|DSN|DATABASE_URL)[A-Za-z0-9_]{0,128}$",
+    re.IGNORECASE,
+)
 _ENV_ASSIGN_SECRET_RE = re.compile(
-    r"^([A-Z0-9_]*(?:KEY|SECRET|TOKEN|PASS|PWD|CRED|PRIVATE_KEY|API_KEY|AUTH|COOKIE|DSN|DATABASE_URL)[A-Z0-9_]*)(=)(.+)$",
+    r"\b([A-Za-z_][A-Za-z0-9_]{0,64}(?:KEY|SECRET|TOKEN|PASS|PWD|CRED|AUTH|COOKIE|DSN)[A-Za-z0-9_]{0,32})=([^\s'\"`&;|]{1,256})",
     re.IGNORECASE,
 )
 _JSON_SECRET_RE = re.compile(
-    r'("(?:[^"]*(?:key|secret|token|pass|pwd|cred|auth|cookie|private)[^"]*)"\s*:\s*")([^"]+)(")',
+    r'("(?:[^"\\]{0,48}(?:key|secret|token|pass|pwd|cred|auth|cookie|private)[^"\\]{0,48})"\s{0,8}:\s{0,8}")([^"]+)(")',
     re.IGNORECASE,
 )
 _QUERY_SECRET_RE = re.compile(
     r"([?&](?:token|key|api_key|secret|password|pass|auth|access_token|sig)=)([^&#\s]+)",
     re.IGNORECASE,
 )
-_INLINE_AUTH_RE = re.compile(r"(?i)((?:authorization\s*:\s*)?(?:bearer|token|basic|apikey)\s+)[A-Za-z0-9._~+/=-]{6,}")
+_INLINE_AUTH_RE = re.compile(
+    r"(?i)((?:authorization\s*:\s*)?(?:bearer|token|basic|apikey)\s+|(?:x-api-key|cookie)\s*:\s*)[A-Za-z0-9._~+/=;-]{4,}"
+)
 _JWT_RE = re.compile(r"\beyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\b")
 # Bounded scheme prevents quadratic ReDoS on long alphanumeric runs (RC-08).
 _URL_CRED_RE = re.compile(r"([a-zA-Z][a-zA-Z0-9+.-]{0,15}://[^/\s:@]{1,128}:)([^@\s/]{1,256})(@)")
 _KNOWN_KEY_PREFIX_RE = re.compile(
-    r"\b(?:sk-[A-Za-z0-9_-]{8,}|ghp_[A-Za-z0-9]{8,}|gho_[A-Za-z0-9]{8,}|"
-    r"AKIA[0-9A-Z]{8,}|AIza[0-9A-Za-z_-]{8,}|xox[baprs]-[A-Za-z0-9-]{8,})\b"
+    r"\b(?:sk-[A-Za-z0-9_-]{8,}|ghp_[A-Za-z0-9]{8,}|gho_[A-Za-z0-9]{8,}|github_pat_[A-Za-z0-9_]{8,}|"
+    r"glpat-[A-Za-z0-9_-]{8,}|AKIA[0-9A-Z]{8,}|ASIA[0-9A-Z]{8,}|AIza[0-9A-Za-z_-]{8,}|"
+    r"xox[baprs]-[A-Za-z0-9-]{8,}|npm_[A-Za-z0-9]{8,}|pypi-[A-Za-z0-9_-]{8,}|hf_[A-Za-z0-9]{8,})\b"
 )
-_PEM_RE = re.compile(r"-----BEGIN [A-Z0-9 ]+-----.*?-----END [A-Z0-9 ]+-----", re.DOTALL)
-_PEM_PARTIAL_RE = re.compile(r"-----BEGIN [A-Z0-9 ]+-----[\s\S]*")
+_PEM_BEGIN_MARKER = "-----BEGIN "
+_PEM_END_MARKER = "-----END "
+_MAX_SECRET_SCAN_CHARS = 8192
 
 _LINE_CTRL_MAP: dict[str, str] = {
     "\r\n": "[CRLF]",
@@ -361,10 +369,33 @@ def sanitize_single_line(raw: str | bytes, *, escape_pango_xml: bool = True, max
     return rendered
 
 
+def _redact_pem_linear(text: str) -> str:
+    """Redact complete or truncated PEM blocks in guaranteed O(N) time."""
+    if _PEM_BEGIN_MARKER not in text:
+        return text
+    out: list[str] = []
+    pos = 0
+    while True:
+        start = text.find(_PEM_BEGIN_MARKER, pos)
+        if start < 0:
+            out.append(text[pos:])
+            break
+        out.append(text[pos:start])
+        out.append("[REDACTED_PEM]")
+        end = text.find(_PEM_END_MARKER, start + len(_PEM_BEGIN_MARKER))
+        if end < 0:
+            break
+        tail = text.find("-----", end + len(_PEM_END_MARKER))
+        if tail < 0:
+            break
+        pos = tail + 5
+    return "".join(out)
+
+
 def _redact_inline_secrets(text: str) -> str:
-    """Redact inline URL, JWT, auth header, query-param, JSON, PEM & key-prefix secrets."""
-    item = _PEM_RE.sub("[REDACTED_PEM]", text)
-    item = _PEM_PARTIAL_RE.sub("[REDACTED_PEM]", item)
+    """Redact inline URL, JWT, auth header, query-param, JSON, PEM & key-prefix secrets in O(N)."""
+    item = text[:_MAX_SECRET_SCAN_CHARS]
+    item = _redact_pem_linear(item)
     item = _INLINE_AUTH_RE.sub(r"\1[REDACTED]", item)
     item = _JWT_RE.sub("[REDACTED_JWT]", item)
     if "://" in item:
@@ -373,6 +404,8 @@ def _redact_inline_secrets(text: str) -> str:
         item = _QUERY_SECRET_RE.sub(r"\1[REDACTED]", item)
     if '"' in item and ":" in item:
         item = _JSON_SECRET_RE.sub(r"\1[REDACTED]\3", item)
+    if "=" in item:
+        item = _ENV_ASSIGN_SECRET_RE.sub(r"\1=[REDACTED]", item)
     item = _KNOWN_KEY_PREFIX_RE.sub("[REDACTED_KEY]", item)
     return item
 
@@ -406,13 +439,15 @@ def redact_cmdline(argv: list[str] | tuple[str, ...]) -> list[str]:
     """Redact secret tokens, passwords, JWTs, URL creds, API keys, JSON & PEM blocks."""
     out: list[str] = []
     redact_next = False
+    is_curl = bool(argv) and os.path.basename(str(argv[0] or "")).lower() == "curl"
+    is_sshpass = bool(argv) and os.path.basename(str(argv[0] or "")).lower() == "sshpass"
     for raw in argv[:64]:
         item = str(raw or "")
         if redact_next:
             out.append("[REDACTED]")
             redact_next = False
             continue
-        if _ARG_SECRET_FLAG_ONLY_RE.match(item):
+        if _ARG_SECRET_FLAG_ONLY_RE.match(item) or (is_curl and item in ("-u", "--user")) or (is_sshpass and item == "-p"):
             out.append(item)
             redact_next = True
             continue
@@ -423,10 +458,11 @@ def redact_cmdline(argv: list[str] | tuple[str, ...]) -> list[str]:
         if _SHORT_ATTACHED_PW_RE.match(item) and item.lower() not in _SAFE_DASH_P_FLAGS:
             out.append("-p[REDACTED]")
             continue
-        me = _ENV_ASSIGN_SECRET_RE.match(item)
-        if me:
-            out.append(f"{me.group(1)}{me.group(2)}[REDACTED]")
-            continue
+        if "=" in item:
+            ek, esep, eval_s = item.partition("=")
+            if esep and eval_s and len(ek) <= 256 and _ENV_SECRET_KEY_RE.match(ek):
+                out.append(f"{ek}=[REDACTED]")
+                continue
         item = _redact_inline_secrets(item)
         out.append(sanitize_single_line(item, escape_pango_xml=False, max_len=240))
     return out

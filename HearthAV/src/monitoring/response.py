@@ -364,7 +364,8 @@ def watchdog(pidfds):
     helper = str(Path(__file__).resolve().with_name("resume.py"))
     with subprocess.Popen(["/usr/bin/python3", "-IBS", helper, *map(str, pidfds)],
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                          pass_fds=pidfds, close_fds=True, bufsize=0, cwd="/", env={}) as child:
+                          pass_fds=pidfds, close_fds=True, bufsize=0, cwd="/", env={},
+                          start_new_session=True) as child:
         try:
             if not select.select([child.stdout], [], [], 2)[0] or child.stdout.read(1) != b"R":
                 raise OSError("Pause watchdog unavailable")
@@ -764,6 +765,8 @@ def managed_run():
         # The first successful timer run is part of boot admission. Fresh
         # requests must remain pending until the independent lease exists.
         if not guard.managed_lease(generation):
+            return 0
+        if headroom() < RESERVE_BYTES:
             return 0
         with OnDemand() as engine:
             return drain(log, engine, pending(log, LIMIT))

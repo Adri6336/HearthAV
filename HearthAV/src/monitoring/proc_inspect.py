@@ -36,6 +36,7 @@ from proc_inspect_rules import (
     RiskVerdict,
     SpatialContext,
     ThreatFinding,
+    _redact_inline_secrets,
     calibrate_risk_verdict,
     detect_identity_anomalies,
     realize_process_explanation,
@@ -343,9 +344,9 @@ def _analyze_inline_python(argv: list[str]) -> list[ThreatFinding]:
                 "lotl.python_ast_payload",
                 sev if sev in ("LOW", "MEDIUM", "HIGH", "CRITICAL") else "HIGH",
                 "Inline Python code looks risky",
-                sanitize_single_line(str(eff.get("summary", "Inline Python script uses risky system actions.")), escape_pango_xml=False, max_len=180),
+                sanitize_single_line(_redact_inline_secrets(str(eff.get("summary", "Inline Python script uses risky system actions."))), escape_pango_xml=False, max_len=180),
                 "T1059.006",
-                sanitize_single_line(str(eff.get("evidence", "py_ast")), escape_pango_xml=False, max_len=64),
+                sanitize_single_line(_redact_inline_secrets(str(eff.get("evidence", "py_ast"))), escape_pango_xml=False, max_len=64),
             ))
     return findings
 

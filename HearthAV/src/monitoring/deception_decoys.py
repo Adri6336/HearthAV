@@ -356,12 +356,34 @@ def _new_file(fd: int, name: str, data: bytes, mode: int, *, parent=None):
         os.close(fd)
 
 
+def _pin_private_dir(path: Path, *, create: bool = True) -> int:
+    """Open or create a 0o700 owner-only directory without following symlinks."""
+    if create:
+        path.mkdir(mode=0o700, parents=True, exist_ok=True)
+    dfd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0))
+    try:
+        st = os.fstat(dfd)
+        if not stat.S_ISDIR(st.st_mode) or st.st_uid != os.getuid():
+            raise ValueError("Unsafe private deception state directory")
+        if stat.S_IMODE(st.st_mode) & 0o077:
+            os.fchmod(dfd, 0o700)
+        return dfd
+    except Exception:
+        os.close(dfd)
+        raise
+
+
 def _safe_write_private(path: Path, data: bytes, mode: int = 0o600) -> None:
-    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    fd, name = tempfile.mkstemp(dir=path.parent)
-    with _new_file(fd, name, data, mode):
-        os.fsync(fd)
-        os.replace(name, path)
+    dfd = _pin_private_dir(path.parent, create=True)
+    try:
+        fd, name = tempfile.mkstemp(dir=f"/proc/self/fd/{dfd}")
+        base = os.path.basename(name)
+        with _new_file(fd, name, data, mode):
+            os.fsync(fd)
+            os.replace(base, path.name, src_dir_fd=dfd, dst_dir_fd=dfd)
+        os.fsync(dfd)
+    finally:
+        os.close(dfd)
 
 
 def _safe_read_private(path: Path, limit: int = MAX_STATE_BYTES) -> bytes:
@@ -529,26 +551,34 @@ class DecoyPredicateServer:
     def start(self) -> bool:
         if self._sock is not None:
             return True
+        try:
+            dfd = _pin_private_dir(self.state_dir, create=True)
+        except (OSError, ValueError):
+            return False
         sock_path = self.state_dir / DECOY_PREDICATE_SOCK
         if len(os.fsencode(sock_path)) > 104:
+            os.close(dfd)
             return False
-        if _predicate_socket_identity(sock_path) is not None:
-            try:
-                with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET | socket.SOCK_CLOEXEC) as probe:
-                    probe.settimeout(0.2)
-                    probe.connect(str(sock_path))
-                return False
-            except (OSError, StopIteration):
-                with suppress(OSError):
-                    sock_path.unlink()
-        old_umask = os.umask(0o077)
         srv: socket.socket | None = None
         try:
+            if _predicate_socket_identity(sock_path) is not None:
+                try:
+                    with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET | socket.SOCK_CLOEXEC) as probe:
+                        probe.settimeout(0.2)
+                        probe.connect(str(sock_path))
+                    return False
+                except (OSError, StopIteration):
+                    with suppress(OSError):
+                        os.unlink(DECOY_PREDICATE_SOCK, dir_fd=dfd)
             srv = socket.socket(
                 socket.AF_UNIX, socket.SOCK_SEQPACKET | socket.SOCK_NONBLOCK | socket.SOCK_CLOEXEC
             )
-            srv.bind(str(sock_path))
-            os.chmod(sock_path, 0o600)
+            bind_target = f"/proc/self/fd/{dfd}/{DECOY_PREDICATE_SOCK}"
+            if len(os.fsencode(bind_target)) <= 104:
+                srv.bind(bind_target)
+            else:
+                srv.bind(str(sock_path))
+            os.chmod(DECOY_PREDICATE_SOCK, 0o600, dir_fd=dfd, follow_symlinks=False)
             srv.listen(8)
             ident = _predicate_socket_identity(sock_path)
             if ident is None:
@@ -564,7 +594,7 @@ class DecoyPredicateServer:
                     srv.close()
             return False
         finally:
-            os.umask(old_umask)
+            os.close(dfd)
 
     def fileno(self) -> int | None:
         if self._sock is None:

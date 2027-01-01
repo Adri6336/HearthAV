@@ -43,6 +43,7 @@ from mem_inspector_rules import (
     MAX_PROC_READ_BYTES,
     PAGE_SIZE,
     PF_X,
+    PRIVACY_EXCLUDED_EXES,
     SYS_LIB_PREFIXES,
     EnergyStats,
     InspectionReport,
@@ -632,6 +633,11 @@ class LiveMemoryInspector:
             except OSError:
                 pass
 
+        st_post = _read_stat_full(base)
+        if st_post is None or st_post[0] != starttime:
+            if pm_fd >= 0:
+                os.close(pm_fd)
+            return None, -1
         if pm_fd >= 0:
             os.close(pm_fd)
         prev.minflt = minflt
@@ -923,6 +929,29 @@ class LiveMemoryInspector:
             )], hijacked, True
         return [], 0, True
 
+    def _read_memfd_bytes(self, mfd_path: str) -> bytes | None:
+        try:
+            mfd = os.open(mfd_path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | os.O_CLOEXEC)
+            try:
+                if not stat.S_ISREG(os.fstat(mfd).st_mode):
+                    return None
+                if not os.readlink(f"/proc/self/fd/{mfd}").startswith("/memfd:"):
+                    return None
+                return os.read(mfd, 65536)
+            finally:
+                os.close(mfd)
+        except OSError:
+            return None
+
+    def _scan_rogue_so_if_regular(self, p_clean: str) -> list[MemFinding]:
+        try:
+            if stat.S_ISREG(os.lstat(p_clean).st_mode):
+                so_f, _ = self._scan_elf_fd_cached(p_clean, p_clean, is_volatile_image=False)
+                return so_f
+        except OSError:
+            pass
+        return []
+
     def _inspect_interpreter_ram(
         self, pid: int, base: str, exe: str, vmas: list[VmaEntry], pm_fd: int
     ) -> tuple[list[MemFinding], bool]:
@@ -949,21 +978,14 @@ class LiveMemoryInspector:
         findings: list[MemFinding] = []
         used_readv = False
         for mfd_path in memfd_paths[:4]:
-            try:
-                mfd = os.open(mfd_path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | os.O_CLOEXEC)
-                try:
-                    if not stat.S_ISREG(os.fstat(mfd).st_mode):
-                        continue
-                    mraw = os.read(mfd, 65536)
-                finally:
-                    os.close(mfd)
-                self.counters.syscalls += 2
-                self.counters.dram_bytes_read += len(mraw)
-                ai_f = analyze_interpreter_memory_privacy_safe(mraw)
-                if ai_f:
-                    findings.extend(ai_f)
-            except OSError:
+            mraw = self._read_memfd_bytes(mfd_path)
+            if mraw is None:
                 continue
+            self.counters.syscalls += 2
+            self.counters.dram_bytes_read += len(mraw)
+            ai_f = analyze_interpreter_memory_privacy_safe(mraw)
+            if ai_f:
+                findings.extend(ai_f)
 
         # RC-9 + RC-14 fix: fair stratified sampling across anonymous rw arenas (4 KiB..4 MiB, 0 head-only truncation!)
         if not findings and pm_fd >= 0:
@@ -1066,6 +1088,8 @@ class LiveMemoryInspector:
         dram_before = self.counters.dram_bytes_read
         sys_before = self.counters.syscalls
 
+        if pid == os.getpid():
+            return InspectionReport(pid, "", "privacy_excluded")
         prev = self._epochs.get(pid)
         if prev is not None:
             fast_rep = self._try_fast_skip(pid, f"/proc/{pid}", prev, sys_before, t0)
@@ -1090,6 +1114,8 @@ class LiveMemoryInspector:
             ss_now = _read_schedstat(base) or b""
             try:
                 exe = os.readlink(base + "/exe")
+                if os.path.basename(exe) in PRIVACY_EXCLUDED_EXES:
+                    return InspectionReport(pid, exe, "privacy_excluded")
                 with open(base + "/maps", "rb") as fh:
                     maps_raw = fh.read(MAP_LIMIT)
                 self.counters.syscalls += 3
@@ -1180,9 +1206,7 @@ class LiveMemoryInspector:
                         summary="Executable shared library mapped from temporary or unlinked path",
                         evidence={"deleted": v.path.endswith(" (deleted)"), "temp_dir": in_susp_tmp},
                     ))
-                    if os.path.isfile(p_clean):
-                        so_f, _ = self._scan_elf_fd_cached(p_clean, p_clean, is_volatile_image=False)
-                        findings.extend(so_f)
+                    findings.extend(self._scan_rogue_so_if_regular(p_clean))
 
             # Tier 0C: Interval & mremap-relocation sleep-obfuscation detector (RC-3, RC-4, RC-13, RC-17, RC-18!)
             sleep_f, new_tracked = self._track_sleep_transitions(

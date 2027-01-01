@@ -15,7 +15,7 @@ import guard
 import ledger
 import mountpolicy
 import scanner
-from preservation import mount, PIN, NEW, opened
+from preservation import mount, PIN, NEW, opened, user as _require_user
 
 from scanner import HOME, STATE, HERE, LIMIT, digest, pinned, regular, stamp
 
@@ -257,6 +257,7 @@ def _discard_empty(root, key, node, record):
 
 def isolate(path, expected, actor="gui", *, authorize=None, verified_stamp=None, before_move=None, origin=None,
             event_id=None):
+    _require_user()
     if actor == "automatic" and (verified_stamp is None or authorize is None):
         raise ValueError("Missing independent verification or automatic authorization")
     key = secrets.token_hex(16)
@@ -402,6 +403,7 @@ def proof(log, item):
 
 
 def restore(key, actor="gui"):
+    _require_user()
     if actor == "automatic":
         raise ValueError("Automatic restore is not allowed")
     with audited(key, actor, "restore") as (log, item):

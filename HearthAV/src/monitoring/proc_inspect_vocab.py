@@ -25,6 +25,7 @@ from pathlib import Path, PurePosixPath
 import re
 import sqlite3
 import stat
+import tempfile
 from typing import Any
 
 import hearthshell_atlas as hs_atlas
@@ -526,12 +527,21 @@ class ProcessVocabOracle:
         """Atomically write cache via 0600 temp file + os.replace() (eliminates TOCTOU/journal symlink, RC-14)."""
         if self.cache_path.is_symlink():
             return
-        tmp_path = self.cache_path.parent / f".tmp-{os.getpid()}-{id(self)}.sqlite"
+        tmp_path: Path | None = None
+        dir_fd = -1
         try:
             self.cache_path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-            tmp_path.unlink(missing_ok=True)
-            fd = os.open(str(tmp_path), os.O_RDWR | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
+            dir_fd = os.open(
+                self.cache_path.parent,
+                os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0),
+            )
+            dst_st = os.fstat(dir_fd)
+            if not stat.S_ISDIR(dst_st.st_mode) or dst_st.st_uid != os.getuid():
+                return
+            fd, tmp_name = tempfile.mkstemp(prefix=".vocab-", suffix=".sqlite", dir=f"/proc/self/fd/{dir_fd}")
+            os.fchmod(fd, 0o600)
             os.close(fd)
+            tmp_path = self.cache_path.parent / os.path.basename(tmp_name)
             conn = sqlite3.connect(str(tmp_path), timeout=2.0)
             try:
                 conn.execute("PRAGMA journal_mode=MEMORY;")
@@ -555,14 +565,18 @@ class ProcessVocabOracle:
                     )
             finally:
                 conn.close()
-            os.chmod(str(tmp_path), 0o600)
-            if not self.cache_path.is_symlink():
-                os.replace(str(tmp_path), str(self.cache_path))
+            os.chmod(tmp_path.name, 0o600, dir_fd=dir_fd, follow_symlinks=False)
+            os.replace(tmp_path.name, self.cache_path.name, src_dir_fd=dir_fd, dst_dir_fd=dir_fd)
+            tmp_path = None
         except (sqlite3.Error, OSError):
-            try:
-                tmp_path.unlink(missing_ok=True)
-            except OSError:
-                pass
+            if tmp_path is not None:
+                try:
+                    tmp_path.unlink(missing_ok=True)
+                except OSError:
+                    pass
+        finally:
+            if dir_fd >= 0:
+                os.close(dir_fd)
 
     def lookup_package(self, exe_path: str) -> str | None:
         if not exe_path:
@@ -625,10 +639,10 @@ class ProcessVocabOracle:
             except Exception:
                 pass
 
-        # T2a systemd / D-Bus / XDG .desktop
+        # T2a systemd / D-Bus / XDG .desktop — never treat basename-only service match as package ownership
         svc = self._svc_index.get(raw_exe) or self._svc_index.get(name)
         if svc:
-            return VocabEntry(name, svc[1], "E1", "T2a_svc_desktop", package=pkg_name or svc[0], category="service")
+            return VocabEntry(name, svc[1], "E1", "T2a_svc_desktop", package=pkg_name, category="service")
 
         # T2b local man1/man8 NAME summary
         man = self._man_index.get(name)

@@ -515,35 +515,51 @@ class DeceptionManager:
         if len(self.cold_candidates) > MAX_CANDIDATES:
             self.cold_candidates.popitem(last=False)
 
+    def _scan_cold_dir(self, folder: Path, dfd: int, depth: int, seen: int, limit: int, queue: deque) -> int:
+        dir_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
+        try:
+            with os.scandir(dfd) as it:
+                for entry in it:
+                    if seen >= limit:
+                        break
+                    if entry.name.startswith("."):
+                        continue
+                    try:
+                        st = entry.stat(follow_symlinks=False)
+                    except OSError:
+                        continue
+                    seen += 1
+                    p = folder / entry.name
+                    if stat.S_ISDIR(st.st_mode) and depth < 2:
+                        try:
+                            queue.append((p, os.open(entry.name, dir_flags, dir_fd=dfd), depth + 1))
+                        except OSError:
+                            continue
+                    elif stat.S_ISREG(st.st_mode):
+                        self.observe_candidate(p, st)
+        except OSError:
+            pass
+        finally:
+            os.close(dfd)
+        return seen
+
     def scan_cold_roots(self, roots, limit: int = 512) -> None:
         """Bounded metadata-only scan (stat only, zero file reads) to discover cold real files."""
         seen = 0
+        dir_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
         for root in roots:
             root_path = Path(root)
-            if not root_path.is_dir() or root_path.is_symlink():
+            try:
+                root_fd = os.open(root_path, dir_flags)
+            except OSError:
                 continue
-            queue = deque([(root_path, 0)])
+            queue = deque([(root_path, root_fd, 0)])
             while queue and seen < limit:
-                folder, depth = queue.popleft()
-                try:
-                    with os.scandir(folder) as it:
-                        for entry in it:
-                            if seen >= limit:
-                                break
-                            if entry.name.startswith("."):
-                                continue
-                            try:
-                                st = entry.stat(follow_symlinks=False)
-                            except OSError:
-                                continue
-                            seen += 1
-                            p = Path(entry.path)
-                            if stat.S_ISDIR(st.st_mode) and depth < 2:
-                                queue.append((p, depth + 1))
-                            elif stat.S_ISREG(st.st_mode):
-                                self.observe_candidate(p, st)
-                except OSError:
-                    continue
+                folder, dfd, depth = queue.popleft()
+                seen = self._scan_cold_dir(folder, dfd, depth, seen, limit, queue)
+            while queue:
+                _, rem_fd, _ = queue.popleft()
+                os.close(rem_fd)
 
     def refresh_cold_pool(self, now: float, force: bool = False) -> int:
         """Secretly arm up to MAX_COLD_REAL organic cold user files using host HMAC."""
@@ -958,6 +974,7 @@ class DeceptionManager:
                     continue
                 if _is_hearthav_process(proc_dir):
                     continue
+                start_ticks = deception_attribution._read_proc_start_ticks(proc_dir)
                 comm = (proc_dir / "comm").read_text(errors="ignore").strip()
             except OSError:
                 continue
@@ -977,7 +994,7 @@ class DeceptionManager:
             # 1. Known forensic/BPF anti-honeypot binary check (bpftool, filefrag, lsattr, linpeas, pspy)
             recon_name = comm if comm in RECON_BINARIES else (exe_base if exe_base in RECON_BINARIES else "")
             if recon_name:
-                key = (pid, "recon_bin")
+                key = (pid, start_ticks, "recon_bin")
                 if key not in self.recon_reported:
                     self.recon_reported[key] = now
                     dec = self.engine.record(
@@ -1020,7 +1037,7 @@ class DeceptionManager:
             if comm in _SYSTEM_MONITOR_NAMES:
                 verified_sysmon, _ = _verify_proc_exe_matches_comm(proc_dir, comm)
             if hit_av_target or (len(proc_scrapes) >= 8 and not verified_sysmon):
-                key = (pid, "meta_fd")
+                key = (pid, start_ticks, "meta_fd")
                 if key not in self.recon_reported:
                     self.recon_reported[key] = now
                     dec = self.engine.record(
@@ -1034,7 +1051,7 @@ class DeceptionManager:
                     self._emit_signal("deception.meta_recon", META_RECON, "Trap integrity monitor", dec, pid)
 
             if len(cred_stores) >= 3:
-                key = (pid, "cred_sweep")
+                key = (pid, start_ticks, "cred_sweep")
                 if key not in self.recon_reported:
                     self.recon_reported[key] = now
                     dec = self.engine.record(

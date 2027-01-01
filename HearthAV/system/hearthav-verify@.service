@@ -2,6 +2,7 @@
 Description=Independently verify pending HearthAV detections for %i
 After=hearthav-monitor@%i.service hearthav-guard.service
 RequiresMountsFor=/home/%i
+ConditionUser=!root
 ConditionPathExists=/etc/hearthd/managed
 
 [Service]
@@ -33,6 +34,8 @@ PrivateTmp=yes
 ProtectProc=invisible
 InaccessiblePaths=-/run/user -/run/docker.sock -/run/containerd -/run/podman -/run/dbus/system_bus_socket -/run/systemd/private
 PrivateDevices=yes
+DevicePolicy=closed
+ReadWritePaths=-/srv/hearthav
 ProtectKernelTunables=yes
 ProtectKernelModules=yes
 ProtectKernelLogs=yes

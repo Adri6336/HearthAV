@@ -608,11 +608,9 @@ def _verified_tmp_build(path, *, allow_missing_synthetic=False, mapping=False, p
     if ".." in path or os.path.normpath(path) != path:
         return False
     try:
-        owner_uid = os.stat(path).st_uid
+        owner_uid = os.lstat(path).st_uid
     except OSError:
-        return bool(allow_missing_synthetic and proc_base is None)
-    if allow_missing_synthetic and proc_base is None:
-        return owner_uid in (os.getuid(), 0)
+        return False
     return is_verified_tmp_build_path(
         path, owner_uid=owner_uid, expected_uid=os.getuid(),
         parent_exes=_proc_ancestry_exes(proc_base), mapping=mapping,
@@ -959,8 +957,8 @@ def _process_exe_context(base, exe, rule_id):
     return {"exe_sha256": exe_sha, "rule_id": rule_id}
 
 
-def risky_origin(exe, downloads, *, strict_mount=False):
-    return (_suspicious_temp(exe, allow_missing_synthetic=not strict_mount) or exe.startswith("/memfd:")
+def risky_origin(exe, downloads, *, strict_mount=False, proc_base=None):
+    return (_suspicious_temp(exe, allow_missing_synthetic=not strict_mount, proc_base=proc_base) or exe.startswith("/memfd:")
             or (exe.endswith(" (deleted)") and exe.startswith(str(HOME) + "/"))
             or any(Path(exe).is_relative_to(d) for d in downloads))
 
@@ -1315,7 +1313,7 @@ class Processes:
 
     def cue_pid(self, pid, now=None):
         """Queue a single-PID targeted follow-up check for HearthMesh VoI cueing."""
-        if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 1:
+        if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 1 or pid == os.getpid():
             return False
         at = time.clock_gettime(time.CLOCK_BOOTTIME) if now is None else float(now)
         self.cued_pids[pid] = at
@@ -1326,7 +1324,7 @@ class Processes:
 
     def inspect_cued_now(self, pid):
         """Run immediate single-PID mapping + live memory inspection for push-woken cues."""
-        if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 1:
+        if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 1 or pid == os.getpid():
             return False
         base = f"/proc/{pid}"
         try:
@@ -1410,7 +1408,7 @@ class Processes:
         base = "/proc/"+pid
         areas = data if isinstance(data, ExecutableAreas) else ExecutableAreas(data)
         wx = areas.wx
-        volatile = _suspicious_temp(exe, allow_missing_synthetic=True) or exe.startswith("/memfd:")
+        volatile = _suspicious_temp(exe, allow_missing_synthetic=False, proc_base=base) or exe.startswith("/memfd:")
         downloaded = any(Path(exe).is_relative_to(d) for d in self.downloads)
         maps_partial = partial
         read = written = None
@@ -1558,7 +1556,7 @@ class Processes:
         # First sample HearthMesh-cued and newly observed, higher-risk origins.
         cued = [p for p in pids if p[0].isdigit() and int(p[0]) in self.cued_pids]
         urgent = cued + [p for p in pids if p not in cued and p not in self.seen and (
-            p in self.flagged_launches or risky_origin(p[2], self.downloads))]
+            p in self.flagged_launches or risky_origin(p[2], self.downloads, proc_base=f"/proc/{p[0]}"))]
         urgent = urgent[:self.batch // 2]
         for p in urgent:
             if p[0].isdigit():
@@ -1820,7 +1818,7 @@ class Processes:
             obs_fd_gap = obs[5] if len(obs) > 5 else False
         else:
             downloaded = any(Path(exe).is_relative_to(d) for d in self.downloads)
-            volatile = _suspicious_temp(exe, allow_missing_synthetic=True) or exe.startswith("/memfd:")
+            volatile = _suspicious_temp(exe, allow_missing_synthetic=False, proc_base=base) or exe.startswith("/memfd:")
             vec12 = [
                 float(downloaded), float(volatile), float(exe.endswith(" (deleted)")),
                 adaptive.scale(areas.count, 9), float(areas.wx), float(areas.anonymous),

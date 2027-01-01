@@ -466,10 +466,10 @@ class TestHearthMeshProduction(unittest.TestCase):
         self.assertNotEqual(spoofed.rule_id, "mesh.esys_advisory_only")
 
         # 5. _read_proc_exe() rejects non-root, writable, non-regular, and deleted executables
-        good_st = SimpleNamespace(st_mode=0o100755, st_uid=0)
-        non_root_st = SimpleNamespace(st_mode=0o100755, st_uid=1000)
-        writable_st = SimpleNamespace(st_mode=0o100775, st_uid=0)
-        dir_st = SimpleNamespace(st_mode=0o040755, st_uid=0)
+        good_st = SimpleNamespace(st_mode=0o100755, st_uid=0, st_ino=1, st_dev=1)
+        non_root_st = SimpleNamespace(st_mode=0o100755, st_uid=1000, st_ino=1, st_dev=1)
+        writable_st = SimpleNamespace(st_mode=0o100775, st_uid=0, st_ino=1, st_dev=1)
+        dir_st = SimpleNamespace(st_mode=0o040755, st_uid=0, st_ino=1, st_dev=1)
         with mock.patch("os.readlink", return_value="/usr/bin/gnome-shell"), mock.patch("os.stat", return_value=good_st):
             self.assertEqual(hearth_mesh._read_proc_exe(4242), "/usr/bin/gnome-shell")
         with mock.patch("os.readlink", return_value="/usr/bin/gnome-shell"), mock.patch("os.stat", return_value=non_root_st):

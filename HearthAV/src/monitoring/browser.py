@@ -219,13 +219,17 @@ class Browser:
                     self.gaps += 1
                 yield None
 
-    @staticmethod
-    def _opt_regular(path, kind):
+    def _opt_regular(self, path, kind):
         try:
-            if stat.S_ISREG(path.lstat().st_mode):
+            mode = path.lstat().st_mode
+            if stat.S_ISREG(mode):
                 return (path, kind)
-        except OSError:
+            if stat.S_ISLNK(mode):
+                self.gaps += 1
+        except FileNotFoundError:
             pass
+        except OSError:
+            self.gaps += 1
         return None
 
     def _walk_profile_dir(self, profile, mode, ext_name, aux_name, aux_kind):
@@ -295,23 +299,42 @@ class Browser:
                 flagged.append((ext_id, loc))
         return flagged
 
-    def _inspect_prefs_file(self, fd, path, st, unchanged):
-        if unchanged or st.st_size > MAX_PREFERENCES:
-            return
+    def _inspect_prefs_file(self, fd, path, st, unchanged) -> bool:
+        if unchanged:
+            return True
+        if st.st_size > MAX_PREFERENCES:
+            self.gaps += 1
+            return False
         data = os.pread(fd, st.st_size, 0)
         if len(data) != st.st_size:
-            return
-        for ext_id, loc in self._unpacked_or_external_prefs(data):
-            msg = f"Browser extension loaded via {'unpacked' if loc == 4 else 'external'} source"
-            self._emit_browser("review", path, msg, rule_id="browser.extension",
-                               context={"extension_id": ext_id, "location": loc})
+            self.gaps += 1
+            return False
+        try:
+            doc = json.loads(data)
+            settings = doc.get("extensions", {}).get("settings", {}) if isinstance(doc, dict) else None
+        except (ValueError, RecursionError, AttributeError):
+            self.gaps += 1
+            return False
+        if not isinstance(settings, dict):
+            self.gaps += 1
+            return False
+        for ext_id, meta in settings.items():
+            if not isinstance(meta, dict):
+                continue
+            loc = meta.get("location")
+            if loc in (3, 4, 6, 7) and _clean_extension_id(ext_id):
+                msg = f"Browser extension loaded via {'unpacked' if loc == 4 else 'external'} source"
+                self._emit_browser("review", path, msg, rule_id="browser.extension",
+                                   context={"extension_id": ext_id, "location": loc})
+        return True
 
-    def _handle_aux_target(self, fd, path, st, kind, unchanged):
-        if kind == "prefs":
-            self._inspect_prefs_file(fd, path, st, unchanged)
-        elif not unchanged and self.checkpoint is not None:
+    def _handle_aux_target(self, fd, path, st, kind, unchanged, current, key, identity) -> None:
+        ok = self._inspect_prefs_file(fd, path, st, unchanged) if kind == "prefs" else True
+        if kind != "prefs" and not unchanged and self.checkpoint is not None:
             self._emit_browser("change", path, "Firefox user.js changed. Verify this was expected.",
                                rule_id="startup.change")
+        if ok:
+            current[key] = identity
 
     def save_inventory(self, current, *, incomplete):
         self.retry.clear()
@@ -385,8 +408,7 @@ class Browser:
                         cached = self.checkpoint.get(key) if self.checkpoint is not None else None
                         unchanged = cached == identity
                         if kind in ("prefs", "userjs"):
-                            self._handle_aux_target(fd, path, st, kind, unchanged)
-                            current[key] = identity
+                            self._handle_aux_target(fd, path, st, kind, unchanged, current, key, identity)
                             continue
                         if kind == "manifest":
                             # The partial digest marks a previously failed permission

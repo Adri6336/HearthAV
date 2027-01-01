@@ -35,10 +35,11 @@ def watch(reader, pidfds):
 
 
 if __name__ == "__main__":
-    if not 1 <= len(sys.argv) - 1 <= MAX_IMAGES or os.getuid() == 0:
+    if not 1 <= len(sys.argv) - 1 <= MAX_IMAGES or os.geteuid() == 0 or os.getuid() != os.geteuid():
         raise SystemExit(2)
-    # Keep the rescue path alive on ordinary desktop service shutdown.
+    # Keep the rescue path alive on ordinary desktop service shutdown or terminal hangup.
     signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    signal.signal(signal.SIGHUP, signal.SIG_IGN)
     fds = tuple(map(int, sys.argv[1:]))
     os.write(1, b"R")
     watch(0, fds)

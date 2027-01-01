@@ -60,10 +60,26 @@ CANDIDATE_TMP_MAP_PREFIXES: tuple[str, ...] = (
 )
 _TMP_TOOLCHAIN_ANCESTORS: tuple[tuple[str, frozenset[str]], ...] = (
     ("/tmp/go-build", frozenset({"go"})),
-    ("/tmp/pip-build-env-", frozenset({"pip", "pip3", "python", "python3", "uv", "hatch"})),
-    ("/tmp/pytest-of-", frozenset({"pytest", "python", "python3"})),
+    ("/tmp/pip-build-env-", frozenset({"pip", "pip3", "uv", "hatch", "python3_ver"})),
+    ("/tmp/pytest-of-", frozenset({"pytest", "python3_ver"})),
     ("/tmp/jna-", frozenset({"java", "javaw"})),
 )
+
+PRIVACY_EXCLUDED_EXES: frozenset[str] = frozenset({
+    "ssh-agent",
+    "gpg-agent",
+    "gcr-ssh-agent",
+    "gnome-keyring-daemon",
+    "kwalletd5",
+    "kwalletd6",
+    "keepassxc",
+    "keepassxc-proxy",
+    "1password",
+    "bitwarden",
+    "seahorse",
+    "pass",
+    "age",
+})
 
 
 _PYTHON_VER_RE = re.compile(r"python3\.\d+")
@@ -118,9 +134,9 @@ def _is_trusted_toolchain_exe(
     if not trusted:
         return False
     base = os.path.basename(exe_path).lower()
-    if base in allowed_names:
+    if base in allowed_names and base != "python3_ver":
         return True
-    return "python3" in allowed_names and bool(_PYTHON_VER_RE.fullmatch(base))
+    return "python3_ver" in allowed_names and bool(_PYTHON_VER_RE.fullmatch(base))
 
 
 def is_tmp_build_candidate(path: str, *, mapping: bool = False) -> bool:

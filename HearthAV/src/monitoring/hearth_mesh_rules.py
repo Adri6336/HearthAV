@@ -712,18 +712,35 @@ def sanitize_raw_benign_role(raw_role: Any, pid: int) -> str:
 
 
 def read_verified_proc_exe(pid: int) -> str:
-    """Read /proc/<pid>/exe and verify it resolves to a root-owned, non-writable regular file."""
+    """Read /proc/<pid>/exe and verify namespace, path hygiene, and inode match."""
     if pid <= 1:
         return ""
-    exe_link = f"/proc/{pid}/exe"
+    proc_dir = f"/proc/{pid}"
+    exe_link = f"{proc_dir}/exe"
     try:
+        for ns in ("user", "mnt"):
+            if os.readlink(f"{proc_dir}/ns/{ns}") != os.readlink(f"/proc/self/ns/{ns}"):
+                return ""
         target = os.readlink(exe_link)
-        if not target or "\x00" in target or target.endswith(" (deleted)"):
+        if (
+            not target
+            or not target.startswith("/")
+            or "\x00" in target
+            or target.endswith(" (deleted)")
+            or "/../" in target
+            or target.endswith("/..")
+        ):
             return ""
-        st = os.stat(exe_link)
+        st_link = os.stat(exe_link)
+        st_path = os.stat(target)
     except OSError:
         return ""
-    if not stat.S_ISREG(st.st_mode) or st.st_uid != 0 or (st.st_mode & 0o022) != 0:
+    if (
+        not os.path.samestat(st_link, st_path)
+        or not stat.S_ISREG(st_link.st_mode)
+        or st_link.st_uid != 0
+        or (st_link.st_mode & 0o022) != 0
+    ):
         return ""
     return target
 

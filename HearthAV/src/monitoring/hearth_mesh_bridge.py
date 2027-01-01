@@ -695,7 +695,9 @@ def observation_from_alert(
         return None
     if isinstance(pid, bool) or not isinstance(pid, int):
         pid = 0
-    if pid <= 0 and isinstance(reason, str):
+    if pid <= 0 and isinstance(reason, str) and rule_id.startswith(
+        ("protect.", "deception.", "behavior.", "mem.", "cue.", "gate.")
+    ):
         m = _TRAILING_PID_RE.search(reason)
         if m:
             parsed = int(m.group(1))
@@ -1321,6 +1323,26 @@ def _alert_actor(monitor, rule_id, subject, reason, context, observed_process):
     return pid, 0, exe, reason
 
 
+def _trusted_cue_pid(reason: Any, trusted_pid: int) -> int:
+    if trusted_pid > 0 or not isinstance(reason, str):
+        return trusted_pid
+    m = _TRAILING_PID_RE.search(reason)
+    if not m or int(m.group(1)) <= 1:
+        return trusted_pid
+    cand_pid = int(m.group(1))
+    try:
+        return cand_pid if os.lstat(f"/proc/{cand_pid}").st_uid == os.getuid() else trusted_pid
+    except OSError:
+        return trusted_pid
+
+
+def _tainted_persist_paths(obs: MeshObservation, subject: Any) -> tuple[Path, ...]:
+    if obs.tactic != TAC_PERSISTENCE or not isinstance(subject, (str, Path)):
+        return ()
+    sp = Path(os.path.abspath(str(subject)))
+    return (sp,) if (sp.is_absolute() and ".." not in sp.parts and not sp.is_symlink()) else ()
+
+
 def dispatch_monitor_signal(
     monitor: Any,
     level: str,
@@ -1350,11 +1372,7 @@ def dispatch_monitor_signal(
     # Anti-echo fix: route incoming `cue.*` directives straight to desktop execution
     # WITHOUT fabricating synthetic PLANE_MEMORY/PLANE_STATIC physical observations!
     if rule_id in _DESKTOP_CUES:
-        if trusted_pid <= 0 and isinstance(reason, str):
-            m = _TRAILING_PID_RE.search(reason)
-            if m and int(m.group(1)) > 1:
-                trusted_pid = int(m.group(1))
-        _execute_desktop_cue(monitor, rule_id, trusted_pid)
+        _execute_desktop_cue(monitor, rule_id, _trusted_cue_pid(reason, trusted_pid))
         return None
 
     obs = observation_from_alert(rule_id, str(reason or ""), pid=trusted_pid, start_ns=start_ticks, exe=exe_str)
@@ -1367,11 +1385,7 @@ def dispatch_monitor_signal(
     if should_freeze and hasattr(monitor, "lost_evidence"):
         monitor.lost_evidence()
     if allow_response and verdict.response_level >= 3:
-        tainted: tuple[Path, ...] = ()
-        if obs.tactic == TAC_PERSISTENCE and isinstance(subject, (str, Path)):
-            sp = Path(os.path.realpath(str(subject)))
-            if sp.is_absolute() and ".." not in sp.parts:
-                tainted = (sp,)
+        tainted = _tainted_persist_paths(obs, subject)
         dispatch_mesh_immune_response(monitor, verdict, obs, observed_process=observed_process, tainted_paths=tainted)
     if verdict.cues and (observed_process is not None or obs.plane == PLANE_DECEPTION):
         if not _current_target(monitor, obs, None, observed_process):
@@ -1437,6 +1451,26 @@ def encode_checkpoint_envelope(
     return header + payload_bytes + mac
 
 
+def _validate_checkpoint_inodes(inodes_raw: Any) -> bool:
+    if not isinstance(inodes_raw, list) or len(inodes_raw) > 4096:
+        return False
+    for row in inodes_raw:
+        if not isinstance(row, list) or len(row) != 7:
+            return False
+        ino, age_ns, src_e, ck, ev, pl, tac = row
+        if (
+            not isinstance(ino, int) or isinstance(ino, bool) or ino <= 0
+            or not isinstance(age_ns, int) or isinstance(age_ns, bool) or age_ns < 0
+            or not isinstance(src_e, int) or isinstance(src_e, bool) or src_e < 0
+            or not isinstance(ck, int) or isinstance(ck, bool) or ck < 0
+            or not isinstance(ev, (int, float)) or isinstance(ev, bool) or not math.isfinite(ev)
+            or ev < 1.0 or ev > MAX_PLANE_E
+            or pl not in ORTHOGONAL_PLANES or tac not in VALID_TACTICS
+        ):
+            return False
+    return True
+
+
 def verify_and_decode_checkpoint(
     blob: bytes,
     key: bytes,
@@ -1466,11 +1500,14 @@ def verify_and_decode_checkpoint(
             raw[_CHECKPOINT_HEADER_SIZE : _CHECKPOINT_HEADER_SIZE + plen].decode("utf-8"),
             parse_constant=_reject_json_constant,
         )
-    except (UnicodeDecodeError, ValueError):
+    except (UnicodeDecodeError, ValueError, RecursionError):
         return None
     if not isinstance(data, dict):
         return None
-    for row in data.get("entities", ()):
+    entities_raw = data.get("entities", [])
+    if not isinstance(entities_raw, list) or len(entities_raw) > 4096:
+        return None
+    for row in entities_raw:
         if not isinstance(row, list) or len(row) not in (6, 7):
             return None
         if len(row) == 6:
@@ -1499,20 +1536,8 @@ def verify_and_decode_checkpoint(
                 or pl not in ORTHOGONAL_PLANES or tac not in VALID_TACTICS
             ):
                 return None
-    for row in data.get("inodes", ()):
-        if not isinstance(row, list) or len(row) != 7:
-            return None
-        ino, age_ns, src_e, ck, ev, pl, tac = row
-        if (
-            not isinstance(ino, int) or isinstance(ino, bool) or ino <= 0
-            or not isinstance(age_ns, int) or isinstance(age_ns, bool) or age_ns < 0
-            or not isinstance(src_e, int) or isinstance(src_e, bool) or src_e < 0
-            or not isinstance(ck, int) or isinstance(ck, bool) or ck < 0
-            or not isinstance(ev, (int, float)) or isinstance(ev, bool) or not math.isfinite(ev)
-            or ev < 1.0 or ev > MAX_PLANE_E
-            or pl not in ORTHOGONAL_PLANES or tac not in VALID_TACTICS
-        ):
-            return None
+    if not _validate_checkpoint_inodes(data.get("inodes", [])):
+        return None
     clusters_raw = data.get("clusters", [])
     if not isinstance(clusters_raw, list) or len(clusters_raw) > MAX_CLUSTER_HOT + MAX_CLUSTER_COLD:
         return None

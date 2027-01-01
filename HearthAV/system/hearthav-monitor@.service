@@ -3,6 +3,7 @@ Description=HearthAV boot scanner for %i
 After=local-fs.target hearthav-guard.service clamav-freshclam.service
 Wants=hearthav-guard.service clamav-freshclam.service
 RequiresMountsFor=/home/%i
+ConditionUser=!root
 StartLimitIntervalSec=0
 
 [Service]
@@ -38,6 +39,7 @@ PrivateTmp=yes
 ProtectProc=invisible
 InaccessiblePaths=-/run/user -/run/docker.sock -/run/containerd -/run/podman -/run/dbus/system_bus_socket -/run/systemd/private
 PrivateDevices=yes
+DevicePolicy=closed
 ProtectKernelTunables=yes
 ProtectKernelModules=yes
 ProtectKernelLogs=yes

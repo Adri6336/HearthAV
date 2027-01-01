@@ -732,9 +732,13 @@ class HearthMeshEngine:
         if not isinstance(edge, str) or edge not in VALID_EDGE_KINDS:
             edge = ""
         pid = sanitize_u64(raw.get("pid", 0), maximum=(1 << 31) - 1)
-        role = sanitize_raw_benign_role(raw.get("benign_role", ""), pid)
+        ts_ns = sanitize_u64(raw.get("ts_ns", 0))
+        if self._last_global_ts > 0 and ts_ns > self._last_global_ts + 86_400_000_000_000:
+            ts_ns = self._last_global_ts
+        role = "" if pid != 1 else sanitize_raw_benign_role(raw.get("benign_role", ""), pid)
+        hard_inv = bool(raw.get("hard_invariant", False)) and plane == PLANE_INTEGRITY
         obs = MeshObservation(
-            ts_ns=sanitize_u64(raw.get("ts_ns", 0)),
+            ts_ns=ts_ns,
             plane=plane,
             tactic=tactic,
             e_value=sanitize_e_value(raw.get("e_value", 1.0)),
@@ -747,8 +751,8 @@ class HearthMeshEngine:
             edge_kind=edge,
             target_lineage=sanitize_u64(raw.get("target_lineage", 0)),
             benign_role=role,
-            hard_invariant=bool(raw.get("hard_invariant", False)),
-            verified_trap=bool(raw.get("verified_trap", False)),
+            hard_invariant=hard_inv,
+            verified_trap=False,
             cue_nonce=sanitize_u64(raw.get("cue_nonce", 0)),
             independent_physical=bool(raw.get("independent_physical", True)),
             telemetry_loss=bool(raw.get("telemetry_loss", False)),

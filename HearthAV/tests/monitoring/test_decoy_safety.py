@@ -59,9 +59,10 @@ class DecoySafety(unittest.TestCase):
                 d._safe_write_private(target, b"new state")
             self.assertEqual({p: p.read_bytes() for p in self.state.iterdir()}, before)
 
-        def replaced(source, destination):
-            Path(source).unlink()
-            Path(source).write_bytes(b"independent file")
+        def replaced(source, destination, *, src_dir_fd=None, dst_dir_fd=None):
+            src_path = self.state / source if src_dir_fd is not None else Path(source)
+            src_path.unlink()
+            src_path.write_bytes(b"independent file")
             raise OSError("simulated rename error")
 
         with patch.object(d.os, "replace", side_effect=replaced), self.assertRaises(OSError):
