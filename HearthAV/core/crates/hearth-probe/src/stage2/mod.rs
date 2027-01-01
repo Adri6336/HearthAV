@@ -1377,8 +1377,129 @@ fn is_inert_unit_test_fixture(
     true
 }
 
-fn is_non_exec_declarative_format(raw_text: &str, meta: &AcgMeta, allow_truncated_tail: bool) -> bool {
-    if meta.has_zw || meta.has_decoded_stage1_layer {
+fn is_disallowed_declarative_path(path: &Path) -> bool {
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase)
+        .unwrap_or_default();
+    if matches!(
+        ext.as_str(),
+        "sh" | "bash" | "zsh" | "py" | "js" | "mjs" | "cjs" | "ts" | "rb" | "pl" | "php"
+            | "ps1" | "lua" | "awk" | "html" | "htm" | "svg" | "xml" | "json" | "yaml"
+            | "yml" | "toml" | "md" | "desktop" | "service" | "timer" | "socket"
+    ) {
+        return true;
+    }
+    let name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .map(str::to_ascii_lowercase)
+        .unwrap_or_default();
+    matches!(
+        name.as_str(),
+        "claude.md" | ".cursorrules" | ".windsurfrules" | "agents.md" | "mcp.json"
+            | "package.json" | "pyproject.toml" | "setup.py"
+    )
+}
+
+fn has_decl_script_payload(low: &str) -> bool {
+    const SCRIPT_TOKENS: &[&str] = &[
+        "import ", "from ", "subprocess", "os.system", "eval(", "exec(", "require(",
+        "child_process", "fetch(", "base64", "socket", "python", "bash -", "sh -c",
+    ];
+    SCRIPT_TOKENS.iter().any(|&t| low.contains(t))
+}
+
+fn is_valid_ppd_doc(raw_text: &str, low: &str) -> bool {
+    const PPD_KEYS: &[&str] = &[
+        "*FormatVersion:", "*FileVersion:", "*ModelName:", "*NickName:", "*PCFileName:",
+        "*LanguageVersion:",
+    ];
+    let head = raw_text.get(..raw_text.len().min(8192)).unwrap_or(raw_text);
+    let key_hits = PPD_KEYS.iter().filter(|&&k| head.contains(k)).count();
+    if key_hits < 2 || has_decl_script_payload(low) {
+        return false;
+    }
+    let mut in_block = false;
+    for line in raw_text.lines() {
+        let t = line.trim();
+        if t.is_empty() || t.starts_with("*%") {
+            continue;
+        }
+        if t.starts_with('*') {
+            in_block = t.contains(": \"") && !t.ends_with('"') && t.matches('"').count() == 1;
+            continue;
+        }
+        if in_block {
+            if t.contains('"') {
+                in_block = false;
+            }
+            continue;
+        }
+        return false;
+    }
+    true
+}
+
+fn is_valid_apparmor_doc(raw_text: &str, low: &str) -> bool {
+    if has_ld_preload_write(raw_text) || has_decl_script_payload(low) {
+        return false;
+    }
+    if low.contains("curl ") || low.contains("wget ") {
+        return false;
+    }
+    let mut has_profile_decl = false;
+    let mut has_rule = false;
+    let mut in_brace = false;
+    let mut saw_close = false;
+    let lines: Vec<&str> = raw_text.lines().collect();
+    for (idx, line) in lines.iter().enumerate() {
+        let t = line.trim();
+        if t.is_empty() {
+            continue;
+        }
+        if t.starts_with('#') && !t.starts_with("#include <") {
+            continue;
+        }
+        if !has_profile_decl
+            && (t.starts_with("abi <abi/")
+                || t.starts_with("profile ")
+                || ((t.starts_with('/') || t.starts_with('^'))
+                    && (t.contains('{')
+                        || lines.get(idx + 1).is_some_and(|nx| nx.trim_start().starts_with('{')))))
+        {
+            has_profile_decl = true;
+        }
+        if t.contains('{') {
+            in_brace = true;
+        }
+        if in_brace
+            && (t.starts_with("capability ")
+                || t.starts_with("deny ")
+                || t.starts_with("owner ")
+                || t.starts_with("network ")
+                || t.starts_with("mount ")
+                || t.starts_with("ptrace ")
+                || t.starts_with("signal ")
+                || ((t.starts_with('/') || t.starts_with("audit ") || t.starts_with("include "))
+                    && (t.ends_with(',') || t.starts_with("include <"))))
+        {
+            has_rule = true;
+        }
+        if t.contains('}') {
+            saw_close = true;
+            in_brace = false;
+        }
+    }
+    has_profile_decl && has_rule && saw_close
+}
+
+fn is_non_exec_declarative_format(path: &Path, raw_text: &str, meta: &AcgMeta, allow_truncated_tail: bool) -> bool {
+    if meta.has_zw || meta.has_decoded_stage1_layer || meta.ai_agent_hijack || meta.supply_chain_hit {
+        return false;
+    }
+    if is_disallowed_declarative_path(path) {
         return false;
     }
     let head = raw_text.get(..raw_text.len().min(4096)).unwrap_or(raw_text);
@@ -1401,7 +1522,7 @@ fn is_non_exec_declarative_format(raw_text: &str, meta: &AcgMeta, allow_truncate
         return false;
     }
     if trimmed.starts_with("*PPD-Adobe:") {
-        return !has_active && !has_fetch_url;
+        return !has_active && !has_fetch_url && is_valid_ppd_doc(raw_text, &low);
     }
     let head_nl = format!("\n{head}");
     if head_nl.contains("\nPackage: ")
@@ -1431,25 +1552,8 @@ fn is_non_exec_declarative_format(raw_text: &str, meta: &AcgMeta, allow_truncate
             }
         });
     }
-    let has_real_aa_header = raw_text
-        .lines()
-        .take(80)
-        .any(|ln| ln.starts_with("abi <abi/") || ln.starts_with("profile "));
-    let has_classic_aa_header = !has_real_aa_header
-        && raw_text.lines().take(80).any(|ln| {
-            let t = ln.trim_start();
-            t.starts_with("#include <tunables/") || t.starts_with("include <tunables/")
-        });
-    if (has_real_aa_header || has_classic_aa_header)
-        && (head.contains("capability ")
-            || head.contains("deny ")
-            || head.contains("owner ")
-            || (has_classic_aa_header && head.contains(" r,")))
-        && head.contains('{')
-        && raw_text.contains('}')
-        && !has_ld_preload_write(raw_text)
-    {
-        return !has_active && !has_fetch_url;
+    if !has_active && !has_fetch_url && is_valid_apparmor_doc(raw_text, &low) {
+        return true;
     }
     false
 }
@@ -1484,7 +1588,7 @@ pub fn analyze_script_acg(path: &Path, views: &[(String, Vec<u8>)]) -> Stage2Res
     let mut all_urls_trusted = false;
 
     for (vname, vbytes) in views {
-        if vbytes.is_empty() {
+        if vbytes.is_empty() || (!is_bytecode_view(vname) && crate::stage3::is_valid_gettext_mo(vbytes)) {
             continue;
         }
         // Skip pure NUL-flooded non-UTF16 binary fuzz blobs cleanly
@@ -1555,7 +1659,7 @@ pub fn analyze_script_acg(path: &Path, views: &[(String, Vec<u8>)]) -> Stage2Res
                 });
             if (is_defensive_documentation_prose(path, &lang, &raw_doc, &meta)
                 && !other_view_has_http_call(views, index))
-                || (is_non_exec_declarative_format(&raw_doc, &meta, !has_full_raw) && all_raw_decl_safe)
+                || (is_non_exec_declarative_format(path, &raw_doc, &meta, !has_full_raw) && all_raw_decl_safe)
                 || is_inert_unit_test_fixture(&lang, &raw_doc, &capabilities, &meta)
             {
                 signals.clear();

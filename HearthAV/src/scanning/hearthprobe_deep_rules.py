@@ -1077,6 +1077,50 @@ def _check_sleepy_token(arg: str, findings: set[str]) -> bool:
     return False
 
 
+def _handle_pickle_extra_op(name: str, stack: list[Any], findings: set[str], resolve_mark) -> bool:
+    if name in ("EMPTY_DICT", "EMPTY_LIST", "EMPTY_TUPLE", "EMPTY_SET", "NEXT_BUFFER"):
+        _stack_push(stack, {}, findings)
+    elif name == "FROZENSET":
+        resolve_mark()
+        _stack_push(stack, (), findings)
+    elif name == "READONLY_BUFFER":
+        pass
+    elif name == "ADDITEMS":
+        resolve_mark()
+    elif name in ("BINPERSID", "PERSID"):
+        if name == "BINPERSID":
+            _stack_pop(stack)
+        findings.add("ml.pickle.unsafe_callable_exec")
+        findings.add("pickle.persid")
+        _stack_push(stack, "<persid>", findings)
+    else:
+        return False
+    return True
+
+
+def _decompress_zip_member_bounded(raw: bytes, method: int, cap: int) -> bytes | None:
+    if method == 0:
+        return raw[:cap]
+    if method == 8:
+        try:
+            return zlib.decompressobj(-zlib.MAX_WBITS).decompress(raw, cap)
+        except zlib.error:
+            return None
+    if method == 12:
+        try:
+            import bz2
+            return bz2.BZ2Decompressor().decompress(raw, max_length=cap)
+        except OSError:
+            return None
+    if method == 14:
+        try:
+            import lzma
+            return lzma.LZMADecompressor().decompress(raw, max_length=cap)
+        except lzma.LZMAError:
+            return None
+    return None
+
+
 def audit_pickle_bytes(data: bytes) -> dict[str, Any]:
     """Bounded zero-execution abstract stack & memo interpreter over pickletools.genops."""
     findings: set[str] = set()
@@ -1124,8 +1168,8 @@ def audit_pickle_bytes(data: bytes) -> dict[str, Any]:
                 _stack_push(stack, arg if isinstance(arg, bytes) else None, findings)
             elif name in ("INT", "BININT", "BININT1", "BININT2", "LONG", "LONG1", "LONG4", "FLOAT", "BINFLOAT", "NEWTRUE", "NEWFALSE", "NONE"):
                 _stack_push(stack, arg, findings)
-            elif name in ("EMPTY_DICT", "EMPTY_LIST", "EMPTY_TUPLE", "EMPTY_SET", "FROZENSET"):
-                _stack_push(stack, {}, findings)
+            elif _handle_pickle_extra_op(name, stack, findings, _resolve_arg_to_mark):
+                pass
             elif name == "TUPLE1":
                 _stack_pop(stack)
                 _stack_push(stack, (), findings)
@@ -1268,6 +1312,7 @@ def _manual_scan_pytorch_cd(data: bytes, pk0: int, eocd_info: tuple[int, int, in
     count = 0
     while pos + 46 <= cd_end and count < total and data[pos : pos + 4] == b"PK\x01\x02":
         count += 1
+        flags = struct.unpack_from("<H", data, pos + 8)[0]
         method = struct.unpack_from("<H", data, pos + 10)[0]
         comp_sz = struct.unpack_from("<I", data, pos + 20)[0]
         name_len, extra_len, cmt_len = struct.unpack_from("<HHH", data, pos + 28)
@@ -1280,20 +1325,19 @@ def _manual_scan_pytorch_cd(data: bytes, pk0: int, eocd_info: tuple[int, int, in
         lfh_off = lfh_raw if data[lfh_raw : lfh_raw + 4] == b"PK\x03\x04" else lfh_raw + pk0
         if data[lfh_off : lfh_off + 4] != b"PK\x03\x04" or lfh_off + 30 > len(data):
             continue
+        low = name.lower()
+        is_pkl_ext = low.endswith(".pkl") or low.endswith(".pickle") or low == "data.pkl" or low.endswith("/data.pkl")
+        if flags & 0x1:
+            findings.append(f"pytorch.encrypted_member:{name[:64]}")
+            continue
         l_nlen, l_xlen = struct.unpack_from("<HH", data, lfh_off + 26)
         b_start = lfh_off + 30 + l_nlen + l_xlen
         raw = data[b_start : min(len(data), b_start + comp_sz)]
-        if method == 0:
-            blob = raw[: PYTORCH_MAX_PKL_BYTES + 1]
-        elif method == 8:
-            try:
-                blob = zlib.decompressobj(-zlib.MAX_WBITS).decompress(raw, PYTORCH_MAX_PKL_BYTES + 1)
-            except zlib.error:
-                continue
-        else:
+        blob = _decompress_zip_member_bounded(raw, method, PYTORCH_MAX_PKL_BYTES + 1)
+        if blob is None:
+            if is_pkl_ext:
+                findings.append(f"pytorch.unreadable_member:{name[:64]}")
             continue
-        low = name.lower()
-        is_pkl_ext = low.endswith(".pkl") or low.endswith(".pickle") or low == "data.pkl" or low.endswith("/data.pkl")
         if not is_pkl_ext and not _looks_like_pickle_stream(blob[:256]):
             continue
         if len(blob) > PYTORCH_MAX_PKL_BYTES:

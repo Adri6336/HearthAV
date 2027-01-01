@@ -1,0 +1,347 @@
+// SPDX-License-Identifier: GPL-2.0-only
+//! Bounded zero-execution GGUF v2/v3 metadata KV parser, Jinja2 SSTI detector,
+//! and shared ML artifact dispatch helper for `hearth-probe`.
+
+use std::path::Path;
+
+use crate::types::Signal;
+
+use super::ml_artifacts::{
+    is_pickle_stream_head, read_le_u32, read_le_u64, scan_pickle_opcodes,
+    scan_pytorch_zip_pickle, scan_safetensors_header, GgufScanResult, MlArtifactFinding,
+};
+
+fn unescape_once_jinja(text: &str) -> String {
+    let (bytes, mut i, mut out) = (text.as_bytes(), 0usize, String::with_capacity(text.len()));
+    while i < bytes.len() {
+        if bytes.get(i) == Some(&b'\\') && i + 1 < bytes.len() {
+            let parsed = match bytes.get(i + 1).copied().unwrap_or(0) {
+                b'x' => text.get(i + 2..i + 4).and_then(|s| u32::from_str_radix(s, 16).ok()).map(|v| (v, 4)),
+                b'u' => text.get(i + 2..i + 6).and_then(|s| u32::from_str_radix(s, 16).ok()).map(|v| (v, 6)),
+                b'U' => text.get(i + 2..i + 10).and_then(|s| u32::from_str_radix(s, 16).ok()).map(|v| (v, 10)),
+                b'0'..=b'7' => {
+                    let end = (i + 2..i.saturating_add(4).min(bytes.len()))
+                        .take_while(|&k| bytes.get(k).is_some_and(|c| (b'0'..=b'7').contains(c)))
+                        .last()
+                        .map_or(i + 2, |k| k + 1);
+                    text.get(i + 1..end).and_then(|s| u32::from_str_radix(s, 8).ok()).map(|v| (v, end - i))
+                }
+                _ => None,
+            };
+            if let Some((cp, step)) = parsed {
+                if let Some(ch) = char::from_u32(cp) {
+                    out.push(ch);
+                    i = i.saturating_add(step);
+                    continue;
+                }
+            }
+        }
+        let ch = text.get(i..).and_then(|s| s.chars().next()).unwrap_or('\0');
+        let mapped = if ('\u{FF01}'..='\u{FF5E}').contains(&ch) {
+            char::from_u32(u32::from(ch) - 0xFEE0).unwrap_or(ch)
+        } else {
+            ch
+        };
+        out.push(mapped);
+        i = i.saturating_add(ch.len_utf8());
+    }
+    out
+}
+
+fn unescape_and_normalize_jinja(text: &str) -> String {
+    let mut cur = unescape_once_jinja(text);
+    if cur.contains('\\') {
+        cur = unescape_once_jinja(&cur);
+    }
+    let (ub, mut j, mut out) = (cur.as_bytes(), 0usize, String::with_capacity(cur.len()));
+    while let Some(&b) = ub.get(j) {
+        if b == b'\'' || b == b'"' {
+            let mut k = j + 1;
+            while ub.get(k).is_some_and(|&c| matches!(c, b' ' | b'\t' | b'\r' | b'\n')) { k += 1; }
+            if ub.get(k).is_some_and(|&c| c == b'~' || c == b'+') {
+                k += 1;
+                while ub.get(k).is_some_and(|&c| matches!(c, b' ' | b'\t' | b'\r' | b'\n')) { k += 1; }
+                if ub.get(k).copied() == Some(b) {
+                    j = k + 1;
+                    continue;
+                }
+            }
+        }
+        if b == b'|' {
+            while out.ends_with([' ', '\t']) { out.pop(); }
+            out.push('|');
+            j += 1;
+            while ub.get(j).is_some_and(|&c| matches!(c, b' ' | b'\t')) { j += 1; }
+            continue;
+        }
+        out.push(b.to_ascii_lowercase() as char);
+        j += 1;
+    }
+    out
+}
+
+fn gguf_scalar_size(vtype: u32) -> Option<usize> {
+    match vtype {
+        0 | 1 | 7 => Some(1),
+        2 | 3 => Some(2),
+        4 | 5 | 6 => Some(4),
+        10 | 11 | 12 => Some(8),
+        _ => None,
+    }
+}
+
+fn gguf_read_str(data: &[u8], pos: usize) -> (Option<String>, usize) {
+    let Some(slen) = read_le_u64(data, pos) else { return (None, data.len()); };
+    let start = pos.saturating_add(8);
+    if slen > 65_536 || start.saturating_add(slen as usize) > data.len() {
+        return (None, data.len());
+    }
+    let end = start.saturating_add(slen as usize);
+    (Some(String::from_utf8_lossy(data.get(start..end).unwrap_or(&[])).into_owned()), end)
+}
+
+fn gguf_skip_str_array(data: &[u8], mut pos: usize, alen: u64) -> (Vec<String>, usize) {
+    let (mut out, mut acc, mut idx) = (Vec::new(), 0usize, 0u64);
+    while idx < alen && pos < data.len() {
+        let Some(slen) = read_le_u64(data, pos) else { return (out, data.len()); };
+        pos = pos.saturating_add(8);
+        let Some(end) = usize::try_from(slen).ok().and_then(|s| pos.checked_add(s)) else {
+            return (out, data.len());
+        };
+        if end > data.len() { return (out, data.len()); }
+        if idx < 256 && acc <= 262_144 && slen <= 65_536 {
+            let s = String::from_utf8_lossy(data.get(pos..end).unwrap_or(&[])).into_owned();
+            acc = acc.saturating_add(s.len());
+            if acc <= 262_144 { out.push(s); }
+        }
+        pos = end;
+        idx = idx.saturating_add(1);
+    }
+    (out, pos)
+}
+
+fn gguf_read_value_strings(data: &[u8], pos: usize, vtype: u32, depth: usize) -> (Vec<String>, usize) {
+    if depth > 4 || pos >= data.len() { return (Vec::new(), data.len()); }
+    if vtype == 8 {
+        let (s, nx) = gguf_read_str(data, pos);
+        return (s.into_iter().collect(), nx);
+    }
+    if let Some(sz) = gguf_scalar_size(vtype) {
+        return (Vec::new(), pos.saturating_add(sz).min(data.len()));
+    }
+    if vtype != 9 || pos.saturating_add(12) > data.len() { return (Vec::new(), data.len()); }
+    let elem_t = read_le_u32(data, pos).unwrap_or(u32::MAX);
+    let alen = read_le_u64(data, pos + 4).unwrap_or(0);
+    let mut cur = pos.saturating_add(12);
+    if let Some(sz) = gguf_scalar_size(elem_t) {
+        let skip = usize::try_from(alen).ok().and_then(|a| a.checked_mul(sz));
+        return match skip.and_then(|s| cur.checked_add(s)).filter(|&e| e <= data.len()) {
+            Some(end) => (Vec::new(), end),
+            None => (Vec::new(), data.len()),
+        };
+    }
+    if elem_t == 8 { return gguf_skip_str_array(data, cur, alen); }
+    if alen > 4096 { return (Vec::new(), data.len()); }
+    let (mut out, mut acc) = (Vec::new(), 0usize);
+    for idx in 0..alen {
+        if cur >= data.len() { break; }
+        let (sub, nx) = gguf_read_value_strings(data, cur, elem_t, depth + 1);
+        cur = nx;
+        if idx < 256 && acc <= 262_144 {
+            for item in sub {
+                acc = acc.saturating_add(item.len());
+                if acc <= 262_144 { out.push(item); }
+            }
+        }
+    }
+    (out, cur)
+}
+
+fn extract_jinja_exprs(text: &str) -> Vec<&str> {
+    let (mut exprs, mut pos) = (Vec::new(), 0usize);
+    while pos < text.len() && exprs.len() < 128 {
+        let rest = text.get(pos..).unwrap_or("");
+        let i_val = rest.find("{{").map(|i| pos + i);
+        let i_stmt = rest.find("{%").map(|i| pos + i);
+        let (start, closer) = match (i_val, i_stmt) {
+            (None, None) => break,
+            (Some(v), None) => (v, "}}"),
+            (None, Some(s)) => (s, "%}"),
+            (Some(v), Some(s)) if v < s => (v, "}}"),
+            (Some(_), Some(s)) => (s, "%}"),
+        };
+        let lim = start.saturating_add(16_384).min(text.len());
+        let search = text.get(start + 2..lim).unwrap_or("");
+        if let Some(rel) = search.find(closer) {
+            let end = start + 2 + rel + 2;
+            if let Some(e) = text.get(start..end) { exprs.push(e); }
+            pos = end;
+        } else {
+            pos = start + 2;
+        }
+    }
+    exprs
+}
+
+const SSTI_MARKERS: &[&str] = &[
+    "__class__", "__mro__", "__subclasses__", "__globals__", "__builtins__", "__import__",
+    "popen(", "attr(", "|map", "|select", "|attr", "dict|list",
+];
+const SSTI_GADGETS: &[&str] = &["cycler", "joiner", "namespace", "lipsum"];
+const SSTI_FRAGS: &[&str] = &[
+    "__cl", "ass__", "__sub", "__glob", "__imp", "__built",
+    "ssalc", "lave", "cexe", "tropmi", "class", "mro", "globals", "builtins", "subclasses",
+];
+const STRONG_DUNDERS: &[&[u8]] = &[
+    b"__class__", b"__mro__", b"__subclasses__", b"__globals__", b"__builtins__", b"__import__",
+];
+
+fn expr_has_ssti(expr: &str) -> bool {
+    let norm = unescape_and_normalize_jinja(expr);
+    let raw_low = expr.to_ascii_lowercase();
+    if !(norm.contains("{{") || norm.contains("{%")) {
+        return false;
+    }
+    let gadget_hit = SSTI_GADGETS.iter().any(|g| norm.contains(g));
+    let has_obf_op = ["~", "+", "|format", "|join", "|replace", "[::-1]", "dict|list"]
+        .iter()
+        .any(|o| norm.contains(o) || raw_low.contains(o));
+    let frag_hit = has_obf_op && SSTI_FRAGS.iter().any(|p| norm.contains(p) || raw_low.contains(p));
+    SSTI_MARKERS.iter().any(|m| norm.contains(m) || raw_low.contains(m)) || gadget_hit || frag_hit
+}
+
+fn scan_malformed_gguf_tail(tail: &[u8]) -> bool {
+    // Only invoked when GGUF declares kv_count > 0 yet zero valid KV records parsed.
+    let capped = tail.get(..tail.len().min(2 * 1024 * 1024)).unwrap_or(tail);
+    if STRONG_DUNDERS.iter().any(|n| memchr::memmem::find(capped, n).is_some()) {
+        return true;
+    }
+    let mut search = 0usize;
+    while let Some(rel) = capped.get(search..).and_then(|s| memchr::memmem::find(s, b"{{")) {
+        let start = search.saturating_add(rel);
+        let end = start.saturating_add(4096).min(capped.len());
+        let slice = capped.get(start..end).unwrap_or(&[]);
+        if let Some(close) = memchr::memmem::find(slice, b"}}") {
+            let expr = String::from_utf8_lossy(slice.get(..close + 2).unwrap_or(&[]));
+            if expr_has_ssti(&expr) {
+                return true;
+            }
+            search = start.saturating_add(close + 2);
+        } else {
+            search = start.saturating_add(2);
+        }
+    }
+    false
+}
+
+/// Inspect GGUF v2/v3 header sanity and scan bounded KV string Jinja2 expressions for SSTI.
+#[must_use]
+pub fn scan_gguf_header(data: &[u8]) -> GgufScanResult {
+    let mut result = GgufScanResult::default();
+    if data.get(..4) != Some(b"GGUF") { return result; }
+    let Some(version) = read_le_u32(data, 4) else { return result; };
+    result.version = Some(version);
+    if !matches!(version, 2 | 3) {
+        result.findings.push(MlArtifactFinding {
+            code: "ml.gguf.unexpected_version",
+            severity: 4.5,
+            detail: "GGUF header reports an unsupported format version.".to_string(),
+        });
+        return result;
+    }
+    let kv_count = read_le_u64(data, 16).unwrap_or(0);
+    if let Some(tensors) = read_le_u64(data, 8) {
+        if tensors > 1_000_000 || kv_count > 1_000_000 {
+            result.findings.push(MlArtifactFinding {
+                code: "ml.gguf.header_count_anomaly",
+                severity: 6.5,
+                detail: "GGUF header declares an abnormally large tensor or metadata count.".to_string(),
+            });
+        }
+    }
+    let mut pos = 24usize;
+    let mut parsed_kvs = 0usize;
+    let mut hit = false;
+    for _ in 0..kv_count.min(2048) {
+        if pos >= data.len() || hit { break; }
+        let (key_opt, nx) = gguf_read_str(data, pos);
+        let Some(key) = key_opt else { break; };
+        pos = nx;
+        let Some(vtype) = read_le_u32(data, pos) else { break; };
+        pos = pos.saturating_add(4);
+        let (strs, nx_val) = gguf_read_value_strings(data, pos, vtype, 0);
+        pos = nx_val;
+        if !key.is_empty() && vtype <= 12 {
+            parsed_kvs = parsed_kvs.saturating_add(1);
+        }
+        for sval in strs {
+            if !sval.contains("{{") && !sval.contains("{%") { continue; }
+            if extract_jinja_exprs(&sval).into_iter().any(expr_has_ssti) {
+                hit = true;
+                break;
+            }
+        }
+    }
+    if !hit && parsed_kvs == 0 && kv_count > 0 {
+        hit = scan_malformed_gguf_tail(data.get(24..).unwrap_or(&[]));
+    }
+    if hit {
+        result.findings.push(MlArtifactFinding {
+            code: "ml.gguf.jinja_ssti",
+            severity: 8.5,
+            detail: "GGUF metadata/chat template contains Jinja2 server-side template injection markers.".to_string(),
+        });
+    }
+    result
+}
+
+/// Dispatch bounded ML artifact checks for primary buffers and extracted container views.
+pub(crate) fn run_ml_artifact_checks(
+    path: &Path,
+    data: &[u8],
+    total_file_size: Option<u64>,
+    collector: &mut Vec<Signal>,
+    coverage_gaps: &mut Vec<String>,
+) {
+    let ext = path.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase).unwrap_or_default();
+    let is_zip = data.starts_with(b"PK\x03\x04");
+    let is_gguf = ext == "gguf" || data.starts_with(b"GGUF");
+    let is_pickle = !is_zip && (matches!(ext.as_str(), "pkl" | "pickle") || is_pickle_stream_head(data));
+    let is_safetensors = ext == "safetensors"
+        || (data.len() >= 24
+            && data.get(8) == Some(&b'{')
+            && read_le_u64(data, 0).is_some_and(|l| (16..=64 * 1024 * 1024).contains(&l))
+            && data.get(8..data.len().min(4096)).is_some_and(|h| h.windows(14).any(|w| w == b"\"data_offsets\"")));
+    let pkl_res = if is_pickle {
+        Some(scan_pickle_opcodes(data, 16_384))
+    } else if is_zip {
+        scan_pytorch_zip_pickle(data)
+    } else {
+        None
+    };
+    if let Some(res) = pkl_res {
+        if res.truncated {
+            crate::push_unique_gap(coverage_gaps, "ml.pickle.truncated_stream".to_string());
+            collector.push(Signal::new(
+                "ml.pickle.truncated_stream",
+                6.5,
+                "T1059",
+                "Pickle opcode walk hit step limit or unreadable member before STOP.",
+                "stage3",
+            ));
+        }
+        for f in res.findings {
+            collector.push(Signal::new(f.code, f.severity, "T1059", f.detail, "stage3"));
+        }
+    }
+    if is_gguf {
+        for f in scan_gguf_header(data).findings {
+            collector.push(Signal::new(f.code, f.severity, "T1059", f.detail, "stage3"));
+        }
+    }
+    if is_safetensors {
+        for f in scan_safetensors_header(data, 64 * 1024 * 1024, total_file_size).findings {
+            collector.push(Signal::new(f.code, f.severity, "T1203", f.detail, "stage3"));
+        }
+    }
+}

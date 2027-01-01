@@ -371,6 +371,9 @@ fn is_likely_binary_non_script(data: &[u8]) -> bool {
     if data.len() < 16 {
         return false;
     }
+    if crate::stage3::is_valid_gettext_mo(data) {
+        return true;
+    }
     // High-confidence binary magics containing non-ASCII bytes.
     if data.starts_with(b"\x7fELF")
         || data.starts_with(b"\x89PNG\r\n\x1a\n")

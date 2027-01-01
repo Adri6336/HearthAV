@@ -502,6 +502,8 @@ def _emit_pickle_signals(
     collector: list[dict[str, Any]],
     add_limit: Callable[[str], None] | None,
     src_label: str,
+    *,
+    is_ml_container: bool = True,
 ) -> None:
     """Surface all high-risk pickle findings into live HearthProbe signals and limits."""
     seen: set[str] = set()
@@ -514,6 +516,8 @@ def _emit_pickle_signals(
     for f in findings:
         if "ml.pickle.unsafe_callable_exec" in f:
             _push("ml.pickle.unsafe_callable_exec", 9.0, f"{src_label} invokes non-allowlisted Python callable(s).")
+        if "pickle.persid" in f:
+            _push("ml.pickle.persid_load", 7.5, f"{src_label} invokes persistent_load (PERSID/BINPERSID).")
         if "pickle.build_setstate_tamper" in f:
             _push("ml.pickle.build_setstate_tamper", 8.5, f"{src_label} combines BUILD with unsafe global or dunder hook.")
         if "pickle.sleepy_gadget:" in f or "pickle.sleepy_token:" in f:
@@ -522,10 +526,25 @@ def _emit_pickle_signals(
             _push("ml.pickle.extension_registry", 6.5, f"{src_label} uses EXT1/EXT2/EXT4 registry opcodes.")
         if "pickle.dangerous_global:" in f:
             _push("ml.pickle.global_import", 5.5, f"{src_label} imports non-allowlisted Python callable(s).")
-        if "pickle.op_limit_exceeded" in f:
+        if "pickle.op_limit_exceeded" in f or "pickle.memo_limit_exceeded" in f or "pickle.stack_limit_exceeded" in f:
             _push("ml.pickle.truncated_stream", 6.5, f"{src_label} opcode walk hit safety limit before STOP.")
             if add_limit is not None:
                 add_limit("ml.pickle.truncated_stream")
+        if "pytorch.encrypted_member" in f or "pytorch.unreadable_member" in f:
+            member_part = f.split(":", 1)[1].lower() if ":" in f else ""
+            is_pkl_member = member_part.endswith((".pkl", ".pickle")) or member_part == "data.pkl"
+            if is_ml_container or is_pkl_member:
+                _push("ml.pickle.unreadable_member", 6.5, f"{src_label} contains encrypted or unreadable member.")
+                if add_limit is not None:
+                    add_limit("ml.pickle.unreadable_member")
+        if "pytorch.pkl_bomb" in f or "pytorch.pkl_oversized" in f:
+            _push("ml.pickle.oversized_or_bomb", 7.5, f"{src_label} contains oversized or high-ratio pickle member.")
+            if add_limit is not None:
+                add_limit("ml.pickle.oversized_or_bomb")
+        if "pytorch.trailing_eocd_overlay" in f:
+            _push("ml.pickle.trailing_overlay", 6.0, f"{src_label} has trailing overlay past ZIP EOCD.")
+        if "pytorch.member_count_limit" in f or "pytorch.multiple_pkl_members" in f:
+            _push("ml.pickle.archive_anomaly", 5.5, f"{src_label} exceeds member limit or embeds multiple pickle streams.")
 
 
 def _run_ml_artifact_checks(
@@ -533,30 +552,42 @@ def _run_ml_artifact_checks(
     data: bytes,
     collector: list[dict[str, Any]],
     add_limit: Callable[[str], None] | None = None,
+    total_file_size: int | None = None,
 ) -> None:
     """Wire live zero-execution ML artifact auditors (Pickle/PyTorch/Safetensors/GGUF)."""
     ext = path.suffix.lower()
     is_zip = data.startswith(b"PK\x03\x04")
     is_gguf = ext == ".gguf" or data.startswith(b"GGUF")
-    is_pickle = not is_zip and (ext in (".pkl", ".pickle") or (len(data) >= 2 and data[0] == 0x80 and 2 <= data[1] <= 5))
+    is_pickle_magic = len(data) >= 2 and data[0] == 0x80 and 2 <= data[1] <= 5
     is_safetensors = ext == ".safetensors" or (
         len(data) >= 24
         and data[8:9] == b"{"
         and 16 <= int.from_bytes(data[:8], "little") <= 64 * 1024 * 1024
         and b'"data_offsets"' in data[8 : min(len(data), 4096)]
     )
-    if not (is_pickle or is_zip or is_gguf or is_safetensors):
-        return
     try:
         import hearthprobe_deep_rules as _ml_rules  # type: ignore[import-not-found]
     except Exception:
         return
+    is_pickle = not is_zip and (
+        ext in (".pkl", ".pickle")
+        or is_pickle_magic
+        or _ml_rules._looks_like_pickle_stream(data[:256])
+    )
+    if not (is_pickle or is_zip or is_gguf or is_safetensors):
+        return
     if is_pickle:
         res = _ml_rules.audit_pickle_bytes(data)
         _emit_pickle_signals(list(res.get("findings", ())), collector, add_limit, "Pickle stream")
-    elif is_zip and (ext in (".pt", ".pth", ".ckpt", ".bin", ".zip") or b"data.pkl" in data[:65536] or b".pkl" in data[-65536:]):
+    elif is_zip:
         res = _ml_rules.audit_pytorch_zip(data)
-        _emit_pickle_signals(list(res.get("findings", ())), collector, add_limit, "PyTorch ZIP pickle member")
+        _emit_pickle_signals(
+            list(res.get("findings", ())),
+            collector,
+            add_limit,
+            "PyTorch ZIP pickle member",
+            is_ml_container=ext in (".pt", ".pth", ".ckpt", ".bin"),
+        )
     if is_gguf:
         res = _ml_rules.audit_gguf_bytes(data)
         gg_findings = list(res.get("findings", ()))
@@ -577,7 +608,7 @@ def _run_ml_artifact_checks(
                 "stage": "stage3",
             })
     if is_safetensors:
-        res = _ml_rules.audit_safetensors_bytes(data)
+        res = _ml_rules.audit_safetensors_bytes(data, total_file_size=total_file_size)
         for f in res.get("findings", ()):
             if "overlapping_spans" in f:
                 collector.append({
@@ -709,7 +740,7 @@ def scan_bytes(
     # already unpacked the archive members into extracted_views.
     stage3_runs = 0
     reentry_queue: list[tuple[str, bytes]] = []
-    _run_ml_artifact_checks(p, data, collected_signals, _add_limit)
+    _run_ml_artifact_checks(p, data, collected_signals, _add_limit, total_file_size=total_size)
     _pure_outer_archive, _failed_comp_stream = _primary_archive_skip_flags(s0, data, limits)
     if _is_binary_or_bytecode(p, data):
         stage3_runs += 1
@@ -741,6 +772,7 @@ def scan_bytes(
         views_analyzed += 1
 
         vpath = _virtual_path_from_view(vname, p)
+        _run_ml_artifact_checks(vpath, vbytes, collected_signals, _add_limit, total_file_size=len(vbytes))
         if _is_binary_or_bytecode(vpath, vbytes):
             if stage3_runs >= MAX_STAGE3_VIEWS:
                 _add_limit(f"engine:max_stage3_views:{MAX_STAGE3_VIEWS}")
