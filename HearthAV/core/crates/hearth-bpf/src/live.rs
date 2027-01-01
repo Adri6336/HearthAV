@@ -145,6 +145,7 @@ fn prepare(
             "hearth_file_truncate" => lsm && lsm_file_trunc,
             "hearth_sb_mount" => lsm && arity("bpf_lsm_sb_mount") == 5,
             "hearth_move_mount" => lsm && arity("bpf_lsm_move_mount") == 2,
+            "hearth_symlink" => lsm && arity("bpf_lsm_path_symlink") == 3,
             "udp_packet" | "udp_verdict" => lsm && observe_udp,
             name if name.starts_with("guard_") => guard,
             "close_tcp" | "close_udp" => lsm && arity("bpf_sock_destroy") == 1,
@@ -333,8 +334,8 @@ fn accepted(frame: &[u8; 128], users: &BTreeMap<u32, Account>) -> bool {
     let kind = u32::from_ne_bytes([frame[60], frame[61], frame[62], frame[63]]);
     let category = u32::from_ne_bytes([frame[64], frame[65], frame[66], frame[67]]);
     let reason = u32::from_ne_bytes([frame[124], frame[125], frame[126], frame[127]]);
-    // Host-wide LSM BPF program-load audits may cross the enrollment boundary.
-    if kind == 16 && reason == 8 {
+    // Host-wide LSM BPF program-load, self-defense, and honey-decoy alerts cross enrollment.
+    if (kind == 16 && reason == 8) || reason == 2 || (kind == 3 && reason == 4) {
         return true;
     }
     // High-signal root/system-UID APT audits (UID < 1000 only). The service

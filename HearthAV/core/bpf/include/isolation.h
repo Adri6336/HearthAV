@@ -25,7 +25,8 @@ static __always_inline int isolated(void) {
     __u64 id = bpf_get_current_cgroup_id();
     if (bpf_map_lookup_elem(&quarantine_cgroup_map,&id)) return 1;
     struct task_struct *task = bpf_get_current_task_btf();
-    struct task_taint *tt = task ? bpf_task_storage_get(&task_taint_storage, task, 0, 0) : 0;
+    struct task_struct *leader = task ? task->group_leader : 0;
+    struct task_taint *tt = leader ? bpf_task_storage_get(&task_taint_storage, leader, 0, 0) : 0;
     if (tt)
         return bpf_map_lookup_elem(&quarantine_lineage_map, &tt->root) != 0;
     struct proc_lineage *p = actor();
@@ -33,7 +34,7 @@ static __always_inline int isolated(void) {
 }
 
 static __noinline int refuse(__u32 kind, __u32 reason) {
-    if (monitored()) {
+    if (monitored() || reason == SELF_DEFENSE) {
         struct frame e = {};
         current(&e,kind);
         e.reason = reason;

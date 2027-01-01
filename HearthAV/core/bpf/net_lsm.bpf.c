@@ -68,7 +68,7 @@ static __always_inline int service_verdict(struct dns_key *k, __u16 port,
     // (selected == 2 for Strict, 3 for Lockdown).
     if (protocol != 6 && protocol != 17)
         return selected >= 2 ? STRICT_DENY : NORMAL;
-    if (!port) return NORMAL;
+    if (!port) return selected == 1 ? SHADOW : STRICT_DENY;
     // Only defer DHCP broadcast / link-local multicast to packet rules so
     // arbitrary unicast UDP port 67/547 destinations cannot bypass Strict/Lockdown.
     if (protocol == 17 && dhcp_destination(k, port)) return NORMAL;
@@ -181,10 +181,16 @@ static __always_inline int check_socket(struct socket *s, void *name, int len, _
         if (k.zone && (k.family != 1 ||
             (kind == OPEN && !(zone_policy_flags(k.zone) & ZONE_FLAG_ALLOW_UNIX))))
             return refuse(kind, ZONE_DENY);
-        if (is_covert_family((__u16)k.family) && (kind == CONNECT || kind == SENDMSG) &&
-            monitored() && telemetry_allow(kind == CONNECT ? RATE_CONNECT : RATE_SEND, 64)) {
-            __u8 zero_ip[16] = {};
-            emit_network_frame(zero_ip, 0, kind, UDP, ((__u32)k.family << 8));
+        if (is_covert_family((__u16)k.family) && (kind == CONNECT || kind == SENDMSG)) {
+            if (monitored() && telemetry_allow(kind == CONNECT ? RATE_CONNECT : RATE_SEND, 64)) {
+                __u8 zero_ip[16] = {};
+                emit_network_frame(zero_ip, 0, kind, UDP, ((__u32)k.family << 8));
+            }
+            __u32 slot = active_slot();
+            void *trie = bpf_map_lookup_elem(&outgoing_slots, &slot);
+            struct outgoing_key mk = {.bits = 32};
+            __u32 *mode = trie ? bpf_map_lookup_elem(trie, &mk) : 0;
+            if (mode && *mode >= 2) return refuse(kind, STRICT_DENY);
         }
         return 0;
     }
@@ -207,6 +213,7 @@ static __always_inline int check_socket(struct socket *s, void *name, int len, _
         struct { __u16 family; __be16 port; } h = {};
         if (len < 4 || bpf_probe_read_kernel(&h,4,name)) goto invalid;
         if (!h.family && kind == CONNECT) return 0; // disconnect
+        if (!h.family && kind == SENDMSG && sk->__sk_common.skc_family == 2) h.family = 2;
         k.family = h.family;
         port = h.port;
         if (k.family == 2) {

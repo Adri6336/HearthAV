@@ -32,20 +32,22 @@ static __always_inline int armed(void) {
     return (__u32)bpf_get_current_uid_gid()!=0 && task->tgid!=1 &&
         !matches_daemon(cfg->daemon,cfg->start,task->tgid,task->group_leader->start_boottime);
 }
+static __always_inline int self_guard_active(struct task_struct *task) {
+    __u32 key = 0;
+    struct self_cfg *cfg = bpf_map_lookup_elem(&self_protect_cfg, &key);
+    if (!cfg || !task || !task->group_leader) return 0;
+    if (!cfg->mode) return cfg->daemon && !cfg->start && (__u32)task->tgid != cfg->daemon;
+    if (cfg->mode == 2 && bpf_ktime_get_boot_ns() < cfg->until) return 0;
+    return !matches_daemon(cfg->daemon, cfg->start, task->tgid, task->group_leader->start_boottime);
+}
 // daemon_task() is defined once in sensor.bpf.c for the shared plane.bpf.c unit.
 SEC("lsm/bpf_map")
 int BPF_PROG(guard_map,struct bpf_map *map,unsigned int mode,int ret) {
     (void)ctx;
-    if (ret || !(mode&2) || !armed()) return ret;
+    struct task_struct *task = bpf_get_current_task_btf();
+    if (ret || !(mode&2) || !self_guard_active(task)) return ret;
     struct protected_key key = {1,map->id};
     return bpf_map_lookup_elem(&protected_bpf_objs,&key) ? refuse(WRITE,SELF_DEFENSE) : 0;
-}
-static __always_inline int self_guard_active(struct task_struct *task) {
-    __u32 key = 0;
-    struct self_cfg *cfg = bpf_map_lookup_elem(&self_protect_cfg, &key);
-    if (!cfg || !cfg->mode) return 0;
-    if (cfg->mode == 2 && bpf_ktime_get_boot_ns() < cfg->until) return 0;
-    return !matches_daemon(cfg->daemon, cfg->start, task->tgid, task->group_leader->start_boottime);
 }
 
 static __always_inline int is_audited_bpf_prog(__u32 type) {
@@ -297,6 +299,10 @@ int BPF_PROG(guard_signal,struct task_struct *target,void *info,int sig,void *cr
 SEC("lsm/ptrace_access_check")
 int BPF_PROG(guard_trace,struct task_struct *target,unsigned int mode,int ret) {
     (void)ctx;
-    if (ret || !(mode&PTRACE_MODE_ATTACH) || !armed() || !is_protected_task(target)) return ret;
+    if (ret || !(mode&PTRACE_MODE_ATTACH)) return ret;
+    struct task_struct *task = bpf_get_current_task_btf();
+    if (daemon_task(target))
+        return self_guard_active(task) ? refuse(PTRACE,SELF_DEFENSE) : 0;
+    if (!armed() || !is_protected_task(target)) return 0;
     return refuse(PTRACE,SELF_DEFENSE);
 }
