@@ -213,10 +213,18 @@ def _single_https_get(
             h = hashlib.sha256()
             deadline = time.monotonic() + timeout_s
             while True:
-                if time.monotonic() > deadline:
+                rem = deadline - time.monotonic()
+                if rem <= 0:
                     conn.close()
                     return {"ok": False, "error": "Download timed out.", "final_url": current, "redirect_chain": redirect_chain}
-                chunk = resp.read(65536)
+                sock = getattr(conn, "sock", None)
+                if sock is not None and hasattr(sock, "settimeout"):
+                    try:
+                        sock.settimeout(max(0.05, rem))
+                    except OSError:
+                        pass
+                reader = getattr(resp, "read1", None)
+                chunk = reader(65536) if callable(reader) else resp.read(65536)
                 if not chunk:
                     break
                 if len(buf) + len(chunk) > max_bytes:
@@ -509,9 +517,15 @@ def _extract_rekor_integrated_time(vm: dict[str, Any]) -> tuple[int | None, str 
     if not isinstance(tlog_entries, list) or not tlog_entries or not isinstance(tlog_entries[0], dict):
         return None, "Sigstore bundle missing Rekor transparency log entry (`tlogEntries`)."
     raw_t = tlog_entries[0].get("integratedTime")
-    if raw_t is None or not str(raw_t).isdigit() or int(raw_t) <= 0:
+    if raw_t is None or not str(raw_t).isdigit():
         return None, "Sigstore Rekor entry missing valid `integratedTime`."
-    return int(raw_t), None
+    try:
+        val = int(raw_t)
+    except ValueError:
+        return None, "Sigstore Rekor entry has invalid `integratedTime`."
+    if val <= 0:
+        return None, "Sigstore Rekor entry missing valid `integratedTime`."
+    return val, None
 
 
 def _evaluate_slsa_builder_tier(
@@ -630,8 +644,10 @@ def verify_sigstore_bundle(
         sig_raw = base64.b64decode(str(sigs[0]["sig"]), validate=True)
         cert_pem = _der_or_pem_to_pem(cert_raw)
         pae = _dsse_pae(payload_type, payload_bytes)
+        # Never backdate OpenSSL verification using an unverified unsigned Rekor `integratedTime`
+        # (prevents expired Fulcio certs from being promoted to P4 without a verified SET).
         ok_sig, sig_err, cert_claims = _openssl_verify_cert_chain_and_sig(
-            cert_pem, pae, sig_raw, ca_pem=ca_pem, chain_pems=chain_pems, attime=integrated_time
+            cert_pem, pae, sig_raw, ca_pem=ca_pem, chain_pems=chain_pems, attime=None
         )
         if not ok_sig:
             return {"verified": False, "tier": "P1", "reason": sig_err}

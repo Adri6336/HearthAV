@@ -579,26 +579,66 @@ static size_t hs_parse_csi_span(
     return p;
 }
 
-/* Scan OSC/DCS/SOS/PM/APC payload until BEL (0x07), ST (ESC \), 0x9C, U+009C, or EOF. */
-static size_t hs_parse_string_esc_span(const uint8_t *buf, size_t len, size_t body_start) {
+/* Scan OSC/DCS/SOS/PM/APC payload until BEL (0x07), ST (ESC \), 0x9C, U+009C.
+ * Terminates fail-safe on '\n', '\r', '\0', or a new ESC introducer; when
+ * unterminated, callers must advance only past the introducer so trailing
+ * commands are never swallowed to EOF. */
+static size_t hs_parse_string_esc_span(
+    const uint8_t *buf,
+    size_t len,
+    size_t body_start,
+    bool *out_terminated
+) {
     size_t p = body_start;
+    if (out_terminated != NULL) {
+        *out_terminated = false;
+    }
     while (p < len) {
         uint8_t b = buf[p];
         if (b == 0x07U) {
+            if (out_terminated != NULL) *out_terminated = true;
             return p + 1U;
         }
         if (b == 0x1BU && p + 1U < len && buf[p + 1U] == '\\') {
+            if (out_terminated != NULL) *out_terminated = true;
             return p + 2U;
         }
         if (b == 0x9CU) {
+            if (out_terminated != NULL) *out_terminated = true;
             return p + 1U;
         }
         if (b == 0xC2U && p + 1U < len && buf[p + 1U] == 0x9CU) {
+            if (out_terminated != NULL) *out_terminated = true;
             return p + 2U;
+        }
+        if (b == '\n' || b == '\r' || b == '\0' || b == 0x1BU) {
+            return p;
         }
         p++;
     }
     return len;
+}
+
+static void hs_record_osc(
+    hs_scan_result_t *out, size_t pos, size_t span_len, int osc_code, uint32_t lead_cp
+) {
+    out->flags |= HS_FLAG_ANSI_OSC;
+    out->ansi_osc_count++;
+    if (osc_code == 52) {
+        out->flags |= HS_FLAG_OSC52_CLIPBOARD;
+        out->osc52_count++;
+        hs_add_finding(out, HS_FIND_OSC52_CLIPBOARD, HS_SEV_CRITICAL, pos, span_len, 52U, lead_cp);
+    } else if (osc_code == 8) {
+        out->flags |= HS_FLAG_OSC8_HYPERLINK;
+        out->osc8_count++;
+        hs_add_finding(out, HS_FIND_OSC8_HYPERLINK, HS_SEV_HIGH, pos, span_len, 8U, lead_cp);
+    } else if (osc_code == 0 || osc_code == 1 || osc_code == 2) {
+        out->flags |= HS_FLAG_OSC_TITLE;
+        out->osc_title_count++;
+        hs_add_finding(out, HS_FIND_OSC_TITLE, HS_SEV_HIGH, pos, span_len, (uint32_t)osc_code, lead_cp);
+    } else {
+        hs_add_finding(out, HS_FIND_ANSI_OSC, HS_SEV_HIGH, pos, span_len, osc_code >= 0 ? (uint32_t)osc_code : 0U, lead_cp);
+    }
 }
 
 static int hs_parse_osc_code(const uint8_t *buf, size_t start, size_t end) {
@@ -909,40 +949,23 @@ int hs_scan_buffer(const uint8_t *input, size_t input_len, hs_scan_result_t *out
                         pos = end;
                         continue;
                     } else if (b1 == ']') {
-                        size_t end = hs_parse_string_esc_span(input, scan_len, pos + 2U);
-                        int osc_code = hs_parse_osc_code(input, pos + 2U, end);
-                        out_result->flags |= HS_FLAG_ANSI_OSC;
-                        out_result->ansi_osc_count++;
-                        if (osc_code == 52) {
-                            out_result->flags |= HS_FLAG_OSC52_CLIPBOARD;
-                            out_result->osc52_count++;
-                            hs_add_finding(out_result, HS_FIND_OSC52_CLIPBOARD, HS_SEV_CRITICAL,
-                                           pos, end - pos, 52U, 0U);
-                        } else if (osc_code == 8) {
-                            out_result->flags |= HS_FLAG_OSC8_HYPERLINK;
-                            out_result->osc8_count++;
-                            hs_add_finding(out_result, HS_FIND_OSC8_HYPERLINK, HS_SEV_HIGH,
-                                           pos, end - pos, 8U, 0U);
-                        } else if (osc_code == 0 || osc_code == 1 || osc_code == 2) {
-                            out_result->flags |= HS_FLAG_OSC_TITLE;
-                            out_result->osc_title_count++;
-                            hs_add_finding(out_result, HS_FIND_OSC_TITLE, HS_SEV_HIGH,
-                                           pos, end - pos, (uint32_t)osc_code, 0U);
-                        } else {
-                            hs_add_finding(out_result, HS_FIND_ANSI_OSC, HS_SEV_HIGH,
-                                           pos, end - pos, osc_code >= 0 ? (uint32_t)osc_code : 0U, 0U);
-                        }
-                        out_result->total_codepoints -= (uint32_t)((end - pos) - 1U);
-                        pos = end;
+                        bool term = false;
+                        size_t end = hs_parse_string_esc_span(input, scan_len, pos + 2U, &term);
+                        size_t next_pos = term ? end : (pos + 2U);
+                        hs_record_osc(out_result, pos, next_pos - pos, hs_parse_osc_code(input, pos + 2U, end), 0U);
+                        out_result->total_codepoints -= (uint32_t)((next_pos - pos) - 1U);
+                        pos = next_pos;
                         continue;
                     } else if (b1 == 'P' || b1 == 'X' || b1 == '^' || b1 == '_') {
-                        size_t end = hs_parse_string_esc_span(input, scan_len, pos + 2U);
+                        bool term = false;
+                        size_t end = hs_parse_string_esc_span(input, scan_len, pos + 2U, &term);
+                        size_t next_pos = term ? end : (pos + 2U);
                         out_result->flags |= HS_FLAG_ANSI_DCS_APC_SOS_PM;
                         out_result->ansi_dcs_apc_count++;
                         hs_add_finding(out_result, HS_FIND_ANSI_DCS_APC_SOS_PM, HS_SEV_HIGH,
-                                       pos, end - pos, (uint32_t)b1, 0U);
-                        out_result->total_codepoints -= (uint32_t)((end - pos) - 1U);
-                        pos = end;
+                                       pos, next_pos - pos, (uint32_t)b1, 0U);
+                        out_result->total_codepoints -= (uint32_t)((next_pos - pos) - 1U);
+                        pos = next_pos;
                         continue;
                     } else if (b1 == 'M' || b1 == '7' || b1 == '8' || b1 == 'c') {
                         out_result->flags |= (HS_FLAG_ANSI_CURSOR_ERASE | HS_FLAG_C0_CONTROL);
@@ -1356,39 +1379,21 @@ int hs_scan_buffer(const uint8_t *input, size_t input_len, hs_scan_result_t *out
                     pos = end;
                     continue;
                 } else if (b1 == ']') {
-                    size_t end = hs_parse_string_esc_span(input, scan_len, pos + 2U);
-                    int osc_code = hs_parse_osc_code(input, pos + 2U, end);
-                    out_result->flags |= HS_FLAG_ANSI_OSC;
-                    out_result->ansi_osc_count++;
-                    if (osc_code == 52) {
-                        out_result->flags |= HS_FLAG_OSC52_CLIPBOARD;
-                        out_result->osc52_count++;
-                        hs_add_finding(out_result, HS_FIND_OSC52_CLIPBOARD, HS_SEV_CRITICAL,
-                                       pos, end - pos, 52U, 0U);
-                    } else if (osc_code == 8) {
-                        out_result->flags |= HS_FLAG_OSC8_HYPERLINK;
-                        out_result->osc8_count++;
-                        hs_add_finding(out_result, HS_FIND_OSC8_HYPERLINK, HS_SEV_HIGH,
-                                       pos, end - pos, 8U, 0U);
-                    } else if (osc_code == 0 || osc_code == 1 || osc_code == 2) {
-                        out_result->flags |= HS_FLAG_OSC_TITLE;
-                        out_result->osc_title_count++;
-                        hs_add_finding(out_result, HS_FIND_OSC_TITLE, HS_SEV_HIGH,
-                                       pos, end - pos, (uint32_t)osc_code, 0U);
-                    } else {
-                        hs_add_finding(out_result, HS_FIND_ANSI_OSC, HS_SEV_HIGH,
-                                       pos, end - pos,
-                                       osc_code >= 0 ? (uint32_t)osc_code : 0U, 0U);
-                    }
-                    pos = end;
+                    bool term = false;
+                    size_t end = hs_parse_string_esc_span(input, scan_len, pos + 2U, &term);
+                    size_t next_pos = term ? end : (pos + 2U);
+                    hs_record_osc(out_result, pos, next_pos - pos, hs_parse_osc_code(input, pos + 2U, end), 0U);
+                    pos = next_pos;
                     continue;
                 } else if (b1 == 'P' || b1 == 'X' || b1 == '^' || b1 == '_') {
-                    size_t end = hs_parse_string_esc_span(input, scan_len, pos + 2U);
+                    bool term = false;
+                    size_t end = hs_parse_string_esc_span(input, scan_len, pos + 2U, &term);
+                    size_t next_pos = term ? end : (pos + 2U);
                     out_result->flags |= HS_FLAG_ANSI_DCS_APC_SOS_PM;
                     out_result->ansi_dcs_apc_count++;
                     hs_add_finding(out_result, HS_FIND_ANSI_DCS_APC_SOS_PM, HS_SEV_HIGH,
-                                   pos, end - pos, (uint32_t)b1, 0U);
-                    pos = end;
+                                   pos, next_pos - pos, (uint32_t)b1, 0U);
+                    pos = next_pos;
                     continue;
                 } else if (b1 == 'M' || b1 == '7' || b1 == '8' || b1 == 'c') {
                     out_result->flags |= (HS_FLAG_ANSI_CURSOR_ERASE | HS_FLAG_C0_CONTROL);
@@ -1546,30 +1551,11 @@ int hs_scan_buffer(const uint8_t *input, size_t input_len, hs_scan_result_t *out
                 zalgo_run_emitted = false;
                 out_result->total_codepoints++;
 
-                size_t end = hs_parse_string_esc_span(input, scan_len, pos + adv);
-                int osc_code = hs_parse_osc_code(input, pos + adv, end);
-                out_result->flags |= HS_FLAG_ANSI_OSC;
-                out_result->ansi_osc_count++;
-                if (osc_code == 52) {
-                    out_result->flags |= HS_FLAG_OSC52_CLIPBOARD;
-                    out_result->osc52_count++;
-                    hs_add_finding(out_result, HS_FIND_OSC52_CLIPBOARD, HS_SEV_CRITICAL,
-                                   pos, end - pos, 52U, 0x9DU);
-                } else if (osc_code == 8) {
-                    out_result->flags |= HS_FLAG_OSC8_HYPERLINK;
-                    out_result->osc8_count++;
-                    hs_add_finding(out_result, HS_FIND_OSC8_HYPERLINK, HS_SEV_HIGH,
-                                   pos, end - pos, 8U, 0x9DU);
-                } else if (osc_code == 0 || osc_code == 1 || osc_code == 2) {
-                    out_result->flags |= HS_FLAG_OSC_TITLE;
-                    out_result->osc_title_count++;
-                    hs_add_finding(out_result, HS_FIND_OSC_TITLE, HS_SEV_HIGH,
-                                   pos, end - pos, (uint32_t)osc_code, 0x9DU);
-                } else {
-                    hs_add_finding(out_result, HS_FIND_ANSI_OSC, HS_SEV_HIGH,
-                                   pos, end - pos, osc_code >= 0 ? (uint32_t)osc_code : 0U, 0x9DU);
-                }
-                pos = end;
+                bool term = false;
+                size_t end = hs_parse_string_esc_span(input, scan_len, pos + adv, &term);
+                size_t next_pos = term ? end : (pos + adv);
+                hs_record_osc(out_result, pos, next_pos - pos, hs_parse_osc_code(input, pos + adv, end), 0x9DU);
+                pos = next_pos;
                 continue;
             }
 
@@ -1579,12 +1565,14 @@ int hs_scan_buffer(const uint8_t *input, size_t input_len, hs_scan_result_t *out
                 zalgo_run_emitted = false;
                 out_result->total_codepoints++;
 
-                size_t end = hs_parse_string_esc_span(input, scan_len, pos + adv);
+                bool term = false;
+                size_t end = hs_parse_string_esc_span(input, scan_len, pos + adv, &term);
+                size_t next_pos = term ? end : (pos + adv);
                 out_result->flags |= HS_FLAG_ANSI_DCS_APC_SOS_PM;
                 out_result->ansi_dcs_apc_count++;
                 hs_add_finding(out_result, HS_FIND_ANSI_DCS_APC_SOS_PM, HS_SEV_HIGH,
-                               pos, end - pos, cp, 0U);
-                pos = end;
+                               pos, next_pos - pos, cp, 0U);
+                pos = next_pos;
                 continue;
             }
 
@@ -2319,7 +2307,8 @@ size_t hs_escape_display(
                     pos = end;
                     continue;
                 } else if (b1 == ']') {
-                    size_t end = hs_parse_string_esc_span(input, scan_len, pos + 2U);
+                    bool term = false;
+                    size_t end = hs_parse_string_esc_span(input, scan_len, pos + 2U, &term);
                     int osc_code = hs_parse_osc_code(input, pos + 2U, end);
                     if (osc_code == 52) {
                         HS_W_LIT(&w, "[OSC52]");
@@ -2330,22 +2319,30 @@ size_t hs_escape_display(
                     } else {
                         HS_W_LIT(&w, "[OSC]");
                     }
-                    pos = end;
+                    pos = term ? end : (pos + 2U);
                     continue;
                 } else if (b1 == 'P') {
-                    pos = hs_parse_string_esc_span(input, scan_len, pos + 2U);
+                    bool term = false;
+                    size_t end = hs_parse_string_esc_span(input, scan_len, pos + 2U, &term);
+                    pos = term ? end : (pos + 2U);
                     HS_W_LIT(&w, "[DCS]");
                     continue;
                 } else if (b1 == 'X') {
-                    pos = hs_parse_string_esc_span(input, scan_len, pos + 2U);
+                    bool term = false;
+                    size_t end = hs_parse_string_esc_span(input, scan_len, pos + 2U, &term);
+                    pos = term ? end : (pos + 2U);
                     HS_W_LIT(&w, "[SOS]");
                     continue;
                 } else if (b1 == '^') {
-                    pos = hs_parse_string_esc_span(input, scan_len, pos + 2U);
+                    bool term = false;
+                    size_t end = hs_parse_string_esc_span(input, scan_len, pos + 2U, &term);
+                    pos = term ? end : (pos + 2U);
                     HS_W_LIT(&w, "[PM]");
                     continue;
                 } else if (b1 == '_') {
-                    pos = hs_parse_string_esc_span(input, scan_len, pos + 2U);
+                    bool term = false;
+                    size_t end = hs_parse_string_esc_span(input, scan_len, pos + 2U, &term);
+                    pos = term ? end : (pos + 2U);
                     HS_W_LIT(&w, "[APC]");
                     continue;
                 }
@@ -2441,17 +2438,20 @@ size_t hs_escape_display(
             }
             if (cp == 0x9DU && (utf8_ok || b0 == 0x9DU)) {
                 comb_run = 0U;
-                size_t end = hs_parse_string_esc_span(input, scan_len, pos + adv);
+                bool term = false;
+                size_t end = hs_parse_string_esc_span(input, scan_len, pos + adv, &term);
                 int osc_code = hs_parse_osc_code(input, pos + adv, end);
                 if (osc_code == 52) HS_W_LIT(&w, "[OSC52]");
                 else if (osc_code == 8) HS_W_LIT(&w, "[OSC8]");
                 else HS_W_LIT(&w, "[OSC-C1]");
-                pos = end;
+                pos = term ? end : (pos + adv);
                 continue;
             }
             if ((cp == 0x90U || cp == 0x98U || cp == 0x9EU || cp == 0x9FU) && (utf8_ok || b0 == cp)) {
                 comb_run = 0U;
-                pos = hs_parse_string_esc_span(input, scan_len, pos + adv);
+                bool term = false;
+                size_t end = hs_parse_string_esc_span(input, scan_len, pos + adv, &term);
+                pos = term ? end : (pos + adv);
                 HS_W_LIT(&w, "[C1-STR]");
                 continue;
             }

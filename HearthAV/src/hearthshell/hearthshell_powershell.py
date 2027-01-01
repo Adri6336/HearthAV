@@ -478,7 +478,7 @@ def _fold_ps_char_exprs(text: str) -> tuple[str, bool]:
 
 
 def _fold_ps_format_ops(text: str) -> tuple[str, bool]:
-    """Evaluate PowerShell format expressions `'{1}{0}' -f 'ex','i'` -> `'iex'`."""
+    """Evaluate PowerShell format expressions `'{1}{0}' -f 'ex','i'` -> `'iex'` (bounded)."""
     changed = False
 
     def _repl(m: re.Match[str]) -> str:
@@ -486,13 +486,26 @@ def _fold_ps_format_ops(text: str) -> tuple[str, bool]:
         fmt = _unquote_ps(m.group("fmt"))
         raw_args = re.findall(_PS_QSTR_RE, m.group("args"))
         vals = [_unquote_ps(a) for a in raw_args]
+        out_len = len(fmt)
+        capped = False
 
         def _sub_idx(im: re.Match[str]) -> str:
+            nonlocal out_len, capped
+            if capped:
+                return im.group(0)
             idx = int(im.group(1))
-            return vals[idx] if 0 <= idx < len(vals) else im.group(0)
+            if 0 <= idx < len(vals):
+                v = vals[idx]
+                delta = len(v) - len(im.group(0))
+                if delta > 0 and out_len + delta > MAX_PS_INPUT_LEN:
+                    capped = True
+                    return im.group(0)
+                out_len += delta
+                return v
+            return im.group(0)
 
         rendered = re.sub(r"\{(\d{1,2})\}", _sub_idx, fmt)
-        if rendered != fmt:
+        if not capped and rendered != fmt:
             changed = True
             return "'" + rendered.replace("'", "''") + "'"
         return m.group(0)
@@ -519,12 +532,16 @@ def _fold_ps_reverse_and_replace(text: str) -> tuple[str, list[str]]:
         pat = _unquote_ps(m.group("pat"))
         rep = _unquote_ps(m.group("rep"))
         op = m.group("op").lower()
-        if not pat or len(pat) > 128:
+        if not pat or len(pat) > 128 or len(rep) > MAX_PS_INPUT_LEN:
             return m.group(0)
         flags = 0 if op == "creplace" else re.IGNORECASE
-        # Use literal re.escape if pat contains no regex metachars or safe simple pattern
+        # Literal replacement closure avoids `\g<0>` backreference expansion and caps growth.
         try:
-            res = re.sub(re.escape(pat), rep, src, flags=flags)
+            compiled = re.compile(re.escape(pat), flags=flags)
+            hits = len(compiled.findall(src))
+            if hits > 0 and len(src) + hits * max(0, len(rep) - len(pat)) > MAX_PS_INPUT_LEN:
+                return m.group(0)
+            res = compiled.sub(lambda _m: rep, src)
         except re.error:
             return m.group(0)
         if res != src:

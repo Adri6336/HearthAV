@@ -614,11 +614,17 @@ class _CommandHandlersMixin:
         while i < len(argv):
             a = argv[i]
             if a in ("-n", "-w") and i + 1 < len(argv) and argv[i + 1].lstrip("+-").isdigit():
-                n_val = abs(int(argv[i + 1]))
+                try:
+                    n_val = min(abs(int(argv[i + 1])), 10_000_000)
+                except ValueError:
+                    n_val = 10_000_000
                 i += 2
             elif a == "-c" and i + 1 < len(argv) and argv[i + 1].lstrip("+-").isdigit():
                 by_bytes = True
-                n_val = abs(int(argv[i + 1]))
+                try:
+                    n_val = min(abs(int(argv[i + 1])), 10_000_000)
+                except ValueError:
+                    n_val = 10_000_000
                 i += 2
             else:
                 i += 1

@@ -1420,11 +1420,13 @@ class _SafePythonStaticEval:
                 return l - r
             if isinstance(op, py_ast.Mult):
                 if isinstance(l, (str, bytes, list, tuple)) and isinstance(r, int):
-                    if r > 0 and len(l) * r > MAX_STRING_LEN:
+                    if r > 0 and (len(l) * r > MAX_STRING_LEN or (isinstance(l, (list, tuple)) and sum(len(x) for x in l if isinstance(x, (str, bytes, bytearray))) * r > MAX_STRING_LEN)):
                         return _UNKNOWN
                 elif isinstance(r, (str, bytes, list, tuple)) and isinstance(l, int):
-                    if l > 0 and len(r) * l > MAX_STRING_LEN:
+                    if l > 0 and (len(r) * l > MAX_STRING_LEN or (isinstance(r, (list, tuple)) and sum(len(x) for x in r if isinstance(x, (str, bytes, bytearray))) * l > MAX_STRING_LEN)):
                         return _UNKNOWN
+                elif isinstance(l, int) and isinstance(r, int) and (l.bit_length() + r.bit_length() > 4096):
+                    return _UNKNOWN
                 return l * r
             if isinstance(op, py_ast.FloorDiv) and isinstance(l, int) and isinstance(r, int) and r != 0:
                 return l // r
@@ -1445,6 +1447,17 @@ class _SafePythonStaticEval:
             return _UNKNOWN
         return _UNKNOWN
 
+    def _eval_join(self, recv: Any, seq: Any) -> Any:
+        if isinstance(recv, str) and all(isinstance(x, str) for x in seq):
+            if sum(len(x) for x in seq) + len(recv) * max(0, len(seq) - 1) > MAX_STRING_LEN:
+                return _UNKNOWN
+            return _cap_str(recv.join(seq))
+        if isinstance(recv, bytes) and all(isinstance(x, (bytes, bytearray)) for x in seq):
+            if sum(len(x) for x in seq) + len(recv) * max(0, len(seq) - 1) > MAX_STRING_LEN:
+                return _UNKNOWN
+            return recv.join(seq)[:MAX_STRING_LEN]
+        return _UNKNOWN
+
     def _eval_call(self, node: py_ast.Call) -> Any:
         cname = self._call_name(node.func)
         # Handle method calls on evaluated receiver
@@ -1454,12 +1467,8 @@ class _SafePythonStaticEval:
             if recv is not _UNKNOWN:
                 args = [self._eval_expr(a) for a in node.args]
                 if all(a is not _UNKNOWN for a in args):
-                    if meth == "join" and isinstance(recv, str) and len(args) == 1 and isinstance(args[0], (list, tuple)):
-                        if all(isinstance(x, str) for x in args[0]):
-                            return _cap_str(recv.join(args[0]))
-                    if meth == "join" and isinstance(recv, bytes) and len(args) == 1 and isinstance(args[0], (list, tuple)):
-                        if all(isinstance(x, (bytes, bytearray)) for x in args[0]):
-                            return recv.join(args[0])
+                    if meth == "join" and len(args) == 1 and isinstance(args[0], (list, tuple)):
+                        return self._eval_join(recv, args[0])
                     if meth == "decode" and isinstance(recv, (bytes, bytearray)):
                         enc = args[0] if args and isinstance(args[0], str) else "utf-8"
                         try:

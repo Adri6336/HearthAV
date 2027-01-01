@@ -671,8 +671,8 @@ def parse_x509_der_openssl(der_bytes: bytes) -> dict[str, Any]:
             if now > dt_na:
                 base["is_expired"] = True
 
-    # SAN extraction
-    m_san = re.search(r"X509v3 Subject Alternative Name:\s*\n\s*(.+)", text)
+    # SAN extraction (supports optional `critical` qualifier per RFC 5280)
+    m_san = re.search(r"X509v3 Subject Alternative Name:\s*(?:critical\s*)?\n\s*(.+)", text)
     if m_san:
         for item in m_san.group(1).split(","):
             entry = item.strip()

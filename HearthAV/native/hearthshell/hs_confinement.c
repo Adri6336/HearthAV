@@ -216,7 +216,7 @@ static long hs_landlock_create_with_v6_fallback(
     }
     /* Future kernels may assign different layouts for ABI v9/v10 (>24 bytes).
      * Retry once with the released Linux ABI v6 ruleset layout (24 bytes). */
-    if ((errno == EINVAL || errno == E2BIG) && abi > 6 && *attr_size_inout > 24) {
+    if ((errno == EINVAL || errno == E2BIG) && abi > 6) {
         struct hs_landlock_ruleset_attr v6_attr;
         size_t v6_size = hs_landlock_fill_ruleset_attr(6, &v6_attr);
         if (v6_size > 0) {

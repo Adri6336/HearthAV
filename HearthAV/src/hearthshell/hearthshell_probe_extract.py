@@ -751,15 +751,27 @@ def _extract_herestring_from_redirs(redirs: list[dict[str, Any]]) -> str | None:
     return None
 
 
-def _expand_simple_vars_in_heredoc(body: str, scalar_vars: dict[str, str]) -> str:
-    """Lightweight safe variable expansion for unquoted heredoc bodies (`<<EOF`)."""
+def _expand_simple_vars_in_heredoc(body: str, scalar_vars: dict[str, str], *, max_bytes: int = 65536) -> str:
+    """Lightweight bounded variable expansion for unquoted heredoc bodies (`<<EOF`)."""
     if not scalar_vars or "$" not in body:
         return body
 
+    total = len(body)
+    capped = False
+
     def _repl(match: re.Match[str]) -> str:
+        nonlocal total, capped
+        if capped:
+            return match.group(0)
         name = match.group(1) or match.group(2)
         if name and name in scalar_vars:
-            return scalar_vars[name]
+            val = scalar_vars[name]
+            delta = len(val) - len(match.group(0))
+            if delta > 0 and total + delta > max_bytes:
+                capped = True
+                return match.group(0)
+            total += delta
+            return val
         return match.group(0)
 
     return re.sub(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)", _repl, body)
