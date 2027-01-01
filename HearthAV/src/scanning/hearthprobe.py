@@ -333,8 +333,14 @@ def _archive_member_has_no_anchors(vpath: Path, vbytes: bytes) -> bool:
     if ext in _ARCHIVE_MEMBER_ALWAYS_SCAN_EXTS:
         return False
     # Pure binary media/font/locale members already passed Stage 0 polyglot/carve inspection;
-    # reject any embedded script/shebang markers before skipping text deobfuscation.
-    if ext in _ARCHIVE_PURE_BINARY_ASSET_EXTS and len(vbytes) <= 262144:
+    # require matching binary magic AND reject any embedded script/shebang markers before skipping.
+    _BIN_ASSET_MAGICS = (
+        b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff", b"GIF87a", b"GIF89a", b"RIFF",
+        b"\x00\x00\x01\x00", b"\x00\x00\x02\x00", b"wOFF", b"wOF2",
+        b"\x00\x01\x00\x00", b"OTTO", b"true", b"ttcf",
+        b"\xde\x12\x04\x95", b"\x95\x04\x12\xde",
+    )
+    if ext in _ARCHIVE_PURE_BINARY_ASSET_EXTS and len(vbytes) <= 262144 and vbytes.startswith(_BIN_ASSET_MAGICS):
         low_b = vbytes.lower()
         if not any(m in low_b for m in (
             b"#!/", b"<script", b"<?php", b"curl ", b"wget ", b"eval(", b"eval ",

@@ -747,7 +747,10 @@ def has_non_existence_secret(content: bytes, literals: tuple[bytes, ...]) -> boo
             if line_end == -1:
                 line_end = len(content)
             line = content[line_start:line_end]
-            if _EXISTENCE_ONLY_B.search(line) and not _READ_OR_XFER_B.search(line):
+            # Split compound `;` / `&&` / `||` clauses so an existence check cannot hide a read on the same line.
+            clauses = re.split(rb";|&&|\|\|", line)
+            lit_in_clause = [c for c in clauses if lit in c]
+            if lit_in_clause and all(_EXISTENCE_ONLY_B.search(c) and not _READ_OR_XFER_B.search(c) for c in lit_in_clause):
                 pos = line_end
                 continue
             return True

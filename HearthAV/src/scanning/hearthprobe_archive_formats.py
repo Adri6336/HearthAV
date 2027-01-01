@@ -677,6 +677,25 @@ def inspect_zip_bytes(
     if not entries:
         return eocd_comment_handled
 
+    # Check for concatenated leading ZIP archive before primary CD's LFH base.
+    min_lfh = min(e.lfh_offset + base_offset for e in entries)
+    if depth < 2 and min_lfh >= 22 and data.startswith(b"PK\x03\x04"):
+        prefix_zip = data[:min_lfh]
+        if b"PK\x05\x06" in prefix_zip:
+            state.add_signal(
+                "polyglot.concatenated_zip",
+                7.0,
+                f"Archive prepends an earlier ZIP stream ({min_lfh} B) before final Central Directory",
+            )
+            inspect_zip_bytes(
+                prefix_zip,
+                f"{vprefix}!concat_zip@0",
+                depth + 1,
+                state,
+                root_path=root_path,
+                outer_polyglot_flagged=True,
+            )
+
     # Detect prefixed ZIP when not already handled as PDF/PNG polyglot or benign .pyz
     first_pk = data.find(b"PK\x03\x04", 0, min(len(data), 65536))
     lead_prefix = base_offset if base_offset > 0 else (first_pk if first_pk > 0 else 0)

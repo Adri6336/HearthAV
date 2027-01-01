@@ -414,7 +414,13 @@ fn extract_ascii_runs(buf: &[u8], min_len: usize, max_runs: usize) -> Vec<Vec<u8
     runs
 }
 
-fn extract_unique_ascii_runs(buf: &[u8], min_len: usize, max_runs: usize) -> Vec<Vec<u8>> {
+fn extract_unique_ascii_runs_capped(
+    buf: &[u8],
+    min_len: usize,
+    max_runs: usize,
+    cap_gap: Option<&str>,
+    coverage_gaps: &mut Vec<String>,
+) -> Vec<Vec<u8>> {
     let mut runs = Vec::new();
     let mut seen: HashSet<Vec<u8>> = HashSet::new();
     let mut i = 0usize;
@@ -448,7 +454,37 @@ fn extract_unique_ascii_runs(buf: &[u8], min_len: usize, max_runs: usize) -> Vec
             i += 1;
         }
     }
+    if runs.len() >= max_runs && i < n {
+        if let Some(gap) = cap_gap {
+            if !coverage_gaps.iter().any(|g| g == gap) {
+                coverage_gaps.push(gap.to_string());
+            }
+        }
+        // Bounded IOC keyword rescue scan over remaining unextracted tail bytes.
+        let tail = buf.get(i..n.min(i.saturating_add(2 * 1024 * 1024))).unwrap_or(&[]);
+        const RESCUE_IOCS: &[&[u8]] = &[
+            b"http://", b"https://", b"/dev/tcp/", b"memfd_create",
+            b"curl ", b"wget ", b"bash -i", b"exec(", b"eval(",
+        ];
+        for &kw in RESCUE_IOCS {
+            if let Some(rel) = memchr::memmem::find(tail, kw) {
+                let s = rel.saturating_sub(16);
+                let e = rel.saturating_add(112).min(tail.len());
+                if let Some(snip) = tail.get(s..e) {
+                    let v: Vec<u8> = snip.iter().copied().filter(|&b| (0x20..=0x7E).contains(&b)).collect();
+                    if v.len() >= 4 && seen.insert(v.clone()) {
+                        runs.push(v);
+                    }
+                }
+            }
+        }
+    }
     runs
+}
+
+fn extract_unique_ascii_runs(buf: &[u8], min_len: usize, max_runs: usize) -> Vec<Vec<u8>> {
+    let mut unused = Vec::new();
+    extract_unique_ascii_runs_capped(buf, min_len, max_runs, None, &mut unused)
 }
 
 fn push_bytecode_size_capped(coverage_gaps: &mut Vec<String>) {

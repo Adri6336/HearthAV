@@ -56,7 +56,7 @@ pub(super) fn compute_elf_logical_end(data: &[u8]) -> Option<usize> {
     };
     let exp_phent = if wide { 56 } else { 32 };
     let exp_shent = if wide { 64 } else { 40 };
-    if phnum > 256 || shnum > 512 {
+    if phnum > 1024 {
         return None;
     }
 
@@ -76,7 +76,7 @@ pub(super) fn compute_elf_logical_end(data: &[u8]) -> Option<usize> {
             }
         }
     }
-    if shnum > 0 && shent >= exp_shent && shent <= 256 && shoff > 0 && shoff < data.len() {
+    if shnum > 0 && shnum <= 512 && shent >= exp_shent && shent <= 256 && shoff > 0 && shoff < data.len() {
         let cnt = shnum.min((data.len() - shoff) / shent);
         max_end = max_end.max(shoff.saturating_add(cnt * shent));
         for i in 0..cnt {
@@ -505,20 +505,25 @@ fn extract_pdf_stream_dict_stripped(hdr: &[u8]) -> Vec<u8> {
         }
     }
     if let Some(end_dict) = memmem::rfind(&no_comments, b">>") {
+        // O(W) forward escape-parity mask (avoids O(W^2) backward backslash rescans).
+        let mut escaped_mask = vec![false; no_comments.len()];
+        let mut run_bs = 0usize;
+        for (idx, &b) in no_comments.iter().enumerate() {
+            if let Some(slot) = escaped_mask.get_mut(idx) {
+                *slot = (run_bs & 1) == 1;
+            }
+            if b == b'\\' {
+                run_bs = run_bs.saturating_add(1);
+            } else {
+                run_bs = 0;
+            }
+        }
         let mut depth = 0usize;
         let mut i = end_dict;
         let mut in_paren_rev = 0usize;
         loop {
             let b = no_comments.get(i).copied().unwrap_or(0);
-            let is_esc = {
-                let mut bs = 0usize;
-                let mut p = i;
-                while p > 0 && no_comments.get(p - 1) == Some(&b'\\') {
-                    bs += 1;
-                    p -= 1;
-                }
-                bs % 2 == 1
-            };
+            let is_esc = escaped_mask.get(i).copied().unwrap_or(false);
             if !is_esc {
                 if b == b')' {
                     in_paren_rev = in_paren_rev.saturating_add(1);
@@ -647,8 +652,15 @@ pub(super) fn inspect_pdf_flate_streams(data: &[u8], vprefix: &str, state: &mut 
     let scan_end = data.len().min(MAX_CARVE_SCAN_BYTES);
     let mut search = 5usize;
     let mut inflated_cnt = 0usize;
+    let mut probes = 0usize;
+    const MAX_PDF_STREAM_PROBES: usize = 512;
 
     while search < scan_end && inflated_cnt < 64 && state.remaining_bytes() > 0 {
+        if probes >= MAX_PDF_STREAM_PROBES {
+            state.add_limit("archive:pdf_stream_probe_cap".to_string());
+            break;
+        }
+        probes = probes.saturating_add(1);
         let Some(window) = data.get(search..scan_end) else {
             break;
         };
@@ -757,6 +769,17 @@ pub(super) fn find_png_logical_end(data: &[u8]) -> Option<usize> {
         }
     }
     None
+}
+
+fn check_elf_shnum_overlay_limit(data: &[u8], elf_end: usize, state: &mut ScanState) {
+    let shnum = match (data.get(4), data.get(5)) {
+        (Some(&2), Some(&1)) => read_u16_le(data, 60),
+        (_, Some(&1)) => read_u16_le(data, 48),
+        _ => None,
+    };
+    if shnum.is_some_and(|s| s > 512) && elf_end < data.len() {
+        state.add_limit("elf:unmapped_trailing_overlay_limit".to_string());
+    }
 }
 
 pub(super) fn check_outer_masquerades_and_polyglots(
@@ -1017,7 +1040,7 @@ pub(super) fn check_outer_masquerades_and_polyglots(
     // 7. Triple Polyglot: ELF Trailing Overlay beyond elf_end (ZIP with 72KiB+ tailpad, TAR, GZIP, XZ, BZ2, scripts)
     // Zero cost on normal /usr/bin ELFs because elf_end == data.len()!
     if data.starts_with(b"\x7fELF") {
-        if let Some(elf_end) = compute_elf_logical_end(data) {
+        if let Some(elf_end) = compute_elf_logical_end(data).inspect(|&e| check_elf_shnum_overlay_limit(data, e, state)) {
             if let Some(overlay) = data.get(elf_end..).filter(|o| o.len() >= 16) {
                 let ov_scan = overlay
                     .get(..overlay.len().min(MAX_CARVE_SCAN_BYTES))
@@ -1564,6 +1587,59 @@ pub(super) fn inspect_recursive(data: &[u8], vprefix: &str, depth: usize, state:
     }
     if is_valid_tar_header(data) {
         inspect_tar_bytes(data, vprefix, depth, state);
+    }
+}
+
+#[cfg(test)]
+mod tier_b5_tests {
+    use super::*;
+
+    #[test]
+    fn b5_04_pdf_backslash_dict_is_linear_time() {
+        let mut adv = b"%PDF-1.4\n<< (".to_vec();
+        adv.extend(std::iter::repeat_n(b'\\', 4096));
+        adv.extend_from_slice(b") /FlateDecode >>\nstream\n");
+        adv.extend(std::iter::repeat_n(b'A', 64));
+        adv.extend_from_slice(b"\nendstream\n");
+        let t0 = std::time::Instant::now();
+        let _ = extract_pdf_stream_dict_stripped(&adv);
+        assert!(t0.elapsed().as_millis() < 50, "PDF dict parser took {:?}", t0.elapsed());
+    }
+
+    #[test]
+    fn b5_05_xz_unsupported_filter_fails_closed() {
+        // Valid XZ stream header + block with num_filters=2 (Delta + LZMA2) must fail closed.
+        let mut xz = b"\xfd7zXZ\x00\x00\x01".to_vec();
+        xz.extend_from_slice(&[0u8; 4]); // CRC32 placeholder
+        xz.push(0x02); // hdr_size = 12 bytes
+        xz.push(0x01); // num_filters = 2!
+        xz.extend_from_slice(&[0x03, 0x01, 0x00, 0x21, 0x01, 0x16, 0x00, 0x00, 0x00, 0x00]);
+        xz.extend_from_slice(&[0u8; 16]);
+        let (out, err) = crate::codecs::decode_xz_bounded(&xz, 4096);
+        assert!(out.is_none());
+        assert_eq!(err.as_deref(), Some("archive:unsupported_filter:xz"));
+    }
+
+    #[test]
+    fn b5_06_elf_shnum_gt_512_still_computes_logical_end() {
+        let mut elf = vec![0u8; 128];
+        elf[..6].copy_from_slice(b"\x7fELF\x02\x01");
+        elf[16..18].copy_from_slice(&2u16.to_le_bytes()); // ET_EXEC
+        elf[18..20].copy_from_slice(&62u16.to_le_bytes()); // EM_X86_64
+        elf[20..24].copy_from_slice(&1u32.to_le_bytes());
+        elf[52..54].copy_from_slice(&64u16.to_le_bytes()); // e_ehsize
+        elf[54..56].copy_from_slice(&56u16.to_le_bytes()); // e_phentsize
+        elf[56..58].copy_from_slice(&0u16.to_le_bytes()); // e_phnum
+        elf[58..60].copy_from_slice(&64u16.to_le_bytes()); // e_shentsize
+        elf[60..62].copy_from_slice(&600u16.to_le_bytes()); // e_shnum > 512
+        assert!(compute_elf_logical_end(&elf).is_some());
+    }
+
+    #[test]
+    fn b5_09_stage4_ml_131073_window_stays_bounded() {
+        let mut payload = vec![b'a'; 131_073];
+        payload[0] = b'^';
+        let _ = crate::stage4_ml::score_unknown_script_obfuscation(Path::new("big.py"), &payload);
     }
 }
 

@@ -567,6 +567,24 @@ pub(super) fn inspect_zip_bytes(
                 }
             }
         }
+        // Check for concatenated leading ZIP archive before primary CD's LFH base.
+        let min_lfh = entries
+            .iter()
+            .filter_map(|e| usize::try_from(e.lfh_offset as i128 + prefix_delta as i128).ok())
+            .min()
+            .unwrap_or(0);
+        if depth < 2 && min_lfh >= 22 && data.starts_with(b"PK\x03\x04") {
+            if let Some(prefix_zip) = data.get(..min_lfh) {
+                if memmem::find(prefix_zip, b"PK\x05\x06").is_some() {
+                    state.add_signal(
+                        "polyglot.concatenated_zip",
+                        7.0,
+                        format!("Archive prepends an earlier ZIP stream ({min_lfh} B) before final Central Directory"),
+                    );
+                    inspect_zip_bytes(prefix_zip, &format!("{vprefix}!concat_zip@0"), depth + 1, state, root_path, true);
+                }
+            }
+        }
     }
 
     if entries.is_empty() {
@@ -952,7 +970,7 @@ pub(super) fn inspect_tar_bytes(data: &[u8], vprefix: &str, depth: usize, state:
             continue;
         }
 
-        if typeflag == b'L' {
+        if matches!(typeflag, b'L' | b'K') {
             let Some(size) = hdr_size else {
                 state.add_limit("archive:tar_invalid_size".to_string());
                 break;
@@ -964,16 +982,18 @@ pub(super) fn inspect_tar_bytes(data: &[u8], vprefix: &str, depth: usize, state:
             if size > MAX_GNU_LONGNAME_BYTES {
                 state.add_limit("archive:tar_longname_oversized".to_string());
             }
-            let take = size.min(MAX_GNU_LONGNAME_BYTES);
-            if let Some(long_bytes) = data.get(data_start..data_start.saturating_add(take)) {
-                let end = long_bytes
-                    .iter()
-                    .position(|&b| b == 0)
-                    .unwrap_or(long_bytes.len());
-                let name = String::from_utf8_lossy(long_bytes.get(..end).unwrap_or(long_bytes))
-                    .into_owned();
-                if !name.is_empty() {
-                    pending_longname = Some(name);
+            if typeflag == b'L' {
+                let take = size.min(MAX_GNU_LONGNAME_BYTES);
+                if let Some(long_bytes) = data.get(data_start..data_start.saturating_add(take)) {
+                    let end = long_bytes
+                        .iter()
+                        .position(|&b| b == 0)
+                        .unwrap_or(long_bytes.len());
+                    let name = String::from_utf8_lossy(long_bytes.get(..end).unwrap_or(long_bytes))
+                        .into_owned();
+                    if !name.is_empty() {
+                        pending_longname = Some(name);
+                    }
                 }
             }
             let padded = (size.saturating_add(511)) & !511;

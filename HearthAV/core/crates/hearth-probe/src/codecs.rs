@@ -656,7 +656,39 @@ fn decode_lzma2_block(
     Ok(pos)
 }
 
-/// Bounded pure-Rust XZ (`.xz`) container decompressor (supports LZMA2 blocks).
+/// Skip one XZ Stream Index + Footer (`YZ`) + optional 4-byte padding; returns next stream offset.
+fn skip_xz_index_and_footer(data: &[u8], idx_start: usize) -> Option<usize> {
+    if data.get(idx_start) != Some(&0x00) {
+        return None;
+    }
+    let mut p = idx_start.saturating_add(1);
+    let rec_cnt = read_xz_vli(data, &mut p)?;
+    if rec_cnt > 1_000_000 {
+        return None;
+    }
+    for _ in 0..rec_cnt {
+        let _unpadded = read_xz_vli(data, &mut p)?;
+        let _uncomp = read_xz_vli(data, &mut p)?;
+    }
+    while (p.saturating_sub(idx_start) & 3) != 0 {
+        if data.get(p) != Some(&0x00) {
+            return None;
+        }
+        p = p.saturating_add(1);
+    }
+    p = p.saturating_add(4); // Index CRC32
+    let footer_end = p.checked_add(12)?;
+    if footer_end > data.len() || data.get(p + 10..footer_end) != Some(b"YZ") {
+        return None;
+    }
+    let mut next = footer_end;
+    while data.get(next..next.saturating_add(4)) == Some(&[0, 0, 0, 0]) {
+        next = next.saturating_add(4);
+    }
+    Some(next)
+}
+
+/// Bounded pure-Rust XZ (`.xz`) container decompressor (supports LZMA2 blocks & multi-stream XZ).
 pub fn decode_xz_bounded(
     data: &[u8],
     max_output: usize,
@@ -664,123 +696,99 @@ pub fn decode_xz_bounded(
     if data.len() < 24 || max_output == 0 || !data.starts_with(b"\xfd7zXZ\x00") {
         return (None, None);
     }
-    let check_type = data.get(7).copied().unwrap_or(0xFF) & 0x0F;
-    let check_size: usize = match check_type {
-        0 => 0,
-        1 => 4,  // CRC32
-        4 => 8,  // CRC64
-        10 => 32, // SHA-256
-        _ => return (None, None),
-    };
-
-    let mut pos = 12usize;
+    let mut stream_off = 0usize;
+    let mut streams = 0usize;
     let mut out = Vec::new();
     let mut blocks = 0usize;
 
-    while pos < data.len() && blocks < 32 && out.len() < max_output {
-        blocks += 1;
-        let Some(&hdr_size_byte) = data.get(pos) else {
+    while stream_off < data.len() && streams < 8 && out.len() < max_output {
+        if data.get(stream_off..stream_off.saturating_add(6)) != Some(b"\xfd7zXZ\x00") {
             break;
+        }
+        streams += 1;
+        let check_type = data.get(stream_off.saturating_add(7)).copied().unwrap_or(0xFF) & 0x0F;
+        let check_size: usize = match check_type {
+            0 => 0,
+            1 => 4,  // CRC32
+            4 => 8,  // CRC64
+            10 => 32, // SHA-256
+            _ => return (None, Some("archive:unsupported_filter:xz".to_string())),
         };
-        if hdr_size_byte == 0x00 {
-            break; // Stream Index reached
-        }
-        let hdr_size = (hdr_size_byte as usize + 1) * 4;
-        if hdr_size < 8 || pos.saturating_add(hdr_size) > data.len() {
-            break;
-        }
-        let Some(&block_flags) = data.get(pos + 1) else {
-            break;
-        };
-        let num_filters = ((block_flags & 0x03) as usize) + 1;
-        let mut hpos = pos + 2;
-        let hdr_end = pos + hdr_size - 4; // exclude 4-byte header CRC32
-
-        if (block_flags & 0x40) != 0 && read_xz_vli(data, &mut hpos).is_none() {
-            break;
-        }
-        if (block_flags & 0x80) != 0 {
-            if let Some(u_sz) = read_xz_vli(data, &mut hpos) {
-                let denom = data.len().max(1) as f64;
-                if u_sz >= RATIO_MIN_OUTPUT_BYTES as u64 && (u_sz as f64 / denom) > MAX_COMPRESSION_RATIO {
-                    return (None, Some("archive:ratio_exceeded:xz".to_string()));
+        let mut pos = stream_off.saturating_add(12);
+        let mut stream_done = false;
+        while pos < data.len() && blocks < 64 && out.len() < max_output {
+            blocks += 1;
+            let Some(&hdr_size_byte) = data.get(pos) else { break; };
+            if hdr_size_byte == 0x00 {
+                stream_done = true;
+                break; // Stream Index reached
+            }
+            let hdr_size = (hdr_size_byte as usize + 1) * 4;
+            if hdr_size < 8 || pos.saturating_add(hdr_size) > data.len() { break; }
+            let Some(&block_flags) = data.get(pos + 1) else { break; };
+            let num_filters = ((block_flags & 0x03) as usize) + 1;
+            if num_filters != 1 {
+                return (None, Some("archive:unsupported_filter:xz".to_string()));
+            }
+            let mut hpos = pos + 2;
+            let hdr_end = pos + hdr_size - 4; // exclude 4-byte header CRC32
+            if (block_flags & 0x40) != 0 && read_xz_vli(data, &mut hpos).is_none() { break; }
+            if (block_flags & 0x80) != 0 {
+                if let Some(u_sz) = read_xz_vli(data, &mut hpos) {
+                    let denom = data.len().max(1) as f64;
+                    if u_sz >= RATIO_MIN_OUTPUT_BYTES as u64 && (u_sz as f64 / denom) > MAX_COMPRESSION_RATIO {
+                        return (None, Some("archive:ratio_exceeded:xz".to_string()));
+                    }
+                } else {
+                    break;
                 }
-            } else {
-                break;
             }
-        }
-
-        let mut lzma2_dict_size: Option<usize> = None;
-        for _ in 0..num_filters {
-            if hpos >= hdr_end {
-                break;
-            }
-            let Some(fid) = read_xz_vli(data, &mut hpos) else {
-                break;
-            };
-            let Some(plen) = read_xz_vli(data, &mut hpos) else {
+            let (Some(fid), Some(plen)) = (read_xz_vli(data, &mut hpos), read_xz_vli(data, &mut hpos)) else {
                 break;
             };
             let plen = plen as usize;
-            if hpos.saturating_add(plen) > hdr_end {
-                break;
+            if fid != 0x21 || plen != 1 || hpos.saturating_add(plen) > hdr_end {
+                return (None, Some("archive:unsupported_filter:xz".to_string()));
             }
-            if fid == 0x21 && plen == 1 {
-                if let Some(&prop) = data.get(hpos) {
-                    let bits = prop & 0x3F;
-                    let ds = if bits >= 40 {
-                        8 * 1024 * 1024
-                    } else {
-                        ((2usize | ((bits & 1) as usize)) << ((bits / 2) + 11))
-                            .clamp(4096, 8 * 1024 * 1024)
-                    };
-                    lzma2_dict_size = Some(ds);
+            let Some(&prop) = data.get(hpos) else { break; };
+            let bits = prop & 0x3F;
+            let dict_size = if bits >= 40 {
+                8 * 1024 * 1024
+            } else {
+                ((2usize | ((bits & 1) as usize)) << ((bits / 2) + 11)).clamp(4096, 8 * 1024 * 1024)
+            };
+            let body_start = pos + hdr_size;
+            let Some(block_body) = data.get(body_start..) else { break; };
+            if block_body.is_empty() { break; }
+            match decode_lzma2_block(block_body, dict_size, &mut out, max_output, data.len()) {
+                Ok(consumed) => {
+                    if out.len() >= max_output {
+                        return (Some(out), Some(format!("archive:member_size_capped:{max_output}")));
+                    }
+                    let padded = (consumed.saturating_add(3)) & !3;
+                    let next = body_start.saturating_add(padded).saturating_add(check_size);
+                    if next <= pos || next > data.len() { break; }
+                    pos = next;
                 }
+                Err(e) if e.starts_with("archive:") => return (None, Some(e)),
+                Err(_) => break,
             }
-            hpos += plen;
         }
-
-        let Some(dict_size) = lzma2_dict_size else {
-            break;
+        if !stream_done || data.len().saturating_sub(pos) < 20 {
+            return ((!out.is_empty()).then_some(out), Some("archive:incomplete:xz".into()));
+        }
+        let Some(next_stream) = skip_xz_index_and_footer(data, pos) else {
+            return ((!out.is_empty()).then_some(out), Some("archive:incomplete:xz".into()));
         };
-
-        let body_start = pos + hdr_size;
-        let Some(block_body) = data.get(body_start..) else {
-            break;
-        };
-        if block_body.is_empty() {
-            break;
+        if next_stream >= data.len() {
+            return (Some(out), None);
         }
-        match decode_lzma2_block(block_body, dict_size, &mut out, max_output, data.len()) {
-            Ok(consumed) => {
-                if out.len() >= max_output {
-                    return (
-                        Some(out),
-                        Some(format!("archive:member_size_capped:{max_output}")),
-                    );
-                }
-                let padded = (consumed.saturating_add(3)) & !3;
-                let next = body_start.saturating_add(padded).saturating_add(check_size);
-                if next <= pos || next > data.len() {
-                    break;
-                }
-                pos = next;
-            }
-            Err(e) if e.starts_with("archive:") => {
-                return (None, Some(e));
-            }
-            Err(_) => {
-                break;
-            }
-        }
+        stream_off = next_stream;
     }
-
-    if data.get(pos) == Some(&0) && data.len().saturating_sub(pos) >= 20 {
-        // An empty XZ stream starts with its index and has no data blocks.
-        (Some(out), None)
-    } else {
-        ((!out.is_empty()).then_some(out), Some("archive:incomplete:xz".into()))
+    if stream_off < data.len() && data.get(stream_off..stream_off.saturating_add(6)) == Some(b"\xfd7zXZ\x00") {
+        return ((!out.is_empty()).then_some(out), Some("archive:incomplete:xz".into()));
     }
+    (Some(out), None)
 }
 // ---------------------------------------------------------------------------
 // Bounded Pure-Rust BZip2 Decoder (`BZh1..9`, Zero-Unsafe, Fuzz-Safe)
