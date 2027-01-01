@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #define _GNU_SOURCE
 #include <endian.h>
+#include <errno.h>
 #include <fcntl.h>
 #include <linux/posix_acl.h>
 #include <linux/posix_acl_xattr.h>
@@ -80,6 +81,7 @@ int start_report(struct report *out, __u32 uid) {
     out->dir = open(path, O_DIRECTORY|O_CLOEXEC|O_RDONLY|O_NOFOLLOW);
     if (out->dir < 0 || directory(out->dir, uid)) return -1;
     out->uid = uid;
+    if (unlinkat(out->dir, ".next", 0) && errno != ENOENT) return -1;
     out->generation = timestamp();
     return out->generation ? publish(out, &out->previous, 0) : -1;
 }

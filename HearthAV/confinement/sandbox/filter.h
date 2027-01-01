@@ -2,9 +2,9 @@
 // Only little-endian 64-bit ABIs with clone flags as the first argument.
 #if defined(__x86_64__) && !defined(__ILP32__)
 #define ARCH AUDIT_ARCH_X86_64
-#elif defined(__aarch64__) && !defined(__ILP32__)
+#elif defined(__aarch64__) && !defined(__ILP32__) && (__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__)
 #define ARCH AUDIT_ARCH_AARCH64
-#elif defined(__riscv) && __riscv_xlen == 64
+#elif defined(__riscv) && __riscv_xlen == 64 && (__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__)
 #define ARCH AUDIT_ARCH_RISCV64
 #elif defined(__powerpc64__) && (__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__)
 #define ARCH AUDIT_ARCH_PPC64LE

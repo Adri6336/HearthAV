@@ -247,7 +247,12 @@ static int launch(const char *uid) {
         if (prctl(PR_SET_PDEATHSIG, SIGKILL) || getppid() != owner ||
             dup2(fds[0], STDIN_FILENO) < 0 || syscall(SYS_close_range, 3u, ~0u, 0))
             _exit(126);
-        execl("/usr/bin/python3", "python3", "-IBS", "/usr/lib/hearthav-core/core.py", uid, NULL);
+        const char *ns = getenv("NOTIFY_SOCKET");
+        char nbuf[160];
+        char *envp[4] = {"PATH=/usr/bin:/bin", "LANG=C.UTF-8", NULL, NULL};
+        if (ns && snprintf(nbuf, sizeof(nbuf), "NOTIFY_SOCKET=%s", ns) < (int)sizeof(nbuf))
+            envp[2] = nbuf;
+        execle("/usr/bin/python3", "python3", "-IBS", "/usr/lib/hearthav-core/core.py", uid, NULL, envp);
         _exit(127);
     }
     close(fds[0]);

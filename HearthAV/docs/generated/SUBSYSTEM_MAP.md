@@ -268,7 +268,7 @@ flowchart LR
 
 | Module | LOC | Fan-In | Fan-Out | Flags | Tests | Summary |
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
-| [`script_guest.py`](../../src/unified_core/script_guest.py) | 196 | 0 | 2 | `FFI` | 2 | Voluntary Python input restriction for the managed desktop. Not a general sandbox. |
+| [`script_guest.py`](../../src/unified_core/script_guest.py) | 198 | 0 | 2 | `FFI` | 2 | Voluntary Python input restriction for the managed desktop. Not a general sandbox. |
 
 ## 9. Session Monitoring, Deception, Web & Containment (`monitoring_response`)
 

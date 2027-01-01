@@ -82,9 +82,9 @@ def restrict(script):
     """Only system Python modules and an optional single pinned file may be read."""
     abi = checked(_call_syscall(_SYSCALL_CREATE, CREATE, None, 0, 1))
     require(abi >= 3)
-    # Linux UAPI through TRUNCATE, IOCTL_DEV and RESOLVE_UNIX as supported.
-    fs = (1 << (15 + (abi >= 5) + (abi >= 9))) - 1
-    net = 15 if abi >= 10 else 3 if abi >= 4 else 0
+    # Linux UAPI through TRUNCATE, IOCTL_DEV and SCOPED as ratified (ABI <= 6).
+    fs = (1 << (15 + (abi >= 5))) - 1
+    net = 3 if abi >= 4 else 0
     rules = struct.pack("=QQQ", fs, net, 3 if abi >= 6 else 0)
     checked(LIBC.prctl(38, 1, 0, 0, 0))  # PR_SET_NO_NEW_PRIVS
     group = checked(_call_syscall(_SYSCALL_CREATE, CREATE, rules, len(rules), 0))
@@ -187,6 +187,8 @@ def main():
     if filename != "<string>":
         program.__file__ = filename
     sys.modules["__main__"] = program
+    for mod in ("scanner", "preservation", "mountpolicy", "guard", "ctypes"):
+        sys.modules.pop(mod, None)
     sys.argv = sys.orig_argv = args
     exec(compile(source, filename, "exec", dont_inherit=True), vars(program))
     return 0

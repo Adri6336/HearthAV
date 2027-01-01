@@ -109,11 +109,9 @@ static int restrict_files(int dir) {
     if (abi >= 2) fs_mask |= 1ULL << 13; // LANDLOCK_ACCESS_FS_REFER
     if (abi >= 3) fs_mask |= 1ULL << 14; // LANDLOCK_ACCESS_FS_TRUNCATE
     if (abi >= 5) fs_mask |= 1ULL << 15; // LANDLOCK_ACCESS_FS_IOCTL_DEV
-    if (abi >= 9) fs_mask |= 1ULL << 16;
     struct ll_ruleset_attr { uint64_t fs, net, scoped; } rules = {
         .fs = fs_mask, .net = abi >= 4 ? 3ULL : 0, .scoped = abi >= 6 ? 3ULL : 0
     };
-    if (abi >= 10) rules.net |= 3ULL << 2;
     size_t attr_size = abi >= 6 ? sizeof(rules) :
                        abi >= 4 ? offsetof(struct ll_ruleset_attr, scoped) :
                                   offsetof(struct ll_ruleset_attr, net);
@@ -176,7 +174,7 @@ int main(int argc, char **argv) {
     for (int i = 0; i < 3; i++)
         if (fcntl(i, F_GETFD) < 0) fail("expected three standard descriptors");
     struct rlimit zero = {0, 0};
-    if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) || setrlimit(RLIMIT_CORE, &zero) ||
+    if (prctl(PR_SET_DUMPABLE, 0, 0, 0, 0) || prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) || setrlimit(RLIMIT_CORE, &zero) ||
         syscall(SYS_close_range, 3u, ~0u, 0) || clearenv()) fail("cannot secure process");
     umask(0077);
     int dir = project(argv[1]);

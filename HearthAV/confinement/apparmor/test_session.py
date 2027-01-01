@@ -30,7 +30,7 @@ class Template(unittest.TestCase):
             policy = render(name).decode("ascii")
             self.assertIn(f"profile hearthav-session-{name} flags=(mediate_deleted) {{", policy)
             self.assertIn(f"peer=hearthav-session-{name},", policy)
-            self.assertIn("/** pix,", policy)
+            self.assertIn("/** Pix,", policy)
             self.assertEqual([s.strip() for s in policy.splitlines() if "deny " in s],
                              [f"deny /home/{name}/Downloads/** mx,"])
 

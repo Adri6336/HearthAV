@@ -103,7 +103,9 @@ static int check_python_name(PyObject *value, enum name_origin origin) {
     // CPython uses <string>, <stdin> and <frozen ...> for code without files.
     int pseudo = origin == CODE_OBJECT && n >= 2 && name[0] == '<' && name[n-1] == '>';
     // A bare shared-library name is resolved by the system loader, not by cwd.
-    int soname = origin == LIBRARY && !memchr(name, '/', n);
+    // Disable exemption when LD_LIBRARY_PATH is set and non-empty.
+    const char *ldp = getenv("LD_LIBRARY_PATH");
+    int soname = origin == LIBRARY && !memchr(name, '/', n) && (!ldp || !*ldp);
     int status = memchr(name, 0, n) ? -1 : (pseudo || soname ? 0 : check_name(name));
     Py_DECREF(bytes);
     return reject(status);

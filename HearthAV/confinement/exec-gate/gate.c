@@ -175,9 +175,9 @@ static void arm(void) {
 
 #if defined(__x86_64__) && !defined(__ILP32__)
 #define NATIVE_ABI AUDIT_ARCH_X86_64
-#elif defined(__aarch64__)
+#elif defined(__aarch64__) && (__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__)
 #define NATIVE_ABI AUDIT_ARCH_AARCH64
-#elif defined(__riscv) && __riscv_xlen == 64
+#elif defined(__riscv) && __riscv_xlen == 64 && (__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__)
 #define NATIVE_ABI AUDIT_ARCH_RISCV64
 #elif defined(__powerpc64__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
 #define NATIVE_ABI AUDIT_ARCH_PPC64LE
@@ -255,6 +255,7 @@ static int refuse(const char *reason) {
 }
 
 int main(int argc, char **argv) {
+    if (prctl(PR_SET_DUMPABLE, 0, 0, 0, 0)) return refuse("dumpable");
     if (argc != 2 || strcmp(argv[1], "--manager-root")) return refuse("expected manager root argument");
     uid_t uid = getuid();
     gid_t gid = getgid();

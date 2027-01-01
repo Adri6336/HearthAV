@@ -4228,7 +4228,7 @@
     "advisory_count": 214,
     "counts": {
       "c_files_gt_2500": 2,
-      "c_total_loc": 24277,
+      "c_total_loc": 24296,
       "largest_sh_loc": 719,
       "py_deep_nest_fns_ge_6": 169,
       "py_high_cog_fns_gt_50": 274,
@@ -4450,10 +4450,10 @@
           "total_loc": 2880
         },
         "privileged-kernel": {
-          "c_loc": 10230,
-          "py_loc": 9790,
+          "c_loc": 10233,
+          "py_loc": 9792,
           "rust_loc": 127358,
-          "total_loc": 147378
+          "total_loc": 147383
         },
         "service-sandboxed": {
           "c_loc": 4791,
@@ -4468,10 +4468,10 @@
           "total_loc": 118853
         }
       },
-      "privileged_kernel_c_loc": 10230,
-      "privileged_kernel_py_loc": 9790,
+      "privileged_kernel_c_loc": 10233,
+      "privileged_kernel_py_loc": 9792,
       "privileged_kernel_rust_loc": 127358,
-      "privileged_kernel_total_loc": 147378
+      "privileged_kernel_total_loc": 147383
     }
   },
   "audit_flows": {
@@ -16708,10 +16708,10 @@
         "preservation",
         "scanner"
       ],
-      "loc": 196,
+      "loc": 198,
       "long_functions": [],
       "max_cog_c": 7,
-      "max_nesting": 2,
+      "max_nesting": 1,
       "name": "script_guest",
       "path": "HearthAV/src/unified_core/script_guest.py",
       "public_classes": 0,
@@ -16725,7 +16725,7 @@
         "tests/setup/test_audit_distro_safety.py"
       ],
       "total_cc": 58,
-      "total_cog_c": 31,
+      "total_cog_c": 30,
       "uses_ctypes": true,
       "uses_subprocess": false
     },
