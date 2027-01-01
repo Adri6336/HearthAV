@@ -115,7 +115,7 @@ def load_or_create_thaw_key(
     uid = os.getuid()
     bpath = Path(f"/run/hearthd/uid-{uid}/{IMMUNE_KEY_NAME}") if broker_path is None else Path(broker_path)
     try:
-        bfd = os.open(bpath, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+        bfd = os.open(bpath, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK)
         try:
             bst = os.fstat(bfd)
             if (
@@ -135,7 +135,7 @@ def load_or_create_thaw_key(
 
     path = Path(state_dir) / IMMUNE_KEY_NAME
     try:
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK)
         try:
             st = os.fstat(fd)
             if (

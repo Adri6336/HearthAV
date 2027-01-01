@@ -139,12 +139,9 @@ def save(changes, log, *, reset=False, expected=None, approved_root=None, initia
                 if approved_root is not None and root != approved_root:
                     raise ValueError("Downloads folder changed. Review the folder before saving.")
                 updated = validate(current | changes)
-                # Whenever active immune healing is enabled (or lacks an initialized
-                # baseline), require verified baseline capture before committing settings.
-                if updated.get("immune_heal") and (
-                    not current.get("immune_heal")
-                    or not (STATE / "immune" / "baseline" / "baseline_manifest.json").is_file()
-                ):
+                # An unrelated settings change cannot enroll today's contents
+                # in place of a lost persistence baseline.
+                if updated.get("immune_heal") and not current.get("immune_heal"):
                     hooks = _feature_hook("immune_heal")
                     avail_fn = hooks.get("available")
                     init_fn = hooks.get("initialize_baseline")
@@ -210,8 +207,6 @@ def apply_setup(expected, changes, root):
     preview_fn = bash_hooks.get("preview_startup")
     if preview_fn is not None:
         preview_fn(scanner.HERE, saved["bash_inspector"])
-    if saved["immune_heal"] and not (STATE / "immune" / "baseline" / "baseline_manifest.json").is_file():
-        immune_hooks["initialize_baseline"](home=scanner.HOME, state_dir=STATE / "immune")
 
 
 def _apply_bash_inspector_cli(enabled):

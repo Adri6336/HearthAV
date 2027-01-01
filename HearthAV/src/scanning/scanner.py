@@ -1505,7 +1505,7 @@ def _probe(path, fd, st, head, content, gap, *, probe_cache=None):
         # review for a sample or substitute it for the signature pass.
         cached = None
         if probe_cache is not None and gap is None and st.st_size == len(content):
-            cached = probe_cache.get(path, stamp(st))
+            cached = probe_cache.get(path, stamp(st), data=content)
         if cached is None:
             limits = []
             reasons = _load_probe().inspect_fd(path, fd, st, head, content, gap=gap, limits=limits)

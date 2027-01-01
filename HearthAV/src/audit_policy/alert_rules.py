@@ -71,6 +71,7 @@ SIGNALS = {
     "HearthImmune baseline could not be verified; persistence healing will fail closed.": "immune.baseline_error",
     "HearthImmune initialization failed.": "immune.error",
     "HearthImmune active response failed.": "immune.response_error",
+    "HearthImmune could not confirm termination.": "immune.eviction_unconfirmed",
 }
 SIGNALS.update({earlier: inspection.SIGNALS[current]
                 for current, earlier in inspection.EARLIER_PROBE_LABELS.items()})

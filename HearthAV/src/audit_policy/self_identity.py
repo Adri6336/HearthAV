@@ -199,19 +199,11 @@ _LOCAL_ACTIVE_LEASES: dict[Path, int] = {}
 # resolved_state_dir -> monotonic timestamp when a verified active lease was last observed
 _LAST_VERIFIED_LEASE_END: dict[Path, float] = {}
 
-_DECOY_CACHE_LOCK = threading.Lock()
-_DECOY_CACHE_TTL = 2.0
-# stamp_key -> (monotonic_expiry, frozenset/dict copy)
-_DECOY_RECORDS_CACHE: tuple[tuple, float, dict[tuple[int, int], int | None]] | None = None
-
 
 def _clear_caches() -> None:
     """Clear bounded in-memory verification caches (used in deterministic tests)."""
-    global _DECOY_RECORDS_CACHE
     with _PROC_CACHE_LOCK:
         _PROC_VERIFY_CACHE.clear()
-    with _DECOY_CACHE_LOCK:
-        _DECOY_RECORDS_CACHE = None
     _system_root_uids.cache_clear()
 
 
@@ -1089,27 +1081,6 @@ def _query_decoy_predicate_sock(
     return None
 
 
-def _decoy_state_stamp(dirs: tuple[Path, ...]) -> tuple:
-    """Build a fast lstat stamp tuple covering decoy index/manifest/predicate files."""
-    parts = []
-    for sdir in dirs:
-        for fname in (
-            _DECOY_PREDICATE_SOCK,
-            "decoy-inodes.key",
-            "decoy-inodes.json",
-            "monitor.lock",
-            "deception.key",
-            "deception.json",
-        ):
-            p = sdir / fname
-            try:
-                st = p.lstat()
-                parts.append((str(p), st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns, st.st_mode))
-            except OSError:
-                parts.append((str(p), None))
-    return tuple(parts)
-
-
 def _load_manifest_records(sdir: Path, records: dict[tuple[int, int], int | None]) -> None:
     key_path = sdir / "deception.key"
     manifest_path = sdir / "deception.json"
@@ -1207,17 +1178,9 @@ def managed_decoy_records(state_dirs: tuple[Path, ...] | None = None) -> dict[tu
     Preserves backward compatibility with legacy v1 index fixtures and offline v2 verification.
     Fail-closed on any invalid HMAC, bad permissions, or symlink.
     """
-    global _DECOY_RECORDS_CACHE
+    # Each traversal gets a fresh view. Metadata can repeat across rewrites
+    # and never tells us whether the monitor now owns an existing lock.
     dirs = state_dirs if state_dirs is not None else state_directories()
-    stamp_key = _decoy_state_stamp(dirs)
-    now = _monotonic()
-    with _DECOY_CACHE_LOCK:
-        cached = _DECOY_RECORDS_CACHE
-        if cached is not None and cached[0] == stamp_key and cached[1] > now:
-            stored = cached[2]
-            pdirs = getattr(stored, "predicate_dirs", ())
-            return _DecoyRecordView(dict(stored), pdirs) if pdirs else dict(stored)
-
     records: dict[tuple[int, int], int | None] = {}
     predicate_dirs: list[Path] = []
     for sdir in dirs:
@@ -1226,16 +1189,7 @@ def managed_decoy_records(state_dirs: tuple[Path, ...] | None = None) -> dict[tu
             continue
         _load_sdir_decoy_records(sdir, records)
 
-    result: dict[tuple[int, int], int | None] = (
-        _DecoyRecordView(records, tuple(predicate_dirs)) if predicate_dirs else records
-    )
-    with _DECOY_CACHE_LOCK:
-        _DECOY_RECORDS_CACHE = (
-            stamp_key,
-            now + _DECOY_CACHE_TTL,
-            _DecoyRecordView(dict(records), tuple(predicate_dirs)) if predicate_dirs else dict(records),
-        )
-    return result
+    return _DecoyRecordView(records, tuple(predicate_dirs)) if predicate_dirs else records
 
 
 def is_managed_decoy_stat(

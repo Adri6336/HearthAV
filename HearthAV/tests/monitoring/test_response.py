@@ -69,7 +69,7 @@ class CachedResponse(ResponseFixture):
         worker.settings = self.config
         worker.responder = self.log
         tag = scanner.stamp(self.path.stat())
-        cache.put(self.path, tag, (), ("partial",))
+        cache.put(self.path, tag, (), ("partial",), data=b"inert")
         with patch.object(r, "request", wraps=r.request) as request:
             worker.check(self.path, self.engine)
             request.assert_not_called()
@@ -77,7 +77,7 @@ class CachedResponse(ResponseFixture):
         self.assertEqual(worker.counts["unknown"], 1)
         self.assertEqual(self.path.read_bytes(), b"inert")
 
-        cache.put(self.path, tag, ())
+        cache.put(self.path, tag, (), data=b"inert")
         worker.check(self.path, self.engine)
         self.assertGreater(worker.request_id, 0)
         with patch.object(monitor.hearthprobe, "inspect_fd", side_effect=ValueError("partial")) as probe:

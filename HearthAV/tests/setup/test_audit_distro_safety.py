@@ -477,9 +477,15 @@ class TestAud016And041UmaskAndHonestCopy(unittest.TestCase):
             + "\n"
             + _paths.source_path("setup_plan.py").read_text(encoding="utf-8")
         )
-        for text in (desktop_src, setup_ui_src, setup_src):
-            self.assertIn("hearthav immune", text)
-            self.assertNotIn("not active in the", text)
+        for source in (desktop_src, setup_ui_src, setup_src):
+            # Require the complete warning in one displayed string. Python
+            # joins adjacent string literals across source lines.
+            warnings = [node.value for node in ast.walk(ast.parse(source))
+                        if isinstance(node, ast.Constant) and isinstance(node.value, str)
+                        and "hearthav immune status" in node.value]
+            self.assertTrue(any("Unsaved work can be lost" in text and "stop processes" in text
+                                and "restore selected documents" in text for text in warnings))
+            self.assertNotIn("not active in the", source)
         self.assertIn("behavioral containment", desktop_src)
         self.assertIn("behavioral containment", setup_ui_src)
         self.assertIn("reversible process containment", setup_src)

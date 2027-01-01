@@ -458,6 +458,7 @@ class LiquidImmuneSentinel:
         self._pid_integral = 0.0
         self._pid_prev_err = 0.0
         self._frozen = False
+        self._hold_receipt: str | None = None
         self._quarantined_adapt = 0
 
         self._lineages: OrderedDict[str, _LineageState] = OrderedDict()
@@ -659,15 +660,26 @@ class LiquidImmuneSentinel:
         with self._lock:
             self._sign_key = bytes(sign_key) if sign_key is not None else None
 
-    def freeze_calibration(self) -> None:
+    @property
+    def hold_receipt(self) -> str | None:
+        """Return the ledger receipt only when process containment caused the pause."""
+        with self._lock:
+            return self._hold_receipt
+
+    def freeze_calibration(self, *, hold_receipt: str | None = None) -> None:
         """Freeze online Conformal PID adaptation during an active incident (W2-7)."""
         with self._lock:
+            # A new hold must not convert an unexplained or offline pause
+            # into one that can expire automatically.
+            if not self._frozen or self._hold_receipt is not None:
+                self._hold_receipt = hold_receipt
             self._frozen = True
 
     def unfreeze_calibration(self) -> None:
         """Resume online Conformal PID adaptation after an incident is thawed."""
         with self._lock:
             self._frozen = False
+            self._hold_receipt = None
 
     def rollback_calibration(self) -> None:
         """Roll back Conformal PID & swarm state to the immutable clean anchor (W2-7)."""
@@ -676,6 +688,7 @@ class LiquidImmuneSentinel:
             self._pid_integral = 0.0
             self._pid_prev_err = 0.0
             self._frozen = False
+            self._hold_receipt = None
             self._swarm_enc_by_family.clear()
             self._swarm_untrusted_enc.clear()
             self._swarm_global_enc_fams.clear()
@@ -1042,6 +1055,8 @@ class LiquidImmuneSentinel:
                 "quarantined_adapt": self._quarantined_adapt,
                 "anchor_sha256": self._anchor_sha256,
             }
+            if self._hold_receipt is not None:
+                payload["hold_receipt"] = self._hold_receipt
             envelope = {
                 "version": CHECKPOINT_VERSION,
                 "state": payload,
@@ -1081,7 +1096,7 @@ class LiquidImmuneSentinel:
         if target_dir is None or key is None:
             raise ValueError("state_dir and sign_key are required to load immune ML state")
         path = target_dir / CHECKPOINT_NAME
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK)
         try:
             st = os.fstat(fd)
             if (
@@ -1111,8 +1126,12 @@ class LiquidImmuneSentinel:
             raise ValueError("Immune ML checkpoint authentication failed")
 
         s = obj["state"]
-        if frozenset(s.keys()) != _EXPECTED_STATE_KEYS:
+        if frozenset(s) - {"hold_receipt"} != _EXPECTED_STATE_KEYS:
             raise ValueError("Immune ML checkpoint schema mismatch")
+        receipt = s.get("hold_receipt")
+        if "hold_receipt" in s and (s["frozen"] is not True or type(receipt) is not str
+                                    or not re.fullmatch(r"[0-9a-f]{64}", receipt)):
+            raise ValueError("Invalid signed hold receipt")
         if type(s["anchor_sha256"]) is not str or not hmac.compare_digest(s["anchor_sha256"], self._anchor_sha256):
             raise ValueError("Immune ML checkpoint anchor mismatch")
 
@@ -1137,6 +1156,7 @@ class LiquidImmuneSentinel:
             self._pid_integral = pid_int
             self._pid_prev_err = pid_prev
             self._frozen = frozen_v
+            self._hold_receipt = receipt
             self._quarantined_adapt = quar_v
         return True
 

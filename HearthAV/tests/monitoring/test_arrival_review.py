@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Run the monitor loop in discrete steps. All external inputs are fixtures."""
 from contextlib import ExitStack, contextmanager, redirect_stdout
+import errno
 import io
 import os
 from pathlib import Path
@@ -40,6 +41,9 @@ class Watch:
         self.closed = False
 
     def add(self, path, ref):
+        for wd, watched in self.paths.items():
+            if watched == path:
+                return wd
         wd = len(self.paths) + 1
         self.paths[wd] = path
         return wd
@@ -185,6 +189,189 @@ class Arrivals(unittest.TestCase):
         self.assertEqual(self.returned, [(1, "schedule.txt", "draft")])
         self.assertEqual(len(self.rows("queue_drained")), 2)
         self.assertEqual(self.log.db.execute("SELECT level FROM events").fetchall(), [("error",)])
+
+    def test_watch_budget_gap_survives_retries_until_complete_walk(self):
+        service = self.session
+        service.power["sweep"] = 1
+        service.watch_profile = True
+        service.roots_watched = Mock(return_value=True)
+        service.browser.status = dict(state="observed", gaps=0)
+        service.unified.status = dict(file_policy=True, mode="lsm", partial=False, control=True,
+                                      pending=False, profile="strict")
+        for folder in ("a", "b"):
+            (self.root / folder).mkdir()
+            self.note(folder + "/meeting.txt")
+
+        def assert_gap():
+            self.assertEqual(events.load("status.json")["coverage_errors"], 1)
+            self.assertEqual(service.scanner_state(service.worker.info), "watch")
+            self.assertTrue(service.profile.paused)
+
+        def steps():
+            assert_gap()
+            self.assertEqual(service.tasks.load(), (2, 2))
+            self.drain_one()
+            self.drain_one()
+            # Reach the next pass after the initial cooldown has expired.
+            self.clock.now += 61
+            yield
+            assert_gap()
+            self.assertEqual(self.rows("queue_drained")[-1]["watch_errors"], 1)
+            budget.return_value = 10
+            service.power["batch"] = 1
+            yield
+            self.assertTrue(service.sweeps)
+            assert_gap()
+            yield
+            assert_gap()
+            yield
+            self.assertFalse(service.sweeps)
+            self.assertEqual(events.load("status.json")["coverage_errors"], 0)
+            self.assertEqual(service.scanner_state(service.worker.info), "ready")
+            self.assertEqual(self.rows("queue_drained")[-1]["watch_errors"], 0)
+            self.assertEqual(set(service.watches.paths.values()), {self.root, self.root / "a", self.root / "b"})
+
+        with patch.object(monitor, "_inotify_watch_budget", return_value=1) as budget, \
+                patch.object(self.log, "emit", wraps=self.log.emit) as emit:
+            self.run_steps(steps)
+            emit.assert_called_once()
+            self.assertEqual(budget.call_count, 3)
+        self.assertEqual(len(self.returned), 2)
+
+    def test_enospc_backoff_preserves_gap_without_repeating_alerts(self):
+        service = self.session
+        service.power["sweep"] = 1
+        folder = self.root / "reports"
+        folder.mkdir()
+        add = service.watches.add
+        attempts = []
+
+        def watch(path, ref):
+            if path == folder:
+                attempts.append(self.clock.now)
+                if len(attempts) < 3:
+                    raise OSError(errno.ENOSPC, "Watch limit")
+            return add(path, ref)
+
+        def steps():
+            # Attempts at 10 and 16 fail. Both backoffs span a full retry pass.
+            for _ in range(6):
+                self.assertFalse(service.watch_checked)
+                self.assertEqual(events.load("status.json")["coverage_errors"], 1)
+                yield
+            self.assertEqual(attempts, [10, 16, 28])
+            self.assertTrue(service.watch_checked)
+            self.assertEqual(service.coverage_errors, 0)
+            self.assertEqual(service._enospc_backoff, 0)
+            self.assertIn(folder, service.watches.paths.values())
+
+        with patch.object(service.watches, "add", watch), patch.object(self.log, "emit", wraps=self.log.emit) as emit:
+            self.run_steps(steps)
+            emit.assert_called_once()
+
+    def test_watch_permission_errors_keep_scans_eligible(self):
+        service = self.session
+        service.power["sweep"] = 1
+        (self.root / "drafts").mkdir()
+        paths = {self.note("drafts/notes.txt"), self.note("final.txt")}
+        add = service.watches.add
+        service.watches.add = Mock(side_effect=PermissionError(errno.EACCES, "Cannot watch folder"))
+
+        def steps():
+            self.assertFalse(service.watch_checked)
+            self.assertEqual(service.coverage_errors, 2)
+            self.assertEqual(service.tasks.load(), (2, 2))
+            self.assertEqual({self.drain_one(), self.drain_one()}, paths)
+            service.watches.add = add
+            yield
+            self.assertTrue(service.watch_checked)
+            self.assertEqual(service.coverage_errors, 0)
+            self.assertEqual(service.tasks.load(), (0, 0))
+
+        self.run_steps(steps)
+
+    def test_queue_loss_discards_replacement_history_before_next_watch(self):
+        service = self.session
+        original = service.watches
+        changes = []
+        for index in range(5):
+            path = self.home / "Documents" / str(index % 2) / f"notes{index}.txt"
+            changes.append((path, monitor.bh.MOVED_FROM))
+            changes.append((path.with_name(path.name + f".tag{chr(97 + index)}"), monitor.bh.MOVED_TO))
+        original.inbox.extend(changes)
+
+        def reviews():
+            return self.log.db.execute("SELECT reason FROM events WHERE level='review'").fetchall()
+
+        def steps():
+            self.assertFalse(reviews())
+            # A full queue rebuilds watches immediately, before reading another batch.
+            service.tasks.dropped = 1
+            yield
+            self.assertTrue(original.closed)
+            self.assertEqual(service.event_losses, 1)
+            self.assertFalse(reviews())
+            service.watches.inbox.extend(changes)
+            yield
+            self.assertFalse(reviews())
+            yield
+            self.assertEqual(reviews(), [(monitor.inspection.DOCUMENT_REPLACEMENTS,)])
+
+        self.run_steps(steps)
+
+    def test_rejected_startup_checks_retry_as_live_slots_open(self):
+        # Login entries are outside the ordinary Downloads reconciliation walk.
+        queue = self.session.tasks
+        folder = self.home / "login"
+        folder.mkdir()
+        small, large = folder / "entry", folder / "catalog"
+        small.write_text("Meeting notes")
+        with large.open("wb") as stream:
+            stream.truncate(4 * 1024**2 + 1)
+        (folder / "shortcut").symlink_to(small)
+        emit = Mock()
+        startup = monitor.bh.Startup(emit, queue.submit, [folder])
+        for index in range(25000):
+            queue.submit(index, True)
+        with patch.object(monitor.bh, "digest", wraps=monitor.bh.digest) as digest:
+            startup.check()
+            self.assertEqual(queue.take_drops(), 2)
+            self.assertEqual(queue.next(), 0)
+            startup.check()
+            self.assertEqual(queue.take_drops(), 1)
+            self.assertEqual(queue.next(), 1)
+            startup.check()
+            self.assertEqual(queue.take_drops(), 0)
+            for index in range(2, 25000):
+                self.assertEqual(queue.next(), index)
+            queue.release_main()
+            self.assertEqual(queue.load(), (0, 2))
+            self.assertEqual({self.drain_one(), self.drain_one()}, {small, large})
+            startup.check()
+            self.assertEqual(queue.load(), (0, 0))
+            digest.assert_called_once()
+        self.assertEqual(emit.call_count, 3)
+
+    def test_startup_retry_rechecks_edits_removals_and_links(self):
+        folder = self.home / "login"
+        folder.mkdir()
+        changed, removed, linked, same = (folder / name for name in ("changed", "removed", "linked", "same"))
+        for path in (changed, removed, linked, same):
+            path.write_text("draft")
+        submit = Mock(return_value=False)
+        startup = monitor.bh.Startup(Mock(), submit, [folder])
+        startup.check()
+        changed.write_text("updated notes")
+        removed.unlink()
+        linked.unlink()
+        linked.symlink_to(changed)
+        submit.reset_mock()
+        submit.return_value = None  # Existing callbacks may have no return value.
+        startup.check()
+        startup.check()
+        self.assertCountEqual([call.args for call in submit.call_args_list], [(changed, True), (same, True)])
+        self.assertNotIn(str(removed), startup.previous)
+        self.assertEqual(startup.previous[str(linked)], ["link", str(changed)])
 
     def test_more_edits_during_a_check_preserve_final_revision(self):
         service = self.session

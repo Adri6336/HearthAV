@@ -1,4 +1,4 @@
-"""HearthImmune Post-Heal Cross-View Verifier & L3/L4 M5 Escalator (0.0% FCR)."""
+"""HearthImmune post-repair verification and offline recovery findings."""
 from __future__ import annotations
 
 import hashlib
@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Sequence
 
 try:
+    from .hearth_immune_inventory import HOST_MOUNTINFO, InventoryIncomplete, mount_records
     from .hi_bindings import (
         HICore,
         HIError,
@@ -20,6 +21,7 @@ try:
     )
     from .hearth_immune_reflex import _read_proc_stat_fields
 except ImportError:
+    from hearth_immune_inventory import HOST_MOUNTINFO, InventoryIncomplete, mount_records
     from hi_bindings import (
         HICore,
         HIError,
@@ -142,7 +144,7 @@ def _is_critical_core_binary(bin_path: str) -> bool:
 
 
 class PostHealVerifier:
-    """Runs 6 independent verification checks and enforces 0.0% False Clean Rate."""
+    """Run six checks and surface incomplete evidence for manual review."""
 
     def __init__(
         self,
@@ -232,66 +234,82 @@ class PostHealVerifier:
             return None
 
     def _scan_direct_bind_mounts(self) -> list[str]:
-        """Audit self.mountinfo_path directly for bind-mount cloaks over persistence vectors."""
-        if not self.mountinfo_path.exists():
+        """Check a distinct mount table without altering the healer's live state."""
+        if self.persist_healer is not None:
+            return self.persist_healer._scan_bind_mounts(mountinfo_path=self.mountinfo_path)
+
+        custom = self.mountinfo_path != HOST_MOUNTINFO
+        if not custom and self.proc_root != Path("/proc"):
             return []
 
-        if self.persist_healer is not None:
-            if self.mountinfo_path == self.persist_healer.mountinfo_path:
-                return self.persist_healer._scan_bind_mounts()
-            # Verifier has a distinct mountinfo_path from persist_healer: check it too
-            orig_mi = self.persist_healer.mountinfo_path
-            try:
-                self.persist_healer.mountinfo_path = self.mountinfo_path
-                return self.persist_healer._scan_bind_mounts()
-            finally:
-                self.persist_healer.mountinfo_path = orig_mi
-
-        flagged: list[str] = []
-        is_custom_mi = self.mountinfo_path != Path("/proc/self/mountinfo")
-        # When running in a sandboxed verifier (proc_root != /proc) without a
-        # persist_healer or injected mountinfo_path, do not scan unrelated host mounts.
-        if not is_custom_mi and self.proc_root != Path("/proc"):
-            return flagged
-
-        try:
-            lines = self.mountinfo_path.read_text(encoding="utf-8", errors="replace").splitlines()
-        except OSError:
-            return flagged
-
-        for line in lines:
-            stripped = line.strip()
-            if not stripped:
+        flagged: dict[str, None] = {}
+        for point, fs, root, source in mount_records(self.mountinfo_path):
+            if point == "/" or (not custom and point in self._baseline_host_mounts):
                 continue
-            left_part, sep, right_part = stripped.partition(" - ")
-            parts = left_part.split()
-            if len(parts) < 5:
-                continue
-            mount_root = parts[3].replace("\\040", " ")
-            mount_point = parts[4].replace("\\040", " ").rstrip("/") or "/"
-            if mount_point == "/":
-                continue
-            if not is_custom_mi and mount_point in self._baseline_host_mounts:
-                continue
-            fs_parts = right_part.split() if sep else []
-            fstype = fs_parts[0] if len(fs_parts) >= 1 else ""
-            mount_source = fs_parts[1] if len(fs_parts) >= 2 else ""
-
             matched = any(
-                mount_point.endswith(sfx) or (sfx + "/") in mount_point
-                for sfx in _CANONICAL_PERSIST_MOUNT_SUFFIXES
+                point.endswith(sfx) or (sfx + "/") in point for sfx in _CANONICAL_PERSIST_MOUNT_SUFFIXES
             )
-            if not matched and is_custom_mi and mount_point.endswith("/.config"):
-                if (
-                    fstype in ("tmpfs", "ramfs", "overlay")
-                    or mount_root.startswith(("/tmp", "/dev/shm", "/var/tmp"))
-                    or mount_source.startswith(("/tmp", "/dev/shm", "/var/tmp"))
-                ):
-                    matched = True
+            if not matched and custom and point.endswith("/.config"):
+                matched = (
+                    fs in ("tmpfs", "ramfs", "overlay")
+                    or root.startswith(("/tmp", "/dev/shm", "/var/tmp"))
+                    or source.startswith(("/tmp", "/dev/shm", "/var/tmp"))
+                )
+            if matched:
+                flagged[point] = None
+        return list(flagged)
 
-            if matched and mount_point not in flagged:
-                flagged.append(mount_point)
-        return flagged
+    def _check_persistence(self, findings: list[VerifyFinding], residuals: list[str]) -> None:
+        """Keep incomplete evidence distinct from positive findings and clean scans."""
+        healer = self.persist_healer
+        seen: set[str] = set()
+        direct = healer is None or self.mountinfo_path != healer.mountinfo_path
+        if healer is not None:
+            for diff in healer.scan_diffs(full_verify=True):
+                path, kind = diff["path"], diff["kind"]
+                if kind == "inventory_incomplete":
+                    findings.append(self._incomplete_finding(diff["error"]))
+                    direct = direct or not diff["error"].startswith("MOUNTINFO_")
+                elif kind in ("baseline_not_loaded", "baseline_poisoned"):
+                    findings.append(VerifyFinding(
+                        code=kind.upper(),
+                        severity=TrustLevel.L3 if kind == "baseline_poisoned" else TrustLevel.L2,
+                        detail=f"Persistence baseline unavailable ({kind}).",
+                        artifact=path,
+                    ))
+                elif kind == "bind_mount_cloak":
+                    seen.add(path)
+                else:
+                    residuals.append(path)
+                    findings.append(VerifyFinding(
+                        code="PERSISTENCE_RESIDUAL",
+                        severity=TrustLevel.L2 if healer.is_system_path(path) else TrustLevel.L1,
+                        detail=f"Persistence residual ({kind}) in {diff['vector']}: {path}",
+                        artifact=path,
+                    ))
+        if direct:
+            try:
+                seen.update(self._scan_direct_bind_mounts())
+            except InventoryIncomplete as exc:
+                finding = self._incomplete_finding(exc.code)
+                if finding not in findings:
+                    findings.append(finding)
+        for path in sorted(seen):
+            residuals.append(path)
+            findings.append(VerifyFinding(
+                code="BIND_MOUNT_CLOAK",
+                severity=TrustLevel.L3,
+                detail=f"Unexpected mount over a persistence location: {path}",
+                artifact=path,
+            ))
+
+    @staticmethod
+    def _incomplete_finding(reason: str) -> VerifyFinding:
+        return VerifyFinding(
+            code="PERSISTENCE_INCOMPLETE",
+            severity=TrustLevel.L2,
+            detail=f"Could not verify the complete persistence inventory ({reason}).",
+        )
 
     def capture_clean_attestation(self) -> dict[str, Any]:
         """Records reference /boot hashes, loaded LKM set, BPF set, and package hashes."""
@@ -302,15 +320,8 @@ class PostHealVerifier:
             self._baseline_lkms = set(proc_mods)
             if self.lkm_allowlist is None:
                 self.lkm_allowlist = set(proc_mods)
-        if self.mountinfo_path == Path("/proc/self/mountinfo") and self.mountinfo_path.exists():
-            try:
-                self._baseline_host_mounts = {
-                    line.split()[4].replace("\\040", " ").rstrip("/") or "/"
-                    for line in self.mountinfo_path.read_text(encoding="utf-8", errors="replace").splitlines()
-                    if len(line.split()) >= 5
-                }
-            except OSError:
-                pass
+        if self.mountinfo_path == HOST_MOUNTINFO:
+            self._baseline_host_mounts = {point for point, *_ in mount_records(self.mountinfo_path)}
         self._attestation_captured = True
         return {
             "boot_hashes": dict(self._boot_hashes),
@@ -318,6 +329,118 @@ class PostHealVerifier:
             "lkms": sorted(self._baseline_lkms),
             "trusted_manifest_count": len(self.trusted_manifest),
         }
+
+    def _check_live_fds(
+        self, findings: list[VerifyFinding], survivor_pids: Sequence[int], visible_pids: set[int],
+    ) -> None:
+        sweep_pids = set(survivor_pids)
+        if self.proc_root != Path("/proc"):
+            # In sandboxed proc_root, sweep all visible synthetic PIDs
+            sweep_pids.update(visible_pids)
+
+        for pid in sorted(sweep_pids):
+            pdir = self.proc_root / str(pid)
+            exe_link = pdir / "exe"
+            try:
+                exe_tgt = os.readlink(exe_link)
+                if (
+                    exe_tgt.startswith("/memfd:")
+                    or exe_tgt.startswith("memfd:")
+                    or exe_tgt.endswith(" (deleted)")
+                ):
+                    findings.append(
+                        VerifyFinding(
+                            code="FILELESS_RESIDUAL",
+                            severity=TrustLevel.L1,
+                            detail=f"Live fileless executable on PID {pid}: {exe_tgt}",
+                            artifact=exe_tgt,
+                        )
+                    )
+            except OSError:
+                pass
+
+            fd_dir = pdir / "fd"
+            try:
+                for ent in os.scandir(fd_dir):
+                    try:
+                        ltgt = os.readlink(ent.path)
+                    except OSError:
+                        continue
+                    if "anon_inode:[io_uring]" in ltgt:
+                        findings.append(
+                            VerifyFinding(
+                                code="IO_URING_RESIDUAL",
+                                severity=TrustLevel.L1,
+                                detail=f"Live io_uring descriptor on PID {pid} fd {ent.name}",
+                                artifact=f"{pid}:{ent.name}",
+                            )
+                        )
+            except OSError:
+                pass
+
+    def _check_packages(
+        self, findings: list[VerifyFinding], pkg_integrity_results: dict[str, str] | None,
+        verifier_db_ok: bool,
+    ) -> None:
+        if not verifier_db_ok:
+            findings.append(
+                VerifyFinding(
+                    code="VERIFIER_DB_TAMPER",
+                    severity=TrustLevel.L3,
+                    detail="Package verifier database failed cryptographic integrity attestation",
+                    artifact="verifier_db",
+                )
+            )
+
+        if pkg_integrity_results:
+            for bin_path, status_or_hash in sorted(pkg_integrity_results.items()):
+                norm_val = str(status_or_hash).strip().lower()
+                exp_hash = self.trusted_manifest.get(bin_path)
+                if exp_hash is not None:
+                    is_clean = (norm_val == exp_hash.lower()) or (
+                        norm_val in _CLEAN_PKG_STATUSES
+                    )
+                else:
+                    is_clean = norm_val in _CLEAN_PKG_STATUSES
+                if not is_clean:
+                    sev = (
+                        TrustLevel.L3
+                        if (not verifier_db_ok or _is_critical_core_binary(bin_path))
+                        else TrustLevel.L2
+                    )
+                    findings.append(
+                        VerifyFinding(
+                            code="PKG_BINARY_TAMPER",
+                            severity=sev,
+                            detail=f"System package binary integrity failure: {bin_path} ({status_or_hash})",
+                            artifact=bin_path,
+                        )
+                    )
+
+        # Also directly verify files listed in trusted_manifest on disk
+        for mpath, expected_sha in sorted(self.trusted_manifest.items()):
+            mp = Path(mpath)
+            sev = TrustLevel.L3 if _is_critical_core_binary(mpath) else TrustLevel.L2
+            if not mp.exists():
+                findings.append(
+                    VerifyFinding(
+                        code="PKG_BINARY_TAMPER",
+                        severity=sev,
+                        detail=f"Trusted manifest file missing: {mpath}",
+                        artifact=mpath,
+                    )
+                )
+                continue
+            got_sha = self._hash_file_safe(mp)
+            if got_sha is None or got_sha.lower() != expected_sha.lower():
+                findings.append(
+                    VerifyFinding(
+                        code="PKG_BINARY_TAMPER",
+                        severity=sev,
+                        detail=f"Trusted manifest digest mismatch: {mpath}",
+                        artifact=mpath,
+                    )
+                )
 
     def verify(
         self,
@@ -331,8 +454,7 @@ class PostHealVerifier:
         pkg_integrity_results: dict[str, str] | None = None,
         verifier_db_ok: bool = True,
     ) -> VerificationReport:
-        """Runs all 6 independent verification checks. NEVER emits VERIFIED_CLEAN on any
-        survivor, residual persistence diff, or L3/L4 anomaly."""
+        """Report observed residuals and any required offline recovery."""
         t0 = time.perf_counter()
         findings: list[VerifyFinding] = []
         survivor_pids: list[int] = []
@@ -446,140 +568,8 @@ class PostHealVerifier:
                 except OSError:
                     pass
 
-        # ------------------------------------------------------------------
-        # Check 3: Fileless (memfd/deleted) & Stealth io_uring FD Sweep
-        # ------------------------------------------------------------------
-        sweep_pids = set(survivor_pids)
-        if self.proc_root != Path("/proc"):
-            # In sandboxed proc_root, sweep all visible synthetic PIDs
-            sweep_pids.update(visible_pids)
-
-        for pid in sorted(sweep_pids):
-            pdir = self.proc_root / str(pid)
-            exe_link = pdir / "exe"
-            try:
-                exe_tgt = os.readlink(exe_link)
-                if (
-                    exe_tgt.startswith("/memfd:")
-                    or exe_tgt.startswith("memfd:")
-                    or exe_tgt.endswith(" (deleted)")
-                ):
-                    findings.append(
-                        VerifyFinding(
-                            code="FILELESS_RESIDUAL",
-                            severity=TrustLevel.L1,
-                            detail=f"Live fileless executable on PID {pid}: {exe_tgt}",
-                            artifact=exe_tgt,
-                        )
-                    )
-            except OSError:
-                pass
-
-            fd_dir = pdir / "fd"
-            try:
-                for ent in os.scandir(fd_dir):
-                    try:
-                        ltgt = os.readlink(ent.path)
-                    except OSError:
-                        continue
-                    if "anon_inode:[io_uring]" in ltgt:
-                        findings.append(
-                            VerifyFinding(
-                                code="IO_URING_RESIDUAL",
-                                severity=TrustLevel.L1,
-                                detail=f"Live io_uring descriptor on PID {pid} fd {ent.name}",
-                                artifact=f"{pid}:{ent.name}",
-                            )
-                        )
-            except OSError:
-                pass
-
-        # ------------------------------------------------------------------
-        # Check 4: 16-Vector Persistence Zero-Diff & Baseline Integrity Check
-        # ------------------------------------------------------------------
-        flagged_mounts_seen: set[str] = set()
-        if self.persist_healer is not None:
-            if not self.persist_healer.baseline_loaded:
-                poisoned = self.persist_healer._expected_raw_digest == "tampered" or (
-                    self.persist_healer._manifest_path.exists()
-                    and not self.persist_healer.verify_baseline_integrity()
-                )
-                findings.append(
-                    VerifyFinding(
-                        code="BASELINE_POISONED" if poisoned else "BASELINE_NOT_LOADED",
-                        severity=TrustLevel.L3 if poisoned else TrustLevel.L2,
-                        detail=(
-                            "Persistence baseline manifest integrity verification failed (tampered/poisoned)"
-                            if poisoned
-                            else "Persistence baseline has not been loaded or initialized"
-                        ),
-                        artifact=str(self.persist_healer._manifest_path),
-                    )
-                )
-            else:
-                if not self.persist_healer.verify_baseline_integrity():
-                    findings.append(
-                        VerifyFinding(
-                            code="BASELINE_POISONED",
-                            severity=TrustLevel.L3,
-                            detail="Persistence baseline manifest integrity verification failed (tampered/poisoned)",
-                            artifact=str(self.persist_healer._manifest_path),
-                        )
-                    )
-                diffs = self.persist_healer.scan_diffs()
-                for d in diffs:
-                    dpath = str(d.get("path", ""))
-                    kind = str(d.get("kind", ""))
-                    if kind == "bind_mount_cloak":
-                        flagged_mounts_seen.add(dpath)
-                        persistence_residuals.append(dpath)
-                        findings.append(
-                            VerifyFinding(
-                                code="BIND_MOUNT_CLOAK",
-                                severity=TrustLevel.L3,
-                                detail=f"Unexpected bind-mount cloaking persistence surface: {dpath}",
-                                artifact=dpath,
-                            )
-                        )
-                    elif kind in ("baseline_not_loaded", "baseline_poisoned"):
-                        findings.append(
-                            VerifyFinding(
-                                code=kind.upper(),
-                                severity=TrustLevel.L3 if kind == "baseline_poisoned" else TrustLevel.L2,
-                                detail=f"Persistence baseline unavailable ({kind}): {dpath}",
-                                artifact=dpath,
-                            )
-                        )
-                    else:
-                        persistence_residuals.append(dpath)
-                        sev = (
-                            TrustLevel.L2
-                            if dpath.startswith(str(self.persist_healer.sys_root))
-                            else TrustLevel.L1
-                        )
-                        findings.append(
-                            VerifyFinding(
-                                code="PERSISTENCE_RESIDUAL",
-                                severity=sev,
-                                detail=f"Persistence residual ({kind}) in {d.get('vector')}: {dpath}",
-                                artifact=dpath,
-                            )
-                        )
-
-        # Direct mountinfo bind-mount cloak audit (covers injected mountinfo_path
-        # even if persist_healer is None or points at a different mountinfo)
-        for cloak_mp in self._scan_direct_bind_mounts():
-            if cloak_mp not in flagged_mounts_seen:
-                flagged_mounts_seen.add(cloak_mp)
-                persistence_residuals.append(cloak_mp)
-                findings.append(
-                    VerifyFinding(
-                        code="BIND_MOUNT_CLOAK",
-                        severity=TrustLevel.L3,
-                        detail=f"Suspicious bind-mount cloaking persistence path: {cloak_mp}",
-                        artifact=cloak_mp,
-                    )
-                )
+        self._check_live_fds(findings, survivor_pids, visible_pids)
+        self._check_persistence(findings, persistence_residuals)
 
         # ------------------------------------------------------------------
         # Check 5: Kernel / eBPF / LKM / Boot L3 & L4 Trust-Boundary Audit
@@ -669,72 +659,8 @@ class PostHealVerifier:
                         )
                     )
 
-        # ------------------------------------------------------------------
-        # Check 6: Package & Verifier DB Integrity Check (L2 / L3)
-        # ------------------------------------------------------------------
-        if not verifier_db_ok:
-            findings.append(
-                VerifyFinding(
-                    code="VERIFIER_DB_TAMPER",
-                    severity=TrustLevel.L3,
-                    detail="Package verifier database failed cryptographic integrity attestation",
-                    artifact="verifier_db",
-                )
-            )
+        self._check_packages(findings, pkg_integrity_results, verifier_db_ok)
 
-        if pkg_integrity_results:
-            for bin_path, status_or_hash in sorted(pkg_integrity_results.items()):
-                norm_val = str(status_or_hash).strip().lower()
-                exp_hash = self.trusted_manifest.get(bin_path)
-                if exp_hash is not None:
-                    is_clean = (norm_val == exp_hash.lower()) or (
-                        norm_val in _CLEAN_PKG_STATUSES
-                    )
-                else:
-                    is_clean = norm_val in _CLEAN_PKG_STATUSES
-                if not is_clean:
-                    sev = (
-                        TrustLevel.L3
-                        if (not verifier_db_ok or _is_critical_core_binary(bin_path))
-                        else TrustLevel.L2
-                    )
-                    findings.append(
-                        VerifyFinding(
-                            code="PKG_BINARY_TAMPER",
-                            severity=sev,
-                            detail=f"System package binary integrity failure: {bin_path} ({status_or_hash})",
-                            artifact=bin_path,
-                        )
-                    )
-
-        # Also directly verify files listed in trusted_manifest on disk
-        for mpath, expected_sha in sorted(self.trusted_manifest.items()):
-            mp = Path(mpath)
-            sev = TrustLevel.L3 if _is_critical_core_binary(mpath) else TrustLevel.L2
-            if not mp.exists():
-                findings.append(
-                    VerifyFinding(
-                        code="PKG_BINARY_TAMPER",
-                        severity=sev,
-                        detail=f"Trusted manifest file missing: {mpath}",
-                        artifact=mpath,
-                    )
-                )
-                continue
-            got_sha = self._hash_file_safe(mp)
-            if got_sha is None or got_sha.lower() != expected_sha.lower():
-                findings.append(
-                    VerifyFinding(
-                        code="PKG_BINARY_TAMPER",
-                        severity=sev,
-                        detail=f"Trusted manifest digest mismatch: {mpath}",
-                        artifact=mpath,
-                    )
-                )
-
-        # ------------------------------------------------------------------
-        # Strict Verdict Rule (0.0% False Clean Rate!)
-        # ------------------------------------------------------------------
         effective_trust = TrustLevel.L0
         for f in findings:
             if f.severity > effective_trust:

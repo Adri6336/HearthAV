@@ -218,6 +218,7 @@ class HealStatus(str, Enum):
     FROZEN_M2 = "frozen_m2"
     THAWED_BENIGN = "thawed_benign"
     CIRCUIT_BREAKER_HELD_M2 = "circuit_breaker_held_m2"
+    EVICTION_UNCONFIRMED = "eviction_unconfirmed"
     HEALED_VERIFIED = "healed_verified"
     ESCALATED_M5 = "escalated_m5"
 
@@ -255,6 +256,9 @@ class ThreatSignal:
     associated_lineages: tuple[str, ...] = ()
     canary_tripped: bool = False
     binary_sha256: str | None = None
+    # Local live samples name one process lifetime. Library clients may
+    # supply seed groups, whose start times the engine snapshots on entry.
+    expected_start_ticks: int | None = None
 
 
 @dataclass(frozen=True)
@@ -302,6 +306,10 @@ class AuditLedgerProtocol(Protocol):
     def add(self, action: str, actor: str, **fields: Any) -> str: ...
 
     def record_proof(self, proof: RestoreProof, actor: str = "immune") -> None: ...
+
+    def mark_applied(self, proof: RestoreProof) -> None: ...
+
+    def claim_undo(self, proof: RestoreProof) -> None: ...
 
 
 @dataclass(frozen=True)

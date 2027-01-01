@@ -478,8 +478,14 @@ RULE_GUIDANCE = {
     ),
     "immune.healed": (
         "HearthImmune recovery",
-        "HearthImmune contained and healed a verified threat. Check Activity or run 'hearthav immune status' "
-        "to review the action (use 'hearthav immune undo' to reverse if needed).",
+        "HearthImmune completed containment and recovery checks. Run 'hearthav immune status' to find "
+        "pending file undos. Back up the files first. 'hearthav immune undo ID' can remove recovered "
+        "documents and restore unsafe contents across the incident.",
+    ),
+    "immune.eviction_unconfirmed": (
+        "Process termination unconfirmed",
+        "The app may have exited or may still be paused. No repair ran. Check 'hearthav immune status' "
+        "for remaining holds. Keep affected files closed and check them from a trusted session.",
     ),
     "immune.rollback": (
         "HearthImmune rollback",
@@ -493,13 +499,13 @@ RULE_GUIDANCE = {
     ),
     "immune.ml_throttled": (
         "Process throttled (M1)",
-        "HearthImmune's continuous-time liquid sentinel slowed a suspicious process (M1) without terminating it. "
-        "Review Activity and run 'hearthav immune status' (or 'hearthav immune thaw <incident_id>' if benign).",
+        "HearthImmune slowed this process. Check Activity and run 'hearthav immune status' to find its "
+        "incident ID. If you trust the app and its activity, use 'hearthav immune thaw ID'.",
     ),
     "immune.ml_frozen": (
         "Process paused in stasis (M2)",
-        "HearthImmune paused a high-risk process in reversible stasis (M2) and froze baseline calibration. "
-        "Review Activity before running 'hearthav immune thaw <incident_id>' or an Offline scan.",
+        "The app can remain paused until you release it. Review Activity and run 'hearthav immune status' "
+        "to find its incident ID. Only use 'hearthav immune thaw ID' if you trust the app and its activity.",
     ),
     "immune.readonly_home": (
         "Immune containment only",
@@ -508,8 +514,8 @@ RULE_GUIDANCE = {
     ),
     "immune.baseline_error": (
         "Immune baseline unreadable",
-        "HearthImmune could not verify its signed persistence baseline and failed closed. Inspect recent "
-        "startup changes and recapture a trusted baseline with 'hearthav immune baseline'.",
+        "HearthImmune could not verify the stored startup settings. Check recent changes from a trusted "
+        "session. Stop monitoring before using 'hearthav immune baseline' to accept the current settings.",
     ),
     "immune.error": (
         "HearthImmune initialization error",
@@ -903,6 +909,7 @@ def triage(records, valid, limit):
             "deception.major", "deception.canary_mutation", "deception.active_trap",
             "deception.credential_read", "deception.cold_sweep", "deception.meta_recon",
             "immune.escalated_m5", "immune.persist_drift", "immune.ml_frozen", "immune.baseline_error",
+            "immune.eviction_unconfirmed",
             "fusion.major", "fw.tamper", "agent.denied", "fw.feed",
             "sensor.credential_egress", "sensor.credential_local_dns", "sensor.document_burst",
             "process.remote_credentials", "process.credential_then_tcp", "script.recursive_encryption",

@@ -15,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import _paths  # noqa: F401
 import inspection
 import monitor
+import monitor_cache
 import scanner
 
 
@@ -313,7 +314,7 @@ assert hearthprobe.inspect_fd is original
                        check=True, timeout=15)
 
     def test_nested_independent_scan_ignores_monitor_cache(self):
-        self.cache.put(self.path, self.stamp, [inspection.PROBE_UNKNOWN], ["capped"])
+        self.cache.put(self.path, self.stamp, [inspection.PROBE_UNKNOWN], ["capped"], data=self.data)
         emit = Mock()
         worker = monitor.Scans(None, emit, probe_cache=self.cache)
         inner = Mock()
@@ -349,16 +350,27 @@ assert hearthprobe.inspect_fd is original
                           return_value={"limits": [], "detected": False}) as parse:
             quick.inspect(self.path)
             parse.assert_called_once()
-        self.assertIsNone(self.cache.get(self.path, scanner.stamp(self.path.stat())))
+        self.assertIsNone(self.cache.get(self.path, scanner.stamp(self.path.stat()), data=b"PK\x03\x04"))
+
+    def test_identical_metadata_different_content_repeats_the_parser(self):
+        previous = b"x" * len(self.data)
+        self.cache.put(self.path, self.stamp, (), data=previous)
+        with patch.object(monitor.hearthprobe, "inspect_fd", return_value=[inspection.PROBE_UNKNOWN]) as parse:
+            hits, digest, tag = scanner.inspect_file(self.path, self.engine, probe_cache=self.cache)
+        parse.assert_called_once()
+        self.engine.scan.assert_called_once()
+        self.assertIn(("review", inspection.PROBE_UNKNOWN), hits)
+        self.assertEqual(digest, hashlib.sha256(self.data).hexdigest())
+        self.assertEqual(tag, self.stamp)
 
     def test_expired_or_sampled_inputs_still_run_the_parser(self):
         cases = ((6, self.data, None), (1, self.data, inspection.SCRIPT_GAP), (1, self.data[:3], None))
         for age, content, gap in cases:
-            with self.subTest(age=age, size=len(content), gap=gap), patch.object(monitor, "time") as clock, \
+            with self.subTest(age=age, size=len(content), gap=gap), patch.object(monitor_cache, "time") as clock, \
                     patch.object(scanner, "_samples", return_value=(self.data, content, gap)), \
                     patch.object(monitor.hearthprobe, "inspect_fd", return_value=[]) as probe:
                 clock.monotonic.side_effect = [0, age]
-                self.cache.put(self.path, self.stamp, [inspection.PROBE_UNKNOWN])
+                self.cache.put(self.path, self.stamp, [inspection.PROBE_UNKNOWN], data=self.data)
                 hits, _, _ = scanner.inspect_file(self.path, self.engine, probe_cache=self.cache)
                 self.assertEqual(hits, [("limit", gap)] if gap else [])
                 probe.assert_called_once()
@@ -467,13 +479,40 @@ class CachedInspection(unittest.TestCase):
                     findings = {"partial": [("limit", "limit")], "error": [("error", "error")]}
                     return findings.get(case, []), "", None if case == "untagged" else identity
 
-                with patch.object(monitor, "inspect_file", side_effect=inspect):
+                # A mature timestamp is eligible for a sweep cache hit. Same-tick
+                # writes exercise the separate guard below.
+                age = 0.0 if case == "different" else 2.0
+                with patch.object(monitor.time, "time", return_value=identity[4] / 1e9 + age), \
+                        patch.object(monitor, "inspect_file", side_effect=inspect):
                     worker.check(path, Mock())
                 if case in ("stable", "large"):
                     self.assertEqual(tasks.load(), (0, 1))
                 else:
                     self.assertEqual(tasks.load()[1], 2)
                     self.assertEqual(tasks.next(), path)
+
+    def test_invalid_stamp_cannot_cancel_the_next_scan(self):
+        for tag in (None, (1,), (1, 2, 3, 4, None, 6), (1, 2, 3, 4, 0, 6)):
+            with self.subTest(tag=tag):
+                self.assertFalse(monitor.settled_stamp(tag, 1234))
+
+    def test_recent_or_future_stamp_keeps_the_retry_even_after_a_slow_inspection(self):
+        tag = (2, 3, 16, 10_000_000_000, 10_000_000_000, 0o100644)
+        for start in (8.0, 10.0, 10.99, 11.0):
+            with self.subTest(start=start):
+                tasks = monitor.Queue()
+                worker = monitor.Scans(tasks, Mock())
+                tasks.submit(self.path, True)
+                self.assertEqual(tasks.next(), self.path)
+                tasks.submit(self.path, sweep_tag=tag)
+                with patch.object(monitor.time, "time", return_value=start) as clock:
+                    def inspect(*args, **kwargs):
+                        clock.return_value = 50.0
+                        return [], "", tag
+                    with patch.object(monitor, "inspect_file", side_effect=inspect):
+                        worker.check(self.path, Mock())
+                self.assertEqual(worker.cached(self.path, tag), start >= 11.0)
+                self.assertEqual(tasks.load()[1], 1 if start >= 11.0 else 2)
 
 
 class FolderRecovery(unittest.TestCase):

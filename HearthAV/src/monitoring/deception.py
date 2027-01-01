@@ -220,6 +220,7 @@ class DeceptionManager:
         self.attribution_timeouts = 0
         self.last_attributed_pid: int | None = None
         self._attributed_proc: tuple[int, int, float] | None = None
+        self.major_pending = False
         self.cold_candidates: OrderedDict[str, tuple[int, int, float]] = OrderedDict()
         self.armed_cold: dict[str, dict] = {}
         self.disarmed_cold: OrderedDict[str, None] = OrderedDict()
@@ -595,7 +596,7 @@ class DeceptionManager:
         return len(self.armed_cold)
 
     def recent_attributed_proc(self, now: float | None = None) -> tuple[int, int] | None:
-        """Return (pid, starttime_ticks) if attributed within ATTRIBUTED_PID_TTL_S, else None."""
+        """Return a recent individual trap observation eligible for response checks."""
         rec = getattr(self, "_attributed_proc", None)
         if not isinstance(rec, tuple) or len(rec) != 3:
             return None
@@ -609,16 +610,36 @@ class DeceptionManager:
             return None
         return (pid, start_ticks)
 
-    def _emit_signal(self, rule_id: str, reason: str, subject: str, decision: dict, pid: int | None = None) -> None:
+    def _emit_signal(self, rule_id: str, reason: str, subject: str, decision: dict,
+                     pid: int | None = None, *, expected_start: int | None = None) -> None:
+        # A monitor callback may drain more trap events before this review's
+        # major alert. Do not let a nested alert supply the outer event's PID.
+        nested = getattr(self, "_emitting", False)
+        previous = getattr(self, "last_attributed_pid", None), getattr(self, "_attributed_proc", None)
+        prior_major = getattr(self, "major_pending", False)
+        # Session scores span different people, programs and times. A last
+        # opener or a process discovered during a review is a diagnostic hint.
+        # Only the Unix listener supplies a kernel peer identity and start
+        # tick. A file notification never identifies a writer.
+        eligible = rule_id == "deception.active_trap" and type(expected_start) is int and expected_start > 0
+        ticks = _read_proc_start_ticks(pid) if eligible and type(pid) is int and pid > 1 else 0
+        if (rule_id == "deception.canary_mutation"
+                or (expected_start is not None and (not ticks or ticks != expected_start))):
+            pid = None
         self.last_attributed_pid = pid
-        if isinstance(pid, int) and not isinstance(pid, bool) and pid > 1:
-            self._attributed_proc = (pid, _read_proc_start_ticks(pid), time.monotonic())
-        else:
-            self._attributed_proc = None
-        suffix = f" (PID {pid})" if pid else ""
-        self.emit("review", subject, reason + suffix, rule_id=rule_id)
-        if decision.get("emit_major"):
-            self.emit("match", "HearthAV Deception", MAJOR_ALERT, rule_id="deception.major")
+        self._attributed_proc = (pid, ticks, time.monotonic()) if pid and ticks else None
+        self._emitting = True
+        self.major_pending = bool(decision.get("emit_major"))
+        try:
+            suffix = f" (PID {pid})" if pid else ""
+            self.emit("review", subject, reason + suffix, rule_id=rule_id)
+            if decision.get("emit_major"):
+                self.emit("match", "HearthAV Deception", MAJOR_ALERT, rule_id="deception.major")
+        finally:
+            self._emitting = nested
+            self.major_pending = prior_major
+            if nested:
+                self.last_attributed_pid, self._attributed_proc = previous
 
     def _handle_inotify_event(self, wd: int, mask: int, now: float, deadline: float | None = None) -> None:
         meta = self.wd_map.get(wd)
@@ -655,15 +676,18 @@ class DeceptionManager:
                     and self_identity.is_recent_self_read(dev, ino, ctime_ns)):
                 return
 
+        # An idle editor can be the only remaining writable opener by the
+        # time a change arrives. Preserve the alert without naming a writer.
+        pid, comm, tainted = None, "", False
         attribution_timed_out = False
-        try:
-            pid, comm, tainted = _attribute_open_path(path, deadline)
-        except _AttributionExpired:
-            self.attribution_timeouts += 1
-            attribution_timed_out = True
-            pid, comm, tainted = None, "", False
-        if pid is not None and (pid == os.getpid() or self_identity.is_hearthav_process(pid)) and not is_mutation:
-            return
+        if not is_mutation:
+            try:
+                pid, comm, tainted = _attribute_open_path(path, deadline)
+            except _AttributionExpired:
+                self.attribution_timeouts += 1
+                attribution_timed_out = True
+            if pid is not None and (pid == os.getpid() or self_identity.is_hearthav_process(pid)):
+                return
         # Cross-process verified HearthAV scan lease (hearthav scan ~ / preserve)
         # suppresses read-only cold-file races without ever allowing mutations or meta-recon.
         if (
@@ -692,8 +716,6 @@ class DeceptionManager:
         ):
             return
 
-        seat_active = _seat_recently_active()
-        gui_interactive = bool(comm) and (comm in INTERACTIVE_GUI_NAMES) and _gui_session_active()
         # Require an attributed, exe-verified interactive GUI viewer; never treat
         # unattributed or timed-out accesses (`not comm`) as interactive human reads.
         interactive_human = (
@@ -701,7 +723,7 @@ class DeceptionManager:
             and (not attribution_timed_out)
             and bool(comm)
             and (comm in INTERACTIVE_GUI_NAMES)
-            and (seat_active or gui_interactive)
+            and (_seat_recently_active() or _gui_session_active())
         )
 
         # Pillar 1: Cold real-asset interactive human auto-disarm on single benign GUI read
@@ -753,28 +775,12 @@ class DeceptionManager:
                 interactive_human=False,
                 tainted=tainted,
             )
-            self._emit_signal("deception.canary_mutation", CANARY_MUTATION, "Decoy file trap", decision, pid)
+            self._emit_signal("deception.canary_mutation", CANARY_MUTATION, "Decoy file trap", decision)
             return
 
         # Pillar 2: Credential decoy / zombie key read or tamper
         if pillar == PILLAR_CREDENTIAL:
-            is_managed_decoy = meta.get("role") in ("ssh_cred", "config_cred")
-            eff_pillar = (
-                PILLAR_CANARY_MUTATION
-                if (is_mutation and is_managed_decoy)
-                else PILLAR_CREDENTIAL
-            )
-            decision = self.engine.record(
-                eff_pillar,
-                now,
-                target_id=meta["target_id"],
-                dir_id=meta["dir_id"],
-                interactive_human=interactive_human and not is_mutation,
-                tainted=tainted,
-            )
-            rule = "deception.canary_mutation" if is_mutation else "deception.credential_read"
-            msg = CANARY_MUTATION if is_mutation else CREDENTIAL_READ
-            self._emit_signal(rule, msg, "Credential trap", decision, pid)
+            self._credential_event(meta, now, is_mutation, interactive_human, tainted, pid)
             return
 
         # Pillar 4: Anti-AV / private state probe
@@ -788,6 +794,25 @@ class DeceptionManager:
                 tainted=tainted,
             )
             self._emit_signal("deception.meta_recon", META_RECON, "Trap integrity monitor", decision, pid)
+
+    def _credential_event(self, meta, now, is_mutation, interactive_human, tainted, pid):
+        is_managed_decoy = meta.get("role") in ("ssh_cred", "config_cred")
+        eff_pillar = (
+            PILLAR_CANARY_MUTATION
+            if (is_mutation and is_managed_decoy)
+            else PILLAR_CREDENTIAL
+        )
+        decision = self.engine.record(
+            eff_pillar,
+            now,
+            target_id=meta["target_id"],
+            dir_id=meta["dir_id"],
+            interactive_human=interactive_human and not is_mutation,
+            tainted=tainted,
+        )
+        rule = "deception.canary_mutation" if is_mutation else "deception.credential_read"
+        msg = CANARY_MUTATION if is_mutation else CREDENTIAL_READ
+        self._emit_signal(rule, msg, "Credential trap", decision, pid)
 
     def _poll_inotify(self, now: float, deadline: float | None = None) -> None:
         if self.inotify_fd is None:
@@ -848,11 +873,13 @@ class DeceptionManager:
                     conn, _ = self.unix_sock.accept()
                 except OSError:
                     break
-                pid = None
+                pid, start = None, None
                 try:
                     with suppress(OSError, struct.error):
-                        creds = conn.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)
-                        pid = struct.unpack("3i", creds)[0]
+                        creds = conn.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("iII"))
+                        peer_pid, peer_uid, _ = struct.unpack("iII", creds)
+                        if peer_uid == os.getuid() and peer_pid > 1:
+                            pid, start = peer_pid, _read_proc_start_ticks(peer_pid)
                 finally:
                     with suppress(OSError):
                         conn.close()
@@ -864,7 +891,8 @@ class DeceptionManager:
                     interactive_human=False,
                     tainted=True,
                 )
-                self._emit_signal("deception.active_trap", ACTIVE_TRAP, "Active socket trap", decision, pid)
+                self._emit_signal("deception.active_trap", ACTIVE_TRAP, "Active socket trap", decision,
+                                  pid, expected_start=start)
 
     def inspect_process_recon(
         self, now: float, *, economy: bool = False, max_pids: int | None = None

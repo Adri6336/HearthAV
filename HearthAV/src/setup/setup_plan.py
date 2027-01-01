@@ -633,10 +633,10 @@ class Protection:
             parts.append(f"For {self.folder}, two scans must confirm the same signature before HearthAV can "
                          + " and ".join(actions) + ". False positives are possible.")
         if self.immune_heal:
-            parts.append("Active immune healing (HearthImmune) enables live behavioral monitoring with "
-                         "reversible process containment (M1/M2), pre-write document shadow recovery and "
-                         "persistence healing on confirmed intrusion alerts, plus 'hearthav immune' thaw, "
-                         "verification and undo.")
+            parts.append("Active immune healing (HearthImmune) uses reversible process containment. "
+                         "It can slow or pause an app until you release it. With additional evidence it can "
+                         "stop processes and restore selected documents. Unsaved work can be lost. "
+                         "Use 'hearthav immune status' to find incident IDs for thaw or undo.")
         return " ".join(parts)
 
 

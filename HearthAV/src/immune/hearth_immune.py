@@ -3,13 +3,13 @@ from __future__ import annotations
 
 import argparse
 from collections import OrderedDict
+from contextlib import nullcontext
 import copy
 import hashlib
 import json
 import math
 import os
 import platform
-import re
 import secrets
 import sqlite3
 import sys
@@ -20,15 +20,17 @@ from typing import Any, Callable, Sequence
 
 try:
     from . import hi_bindings as _hib, hearth_immune_ipc as _hipc
+    from .hearth_immune_ledger import AuditLedger, ReleasedAssessments
     from .hearth_immune_ml import LiquidImmuneSentinel, TelemetryAssessment
-    from .hearth_immune_persist import PersistenceHealer
+    from .hearth_immune_persist import InventoryIncomplete, PersistenceHealer
     from .hearth_immune_reflex import EsysGuard, HomeostaticReflex
     from .hearth_immune_shadow import ShadowJournal
     from .hearth_immune_verify import PostHealVerifier
 except ImportError:
     import hi_bindings as _hib, hearth_immune_ipc as _hipc
+    from hearth_immune_ledger import AuditLedger, ReleasedAssessments
     from hearth_immune_ml import LiquidImmuneSentinel, TelemetryAssessment
-    from hearth_immune_persist import PersistenceHealer
+    from hearth_immune_persist import InventoryIncomplete, PersistenceHealer
     from hearth_immune_reflex import EsysGuard, HomeostaticReflex
     from hearth_immune_shadow import ShadowJournal
     from hearth_immune_verify import PostHealVerifier
@@ -50,12 +52,12 @@ except ImportError:
 )
 (
     AutonomyCircuitBreaker, ImmuneControlServer, _bump_thaw_gen, _compute_thaw_ledger_mac,
-    _ensure_consumed_nonces_table, _load_or_create_thaw_key, _mint_thaw_token, _read_boot_id,
+    _load_or_create_thaw_key, _mint_thaw_token, _read_boot_id,
     _read_thaw_gen_stamp, _request_live_reset_breaker, _request_live_thaw,
     _verify_immune_authority, _verify_thaw_ledger_mac, _verify_thaw_token,
 ) = (
     _hipc.AutonomyCircuitBreaker, _hipc.ImmuneControlServer, _hipc.bump_thaw_gen,
-    _hipc.compute_thaw_ledger_mac, _hipc.ensure_consumed_nonces_table,
+    _hipc.compute_thaw_ledger_mac,
     _hipc.load_or_create_thaw_key, _hipc.mint_thaw_token, _hipc.read_boot_id,
     _hipc.read_thaw_gen_stamp, _hipc.request_live_reset_breaker, _hipc.request_live_thaw,
     _hipc.verify_immune_authority, _hipc.verify_thaw_ledger_mac, _hipc.verify_thaw_token,
@@ -90,410 +92,9 @@ __all__ = [
 
 SUPPORTED_ARCHES: tuple[str, ...] = ("x86_64", "aarch64", "ppc64le", "riscv64")
 
-_ACTION_RE = re.compile(r"^[a-z_]{1,40}$")
-_GENESIS_HASH = "0" * 64
-_MAX_BODY_BYTES = 8192
 _IMMUNE_EXTRA_PREF_KEYS = frozenset({"immune_mode", "immune_shadow_mb"})
 _VALID_IMMUNE_MODES = frozenset({"observe", "freeze_only", "graduated"})
 _VALID_SHADOW_MBS = frozenset({64, 128, 256, 512, 1024, 2048, 4096})
-
-
-class AuditLedger:
-    """Hash-chained SQLite audit ledger compatible with HearthAV/ledger.py semantics."""
-
-    def __init__(self, db_path: Path) -> None:
-        self.db_path = Path(db_path)
-        ensure_private_dir(self.db_path.parent)
-        self._lock = threading.RLock()
-        old_umask = os.umask(0o077)
-        try:
-            self._conn = sqlite3.connect(
-                str(self.db_path), timeout=5.0, check_same_thread=False, isolation_level=None
-            )
-            self._conn.execute("PRAGMA journal_mode=WAL")
-            self._conn.execute("PRAGMA synchronous=FULL")
-            had_meta_table = (
-                self._conn.execute(
-                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='ledger_meta'"
-                ).fetchone()
-                is not None
-            )
-            self._conn.executescript(
-                """
-                CREATE TABLE IF NOT EXISTS ledger_entries (
-                    seq INTEGER PRIMARY KEY AUTOINCREMENT,
-                    at INTEGER NOT NULL,
-                    action TEXT NOT NULL,
-                    actor TEXT NOT NULL,
-                    body TEXT NOT NULL,
-                    previous TEXT NOT NULL,
-                    hash TEXT NOT NULL
-                );
-                CREATE TABLE IF NOT EXISTS ledger_meta (
-                    id INTEGER PRIMARY KEY CHECK (id = 1),
-                    seq INTEGER NOT NULL,
-                    head TEXT NOT NULL
-                );
-                CREATE TABLE IF NOT EXISTS circuit_breaker_state (
-                    id INTEGER PRIMARY KEY CHECK (id = 1),
-                    is_open INTEGER NOT NULL,
-                    m3_events TEXT NOT NULL,
-                    fp_events TEXT NOT NULL
-                );
-                CREATE TABLE IF NOT EXISTS vault_proofs (
-                    proof_id TEXT PRIMARY KEY,
-                    incident_id TEXT NOT NULL,
-                    created_at INTEGER NOT NULL,
-                    operation TEXT NOT NULL,
-                    target_path TEXT NOT NULL,
-                    pre_heal_sha256 TEXT,
-                    restored_sha256 TEXT,
-                    undo_vault_path TEXT,
-                    mode INTEGER NOT NULL,
-                    binding_sha256 TEXT NOT NULL
-                );
-                CREATE INDEX IF NOT EXISTS idx_proofs_incident ON vault_proofs(incident_id);
-                """
-            )
-            _ensure_consumed_nonces_table(self._conn)
-            if not had_meta_table:
-                last = self._conn.execute(
-                    "SELECT seq, hash FROM ledger_entries ORDER BY seq DESC LIMIT 1"
-                ).fetchone()
-                init_seq = int(last[0]) if last else 0
-                init_head = str(last[1]) if last else _GENESIS_HASH
-                self._conn.execute("BEGIN IMMEDIATE")
-                try:
-                    self._conn.execute(
-                        "INSERT OR IGNORE INTO ledger_meta(id, seq, head) VALUES (1, ?, ?)",
-                        (init_seq, init_head),
-                    )
-                    self._conn.execute("COMMIT")
-                except Exception:
-                    if self._conn.in_transaction:
-                        self._conn.execute("ROLLBACK")
-                    raise
-        finally:
-            os.umask(old_umask)
-        self._restrict_db_permissions()
-
-    def _restrict_db_permissions(self) -> None:
-        for suffix in ("", "-wal", "-shm"):
-            p = Path(f"{self.db_path}{suffix}")
-            try:
-                if p.exists() and not p.is_symlink():
-                    os.chmod(p, 0o600)
-            except OSError:
-                pass
-
-    def load_breaker_state(self) -> tuple[bool, list[tuple[float, str]], list[tuple[float, str]]]:
-        with self._lock:
-            row = self._conn.execute(
-                "SELECT is_open, m3_events, fp_events FROM circuit_breaker_state WHERE id = 1"
-            ).fetchone()
-        if not row:
-            return False, [], []
-        try:
-            m3_raw = json.loads(row[1])
-            fp_raw = json.loads(row[2])
-            m3 = [(float(ts), str(k)) for ts, k in m3_raw] if isinstance(m3_raw, list) else []
-            fp = [(float(ts), str(k)) for ts, k in fp_raw] if isinstance(fp_raw, list) else []
-            return bool(row[0]), m3, fp
-        except (ValueError, TypeError, json.JSONDecodeError):
-            # Fail closed: treat corrupted breaker state as OPEN
-            return True, [], []
-
-    def save_breaker_state(
-        self,
-        is_open: bool,
-        m3_events: list[tuple[float, str]],
-        fp_events: list[tuple[float, str]],
-    ) -> None:
-        with self._lock:
-            self._conn.execute("BEGIN IMMEDIATE")
-            try:
-                self._conn.execute(
-                    "INSERT OR REPLACE INTO circuit_breaker_state(id, is_open, m3_events, fp_events) VALUES (1, ?, ?, ?)",
-                    (1 if is_open else 0, canonical_json([[float(ts), str(k)] for ts, k in m3_events]), canonical_json([[float(ts), str(k)] for ts, k in fp_events])),
-                )
-                self._conn.execute("COMMIT")
-            except Exception:
-                if self._conn.in_transaction: self._conn.execute("ROLLBACK")
-                raise
-            self._restrict_db_permissions()
-
-    @staticmethod
-    def _entry_hash(
-        seq: int, at: int, action: str, actor: str, body: str, previous: str
-    ) -> str:
-        payload = canonical_json([seq, at, action, actor, body, previous]).encode("ascii")
-        return hashlib.sha256(payload).hexdigest()
-
-    def add(self, action: str, actor: str, **fields: Any) -> str:
-        if not _ACTION_RE.match(action):
-            raise ValueError(f"Invalid ledger action name: {action!r}")
-        actor_clean = str(actor or "immune")[:64]
-        body = canonical_json(fields)
-        if len(body.encode("ascii")) > _MAX_BODY_BYTES:
-            body = canonical_json({"truncated": True, "keys": sorted(fields.keys())})
-        at = int(time.time())
-
-        with self._lock:
-            self._conn.execute("BEGIN IMMEDIATE")
-            try:
-                row = self._conn.execute("SELECT seq, hash FROM ledger_entries ORDER BY seq DESC LIMIT 1").fetchone()
-                next_seq = (int(row[0]) if row else 0) + 1
-                previous = str(row[1]) if row else _GENESIS_HASH
-                digest = self._entry_hash(next_seq, at, action, actor_clean, body, previous)
-                self._conn.execute(
-                    "INSERT INTO ledger_entries(seq, at, action, actor, body, previous, hash) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                    (next_seq, at, action, actor_clean, body, previous, digest),
-                )
-                self._conn.execute("UPDATE ledger_meta SET seq = ?, head = ? WHERE id = 1", (next_seq, digest))
-                self._conn.execute("COMMIT")
-            except Exception:
-                if self._conn.in_transaction: self._conn.execute("ROLLBACK")
-                raise
-            self._restrict_db_permissions()
-            return digest
-
-    def record_proof(self, proof: RestoreProof, actor: str = "immune") -> None:
-        if not verify_proof_binding(proof):
-            raise ValueError(f"RestoreProof binding mismatch for {proof.proof_id}")
-        with self._lock:
-            self._conn.execute("BEGIN IMMEDIATE")
-            try:
-                self._conn.execute(
-                    "INSERT OR REPLACE INTO vault_proofs(proof_id, incident_id, created_at, operation, target_path, pre_heal_sha256, restored_sha256, undo_vault_path, mode, binding_sha256) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    (proof.proof_id, proof.incident_id, int(proof.created_at), proof.operation, proof.target_path, proof.pre_heal_sha256, proof.restored_sha256, proof.undo_vault_path, int(proof.mode), proof.binding_sha256),
-                )
-                self._conn.execute("COMMIT")
-            except Exception:
-                if self._conn.in_transaction: self._conn.execute("ROLLBACK")
-                raise
-            self.add(
-                "immune_proof_prepared",
-                actor,
-                incident_id=proof.incident_id,
-                proof_id=proof.proof_id,
-                operation=proof.operation,
-                target_path=proof.target_path,
-                binding_sha256=proof.binding_sha256,
-            )
-
-    def get_proof(self, proof_id: str) -> RestoreProof | None:
-        with self._lock:
-            row = self._conn.execute(
-                """
-                SELECT proof_id, incident_id, created_at, operation, target_path,
-                       pre_heal_sha256, restored_sha256, undo_vault_path, mode, binding_sha256
-                FROM vault_proofs WHERE proof_id = ?
-                """,
-                (proof_id,),
-            ).fetchone()
-        if not row:
-            return None
-        proof = RestoreProof(
-            proof_id=row[0],
-            incident_id=row[1],
-            created_at=int(row[2]),
-            operation=row[3],
-            target_path=row[4],
-            pre_heal_sha256=row[5],
-            restored_sha256=row[6],
-            undo_vault_path=row[7],
-            mode=int(row[8]),
-            binding_sha256=row[9],
-        )
-        return proof if verify_proof_binding(proof) else None
-
-    def list_incident_proofs(self, incident_id: str) -> list[RestoreProof]:
-        with self._lock:
-            rows = self._conn.execute(
-                """
-                SELECT proof_id, incident_id, created_at, operation, target_path,
-                       pre_heal_sha256, restored_sha256, undo_vault_path, mode, binding_sha256
-                FROM vault_proofs WHERE incident_id = ?
-                ORDER BY created_at DESC, rowid DESC
-                """,
-                (incident_id,),
-            ).fetchall()
-        out: list[RestoreProof] = []
-        for row in rows:
-            p = RestoreProof(
-                proof_id=row[0],
-                incident_id=row[1],
-                created_at=int(row[2]),
-                operation=row[3],
-                target_path=row[4],
-                pre_heal_sha256=row[5],
-                restored_sha256=row[6],
-                undo_vault_path=row[7],
-                mode=int(row[8]),
-                binding_sha256=row[9],
-            )
-            out.append(p)
-        return out
-
-    def find_incident_containment(
-        self, incident_id: str, *, sign_key: bytes | None = None
-    ) -> dict[str, Any] | None:
-        """Return latest active M1/M2 containment metadata for an incident from a verified ledger."""
-        if not self.verify_chain().get("ok", False):
-            return None
-        with self._lock:
-            rows = self._conn.execute(
-                "SELECT action, body FROM ledger_entries "
-                "WHERE action IN ('immune_throttled', 'immune_frozen', 'immune_evicted', 'immune_thawed') "
-                "ORDER BY seq ASC"
-            ).fetchall()
-        active: dict[str, Any] | None = None
-        for action, raw_body in rows:
-            try:
-                body = json.loads(raw_body)
-            except (TypeError, ValueError, json.JSONDecodeError):
-                continue
-            if not isinstance(body, dict) or body.get("incident_id") != incident_id:
-                continue
-            if action in ("immune_throttled", "immune_frozen"):
-                raw_pids = body.get("pids")
-                pids = [int(p) for p in raw_pids if type(p) is int and p > 1] if isinstance(raw_pids, list) else []
-                active = {
-                    "action": action,
-                    "incident_id": incident_id,
-                    "lineage_id": str(body.get("lineage_id") or incident_id),
-                    "pids": pids,
-                    "backend": str(body.get("backend") or ""),
-                    "cgroup_path": body.get("cgroup_path") if isinstance(body.get("cgroup_path"), str) else None,
-                }
-            elif action == "immune_evicted" or (action == "immune_thawed" and (sign_key is None or _verify_thaw_ledger_mac(sign_key, body))):
-                active = None
-        return active
-
-    def latest_thaw_seq(self) -> int:
-        with self._lock:
-            row = self._conn.execute(
-                "SELECT COALESCE(MAX(seq), 0) FROM ledger_entries WHERE action = 'immune_thawed'"
-            ).fetchone()
-        return int(row[0]) if row else 0
-
-    def list_thaws_since(self, last_seq: int) -> tuple[int, list[dict[str, Any]]]:
-        """Return verified `immune_thawed` ledger entries strictly newer than `last_seq`."""
-        if not self.verify_chain().get("ok", False):
-            return last_seq, []
-        with self._lock:
-            rows = self._conn.execute(
-                "SELECT seq, body FROM ledger_entries "
-                "WHERE action = 'immune_thawed' AND seq > ? ORDER BY seq ASC",
-                (int(last_seq),),
-            ).fetchall()
-        max_seq = int(last_seq)
-        out: list[dict[str, Any]] = []
-        for seq, raw_body in rows:
-            seq_i = int(seq)
-            if seq_i > max_seq:
-                max_seq = seq_i
-            try:
-                body = json.loads(raw_body)
-            except (TypeError, ValueError, json.JSONDecodeError):
-                continue
-            if isinstance(body, dict) and isinstance(body.get("incident_id"), str):
-                out.append({
-                    "seq": seq_i,
-                    "incident_id": body["incident_id"],
-                    "lineage_id": str(body.get("lineage_id") or ""),
-                    "mark_false_positive": bool(body.get("mark_false_positive", False)),
-                    "boot_id": body.get("boot_id"),
-                    "thaw_nonce": body.get("thaw_nonce"),
-                    "auth_mac": body.get("auth_mac"),
-                })
-        return max_seq, out
-
-    def verify_chain(self) -> dict[str, Any]:
-        with self._lock:
-            self._conn.execute("BEGIN")
-            try:
-                rows = self._conn.execute("SELECT seq, at, action, actor, body, previous, hash FROM ledger_entries ORDER BY seq ASC").fetchall()
-                meta_row = self._conn.execute("SELECT seq, head FROM ledger_meta WHERE id = 1").fetchone()
-                proof_rows = self._conn.execute("SELECT proof_id, incident_id, created_at, operation, target_path, pre_heal_sha256, restored_sha256, undo_vault_path, mode, binding_sha256 FROM vault_proofs").fetchall()
-            finally:
-                if self._conn.in_transaction: self._conn.execute("COMMIT")
-
-        if meta_row is None:
-            return {
-                "ok": False,
-                "count": len(rows),
-                "head_hash": _GENESIS_HASH,
-                "error": "ledger_meta_missing",
-            }
-        meta_seq, meta_head = int(meta_row[0]), str(meta_row[1])
-
-        expected_prev = _GENESIS_HASH
-        expected_seq = 1
-        head = _GENESIS_HASH
-        last_seq = 0
-        for seq, at, action, actor, body, previous, stored_hash in rows:
-            if seq != expected_seq:
-                return {
-                    "ok": False,
-                    "count": len(rows),
-                    "head_hash": head,
-                    "error": f"sequence_gap_at_{seq}",
-                }
-            if previous != expected_prev:
-                return {
-                    "ok": False,
-                    "count": len(rows),
-                    "head_hash": head,
-                    "error": f"previous_hash_mismatch_at_{seq}",
-                }
-            recomputed = self._entry_hash(seq, at, action, actor, body, previous)
-            if recomputed != stored_hash:
-                return {
-                    "ok": False,
-                    "count": len(rows),
-                    "head_hash": head,
-                    "error": f"entry_hash_mismatch_at_{seq}",
-                }
-            expected_prev = stored_hash
-            head = stored_hash
-            last_seq = int(seq)
-            expected_seq += 1
-
-        if last_seq != meta_seq or head != meta_head:
-            return {
-                "ok": False,
-                "count": len(rows),
-                "head_hash": head,
-                "error": f"ledger_truncated_or_head_mismatch(expected_seq={meta_seq},got={last_seq})",
-            }
-
-        for row in proof_rows:
-            p = RestoreProof(
-                proof_id=row[0],
-                incident_id=row[1],
-                created_at=int(row[2]),
-                operation=row[3],
-                target_path=row[4],
-                pre_heal_sha256=row[5],
-                restored_sha256=row[6],
-                undo_vault_path=row[7],
-                mode=int(row[8]),
-                binding_sha256=row[9],
-            )
-            if not verify_proof_binding(p):
-                return {
-                    "ok": False,
-                    "count": len(rows),
-                    "head_hash": head,
-                    "error": f"proof_binding_tampered_{p.proof_id}",
-                }
-
-        return {"ok": True, "count": len(rows), "head_hash": head, "error": None}
-
-    def close(self) -> None:
-        with self._lock:
-            self._conn.close()
 
 
 _IMMUNE_KEY_NAME = "immune.key"
@@ -523,6 +124,8 @@ class ImmuneEngine:
         repo_roots: Sequence[Path] = (),
         mountinfo_path: Path = Path("/proc/self/mountinfo"),
         sign_key: bytes | None = None,
+        manage_shadows: bool = True,
+        ledger_mode: str | None = None,
     ) -> None:
         self.core: HICore = get_core()
         self.state_dir = ensure_private_dir(Path(state_dir))
@@ -547,7 +150,7 @@ class ImmuneEngine:
         self.shadow_dir = ensure_private_dir(self.state_dir / "shadow")
         self.baseline_dir = ensure_private_dir(self.state_dir / "baseline")
 
-        self.ledger = AuditLedger(self.state_dir / "ledger.db")
+        self.ledger = AuditLedger(self.state_dir / "ledger.db", mode=ledger_mode or ("rwc" if manage_shadows else "rw"))
         self.circuit_breaker = AutonomyCircuitBreaker(ledger=self.ledger)
         self.esys_guard = EsysGuard(proc_root=self.proc_root, core=self.core)
         self.reflex = HomeostaticReflex(
@@ -566,6 +169,7 @@ class ImmuneEngine:
             backend=shadow_backend,
             max_total_bytes=shadow_quota_bytes,
             core=self.core,
+            manage_storage=manage_shadows,
         )
         self.persist = PersistenceHealer(
             home_root=self.home_root,
@@ -595,8 +199,14 @@ class ImmuneEngine:
         self._lock = threading.RLock()
         self._incident_trust: dict[str, TrustLevel] = {}
         self._incident_lineage: dict[str, str] = {}
+        self._model_holds: OrderedDict[str, None] = OrderedDict()
         self._thaw_gen_stamp = _read_thaw_gen_stamp(self.state_dir)
         self._last_thaw_seq = self.ledger.latest_thaw_seq()
+        self._released = ReleasedAssessments(_hipc._boottime_ns)
+        if manage_shadows and self._last_thaw_seq:
+            _, events = self.ledger.list_thaws_since(max(0, self._last_thaw_seq - 512))
+            for event in events:
+                self._released.remember(event, self._sign_key)
         self._externally_thawed_ids: set[str] = set()
         self._consumed_thaw_nonces: OrderedDict[str, int] = OrderedDict()
         self._on_thaw_callback: Callable[[str, str, bool], None] | None = None
@@ -612,6 +222,8 @@ class ImmuneEngine:
             canonical_json(self._behavioral_baseline_anchor).encode("ascii")
         ).hexdigest()
         self._load_ml_checkpoint_best_effort()
+        if manage_shadows:
+            self._resume_learning_if_clear(resume=False)
 
     def _is_externally_thawed(self, incident_id: str) -> bool:
         if incident_id in self._externally_thawed_ids:
@@ -662,6 +274,7 @@ class ImmuneEngine:
                     )
                     continue
                 fp = bool(ev.get("mark_false_positive", False))
+                self._released.remember(ev, key)
                 if len(self._externally_thawed_ids) >= 512:
                     self._externally_thawed_ids.clear()
                 self._externally_thawed_ids.add(inc_id)
@@ -670,12 +283,10 @@ class ImmuneEngine:
                 lin = self._incident_lineage.get(inc_id) or ev.get("lineage_id") or ""
                 if lin:
                     self.ml_sentinel.reset_lineage(lin)
-                self._baseline_learning_frozen = False
-                self.ml_checkpoint_error = False
-                self.ml_sentinel.unfreeze_calibration()
                 callbacks.append((inc_id, lin, fp))
                 verified_events.append(ev)
             if verified_events:
+                self._resume_learning_if_clear()
                 self.circuit_breaker.reload_from_ledger()
         cb = self._on_thaw_callback
         if cb is not None:
@@ -769,23 +380,20 @@ class ImmuneEngine:
         *,
         on_thaw: Callable[[str, str, bool], None] | None = None,
         readonly_home: bool = False,
+        document_suffixes: frozenset[str] | set[str] | None = None,
     ) -> bool:
-        """Load or capture clean baselines, snapshot protected origins, and start live IPC."""
-        manifest_path = self.state_dir / "baseline" / "baseline_manifest.json"
-        baseline_ok = True
-        if manifest_path.is_file():
-            baseline_ok = bool(self.persist.load_baseline())
-        else:
-            if getattr(self.persist, "_sign_key", None) is None:
-                key = _load_or_create_immune_key(self.state_dir, create=True)
-                if key is not None:
-                    self.set_sign_key(key)
-                self.persist.capture_baseline(label="clean", sign_key=key)
-            else:
-                self.persist.capture_baseline(label="clean")
+        """Start live controls without accepting the current configuration as clean."""
+        if self._sign_key is None:
+            key = _load_or_create_immune_key(self.state_dir, create=True)
+            if key is None:
+                raise ValueError("No key available for authenticated live controls")
+            self.set_sign_key(key)
+        baseline_ok = self.persist.load_baseline()
         if not readonly_home:
             for root in self.protected_roots:
-                self.shadow.snapshot_existing_baseline(root, capture_files=True)
+                self.shadow.snapshot_existing_baseline(
+                    root, capture_files=True, allowed_suffixes=document_suffixes,
+                )
         self.start_control_server(on_thaw=on_thaw)
         return baseline_ok
 
@@ -813,12 +421,16 @@ class ImmuneEngine:
             self.persist._sign_key = raw
             self.ml_sentinel.set_sign_key(raw)
         self._load_ml_checkpoint_best_effort()
+        self._resume_learning_if_clear(resume=False)
 
     def checkpoint_ml(self) -> Path | None:
         """Atomically persist HMAC-authenticated LiquidImmuneSentinel calibration state."""
         self.sync_external_control()
         if self._sign_key is None or self.ml_checkpoint_error:
             return None
+        # Check at the normal checkpoint cadence, never on each process sample.
+        if self.ml_sentinel.hold_receipt:
+            self._resume_learning_if_clear(resume=False)
         return self.ml_sentinel.checkpoint_state()
 
     # ------------------------------------------------------------------
@@ -889,9 +501,8 @@ class ImmuneEngine:
             if expected_sha != self._behavioral_anchor_sha256:
                 return False
             self._behavioral_baseline_live = copy.deepcopy(self._behavioral_baseline_anchor)
-            self._baseline_learning_frozen = False
-            self.ml_checkpoint_error = False
             self.ml_sentinel.rollback_calibration()
+            self._resume_learning_if_clear()
             self.ledger.add(
                 "immune_healed",
                 "immune",
@@ -916,6 +527,7 @@ class ImmuneEngine:
         is_benign_hint: bool = False,
         incident_id: str | None = None,
         min_dispatch_level: int = 1,
+        expected_start_ticks: int | None = None,
     ) -> tuple[TelemetryAssessment, HealIncidentReport | None]:
         """Evaluate continuous-time telemetry and dispatch graduated M1/M2 immune reflexes.
 
@@ -924,14 +536,15 @@ class ImmuneEngine:
         stasis) and freezes online baseline adaptation (W2-7).
         """
         self.sync_external_control()
+        released = self._released.level(lineage_id, pids, expected_start_ticks)
         assessment = self.ml_sentinel.observe(
             lineage_id,
             features,
             dt_seconds,
-            allow_adapt=bool(allow_adapt and not self._baseline_learning_frozen),
-            is_benign_hint=is_benign_hint,
+            allow_adapt=bool(allow_adapt and not self._baseline_learning_frozen and not released),
+            is_benign_hint=bool(is_benign_hint and not released),
         )
-        dispatch_floor = max(1, int(min_dispatch_level))
+        dispatch_floor = max(1, int(min_dispatch_level), released + 1)
         if assessment.recommended_level < dispatch_floor and not corroborated and not canary_tripped:
             return assessment, None
         inc = incident_id or f"ml-{assessment.lineage_id}-{int(time.time())}"
@@ -946,14 +559,15 @@ class ImmuneEngine:
             cgroup_path=cgroup_path,
             tainted_paths=tuple(tainted_paths),
             canary_tripped=bool(canary_tripped),
+            expected_start_ticks=expected_start_ticks,
         )
         rep = self.handle_signal(
             sig,
             m1_threshold=assessment.threshold_m1,
             m2_threshold=assessment.threshold_m2,
         )
-        if int(rep.final_response) >= int(ResponseLevel.M1):
-            self.ml_sentinel.freeze_calibration()
+        # The containment path has already recorded the reason for a pause.
+        # Freezing again here would erase the process lifetime receipt.
         return assessment, rep
 
     # ------------------------------------------------------------------
@@ -996,6 +610,45 @@ class ImmuneEngine:
             total_elapsed_ms=(time.perf_counter() - t0) * 1000.0,
         )
 
+    def _signal_starts(self, signal: ThreatSignal) -> dict[int, int]:
+        """Bind process lifetimes before any blocking verification or evidence I/O."""
+        ticks = signal.expected_start_ticks
+        if ticks is None:
+            return self.reflex.live_starts(signal.pids)
+        if type(ticks) is not int or ticks <= 0 or len(signal.pids) != 1:
+            return {}
+        return {signal.pids[0]: ticks}
+
+    def _record_containment(self, signal: ThreatSignal, record: ContainmentRecord) -> None:
+        """Persist exactly the lifetimes signalled, or release an unrecordable hold."""
+        inc_id = signal.incident_id
+        if not signal.pids:
+            # Offline assessments can suspend calibration but can never
+            # provide a process target for a later thaw.
+            self._model_holds[inc_id] = None
+            if len(self._model_holds) > 512:
+                self._model_holds.popitem(last=False)
+            self._freeze_learning()
+            return
+        throttle = record.response_level == ResponseLevel.M1
+        starts = self.reflex.held_starts(inc_id)
+        try:
+            receipt = self.ledger.add(
+                "immune_throttled" if throttle else "immune_frozen", "immune",
+                incident_id=inc_id, lineage_id=signal.lineage_id,
+                pids=list(record.affected_pids), start_ticks={str(p): s for p, s in starts.items()},
+                boot_id=_read_boot_id(), backend=record.backend, cgroup_path=record.cgroup_path,
+                latency_ms=round(record.latency_ms, 3),
+            )
+        except (sqlite3.Error, ValueError, OSError) as exc:
+            if throttle:
+                self.reflex.unthrottle_m1(inc_id)
+            else:
+                self.reflex.thaw_m2(inc_id)
+            raise OSError("could not record active process hold") from exc
+        temporary = record.backend == "pidfd_fallback" and self._sign_key is not None
+        self._freeze_learning(hold_receipt=receipt if temporary else None)
+
     def handle_signal(
         self,
         signal: ThreatSignal,
@@ -1008,6 +661,8 @@ class ImmuneEngine:
         inc_id = signal.incident_id
         overrides = dict(verify_overrides or {})
         self._incident_lineage[inc_id] = signal.lineage_id
+        observed = self._signal_starts(signal)
+        self._model_holds.pop(inc_id, None)
 
         # 1. Verify AuditLedger hash chain (fail closed on ledger tamper!)
         chain_status = self.ledger.verify_chain()
@@ -1048,15 +703,21 @@ class ImmuneEngine:
             )
             return self._make_m0_report(inc_id, self._latch_trust(inc_id, TrustLevel.L0), t0, blocked_rec)
 
+        starts = self.reflex.live_starts(actionable_pids, observed)
+        if len(starts) != len(actionable_pids) or (signal.expected_start_ticks is not None and not starts):
+            return self._make_m0_report(inc_id, self._latch_trust(inc_id, TrustLevel.L0), t0)
+
         # 3. Monotonic Trust Boundary Check (Invariant I3: L3/L4 NEVER live-healed!)
         trust = self._latch_trust(inc_id, signal.trust_hint)
         if trust >= TrustLevel.L3:
             self._baseline_learning_frozen = True
-            cont = (
-                self.reflex.freeze_m2(inc_id, actionable_pids, cgroup_path=signal.cgroup_path)
-                if actionable_pids
-                else None
-            )
+            cont = None
+            if actionable_pids and self.authorize_preferences(self.preferences):
+                cont = self.reflex.freeze_m2(
+                    inc_id, actionable_pids, cgroup_path=signal.cgroup_path, expected_starts=starts,
+                )
+                if cont.affected_pids:
+                    self._record_containment(signal, cont)
             l3_finding = VerifyFinding(
                 code="KERNEL_TRUST_BOUNDARY_BREACH",
                 severity=trust,
@@ -1088,6 +749,8 @@ class ImmuneEngine:
             return self._make_m0_report(inc_id, trust, t0)
 
         immune_mode = (self.preferences or {}).get("immune_mode", "graduated")
+        if type(signal.score) not in (int, float) or not 0 <= signal.score <= 1:
+            return self._make_m0_report(inc_id, trust, t0)
 
         # 5. Graduated M0 -> M1 -> M2 Decision (synchronized with fail-closed finite thresholds)
         m1_thr = self._safe_threshold(m1_threshold, 0.35, 0.20, 0.60)
@@ -1096,16 +759,12 @@ class ImmuneEngine:
             return self._make_m0_report(inc_id, trust, t0)
 
         if signal.score < m2_thr and not signal.corroborated and not signal.canary_tripped:
-            self._baseline_learning_frozen = True
-            cont = self.reflex.throttle_m1(inc_id, actionable_pids, cgroup_path=signal.cgroup_path)
-            self.ledger.add(
-                "immune_throttled",
-                "immune",
-                incident_id=inc_id,
-                lineage_id=signal.lineage_id,
-                pids=list(cont.affected_pids),
-                backend=cont.backend, cgroup_path=cont.cgroup_path,
+            cont = self.reflex.throttle_m1(
+                inc_id, actionable_pids, cgroup_path=signal.cgroup_path, expected_starts=starts,
             )
+            if actionable_pids and not cont.affected_pids:
+                return self._make_m0_report(inc_id, trust, t0, cont)
+            self._record_containment(signal, cont)
             return HealIncidentReport(
                 incident_id=inc_id,
                 status=HealStatus.THROTTLED_M1,
@@ -1120,9 +779,10 @@ class ImmuneEngine:
             )
 
         # Enter M2 Reversible Stasis + freeze online baseline learning
-        self._baseline_learning_frozen = True
         cont_m2 = (
-            self.reflex.freeze_m2(inc_id, actionable_pids, cgroup_path=signal.cgroup_path)
+            self.reflex.freeze_m2(
+                inc_id, actionable_pids, cgroup_path=signal.cgroup_path, expected_starts=starts,
+            )
             if actionable_pids
             else ContainmentRecord(
                 incident_id=inc_id,
@@ -1133,18 +793,14 @@ class ImmuneEngine:
                 skipped_esys_pids=tuple(skipped_esys),
             )
         )
-        self.ledger.add(
-            "immune_frozen",
-            "immune",
-            incident_id=inc_id,
-            lineage_id=signal.lineage_id,
-            pids=list(cont_m2.affected_pids),
-            backend=cont_m2.backend, cgroup_path=cont_m2.cgroup_path,
-            latency_ms=round(cont_m2.latency_ms, 3),
-        )
+        if actionable_pids and not cont_m2.affected_pids:
+            return self._make_m0_report(inc_id, trust, t0, cont_m2)
+        self._record_containment(signal, cont_m2)
 
         # If not dual-corroborated (and no canary) OR freeze_only mode -> stay at M2
-        if immune_mode == "freeze_only" or not (signal.corroborated or signal.canary_tripped):
+        if (immune_mode == "freeze_only" or not (signal.corroborated or signal.canary_tripped)
+                or len(cont_m2.affected_pids) != len(actionable_pids)
+                or self.reflex.live_starts(actionable_pids, starts) != starts):
             return HealIncidentReport(
                 incident_id=inc_id,
                 status=HealStatus.FROZEN_M2,
@@ -1200,6 +856,13 @@ class ImmuneEngine:
                 evidence=cont_m2.evidence,
             )
         )
+        if actionable_pids and cont_m3.response_level != ResponseLevel.M3:
+            return HealIncidentReport(
+                incident_id=inc_id, status=HealStatus.EVICTION_UNCONFIRMED, trust_level=trust,
+                final_response=ResponseLevel.M2, containment=cont_m3, rollback=None,
+                persist_heal=None, verification=None, proof_ids=(),
+                total_elapsed_ms=(time.perf_counter() - t0) * 1000.0,
+            )
         self.ledger.add(
             "immune_evicted",
             "immune",
@@ -1209,7 +872,14 @@ class ImmuneEngine:
             backend=cont_m3.backend,
         )
 
-        # 8. M4 Surgical Tissue Repair (Shadow Rollback + 16-Vector Persistence + Baseline Rollback)
+        return self._repair_and_verify(signal, cont_m3, actionable_pids, overrides, trust, t0)
+
+    def _repair_and_verify(
+        self, signal: ThreatSignal, cont_m3: ContainmentRecord, actionable_pids: Sequence[int],
+        overrides: dict[str, Any], trust: TrustLevel, t0: float,
+    ) -> HealIncidentReport:
+        """Restore incident-bound copies and independently verify residuals before success."""
+        inc_id = signal.incident_id
         writer_reads = overrides.pop("writer_reads", None)
         tainted_markers = overrides.pop("tainted_markers", None)
         root_lineages = [signal.lineage_id, *signal.associated_lineages]
@@ -1220,7 +890,7 @@ class ImmuneEngine:
         rollback = self.shadow.rollback_lineage(inc_id, tainted_lineages, ledger=self.ledger)
         persist_heal = self.persist.heal(
             inc_id,
-            tainted_paths=signal.tainted_paths,
+            tainted_paths=signal.tainted_paths or (),
             tainted_markers=tainted_markers,
             ledger=self.ledger,
         )
@@ -1228,9 +898,8 @@ class ImmuneEngine:
         # Monotonic trust updates based on observed damage scope
         if rollback.restored_files or persist_heal.removed_rogue_files or persist_heal.hunk_reverted_files:
             trust = self._latch_trust(inc_id, TrustLevel.L1)
-        sys_prefix = str(self.sys_root)
         if any(
-            p.startswith(sys_prefix)
+            self.persist.is_system_path(p)
             for p in (*persist_heal.removed_rogue_files, *persist_heal.hunk_reverted_files)
         ):
             trust = self._latch_trust(inc_id, TrustLevel.L2)
@@ -1242,7 +911,7 @@ class ImmuneEngine:
         all_proofs = (*rollback.proofs, *persist_heal.proofs)
         proof_ids = tuple(p.proof_id for p in all_proofs)
 
-        # 9. Post-Heal Cross-View Verification (0.0% False Clean Rate!)
+        # 9. Post-heal cross-view verification
         expected_dead = list(cont_m3.affected_pids)
         for p in actionable_pids:
             if p not in expected_dead:
@@ -1262,7 +931,7 @@ class ImmuneEngine:
 
         trust = self._latch_trust(inc_id, verification.effective_trust_level)
 
-        # Merge any M4 repair failures into verification findings so FCR is strictly 0.0%
+        # Carry repair failures forward even if the separate verification pass succeeds.
         extra_findings: list[VerifyFinding] = list(verification.findings)
         for path_k, reason in rollback.failed_files.items():
             extra_findings.append(
@@ -1347,6 +1016,66 @@ class ImmuneEngine:
     # ------------------------------------------------------------------
     # Reversibility: Thaw & 1-Click Undo
     # ------------------------------------------------------------------
+    def incident_status(self) -> dict[str, Any] | None:
+        """Return the same verified, current-boot inventory to live and CLI clients."""
+        return self.ledger.incident_overview(
+            self._sign_key, _read_boot_id(), self.reflex.releasable_targets,
+            hold_receipt=self.ml_sentinel.hold_receipt,
+        )
+
+    def _freeze_learning(self, *, hold_receipt: str | None = None) -> None:
+        self._baseline_learning_frozen = True
+        self.ml_sentinel.freeze_calibration(hold_receipt=hold_receipt)
+
+    def _resume_learning_if_clear(self, *, resume: bool = True) -> None:
+        """One approved release cannot authorize learning from another held process."""
+        if self._model_holds or self.ml_checkpoint_error or os.path.lexists(self.state_dir / "m5_escalation.json"):
+            self._freeze_learning()
+            return
+        receipt = self.ml_sentinel.hold_receipt
+        if receipt:
+            boot_id = _read_boot_id()
+            holds = self.ledger.learning_holds(receipt, self._sign_key, boot_id)
+            if holds is None or (holds and not self.reflex.retire_exited(holds, boot_id)):
+                self._baseline_learning_frozen = True
+                return
+            # A confirmed process exit or already-closed hold is independent of
+            # a user's decision to release an app. It grants no false-positive dismissal.
+            resume = True
+        else:
+            status = self.incident_status()
+            if status is None or status["active_holds"]:
+                self._freeze_learning()
+                return
+        if self.reflex.has_active_containment():
+            self._freeze_learning(hold_receipt=receipt)
+            return
+        if resume:
+            self._baseline_learning_frozen = False
+            self.ml_sentinel.unfreeze_calibration()
+        else:
+            self._baseline_learning_frozen = bool(self.ml_sentinel.telemetry_summary()["frozen"])
+
+    def _release_recorded(self, recorded: dict[str, Any]) -> bool:
+        if recorded["boot_id"] != _read_boot_id():
+            return False
+        if recorded["backend"] == "pidfd_fallback":
+            remaining = {}
+            released = self.reflex.thaw_pids_cross_process(
+                recorded["pids"], recorded["start_ticks"], periodic=recorded["action"] == "immune_throttled",
+                remaining=remaining,
+            )
+            if remaining and len(remaining) < len(recorded["pids"]):
+                self.ledger.record_partial_release(recorded["incident_id"], remaining, recorded["boot_id"])
+            return released
+        pids = self.reflex.releasable_targets(recorded)
+        if not pids:
+            return False
+        cg = recorded.get("cgroup_path")
+        if cg and recorded["backend"] == "cgroup_v2":
+            return self.reflex.thaw_cgroup_cross_process(cg, recorded["action"])
+        return False
+
     def thaw_incident(
         self,
         incident_id: str,
@@ -1390,11 +1119,24 @@ class ImmuneEngine:
                     reason="invalid_auth_token",
                 )
                 return False
+        held = self.reflex.held_starts(incident_id)
         local_unthrottled = self.reflex.unthrottle_m1(incident_id)
         local_thawed = self.reflex.thaw_m2(incident_id)
+        remaining = self.reflex.held_starts(incident_id)
+        if remaining:
+            # Keep failed targets retryable. Do not turn this request into a
+            # second attempt through the same process's ledger.
+            if len(remaining) < len(held):
+                self.ledger.record_partial_release(incident_id, remaining, _read_boot_id())
+            return False
+        if incident_id in self._model_holds:
+            self._model_holds.pop(incident_id, None)
+            local_thawed = True
         recorded = None
         if not (local_thawed or local_unthrottled):
             recorded = self.ledger.find_incident_containment(incident_id, sign_key=self._sign_key)
+            if recorded is not None and not self._release_recorded(recorded):
+                return False
             if recorded is not None and incident_id not in self._incident_lineage:
                 self._incident_lineage[incident_id] = recorded["lineage_id"]
         if not (local_unthrottled or local_thawed or recorded is not None):
@@ -1418,13 +1160,15 @@ class ImmuneEngine:
         if self._sign_key is not None:
             bid = _read_boot_id()
             if bid:
-                tnonce = secrets.token_hex(16)
+                was_m1 = local_unthrottled or (recorded and recorded["action"] == "immune_throttled")
+                tnonce = self._released.nonce(incident_id, mark_false_positive, 1 if was_m1 else 2)
                 thaw_fields["boot_id"] = bid
                 thaw_fields["thaw_nonce"] = tnonce
                 thaw_fields["auth_mac"] = _compute_thaw_ledger_mac(
                     self._sign_key, bid, incident_id, tnonce, mark_false_positive=bool(mark_false_positive), lineage_id=lin, nonce_cache=self._consumed_thaw_nonces
                 )
         self.ledger.add("immune_thawed", "user", **thaw_fields)
+        self._released.remember(thaw_fields, self._sign_key)
         if tripped:
             self.ledger.add(
                 "circuit_breaker_tripped",
@@ -1438,20 +1182,8 @@ class ImmuneEngine:
             if new_stamp is not None:
                 self._thaw_gen_stamp = new_stamp
             self._last_thaw_seq = max(self._last_thaw_seq, self.ledger.latest_thaw_seq())
-        cross_thawed = False
-        if recorded is not None:
-            if recorded.get("action") == "immune_throttled":
-                # Allow any concurrent damper worker without IPC socket to observe thaw.gen and exit.
-                time.sleep(0.035)
-            cg_path = recorded.get("cgroup_path")
-            if cg_path:
-                cross_thawed = self.reflex.thaw_cgroup_cross_process(cg_path, recorded["action"]) or cross_thawed
-            if recorded["pids"]:
-                cross_thawed = self.reflex.thaw_pids_cross_process(recorded["pids"]) or cross_thawed
         self.ml_sentinel.reset_lineage(lin)
-        self._baseline_learning_frozen = False
-        self.ml_checkpoint_error = False
-        self.ml_sentinel.unfreeze_calibration()
+        self._resume_learning_if_clear()
         try:
             self.checkpoint_ml()
         except (OSError, ValueError):
@@ -1462,7 +1194,7 @@ class ImmuneEngine:
                 cb(incident_id, lin, bool(mark_false_positive))
             except Exception:
                 pass
-        return local_thawed or local_unthrottled or cross_thawed
+        return local_thawed or local_unthrottled or recorded is not None
 
     def undo_incident(
         self,
@@ -1518,7 +1250,12 @@ class ImmuneEngine:
                     verified_sha256_matches=0,
                     failed={"auth": "invalid_auth_token"},
                 )
-        proofs = self.ledger.list_incident_proofs(incident_id)
+        proofs = self.ledger.verified_incident_proofs(incident_id)
+        if proofs is None:
+            return UndoReceipt(
+                incident_id=incident_id, proof_ids=(), restored_count=0, verified_sha256_matches=0,
+                failed={"ledger": "recovery_history_unverified"},
+            )
         proof_ids: list[str] = []
         restored_count = 0
         verified_matches = 0
@@ -1612,7 +1349,7 @@ class ImmuneEngine:
         evidence: EvidenceSnapshot | None = None,
     ) -> Path:
         latched = self._latch_trust(incident_id, max(trust_level, TrustLevel.L3))
-        self._baseline_learning_frozen = True
+        self._freeze_learning()
 
         evidence_sha: str | None = None
         if evidence is not None:
@@ -1633,7 +1370,7 @@ class ImmuneEngine:
             "trust_level": latched.name,
             "live_heal_prohibited": True,
             "recommended_action": "hearthav_offline_rescue",
-            "containment_active": True,
+            "containment_active": bool(self.reflex.held_starts(incident_id)),
             "findings": [
                 {
                     "code": f.code,
@@ -1674,8 +1411,17 @@ class ImmuneEngine:
 
     def close(self, *, save_checkpoint: bool = True) -> None:
         self.stop_control_server()
+        ended = self.reflex.end_dampers()
+        for incident in ended:
+            try:
+                self.ledger.add("immune_damper_ended", "immune", incident_id=incident)
+            except sqlite3.Error:
+                pass
+        self.shadow.close()
         if save_checkpoint:
             try:
+                if ended and self.ml_sentinel.hold_receipt:
+                    self._resume_learning_if_clear()
                 self.checkpoint_ml()
             except (OSError, ValueError):
                 pass
@@ -1726,8 +1472,10 @@ def initialize_baseline(
     home: Path | None = None,
     state_dir: Path | None = None,
     sys_root: Path | None = None,
+    *,
+    refresh: bool = False,
 ) -> dict[str, Any]:
-    """Create 0700 immune state_dir and capture initial clean persistence baseline."""
+    """Enroll once or verify the existing baseline. Only explicit refresh may replace it."""
     hroot, sdir = _default_home_and_state(home, state_dir)
     ensure_private_dir(sdir)
     sroot = Path(sys_root) if sys_root is not None else Path("/")
@@ -1741,13 +1489,16 @@ def initialize_baseline(
         sys_root=sroot,
         protected_roots=protected,
         sign_key=key,
+        manage_shadows=False,
+        ledger_mode="rwc",
     )
     try:
-        manifest = engine.persist.capture_baseline(label="clean", sign_key=key)
+        with engine.shadow.exclusive_refresh() if refresh else nullcontext():
+            manifest, captured = engine.persist.enroll_baseline(refresh=refresh)
         engine.ledger.add(
             "immune_verified",
             "system",
-            action_detail="baseline_initialized",
+            action_detail="baseline_initialized" if captured else "baseline_verified",
             files_tracked=len(manifest.get("files", {})),
             manifest_digest=manifest.get("manifest_digest"),
         )
@@ -1759,7 +1510,7 @@ def initialize_baseline(
             "manifest_digest": manifest.get("manifest_digest"),
         }
     finally:
-        engine.close()
+        engine.close(save_checkpoint=False)
 
 
 def _live_monitor_immune_status() -> dict[str, Any] | None:
@@ -1776,8 +1527,103 @@ def _live_monitor_immune_status() -> dict[str, Any] | None:
     return None
 
 
-def cli(argv: list[str]) -> int:
-    """CLI entry point for `hearthav immune {status,verify,baseline,thaw,undo}`."""
+def _baseline_cli(home: Path, state: Path, system: Path) -> int:
+    try:
+        summary = initialize_baseline(home=home, state_dir=state, sys_root=system, refresh=True)
+    except BlockingIOError:
+        print(json.dumps({"ok": False, "error": "LIVE_BASELINE_IN_USE",
+                          "hint": "Stop the active monitor before refreshing a trusted baseline."}, sort_keys=True))
+        return 2
+    except InventoryIncomplete as exc:
+        print(json.dumps({"ok": False, "error": exc.code}, sort_keys=True))
+        return 2
+    print(json.dumps(summary, sort_keys=True, indent=2))
+    return 0
+
+
+def _history_problem(state: Path) -> str | None:
+    """Separate first use from a missing ledger alongside existing recovery data."""
+    try:
+        if os.path.lexists(state / "ledger.db"):
+            return None
+        with os.scandir(state) as entries:
+            return "missing" if next(entries, None) is not None else "uninitialized"
+    except FileNotFoundError:
+        return "uninitialized"
+    except OSError:
+        return "unavailable"
+
+
+def _existing_client(home: Path, state: Path, system: Path, command: str) -> ImmuneEngine | None:
+    """Open existing history only. Status and verification cannot write to its tables."""
+    try:
+        return ImmuneEngine(
+            state_dir=state, home_root=home, sys_root=system,
+            # Undo covers verified document proofs in any monitored home folder.
+            protected_roots=[home] if command == "undo" else [home / "Documents"],
+            manage_shadows=False, ledger_mode="ro" if command in ("status", "verify") else "rw",
+        )
+    except (OSError, sqlite3.Error, ValueError):
+        return None
+
+
+def _status_cli(hroot: Path, sdir: Path, sroot: Path, *, include_live: bool) -> int:
+    avail = available()
+    abi_ver = get_core().abi_version() if avail else None
+    enabled = False
+    try:
+        import preferences_store  # type: ignore[import-not-found]
+
+        enabled = bool(preferences_store.read().get("immune_heal", False))
+    except Exception:
+        enabled = False
+    baseline_present = (sdir / "baseline" / "baseline_manifest.json").is_file()
+    baseline_valid = False
+    ledger_valid = False
+    incidents = None
+    m5_escalated = (sdir / "m5_escalation.json").is_file()
+    ml_info = None
+    ml_checkpoint_error = False
+    problem = _history_problem(sdir)
+    eng = _existing_client(hroot, sdir, sroot, "status") if avail and problem is None else None
+    if eng is not None:
+        try:
+            if baseline_present and eng._sign_key is not None:
+                baseline_valid = eng.persist.verify_baseline_integrity()
+            incidents = eng.incident_status()
+            ledger_valid = incidents is not None
+            problem = None if ledger_valid else "unverified"
+            ml_info = eng.ml_sentinel.telemetry_summary()
+            ml_checkpoint_error = bool(eng.ml_checkpoint_error)
+        finally:
+            eng.close(save_checkpoint=False)
+    live_immune = _live_monitor_immune_status() if include_live else None
+    live_active = bool(live_immune and live_immune.get("active"))
+    if live_immune and isinstance(live_immune.get("ml_sentinel"), dict):
+        ml_info = dict(live_immune["ml_sentinel"])
+    if live_immune and live_immune.get("ml_checkpoint_error"):
+        ml_checkpoint_error = True
+    out = {
+        "available": avail,
+        "abi_version": abi_ver,
+        "enabled": enabled,
+        "live_monitor_active": live_active,
+        "state_dir": str(sdir),
+        "baseline_present": baseline_present,
+        "baseline_valid": baseline_valid,
+        "ledger_valid": ledger_valid,
+        "ledger_state": "verified" if ledger_valid else (problem or "unavailable"),
+        "incidents": incidents,
+        "m5_escalated": m5_escalated,
+        "ml_checkpoint_error": ml_checkpoint_error,
+        "ml_sentinel": ml_info,
+    }
+    print(json.dumps(out, sort_keys=True, indent=2))
+    return 0
+
+
+def _immune_arguments(argv: list[str]) -> argparse.Namespace:
+    """Parse desktop recovery commands without opening incident history."""
     parser = argparse.ArgumentParser(
         prog="hearthav immune",
         description="HearthImmune · automated containment, rollback and verification",
@@ -1786,10 +1632,10 @@ def cli(argv: list[str]) -> int:
     parser.add_argument("--home-root", type=Path, default=None, help=argparse.SUPPRESS)
     parser.add_argument("--sys-root", type=Path, default=None, help=argparse.SUPPRESS)
     sub = parser.add_subparsers(dest="subcommand", required=True)
-    sub.add_parser("status", help="show HearthImmune readiness, baseline and ledger status")
+    sub.add_parser("status", help="show readiness, active holds and incident IDs for thaw and undo")
     sub.add_parser("verify", help="run post-heal cross-view and persistence verification")
-    sub.add_parser("baseline", help="capture or refresh clean 16-vector persistence baseline")
-    thaw_p = sub.add_parser("thaw", help="resume a process held in M1/M2 containment and unfreeze calibration")
+    sub.add_parser("baseline", help="accept current startup settings as trusted while monitoring is stopped")
+    thaw_p = sub.add_parser("thaw", help="release the processes held for one M1/M2 incident")
     thaw_p.add_argument("incident_id", help="incident ID to thaw")
     thaw_p.add_argument("--false-positive", action="store_true", help="record this thaw as a false positive on the circuit breaker")
     thaw_p.add_argument("--touch-proof", default=None, help="JSON FIDO2 challenge/signature proof")
@@ -1799,8 +1645,59 @@ def cli(argv: list[str]) -> int:
     reset_p = sub.add_parser("reset-breaker", help="reset an open autonomy circuit breaker with authorization")
     reset_p.add_argument("--reason", default="manual_reset", help="audit reason for resetting the circuit breaker")
     reset_p.add_argument("--touch-proof", default=None, help="JSON FIDO2 challenge/signature proof")
+    return parser.parse_args(argv)
 
-    args = parser.parse_args(argv)
+
+def _verify_cli(eng: ImmuneEngine) -> int:
+    """Check signed history before presenting any post-recovery verification."""
+    if eng.incident_status() is None:
+        print(json.dumps({"ok": False, "error": "INCIDENT_HISTORY_UNVERIFIED",
+                          "ledger_state": "unverified"}, sort_keys=True))
+        return 2
+    if eng._sign_key is not None:
+        eng.persist.load_baseline()
+    report = eng.verifier.verify("cli-verify")
+    out = {
+        "incident_id": report.incident_id,
+        "verdict": report.verdict.value,
+        "effective_trust_level": report.effective_trust_level.name,
+        "cgroup_empty": report.cgroup_empty,
+        "survivor_pids": list(report.survivor_pids),
+        "persistence_residuals": list(report.persistence_residuals),
+        "findings": [{"code": f.code, "severity": f.severity.name, "detail": f.detail, "artifact": f.artifact} for f in report.findings],
+        "elapsed_ms": round(report.elapsed_ms, 3),
+    }
+    print(json.dumps(out, sort_keys=True, indent=2))
+    return 0 if report.verdict == VerifyVerdict.VERIFIED_CLEAN else 2
+
+
+def _reset_cli(eng: ImmuneEngine, sdir: Path, args: argparse.Namespace, tproof: dict | None) -> int:
+    """Try the live owner before the independently authorized local path."""
+    k = None
+    tok = None
+    try:
+        k = _load_or_create_immune_key(sdir, create=False)
+        if k is not None:
+            tok = _mint_thaw_token(k, "circuit-breaker", False, action="reset_breaker")
+    except (OSError, ValueError):
+        tok = None
+    live = _request_live_reset_breaker(sdir, reason=args.reason, auth_token=tok, touch_proof=tproof)
+    if live is not None and (live.get("reset") or live.get("error") != "unauthorized"):
+        print(json.dumps(live, sort_keys=True, indent=2))
+        return 0 if live.get("reset") else 2
+    if live is not None and k is not None:
+        tok = _mint_thaw_token(k, "circuit-breaker", False, action="reset_breaker")
+    ok = eng.reset_circuit_breaker(
+        actor="user", reason=args.reason, auth_token=tok,
+        require_auth=(tok is not None), require_physical_touch=True, touch_proof=tproof,
+    )
+    print(json.dumps({"ok": ok, "reset": ok, "handled_by": "direct_fallback"}, sort_keys=True, indent=2))
+    return 0 if ok else 2
+
+
+def cli(argv: list[str]) -> int:
+    """CLI entry point for `hearthav immune {status,verify,baseline,thaw,undo}`."""
+    args = _immune_arguments(argv)
     tproof = None
     if getattr(args, "touch_proof", None) is not None:
         import authority_gate as _ag
@@ -1813,66 +1710,15 @@ def cli(argv: list[str]) -> int:
     sroot = Path(args.sys_root) if args.sys_root is not None else Path("/")
 
     if args.subcommand == "status":
-        avail = available()
-        abi_ver = get_core().abi_version() if avail else None
-        enabled = False
-        try:
-            import preferences_store  # type: ignore[import-not-found]
-
-            enabled = bool(preferences_store.read().get("immune_heal", False))
-        except Exception:
-            enabled = False
-        baseline_present = (sdir / "baseline" / "baseline_manifest.json").is_file()
-        baseline_valid = False
-        ledger_valid = False
-        m5_escalated = (sdir / "m5_escalation.json").is_file()
-        ml_info = None
-        ml_checkpoint_error = False
-        if avail and sdir.is_dir():
-            eng = ImmuneEngine(
-                state_dir=sdir,
-                home_root=hroot,
-                sys_root=sroot,
-                protected_roots=[hroot / "Documents"],
-            )
-            try:
-                if baseline_present:
-                    baseline_valid = eng.persist.verify_baseline_integrity()
-                ledger_valid = bool(eng.ledger.verify_chain().get("ok", False))
-                ml_info = eng.ml_sentinel.telemetry_summary()
-                ml_checkpoint_error = bool(eng.ml_checkpoint_error)
-            finally:
-                eng.close(save_checkpoint=False)
-        live_immune = _live_monitor_immune_status() if args.state_dir is None else None
-        live_active = bool(live_immune and live_immune.get("active"))
-        if live_immune and isinstance(live_immune.get("ml_sentinel"), dict):
-            ml_info = dict(live_immune["ml_sentinel"])
-        out = {
-            "available": avail,
-            "abi_version": abi_ver,
-            "enabled": enabled,
-            "live_monitor_active": live_active,
-            "state_dir": str(sdir),
-            "baseline_present": baseline_present,
-            "baseline_valid": baseline_valid,
-            "ledger_valid": ledger_valid,
-            "m5_escalated": m5_escalated,
-            "ml_checkpoint_error": ml_checkpoint_error,
-            "ml_sentinel": ml_info,
-        }
-        print(json.dumps(out, sort_keys=True, indent=2))
-        return 0
+        return _status_cli(hroot, sdir, sroot, include_live=args.state_dir is None)
 
     if not available():
         print(json.dumps({"ok": False, "error": "HearthImmune native library unavailable"}, sort_keys=True))
         return 2
 
     if args.subcommand == "baseline":
-        summary = initialize_baseline(home=hroot, state_dir=sdir, sys_root=sroot)
-        print(json.dumps(summary, sort_keys=True, indent=2))
-        return 0
+        return _baseline_cli(hroot, sdir, sroot)
 
-    ensure_private_dir(sdir)
     if args.subcommand == "thaw":
         tok = None
         try:
@@ -1895,12 +1741,12 @@ def cli(argv: list[str]) -> int:
             print(json.dumps(out, sort_keys=True, indent=2))
             return 0 if out["thawed"] else 2
 
-    eng = ImmuneEngine(
-        state_dir=sdir,
-        home_root=hroot,
-        sys_root=sroot,
-        protected_roots=[hroot / "Documents"],
-    )
+    problem = _history_problem(sdir)
+    eng = _existing_client(hroot, sdir, sroot, args.subcommand) if problem is None else None
+    if eng is None:
+        print(json.dumps({"ok": False, "error": "INCIDENT_HISTORY_UNAVAILABLE",
+                          "ledger_state": problem or "unavailable"}, sort_keys=True))
+        return 2
     try:
         if args.subcommand == "thaw":
             thawed = eng.thaw_incident(args.incident_id, mark_false_positive=bool(args.false_positive), touch_proof=tproof)
@@ -1915,22 +1761,7 @@ def cli(argv: list[str]) -> int:
             return 0 if thawed else 2
 
         if args.subcommand == "verify":
-            if (sdir / "baseline" / "baseline_manifest.json").exists():
-                eng.persist.load_baseline()
-            report = eng.verifier.verify("cli-verify")
-            out = {
-                "incident_id": report.incident_id,
-                "verdict": report.verdict.value,
-                "effective_trust_level": report.effective_trust_level.name,
-                "cgroup_empty": report.cgroup_empty,
-                "survivor_pids": list(report.survivor_pids),
-                "persistence_residuals": list(report.persistence_residuals),
-                "findings": [{"code": f.code, "severity": f.severity.name, "detail": f.detail, "artifact": f.artifact} for f in report.findings],
-                "elapsed_ms": round(report.elapsed_ms, 3),
-            }
-            print(json.dumps(out, sort_keys=True, indent=2))
-            return 0 if report.verdict == VerifyVerdict.VERIFIED_CLEAN else 2
-
+            return _verify_cli(eng)
         if args.subcommand == "undo":
             receipt = eng.undo_incident(args.incident_id, actor="user", touch_proof=tproof)
             out = {
@@ -1943,27 +1774,11 @@ def cli(argv: list[str]) -> int:
             print(json.dumps(out, sort_keys=True, indent=2))
             return 0 if (receipt.proof_ids and not receipt.failed) else 2
         if args.subcommand == "reset-breaker":
-            tok = None
-            try:
-                k = _load_or_create_immune_key(sdir, create=False)
-                if k is not None:
-                    tok = _mint_thaw_token(k, "circuit-breaker", False, action="reset_breaker")
-            except (OSError, ValueError):
-                tok = None
-            live = _request_live_reset_breaker(sdir, reason=args.reason, auth_token=tok, touch_proof=tproof)
-            if live is not None and (live.get("reset") or live.get("error") != "unauthorized"):
-                print(json.dumps(live, sort_keys=True, indent=2))
-                return 0 if live.get("reset") else 2
-            if live is not None and k is not None:
-                tok = _mint_thaw_token(k, "circuit-breaker", False, action="reset_breaker")
-            ok = eng.reset_circuit_breaker(
-                actor="user", reason=args.reason, auth_token=tok,
-                require_auth=(tok is not None), require_physical_touch=True, touch_proof=tproof,
-            )
-            print(json.dumps({"ok": ok, "reset": ok, "handled_by": "direct_fallback"}, sort_keys=True, indent=2))
-            return 0 if ok else 2
+            return _reset_cli(eng, sdir, args, tproof)
     finally:
-        eng.close(save_checkpoint=(args.subcommand != "verify"))
+        # A successful thaw checkpoints its own changes. Other CLI clients
+        # must never replace the monitor's calibration with an older copy.
+        eng.close(save_checkpoint=False)
     return 2
 
 

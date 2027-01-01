@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Unit and adversarial tests for HearthAV self-identity, trap immunity, and runtime fixes."""
+import fcntl
 import json
 import os
 from pathlib import Path
@@ -93,11 +94,29 @@ class SelfIdentitySecurityTests(unittest.TestCase):
             replacement.write_bytes(b"attacker payload")
             os.replace(replacement, doc)
             self.assertFalse(self_identity.is_managed_decoy_stat(doc.lstat(), records))
-            # If decoy-inodes.json is tampered with, HMAC verification fails closed -> empty dict!
-            raw = json.loads((state / "decoy-inodes.json").read_text(encoding="ascii"))
-            raw["mac"] = "0" * 64
-            (state / "decoy-inodes.json").write_text(json.dumps(raw), encoding="ascii")
-            self.assertEqual(self_identity.managed_decoy_records((state,)), {})
+            # Two writes can share the same timestamp on a fast filesystem.
+            # Keep size and apparent metadata identical while checking the real bytes.
+            index = state / "decoy-inodes.json"
+            stamp, lstat = index.lstat(), Path.lstat
+            body = index.read_text(encoding="ascii")
+            mac = json.loads(body)["mac"]
+            index.write_text(body.replace(mac, "0" * len(mac)), encoding="ascii")
+            self.assertEqual(index.stat().st_size, stamp.st_size)
+            with patch.object(Path, "lstat", lambda p: stamp if p == index else lstat(p)):
+                self.assertEqual(self_identity.managed_decoy_records((state,)), {})
+
+    def test_offline_decoy_view_expires_when_monitor_takes_existing_lock(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home, state = Path(tmp) / "home", Path(tmp) / "state"
+            (home / "Documents").mkdir(parents=True, mode=0o700)
+            state.mkdir(mode=0o700)
+            deception.provision(home, state)
+            with (state / "monitor.lock").open("a") as lock:
+                initial = self_identity.managed_decoy_records((state,))
+                self.assertTrue(initial)
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                self.assertEqual(self_identity.managed_decoy_records((state,)), {})
+            self.assertEqual(self_identity.managed_decoy_records((state,)), initial)
 
     def test_in_process_suppress_self_read_blocks_cold_trap_false_alarm(self):
         with tempfile.TemporaryDirectory(prefix="hearthav-selfread-") as tmp:
@@ -187,7 +206,7 @@ class SelfIdentitySecurityTests(unittest.TestCase):
             mon.bulk = [docs]
             mon.burst = Mock()
             mon.immune = fake_immune
-            mon.deception = SimpleNamespace(last_attributed_pid=424242)
+            mon.deception = SimpleNamespace(recent_attributed_proc=Mock(return_value=(424242, 9911)))
             mon.tasks = Mock()
             mon.quick = Mock()
             mon.sweeps = []
@@ -198,14 +217,16 @@ class SelfIdentitySecurityTests(unittest.TestCase):
             mon.handle()
             fake_shadow.record_pre_write.assert_not_called()
             # _dispatch_immune_major must populate esys_guard and emit immune.escalated_m5 on M5
-            with patch.object(self_identity, "is_hearthav_process", return_value=False), \
+            with patch("hearth_mesh_bridge.read_proc_start_ticks", return_value=9911), \
+                    patch.object(self_identity, "is_hearthav_process", return_value=False), \
                     patch.object(self_identity, "hearthav_sibling_pids", return_value=(11111,)):
                 mon._dispatch_immune_major()
             self.assertIn(11111, fake_esys.extra_protected_pids)
             fake_immune.handle_signal.assert_called_once()
             sig = fake_immune.handle_signal.call_args.args[0]
             self.assertEqual(sig.pids, (424242,))
-            self.assertTrue(sig.canary_tripped)
+            self.assertFalse(sig.canary_tripped)
+            self.assertFalse(sig.corroborated)
             self.assertTrue(any(c.args and c.args[0] == "error" and "M5" in " ".join(map(str, c.args))
                                 for c in mon.log.emit.call_args_list)
                             or any(c.kwargs.get("rule") == "immune.escalated_m5"

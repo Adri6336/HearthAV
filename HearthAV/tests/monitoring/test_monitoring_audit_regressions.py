@@ -15,7 +15,7 @@ import threading
 import time
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -30,6 +30,7 @@ import hearth_mesh_bridge as bridge
 import hearth_mesh_rules as rules
 import mem_inspector
 import mem_inspector_rules as mem_rules
+import monitor
 import preferences
 import preservation
 import proc_inspect as pi
@@ -181,11 +182,16 @@ class TestAuditRegressions(unittest.TestCase):
             patch.object(deception, "_read_proc_start_ticks", return_value=11111),
             patch.object(deception.time, "monotonic", return_value=100.0),
         ):
-            mgr._emit_signal("deception.credential_read", "read", "Credential trap", {}, pid=7777)
+            mgr._emit_signal("deception.active_trap", "peer", "Active socket trap", {},
+                             pid=7777, expected_start=11111)
 
         # Within 30s TTL: returns (pid, starttime_ticks).
         self.assertEqual(mgr.recent_attributed_proc(120.0), (7777, 11111))
         self.assertEqual(mgr.last_attributed_pid, 7777)
+        with patch.object(bridge, "read_proc_start_ticks", return_value=11111):
+            self.assertEqual(bridge.recent_attributed_proc(mgr, 120.0), (7777, 11111))
+        with patch.object(bridge, "read_proc_start_ticks", return_value=22222):
+            self.assertIsNone(bridge.recent_attributed_proc(mgr, 120.0))
 
         # After 30s TTL: expired -> None and no fallback in dispatch_monitor_signal.
         self.assertIsNone(mgr.recent_attributed_proc(131.0))
@@ -198,7 +204,7 @@ class TestAuditRegressions(unittest.TestCase):
 
         mon = SimpleNamespace(mesh=_Mesh(), deception=mgr)
         with patch.object(deception.time, "monotonic", return_value=200.0):
-            bridge.dispatch_monitor_signal(mon, "review", "Trap", "read", "deception.credential_read")
+            bridge.dispatch_monitor_signal(mon, "review", "Trap", "read (PID 7777)", "deception.credential_read")
         self.assertEqual(seen_pids, [0])
 
         # PID-reuse check in Processes._dispatch_immune_observation.
@@ -214,6 +220,148 @@ class TestAuditRegressions(unittest.TestCase):
         procs._pending_immune_obs[("7777", b"11111", "/usr/bin/app")] = ([0.0] * 12, 1.0, True, False, 0)
         procs._dispatch_immune_observation(("7777", b"11111", "/usr/bin/app"), "/proc/7777", "/usr/bin/app", "7777", areas, set(), {})
         self.assertGreaterEqual(observed[-1][15], 0.90)  # matching starttime -> attributed
+
+    @staticmethod
+    def _trap_monitor():
+        """Observe both response paths with inert callbacks and a synthetic PID."""
+        mon = monitor.Monitor.__new__(monitor.Monitor)
+        mon.log = Mock()
+        mon.lost_evidence = Mock()
+        mon.immune = SimpleNamespace(
+            shadow=Mock(), handle_signal=Mock(return_value=SimpleNamespace(status=None)),
+        )
+        mon.mesh = SimpleNamespace(
+            mode="adaptive",
+            ingest=Mock(return_value=rules.MeshVerdict(response_level=3, rule_id="mesh.r3_corroborated")),
+        )
+        mon.deception = SimpleNamespace(
+            last_attributed_pid=7777, recent_attributed_proc=Mock(return_value=(7777, 333)),
+        )
+        return mon
+
+    def test_trap_retains_alert_without_a_verified_live_process(self):
+        for pair in (None, (), (7777,), (7777, 0), (7777, True), (7777, 332), (True, 333), ("7777", 333)):
+            with self.subTest(pair=pair), patch.object(bridge, "read_proc_start_ticks", return_value=333):
+                mon = self._trap_monitor()
+                mon.deception.recent_attributed_proc.return_value = pair
+                mon.emit("match", "Trap", "Major change (PID 7777)", rule_id="deception.major", context={"pid": 7777})
+                mon.log.emit.assert_called_once()
+                mon.lost_evidence.assert_called_once_with()
+                obs = mon.mesh.ingest.call_args.args[0]
+                self.assertEqual((obs.pid, obs.start_ns), (0, 0))
+                self.assertTrue(obs.verified_trap)
+                mon.immune.shadow.bind_baseline_paths.assert_not_called()
+                mon.immune.handle_signal.assert_not_called()
+        mon = self._trap_monitor()
+        del mon.deception.recent_attributed_proc
+        mon.emit("match", "Trap", "Major change (PID 7777)", rule_id="deception.major")
+        self.assertEqual(mon.mesh.ingest.call_args.args[0].pid, 0)
+        mon.immune.handle_signal.assert_not_called()
+
+    def test_deduplicated_major_still_pauses_learning_without_a_second_response(self):
+        mon = self._trap_monitor()
+        mon.log.emit.return_value = False
+        mon.emit("match", "Trap", "Major change", rule_id="deception.major")
+        mon.lost_evidence.assert_called_once_with()
+        mon.immune.handle_signal.assert_not_called()
+
+    def test_one_trap_review_and_major_yield_one_observation_and_one_response(self):
+        for rule, ticks, eligible in (
+            ("deception.canary_mutation", None, False),
+            ("deception.canary_mutation", 333, False),
+            ("deception.active_trap", 333, True),
+        ):
+            mon = self._trap_monitor()
+            mon.reviews = Mock()
+            mon.deception = object.__new__(deception.DeceptionManager)
+            mon.deception.emit = mon.emit
+            with (
+                self.subTest(rule=rule, ticks=ticks),
+                patch.object(deception, "_read_proc_start_ticks", return_value=333),
+                patch.object(bridge, "read_proc_start_ticks", return_value=333),
+                patch.object(monitor.self_identity, "is_hearthav_process", return_value=False),
+            ):
+                mon.deception._emit_signal(
+                    rule, "change", "trap", {"emit_major": True}, pid=7777, expected_start=ticks,
+                )
+            self.assertEqual(mon.log.emit.call_count, 2)
+            mon.mesh.ingest.assert_called_once()
+            obs = mon.mesh.ingest.call_args.args[0]
+            self.assertEqual((obs.pid, obs.start_ns), (7777, 333) if eligible else (0, 0))
+            self.assertEqual(mon.immune.handle_signal.call_count, int(eligible))
+            if eligible:
+                sig = mon.immune.handle_signal.call_args.args[0]
+                self.assertEqual(sig.detector_sources, ("deception.major",))
+                self.assertEqual(sig.tainted_paths, ())
+                self.assertFalse(sig.corroborated or sig.canary_tripped)
+                mon.immune.shadow.release_baseline_bindings.assert_called_once_with(sig.lineage_id)
+
+    def test_peer_needs_multiple_bound_changes_and_a_deletion_to_authorize_eviction(self):
+        first, second = Path("one.txt"), Path("two.md")
+        version = Path(__file__).stat()
+        for candidates, bound, strong in (
+            ({first: None}, (first, first), False),
+            ({first: None, second: version}, (first,), False),
+            ({first: version, second: version}, (first, second), False),
+            ({first: None, second: version}, (first, second), True),
+            ({first: None, second: None}, (first, second), True),
+        ):
+            mon = self._trap_monitor()
+            mon.burst = Mock()
+            mon.processes = SimpleNamespace(recovery_paths=Mock(return_value=candidates))
+            mon.immune.shadow.bind_baseline_paths.return_value = bound
+            with (
+                self.subTest(bound=bound, strong=strong),
+                patch.object(bridge, "read_proc_start_ticks", return_value=333),
+                patch.object(monitor.self_identity, "is_hearthav_process", return_value=False),
+            ):
+                mon._dispatch_immune_major()
+                sig = mon.immune.handle_signal.call_args.args[0]
+                self.assertIs(sig.corroborated, strong)
+                self.assertIs(sig.canary_tripped, strong)
+                mon.immune.shadow.release_baseline_bindings.assert_called_once_with(sig.lineage_id)
+
+    def test_writer_window_must_survive_reading_the_earlier_copies(self):
+        first, second = Path("one.txt"), Path("two.md")
+        both = {first: None, second: Path(__file__).stat()}
+        for later in ({}, {first: None}, {first: None, second: Path(__file__).stat()}):
+            mon = self._trap_monitor()
+            mon.burst = Mock()
+            mon.processes = SimpleNamespace(recovery_paths=Mock(side_effect=[both, later]))
+            mon.immune.shadow.bind_baseline_paths.return_value = tuple(both)
+            with (
+                self.subTest(available=len(later)),
+                patch.object(bridge, "read_proc_start_ticks", return_value=333),
+                patch.object(monitor.self_identity, "is_hearthav_process", return_value=False),
+            ):
+                mon._dispatch_immune_major()
+            sig = mon.immune.handle_signal.call_args.args[0]
+            self.assertFalse(sig.corroborated or sig.canary_tripped)
+            mon.immune.shadow.release_baseline_bindings.assert_called_once_with(sig.lineage_id)
+
+    def test_trap_rechecks_identity_before_each_response(self):
+        for latest in (0, 334, 333):
+            mon = self._trap_monitor()
+            with (
+                self.subTest(latest=latest),
+                patch.object(bridge, "read_proc_start_ticks", side_effect=[333, latest]),
+                patch.object(monitor.self_identity, "is_hearthav_process", return_value=False),
+            ):
+                bridge.dispatch_monitor_signal(mon, "match", "Trap", "Major change", "deception.major")
+            obs = mon.mesh.ingest.call_args.args[0]
+            self.assertEqual((obs.pid, obs.start_ns), (7777, 333))
+            self.assertEqual(mon.immune.handle_signal.call_count, int(latest == 333))
+
+        for ticks in ([333, 334], [333, 333, 334], [333, 333, 333]):
+            mon = self._trap_monitor()
+            with (
+                self.subTest(ticks=ticks),
+                patch.object(bridge, "read_proc_start_ticks", side_effect=ticks),
+                patch.object(monitor.self_identity, "is_hearthav_process", return_value=False),
+            ):
+                mon._dispatch_immune_major()
+            self.assertEqual(mon.immune.shadow.bind_baseline_paths.call_count, int(ticks[1] == 333))
+            self.assertEqual(mon.immune.handle_signal.call_count, int(ticks[-1] == 333))
 
     def test_h21_proc_inspect_mem_mode_rule_id_and_memfd_scan_bytes(self) -> None:
         inspector = pi.ProcessInspector(oracle=piv.ProcessVocabOracle())

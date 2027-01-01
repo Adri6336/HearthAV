@@ -129,6 +129,11 @@ class TestV2053ImmuneBaselineSafety(unittest.TestCase):
             manifest_path = self.state / "immune" / "baseline" / "baseline_manifest.json"
             self.assertTrue(manifest_path.is_file())
             self.assertTrue((self.state / "immune" / "immune.key").is_file())
+            # No settings edit can replace a missing manifest behind the user's back.
+            manifest_path.unlink()
+            with closing(events.Log()) as log:
+                preferences.save({"learn": not saved["learn"]}, log)
+            self.assertFalse(manifest_path.exists())
 
 
 class TestV2054MonitorImmuneIntegration(unittest.TestCase):
@@ -169,10 +174,11 @@ class TestV2054MonitorImmuneIntegration(unittest.TestCase):
 
         mon = monitor.Monitor.__new__(monitor.Monitor)
         mon.immune = engine
-        mon.deception = SimpleNamespace(last_attributed_pid=999999)
+        mon.deception = SimpleNamespace(recent_attributed_proc=Mock(return_value=(999999, 7711)))
         mon.log = Mock()
 
-        with patch.object(self_identity, "is_hearthav_process", return_value=False), \
+        with patch("hearth_mesh_bridge.read_proc_start_ticks", return_value=7711), \
+                patch.object(self_identity, "is_hearthav_process", return_value=False), \
                 patch.object(self_identity, "hearthav_sibling_pids", return_value=(4242, 4343)):
             mon._dispatch_immune_major()
 
@@ -205,6 +211,8 @@ class TestV2054MonitorImmuneIntegration(unittest.TestCase):
         fake_shadow.record_pre_write.assert_not_called()
 
     def test_sync_immune_detects_readonly_home_and_emits_honest_notice(self) -> None:
+        # Guided setup enrolls before the read-only service starts.
+        hearth_immune.initialize_baseline(home=self.home, state_dir=self.state / "immune")
         mon = monitor.Monitor.__new__(monitor.Monitor)
         mon.settings = {"immune_heal": True, "watch_processes": True}
         mon.immune = None

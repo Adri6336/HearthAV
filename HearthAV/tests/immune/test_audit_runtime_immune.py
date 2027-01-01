@@ -249,9 +249,10 @@ class TestAUD004And013And038And045Persist(unittest.TestCase):
         cron_dir.mkdir(parents=True)
         real_scandir = os.scandir
         real_lstat = os.lstat
+        cron_stat = real_lstat(cron_dir)
 
         def fake_scandir(path):
-            if Path(path) == cron_dir:
+            if (isinstance(path, int) and os.path.samestat(os.fstat(path), cron_stat)) or path == cron_dir:
                 raise PermissionError(13, "Permission denied", str(path))
             return real_scandir(path)
 
@@ -327,16 +328,21 @@ class TestAUD004And013And038And045Persist(unittest.TestCase):
             cur.mkdir(parents=True, exist_ok=True)
             (cur / "u.service").write_text("[Unit]\n", encoding="utf-8")
         found: dict[str, hi_bindings.PersistenceVector] = {}
-        self.healer._walk_dir_safe(
-            deep, hi_bindings.PersistenceVector.SYSTEMD_USER, found, recursive=True
-        )
-        self.assertLessEqual(len(found), hearth_immune_persist.MAX_WALK_DEPTH + 1)
+        with self.assertRaisesRegex(hearth_immune_persist.InventoryIncomplete, "DEPTH_LIMIT"):
+            self.healer._walk_dir_safe(
+                deep, hi_bindings.PersistenceVector.SYSTEMD_USER, found, recursive=True
+            )
+        self.assertEqual(found, {})
+        with self.assertRaisesRegex(hearth_immune_persist.InventoryIncomplete, "DEPTH_LIMIT"):
+            self.healer.capture_baseline()
+        self.assertFalse(self.healer.baseline_loaded)
+        shutil.rmtree(deep)
 
         # Stat fast-path avoids re-reading unchanged aged files
         rc = self.home / ".bashrc"
         rc.write_text("# stable\n", encoding="utf-8")
+        time.sleep(0.06)  # The file must already be mature at the original observation.
         self.healer.capture_baseline(label="clean")
-        time.sleep(0.06)  # > 50 ms coarse-tick guard
         with patch.object(self.healer, "_safe_read_bytes", wraps=self.healer._safe_read_bytes) as spy:
             self.assertEqual(self.healer.scan_diffs(full_verify=False), [])
             # Should hit stat fast-path without calling _safe_read_bytes on rc

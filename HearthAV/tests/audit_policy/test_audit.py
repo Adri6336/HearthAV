@@ -208,6 +208,7 @@ class Audit(unittest.TestCase):
             ("error", "HearthImmune baseline could not be verified; persistence healing will fail closed.", "immune.baseline_error"),
             ("error", "HearthImmune initialization failed.", "immune.error"),
             ("error", "HearthImmune active response failed.", "immune.response_error"),
+            ("error", "HearthImmune could not confirm termination.", "immune.eviction_unconfirmed"),
         )
         for level, text, expected_rule in cases:
             with self.subTest(rule=expected_rule):

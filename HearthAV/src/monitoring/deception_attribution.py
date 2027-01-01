@@ -510,87 +510,85 @@ def _timeshift_backup_active(deadline: float | None = None, *, path_cls=Path) ->
     return active
 
 
-def _attribute_open_path(target_path: Path, deadline: float | None = None) -> tuple[int | None, str, bool]:
-    """Best-effort same-UID /proc attribution for an inotify event.
-
-    Returns (pid, comm, is_tainted_or_headless).
-    """
-    _check_attribution_time(deadline)
-    my_pid = os.getpid()
-    uid = os.getuid()
-    target_str = str(target_path)
+def _describe_opener(pid: int, proc_dir: Path) -> tuple[int, str, bool]:
+    """Classify a reader hint for exemptions without granting response authority."""
+    if pid == os.getpid() or self_identity.is_hearthav_process(proc_dir):
+        return pid, "hearthav", False
+    comm = (proc_dir / "comm").read_text(errors="ignore").strip()
+    exe = ""
     try:
-        with os.scandir("/proc") as proc_it:
-            for entry in proc_it:
-                _check_attribution_time(deadline)
-                if not entry.name.isdecimal():
-                    continue
-                pid = int(entry.name)
-                try:
-                    if entry.stat().st_uid != uid:
-                        continue
-                    with os.scandir(Path(entry.path) / "fd") as fd_it:
-                        for fd_ent in fd_it:
-                            _check_attribution_time(deadline)
-                            try:
-                                if os.readlink(fd_ent.path) == target_str:
-                                    proc_dir = Path(entry.path)
-                                    if pid == my_pid or self_identity.is_hearthav_process(proc_dir):
-                                        return pid, "hearthav", False
-                                    comm = (proc_dir / "comm").read_text(errors="ignore").strip()
-                                    exe = ""
-                                    try:
-                                        exe = os.readlink(proc_dir / "exe")
-                                    except OSError:
-                                        pass
-                                    exe_st = _stat_proc_exe(proc_dir, exe) if exe else None
-                                    is_appimage = bool(
-                                        exe
-                                        and exe.startswith("/tmp/.mount_")
-                                        and _is_verified_appimage_mount(proc_dir, exe, exe_st)
-                                    )
-                                    tainted = (
-                                        (
-                                            exe.startswith(("/tmp/", "/var/tmp/", "/dev/shm/", "/memfd:"))
-                                            and not is_appimage
-                                        )
-                                        or "/Downloads/" in exe
-                                        or exe.endswith(" (deleted)")
-                                    )
-                                    if comm in BENIGN_READER_NAMES or comm in INTERACTIVE_GUI_NAMES:
-                                        verified, exe_base = _verify_proc_exe_matches_comm(proc_dir, comm, exe)
-                                        if not verified:
-                                            # Only avoid poisoning as spoofed/tainted for non-interpreter
-                                            # verified system/Flatpak/AppImage executables.
-                                            trusted_sys = False
-                                            if not _is_interpreter_base(exe_base) and exe:
-                                                if exe.startswith("/app/") and exe_st is not None:
-                                                    trusted_sys = (
-                                                        comm in INTERACTIVE_GUI_NAMES
-                                                        and _is_verified_flatpak(proc_dir, exe, exe_st)
-                                                    )
-                                                elif is_appimage:
-                                                    trusted_sys = True
-                                                elif exe.startswith(_TRUSTED_EXE_PREFIXES) and exe_st is not None:
-                                                    trusted_sys = (
-                                                        stat.S_ISREG(exe_st.st_mode)
-                                                        and exe_st.st_uid == 0
-                                                        and not (exe_st.st_mode & 0o022)
-                                                    )
-                                            if not trusted_sys:
-                                                tainted = True
-                                                comm = f"spoofed:{exe_base or 'unknown'}"
-                                            else:
-                                                # Legitimate distro wrapper/launcher: do not grant
-                                                # benign exemption blindly, but do NOT poison as tainted.
-                                                comm = exe_base or comm
-                                    return pid, comm, tainted
-                            except OSError:
-                                continue
-                except OSError:
-                    continue
+        exe = os.readlink(proc_dir / "exe")
     except OSError:
         pass
+    exe_st = _stat_proc_exe(proc_dir, exe) if exe else None
+    is_appimage = bool(
+        exe
+        and exe.startswith("/tmp/.mount_")
+        and _is_verified_appimage_mount(proc_dir, exe, exe_st)
+    )
+    tainted = (
+        (
+            exe.startswith(("/tmp/", "/var/tmp/", "/dev/shm/", "/memfd:"))
+            and not is_appimage
+        )
+        or "/Downloads/" in exe
+        or exe.endswith(" (deleted)")
+    )
+    if comm in BENIGN_READER_NAMES or comm in INTERACTIVE_GUI_NAMES:
+        verified, exe_base = _verify_proc_exe_matches_comm(proc_dir, comm, exe)
+        if not verified:
+            # Only avoid poisoning as spoofed/tainted for non-interpreter
+            # verified system/Flatpak/AppImage executables.
+            trusted_sys = False
+            if not _is_interpreter_base(exe_base) and exe:
+                if exe.startswith("/app/") and exe_st is not None:
+                    trusted_sys = (
+                        comm in INTERACTIVE_GUI_NAMES
+                        and _is_verified_flatpak(proc_dir, exe, exe_st)
+                    )
+                elif is_appimage:
+                    trusted_sys = True
+                elif exe.startswith(_TRUSTED_EXE_PREFIXES) and exe_st is not None:
+                    trusted_sys = (
+                        stat.S_ISREG(exe_st.st_mode)
+                        and exe_st.st_uid == 0
+                        and not (exe_st.st_mode & 0o022)
+                    )
+            if not trusted_sys:
+                tainted = True
+                comm = f"spoofed:{exe_base or 'unknown'}"
+            else:
+                # Legitimate distro wrapper/launcher: do not grant
+                # benign exemption blindly, but do NOT poison as tainted.
+                comm = exe_base or comm
+    return pid, comm, tainted
+
+
+def _holds_path(proc_dir, target, deadline):
+    with os.scandir(proc_dir / "fd") as fd_it:
+        for fd in fd_it:
+            _check_attribution_time(deadline)
+            with suppress(OSError):
+                if os.readlink(fd.path) == target:
+                    return True
+    return False
+
+
+def _attribute_open_path(target_path: Path, deadline: float | None = None) -> tuple[int | None, str, bool]:
+    """Return the first live same-user reader hint for non-mutation events."""
+    _check_attribution_time(deadline)
+    uid, target = os.getuid(), str(target_path)
+    with suppress(OSError), os.scandir("/proc") as proc_it:
+        for entry in proc_it:
+            _check_attribution_time(deadline)
+            if not entry.name.isdecimal():
+                continue
+            with suppress(OSError):
+                if entry.stat().st_uid != uid:
+                    continue
+                proc_dir = Path(entry.path)
+                if _holds_path(proc_dir, target, deadline):
+                    return _describe_opener(int(entry.name), proc_dir)
     return None, "", False
 
 

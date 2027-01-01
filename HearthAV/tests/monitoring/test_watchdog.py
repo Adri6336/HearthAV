@@ -223,6 +223,28 @@ class Coverage(unittest.TestCase):
             with patch.dict(m.unified.status, changes):
                 self.assertEqual(m.scanner_state(self.info), "kernel")
 
+    def test_pending_startup_retry_holds_recovery_until_accepted_and_drained(self):
+        m = self.monitor
+        m.deception_enabled = False
+        m.tasks.dropped = 1
+        m.refresh_learning(self.info, periodic=False)
+        self.assertTrue(m.profile.paused)
+        self.assertEqual(m.tasks.take_drops(), 1)
+        m.startup.retry.add("login entry")
+        m.recheck_until = time.monotonic()-1
+        m.refresh_learning(self.info, periodic=False)
+        self.assertTrue(m.profile.paused)
+        self.assertEqual(m.scanner_state(self.info), "queue")
+        m.startup.retry.clear()
+        m.tasks.busy = True
+        m.refresh_learning(self.info, periodic=False)
+        self.assertTrue(m.profile.paused)
+        self.assertEqual(m.scanner_state(self.info), "queue")
+        m.tasks.busy = False
+        m.refresh_learning(self.info, periodic=False)
+        self.assertEqual(m.scanner_state(self.info), "ready")
+        self.assertFalse(m.profile.paused)
+
     def test_drops_block_until_quiet_reconciled_and_drained_then_recover(self):
         m = self.monitor
         m.event_losses = m.quick.dropped = 1

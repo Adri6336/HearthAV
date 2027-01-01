@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import json
 import pwd
+import re
 import select
 import signal
 import socket
@@ -28,6 +29,7 @@ import guard
 import hearth_mesh
 import hearthprobe
 import inspection
+from monitor_cache import ProbeCache, settled_stamp
 import notify
 import preferences
 import response
@@ -47,8 +49,6 @@ _INOTIFY_BUDGET_RATIO = 0.75
 _INOTIFY_FALLBACK_MAX = 65536
 _ENOSPC_BASE_BACKOFF = 5.0
 _ENOSPC_MAX_BACKOFF = 300.0
-_PROBE_CACHE_TTL = 30.0
-_PROBE_CACHE_MAX = 512
 
 
 def _inotify_watch_budget():
@@ -111,44 +111,6 @@ def _walk_bulk_dirs(root, error, watch):
             error(path, exc.strerror)
 
 
-class ProbeCache:
-    """Short-lived (path, stamp) cache avoiding duplicate Python hearthprobe runs."""
-
-    def __init__(self, *, max_entries=_PROBE_CACHE_MAX, ttl=_PROBE_CACHE_TTL):
-        self._lock = threading.Lock()
-        self._entries = OrderedDict()
-        self._max_entries = max_entries
-        self._ttl = ttl
-
-    def put(self, path, file_stamp, reasons, limits=()):
-        key = (os.fsencode(path), file_stamp)
-        now = time.monotonic()
-        val = (now, tuple(reasons), tuple(limits))
-        with self._lock:
-            self._entries[key] = val
-            self._entries.move_to_end(key)
-            while len(self._entries) > self._max_entries:
-                self._entries.popitem(last=False)
-
-    def get(self, path, file_stamp):
-        key = (os.fsencode(path), file_stamp)
-        now = time.monotonic()
-        with self._lock:
-            item = self._entries.get(key)
-            if item is None:
-                return None
-            ts, reasons, limits = item
-            if not 0.0 <= (now - ts) <= self._ttl:
-                self._entries.pop(key, None)
-                return None
-            self._entries.move_to_end(key)
-            return reasons, limits
-
-    def clear(self):
-        with self._lock:
-            self._entries.clear()
-
-
 def _home_is_readonly(home_root: Path) -> bool:
     """Detect ProtectHome=read-only or read-only filesystem mounts on home_root."""
     try:
@@ -161,10 +123,18 @@ def _bind_immune_observer(mon, active):
     procs = getattr(mon, "processes", None)
     if procs is None:
         return
+    if hasattr(procs, "bind_writer_activity"):
+        shadow = getattr(getattr(mon, "immune", None), "shadow", None) if active else None
+        procs.bind_writer_activity(
+            getattr(mon, "burst", None) if active else None, getattr(shadow, "baseline_matches_path", None),
+            getattr(shadow, "baseline_measure", None),
+        )
     if active:
         procs.immune_observer = mon._observe_immune_telemetry
         procs.immune_context = mon._immune_telemetry_context
-        procs.immune_pre_write_observer = getattr(mon, "_observe_immune_pre_write", None)
+        # A writable handle can remain idle. Bind clean copies only to a
+        # verified incident's scoped paths.
+        procs.immune_pre_write_observer = None
         procs.immune_protected_roots = tuple(getattr(getattr(mon, "immune", None), "protected_roots", ()) or ())
     else:
         procs.immune_observer = procs.immune_context = procs.immune_pre_write_observer = None
@@ -308,6 +278,7 @@ class Queue:
         self.dropped = 0
 
     def submit(self, path, live=False, size=0, *, sweep_tag=None):
+        """Return False only when the requested live check could not be queued."""
         with self.cv:
             if not live and path in self.live:
                 return
@@ -325,7 +296,7 @@ class Queue:
                 # Report the lost event, but keep any existing scheduled
                 # check in its original lane until promotion is possible.
                 self.dropped += 1
-                return
+                return False
             self.backlog.pop(path, None)
             self.large.pop(path, None)
             if live:
@@ -567,7 +538,7 @@ class EarlyReview(threading.Thread):
                         probe_hits = hearthprobe.inspect_fd(path, fd, info, data, data, limits=limits)
                         flags.extend(probe_hits)
                         if not hearthprobe.has_archive_header(data) and stamp(os.fstat(fd)) == stamp(info):
-                            self.probe_cache.put(path, stamp(info), probe_hits, limits)
+                            self.probe_cache.put(path, stamp(info), probe_hits, limits, data=data)
                 except Exception:
                     # The main queue still performs its own scan and records failures.
                     self.emit("error", path, inspection.PROBE_FAILED)
@@ -791,6 +762,7 @@ class Scans(threading.Thread):
             self.counts[category] += 1
 
     def check(self, path, engine):
+        scan_started = time.time()
         self.last_progress = time.monotonic()
         with self.lock:
             revision = self.cache_revision
@@ -827,7 +799,8 @@ class Scans(threading.Thread):
             self.counts[category] += 1
             if view.incomplete:
                 self.counts["unknown"] += 1
-            if should_cache_inspection(view, revision_matches=revision == self.cache_revision):
+            if (should_cache_inspection(view, revision_matches=revision == self.cache_revision)
+                    and settled_stamp(view.stamp, scan_started)):
                 self.cache[path] = view.stamp
                 if len(self.cache) > 150000:
                     self.cache.popitem(last=False)
@@ -1046,7 +1019,7 @@ class Monitor:
             self.worker.responder = log
         self.quick = EarlyReview(self.emit, self.new_path, probe_cache=self.probe_cache)
         self.startup = bh.Startup(self.emit, self.tasks.submit, startup)
-        self.processes = bh.Processes(self.emit, xdg_dirs("Downloads")) if processes else None
+        self.processes = bh.Processes(self.emit, xdg_dirs("Downloads"), report_identity=True) if processes else None
         self.burst = bh.Changes(self.emit)
         self.watch_profile = roots is None and startup is bh.STARTUP
         self.deception = None
@@ -1073,7 +1046,7 @@ class Monitor:
         self.sweeps = deque()
         self.stop = False
         self.last_reconcile = 0
-        self.coverage_errors = 0
+        self.coverage_errors = self._walk_errors = 0
         self.last_full = 0
         self.process_count = 0
         self.process_at = self.extra_at = 0
@@ -1107,9 +1080,8 @@ class Monitor:
         self.root_watches = {}
         self.root_check_at = 0.
         self.watch_budget = _inotify_watch_budget()
-        self._enospc_backoff = 0.0
-        self._enospc_until = 0.0
-        self._watch_budget_warned = False
+        self._enospc_backoff = self._enospc_until = 0.0
+        self._watch_budget_warned = self._walk_limited = False
         # Allocate the owned descriptor after reading the previous session.
         self.watches = bh.Watches()
 
@@ -1153,12 +1125,13 @@ class Monitor:
             self.recheck_until = time.monotonic()+35
         elif (self.recheck_until and time.monotonic() >= self.recheck_until
               and self.watch_checked and self.reset_at is None and not self.sweeps
-              and not self.tasks.load()[1] and not self.quick.pending):
+              and not self.tasks.load()[1] and not self.quick.pending and not self.startup.retry):
             self.recheck_until = 0.
         data = self.unified.status
         unhealthy = (self.config_error or self.profile_error or self.integrity.get("valid") is not True
                       or self.deception_enabled and (self.deception is None or self.deception.coverage_incomplete)
                       or self.managed_gap or self.coverage_errors or self.reset_at is not None or self.xdg_changed
+                      or self.startup.retry or self.tasks.dropped or self.recheck_until
                       or self.lsm_scope is False or self.shield.get("state") in ("stale", "degraded")
                       or self.browser.status.get("gaps") or self.browser.status.get("state") == "partial"
                       or self.kernel_alerts.state == "unavailable" or self.kernel_denials.state == "unavailable"
@@ -1173,17 +1146,29 @@ class Monitor:
             hearth_mesh.sync_learning_state(self.mesh, bool(unhealthy or recovering))
             self.profile.pause(bool(unhealthy or recovering or self.mesh.learning_frozen))
 
-    def emit(self, level, *args, **kwargs):
-        if level == "error":
+    def emit(self, level, *args, observed_process=None, **kwargs):
+        rule = kwargs.get("rule_id")
+        major = level == "match" and rule == "deception.major"
+        if level == "error" or major:
             self.lost_evidence()
         recorded = self.log.emit(level, *args, **kwargs)
         if recorded is not False and level == "review":
             self.reviews.set()
-        if recorded is not False:
-            hearth_mesh.dispatch_monitor_signal(self, level, args[0] if args else "", args[1] if len(args) > 1 else "", kwargs.get("rule_id"), context=kwargs.get("context"))
-        if (recorded is not False and self.immune is not None and level == "match"
-                and kwargs.get("rule_id") == "deception.major"):
-            self._dispatch_immune_major()
+        if recorded is False:
+            return recorded
+        # One trap may publish both a detailed review and a major alert.
+        # Count the evidence once. The direct route also binds document
+        # recovery candidates, so it owns the response to that alert.
+        if (level == "review" and (rule or "").startswith("deception.")
+                and getattr(getattr(self, "deception", None), "major_pending", False) is True):
+            return recorded
+        hearth_mesh.dispatch_monitor_signal(
+            self, level, args[0] if args else "", args[1] if len(args) > 1 else "",
+            rule, context=kwargs.get("context"), allow_response=not major, observed_process=observed_process,
+        )
+        if major and self.immune is not None:
+            with hearth_mesh.get_monitor_immune_lock(self):
+                self._dispatch_immune_major()
         return recorded
 
     def _refresh_immune_esys(self):
@@ -1208,14 +1193,6 @@ class Monitor:
         if getattr(self, "reviews", None) is not None:
             self.reviews.set()
 
-    def _observe_immune_pre_write(self, path, lineage_id, pid):
-        if self.immune is None or getattr(self, "immune_readonly_home", False):
-            return
-        shadow = getattr(self.immune, "shadow", None)
-        if shadow is not None and hasattr(shadow, "record_pre_write"):
-            with suppress(OSError, ValueError, RuntimeError):
-                shadow.record_pre_write(path, lineage_id, pid)
-
     def _preserve_bulk_dir_clean(self, bulk_dir):
         if self.immune is None or getattr(self, "immune_readonly_home", False):
             return
@@ -1224,11 +1201,18 @@ class Monitor:
             return
         reflex = getattr(self.immune, "reflex", None)
         sentinel = getattr(self.immune, "ml_sentinel", None)
+        burst, now = getattr(self, "burst", None), time.monotonic()
         if ((reflex is not None and hasattr(reflex, "has_active_containment") and reflex.has_active_containment())
                 or (sentinel is not None and sentinel.telemetry_summary().get("frozen"))
-                or (getattr(self, "burst", None) is not None and self.burst.immune_activity(time.monotonic())[0] > 0.0)):
+                or (burst is not None and burst.immune_activity(now)[0] > 0.0)):
             return
-        shadow.preserve_clean_directory(bulk_dir, allowed_suffixes=bh.DOCUMENTS, max_files=16)
+        procs = getattr(self, "processes", None)
+
+        def pending(path):
+            return ((burst is not None and burst.recent_document(path, now))
+                    or (procs is not None and procs.observed_writer(path)))
+
+        shadow.preserve_clean_directory(bulk_dir, allowed_suffixes=bh.DOCUMENTS, max_files=16, skip_path=pending)
 
     def _sync_immune(self):
         enabled = bool(self.settings.get("immune_heal") and self.settings.get("watch_processes"))
@@ -1265,8 +1249,11 @@ class Monitor:
                 protected_roots=protected, preferences=prefs,
             )
             if hasattr(eng, "prepare_live_session"):
-                if not eng.prepare_live_session(on_thaw=getattr(self, "_on_immune_thawed", None),
-                                                readonly_home=readonly_home) and log is not None:
+                ready = eng.prepare_live_session(
+                    on_thaw=getattr(self, "_on_immune_thawed", None),
+                    readonly_home=readonly_home, document_suffixes=bh.DOCUMENTS,
+                )
+                if not ready and log is not None:
                     log.emit("error", "HearthImmune",
                              "HearthImmune baseline could not be verified; persistence healing will fail closed.",
                              rule_id="immune.baseline_error")
@@ -1287,38 +1274,55 @@ class Monitor:
 
     def _emit_immune_receipt(self, receipt, subject, pid, hearth_immune):
         status = getattr(receipt, "status", None)
+        incident = getattr(receipt, "incident_id", None)
+        valid = isinstance(incident, str) and re.fullmatch(r"(?:live|mesh|ml)-[0-9]{1,10}-[0-9]{1,20}-[0-9]{1,20}", incident)
+        ref = f" Incident {incident}." if valid else ""
         if status == hearth_immune.HealStatus.ESCALATED_M5:
-            self.log.emit("error", "HearthImmune", "HearthImmune escalated incident to offline recovery (M5).", rule_id="immune.escalated_m5")
+            self.log.emit("error", "HearthImmune", f"HearthImmune escalated incident to offline recovery (M5).{ref}", rule_id="immune.escalated_m5")
         elif status == hearth_immune.HealStatus.HEALED_VERIFIED:
-            self.log.emit("change", "HearthImmune", "HearthImmune contained and healed a verified threat.", rule_id="immune.healed")
+            self.log.emit("change", "HearthImmune", f"HearthImmune completed containment and recovery checks.{ref}", rule_id="immune.healed")
+        elif status == hearth_immune.HealStatus.EVICTION_UNCONFIRMED:
+            self.log.emit("error", subject, "HearthImmune could not confirm termination. The app may have "
+                          f"exited or may still be paused. No repair ran.{ref} (PID {pid})",
+                          rule_id="immune.eviction_unconfirmed")
         elif status in (hearth_immune.HealStatus.FROZEN_M2, hearth_immune.HealStatus.CIRCUIT_BREAKER_HELD_M2):
-            self.log.emit("review", subject, f"HearthImmune paused a high-risk process in reversible stasis (M2). (PID {pid})", rule_id="immune.ml_frozen")
+            self.log.emit("review", subject, f"HearthImmune paused a high-risk process in reversible stasis (M2).{ref} (PID {pid})", rule_id="immune.ml_frozen")
         elif status == hearth_immune.HealStatus.THROTTLED_M1:
-            self.log.emit("review", subject, f"HearthImmune throttled a suspicious process (M1). (PID {pid})", rule_id="immune.ml_throttled")
+            self.log.emit("review", subject, f"HearthImmune throttled a suspicious process (M1).{ref} (PID {pid})", rule_id="immune.ml_throttled")
 
     def _observe_immune_telemetry(self, identity, lineage_id, vector16, dt_seconds, clean):
         if self.immune is None or not hasattr(self.immune, "assess_telemetry"):
             return
-        pid_str, _started, exe = identity
+        pid_str, started, exe = identity
         pid = int(pid_str) if pid_str.isdigit() else 0
         if pid <= 1 or pid == os.getpid() or self_identity.is_hearthav_process(pid):
             return
         levels = self._immune_ml_levels
-        if len(levels) > 512:
-            levels.clear()
-        prev_lvl = levels.get(identity, (0, ""))[0]
         try:
             import hearth_immune
-            _ass, rep = self.immune.assess_telemetry(
-                lineage_id, vector16, dt_seconds, pids=(pid,),
-                corroborated=bool(getattr(self, "mesh", None) and self.mesh.is_pid_corroborated(pid, hearth_mesh.parse_proc_start(_started))), canary_tripped=False,
-                allow_adapt=bool(self.settings.get("learn") and not self.profile.paused and not (getattr(self, "mesh", None) and self.mesh.learning_frozen)),
-                is_benign_hint=bool(clean), incident_id=f"ml-{int(time.time())}-{pid}", min_dispatch_level=prev_lvl + 1,
-            )
+            with hearth_mesh.get_monitor_immune_lock(self):
+                if self.immune is None or not bh.same_process(identity):
+                    return
+                start = int(started)
+                mesh = getattr(self, "mesh", None)
+                # A cached verdict can veto learning. Only the original event
+                # has the evidence to request more than reversible containment.
+                cached = bool(mesh and mesh.is_pid_corroborated(pid, start))
+                learn = self.settings.get("learn") and not self.profile.paused and not (mesh and mesh.learning_frozen)
+                prev_lvl, incident = levels.get(identity, (0, ""))
+                # M2 must retire this same incident's M1 damper before freezing.
+                incident = incident or f"ml-{pid}-{start}-{time.monotonic_ns()}"
+                _ass, rep = self.immune.assess_telemetry(
+                    lineage_id, vector16, dt_seconds, pids=(pid,), expected_start_ticks=start,
+                    corroborated=False, canary_tripped=False, allow_adapt=bool(learn and not cached),
+                    is_benign_hint=bool(clean and not cached), incident_id=incident, min_dispatch_level=prev_lvl + 1,
+                )
             lvl = int(getattr(rep, "final_response", 0)) if rep is not None else 0
             if lvl <= prev_lvl:
                 return
-            levels[identity] = (lvl, getattr(rep, "incident_id", ""))
+            if identity not in levels and len(levels) >= 512:
+                levels.pop(next(iter(levels), None), None)
+            levels[identity] = (lvl, incident)
             self._emit_immune_receipt(rep, exe, pid, hearth_immune)
             if getattr(self, "reviews", None) is not None:
                 self.reviews.set()
@@ -1326,33 +1330,7 @@ class Monitor:
             self.log.emit("error", "HearthImmune", "HearthImmune active response failed.", rule_id="immune.response_error")
 
     def _dispatch_immune_major(self):
-        if self.immune is None or self.deception is None:
-            return
-        pid = getattr(self.deception, "last_attributed_pid", None)
-        if not isinstance(pid, int) or pid <= 1 or pid == os.getpid() or self_identity.is_hearthav_process(pid):
-            return
-        try:
-            import hearth_immune
-            import hi_bindings
-            # Refresh verified sibling HearthAV PIDs so E_sys never freezes sibling components.
-            self._refresh_immune_esys()
-            lineage_id = f"live-pid-{pid}"
-            shadow = getattr(self.immune, "shadow", None)
-            if shadow is not None and hasattr(shadow, "bind_baseline_paths"):
-                roots = getattr(self.immune, "protected_roots", ()) or ()
-                cands = list(bh._proc_protected_write_paths(f"/proc/{pid}", roots)) if roots else []
-                recent = self.burst.recent_mutated_paths(time.monotonic()) if hasattr(getattr(self, "burst", None), "recent_mutated_paths") else ()
-                if isinstance(recent, (list, tuple)):
-                    cands.extend(recent)
-                shadow.bind_baseline_paths(cands, lineage_id, pid)
-            sig = hi_bindings.ThreatSignal(
-                incident_id=f"live-{int(time.time())}-{pid}", lineage_id=lineage_id,
-                pids=(pid,), score=0.95, corroborated=True, tainted_paths=(),
-                detector_sources=("deception.major",), canary_tripped=True,
-            )
-            self._emit_immune_receipt(self.immune.handle_signal(sig), "HearthImmune", pid, hearth_immune)
-        except (ImportError, OSError, ValueError, RuntimeError):
-            self.log.emit("error", "HearthImmune", "HearthImmune active response failed.", rule_id="immune.response_error")
+        hearth_mesh.dispatch_trap_immune_response(self)
 
     def new_path(self, path):
         # A previous review may have an exact approval. In that case obtain
@@ -1508,40 +1486,39 @@ class Monitor:
             with suppress(OSError, ValueError):
                 self.immune.checkpoint_ml()
 
-    def problem(self, path, reason):
+    def problem(self, path, reason, *, quota=False):
+        # Count quota pressure once per walk. Only alert once per outage.
+        if quota and self._walk_limited:
+            return
         self.watch_checked = False
         self.lost_evidence()
-        self.coverage_errors += 1
+        self._walk_errors += 1
+        self.coverage_errors = self._walk_errors
+        if quota:
+            self._walk_limited = True
+            if self._watch_budget_warned:
+                return
+            self._watch_budget_warned = True
         if self.coverage_errors <= 20:
             self.log.emit("error", path, reason)
 
     def watch_directory(self, path, ref):
         is_root = path in self.root_paths
-        if not is_root:
-            if len(self.watches.paths) >= self.watch_budget:
-                self.watch_checked = False
-                if not self._watch_budget_warned:
-                    self._watch_budget_warned = True
-                    self.problem(path, "Inotify watch budget reached; some subdirectories are not watched.")
-                return
-            if time.monotonic() < self._enospc_until:
-                self.watch_checked = False
-                return
+        if not is_root and (len(self.watches.paths) >= self.watch_budget or time.monotonic() < self._enospc_until):
+            self.problem(path, "Inotify watch budget reached. Some subdirectories are not watched.", quota=True)
+            return
         try:
             wd = self.watches.add(path, ref)
         except OSError as exc:
-            if exc.errno == errno.ENOSPC:
-                self.watch_checked = False
-                self._enospc_backoff = min(
-                    _ENOSPC_MAX_BACKOFF,
-                    _ENOSPC_BASE_BACKOFF if self._enospc_backoff <= 0 else self._enospc_backoff * 2.0,
-                )
-                self._enospc_until = time.monotonic() + self._enospc_backoff
-                if not self._watch_budget_warned:
-                    self._watch_budget_warned = True
-                    self.problem(path, "Inotify watch limit reached (ENOSPC); backing off watch registration.")
+            if exc.errno != errno.ENOSPC:
+                # A watch failure must not abort enumeration of readable files.
+                self.problem(path, exc.strerror or "Could not watch this folder.")
                 return
-            raise
+            delay = max(_ENOSPC_BASE_BACKOFF, self._enospc_backoff * 2.0)
+            self._enospc_backoff = min(_ENOSPC_MAX_BACKOFF, delay)
+            self._enospc_until = time.monotonic() + self._enospc_backoff
+            self.problem(path, "Inotify watch limit reached (ENOSPC). Retrying watch registration later.", quota=True)
+            return
         if is_root:
             self.root_watches[path] = wd
 
@@ -1586,11 +1563,13 @@ class Monitor:
 
     def handle(self):
         now = time.monotonic()
+        gap = False
         for path, mask in self.watches.read():
             if path is None:
                 self.event_losses += 1
                 self.problem("inotify", "Event overflow. Rebuilding watches and rechecking files.")
                 self.reset_at = now
+                gap = True
                 continue
             if mask & (bh.MOVE_SELF | bh.DELETE_SELF):
                 # Unlinked directories remove their own watch. A renamed directory
@@ -1599,6 +1578,7 @@ class Monitor:
                     self.problem(path, "Watched folder moved or disappeared. Rechecking coverage.")
                     if self.reset_at is None or self.reset_at > now + 3:
                         self.reset_at = now + 3
+                    gap = True
                 elif mask & bh.MOVE_SELF and self.reset_at is None:
                     self.reset_at = now + 45
                 continue
@@ -1613,8 +1593,9 @@ class Monitor:
                     elif self.reset_at is None:
                         self.problem(path, "Large directory burst. Rechecking coverage.")
                         self.reset_at = now + 3
+                        gap = True
                 continue
-            if mask & (bh.CLOSE_WRITE | bh.DELETE | bh.MOVED_FROM | bh.MOVED_TO):
+            if mask & (bh.CLOSE_WRITE | bh.DELETE | bh.MOVED_FROM | bh.MOVED_TO | bh.CREATE):
                 self.burst.record(path, now, mask)
             if content and mask & (bh.CLOSE_WRITE | bh.MOVED_TO | bh.ATTRIB | bh.CREATE):
                 try:
@@ -1626,6 +1607,8 @@ class Monitor:
                     pass
                 except OSError as exc:
                     self.problem(path, exc.strerror)
+        self.burst.settle(time.monotonic(), reset=gap,
+                          queued=getattr(self.watches, "drained", True) is False)
 
     def stalled(self):
         return time.monotonic() - self.worker.last_progress > 180
@@ -1653,7 +1636,7 @@ class Monitor:
             return "definitions"
         if self.config_error or self.profile_error or self.integrity.get("valid") is not True:
             return "settings"
-        if (self.recheck_until or self.tasks.dropped or self.quick.dropped != self.early_drops
+        if (self.recheck_until or self.tasks.dropped or self.startup.retry or self.quick.dropped != self.early_drops
                 or self.event_losses != self.loss_marker[0]):
             return "queue"
         if (self.coverage_errors or self.reset_at is not None or self.xdg_changed or self.lsm_scope is False
@@ -1739,6 +1722,9 @@ class Monitor:
         if bool(self.processes and self.settings["watch_processes"] and self.settings["deep_review"] and not self.power["economy"]): return 0.4
         cap = 30.0 if (self.power["economy"] and getattr(self, "mesh_wake", None) is not None and self.mesh_wake.fileno() is not None) else 2.0
         upcoming = [t for t in next_deadlines if t and t > now]
+        pending = self.burst.replacements.next_check
+        if pending is not None:
+            upcoming.append(max(pending, now + 0.05))
         return cap if not upcoming else max(0.05, min(cap, min(upcoming) - now))
 
     def run(self, *, install_stop_handlers=False):
@@ -1786,11 +1772,10 @@ class Monitor:
                     self.problem("inotify", "Live queue filled. Scheduling a new walk.")
                     self.reset_at = now
                 if self.reset_at is not None and now >= self.reset_at:
+                    self.burst.settle(now, reset=True)
                     self.watch_checked = False
                     self.required_watches.clear()
                     self.root_watches.clear()
-                    self.watch_budget = _inotify_watch_budget()
-                    self._watch_budget_warned = False
                     self.watches.close()
                     self.watches = bh.Watches()
                     self.sweeps.clear()
@@ -1817,8 +1802,6 @@ class Monitor:
                 if now >= startup_at and not installing:
                     self.startup.check()
                     startup_at = now + (30 if self.power["economy"] else 15)
-                if not installing:
-                    self.sample_processes(now)
                 _, info, current_generation = self.worker.summary()
                 if now >= freshness_at and info.get("db_time"):
                     if not current_definitions(info["db_time"]):
@@ -1839,12 +1822,16 @@ class Monitor:
                     self.browser.reset()
                     full_at, sweep_at, startup_at = now + 86400, 0, 0
                 if now >= sweep_at and not self.sweeps:
-                    self.coverage_errors = 0
+                    # Continue publishing unresolved gaps until a complete clean walk.
+                    self.watch_budget = _inotify_watch_budget()
+                    self._walk_errors, self._walk_limited = 0, False
                     self.sweeps.append(self.sweep(self.roots, self.bulk))
                     sweep_at = now + self.power["sweep"]
                     drained = False
                 self.handle()
                 self.recheck_roots(now)
+                if not installing:
+                    self.sample_processes(now)
                 if self.deception is not None:
                     self.deception.poll(now)
                 if self.immune is not None and hasattr(self.immune, "poll_control"):
@@ -1857,10 +1844,10 @@ class Monitor:
                             self.sweeps.popleft()
                             if not self.sweeps:
                                 self.last_reconcile = time.time()
-                                self.watch_checked = not self.coverage_errors and self.reset_at is None
+                                self.watch_checked = not self._walk_errors and self.reset_at is None
                                 if self.watch_checked:
-                                    self._enospc_backoff = 0.0
-                                    self._enospc_until = 0.0
+                                    self.coverage_errors = 0
+                                    self._enospc_backoff = self._enospc_until = 0.0
                                     self._watch_budget_warned = False
                             break
                 if not (self.sweeps or self.tasks.load()[1] or drained):
@@ -1912,7 +1899,8 @@ class Monitor:
                 if self.immune is not None and hasattr(self.immune, "control_fd"):
                     ctl_fd = self.immune.control_fd()
                     if ctl_fd is not None: extra_fds.append(ctl_fd)
-                deadlines = (publish_at, startup_at, sweep_at, profile_at, self.settings_verify_at, self.process_at if self.settings["watch_processes"] else 0)
+                deadlines = (publish_at, startup_at, sweep_at, profile_at, self.settings_verify_at,
+                             self.process_at if self.settings["watch_processes"] else 0)
                 wait_for = self.idle_wait_seconds(time.monotonic(), walking=bool(walking), next_deadlines=deadlines)
                 self.reviews.wait(self.watches.fd, wait_for, self.shield_wake, extra_fds)
         except BaseException as primary:

@@ -275,6 +275,7 @@ class TestHearthImmuneProduction(unittest.TestCase):
                     score=0.95,
                     corroborated=True,
                     detector_sources=("hearth-probe", "canary"),
+                    tainted_paths=(rogue,),
                     trust_hint=hearth_immune.TrustLevel.L1,
                     canary_tripped=True,
                 )

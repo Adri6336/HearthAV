@@ -166,7 +166,10 @@ class ScanDecisionComparison(unittest.TestCase):
             db_time = time.time() if db_current else 0
             engine = SimpleNamespace(info={"db_time": db_time}, db=("daily", tag))
 
-            with patch.object(monitor, "inspect_file", return_value=(list(findings), sha, tag)), \
+            # This comparison exercises completed, stable files. Keep the
+            # clock outside the one-second guard for concurrent edits.
+            with patch.object(monitor.time, "time", return_value=tag[4] / 1e9 + 2.0), \
+                    patch.object(monitor, "inspect_file", return_value=(list(findings), sha, tag)), \
                     patch.object(response, "request", return_value=42) as req:
                 worker.check(target, engine)
 

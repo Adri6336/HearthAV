@@ -478,6 +478,7 @@ class TestHearthImmuneML(unittest.TestCase):
     def test_live_behavior_mem_delta_monitor_and_status_integration(self) -> None:
         from contextlib import redirect_stdout
         import io
+        import subprocess
         from types import SimpleNamespace
         from unittest.mock import Mock, patch
         import behavior
@@ -505,7 +506,8 @@ class TestHearthImmuneML(unittest.TestCase):
                 changes.record(enc, 12.0 + i * 0.1, behavior.MOVED_TO)
             ren_rate, ent_shift = changes.immune_activity(12.6)
             self.assertGreater(ren_rate, 0.5)
-            self.assertGreater(ent_shift, 0.5)
+            # File names alone carry no measurement of content changes.
+            self.assertEqual(ent_shift, 0.0)
 
             # 2. Monitor._sync_immune binds sign_key + observer and publishes live ml_sentinel in status
             mon = monitor.Monitor.__new__(monitor.Monitor)
@@ -538,8 +540,18 @@ class TestHearthImmuneML(unittest.TestCase):
                 self.assertEqual(iml._lineage_family(lin_id), "systemd-journald")
 
                 # 4. Processes._dispatch_immune_observation merges HearthMem delta -> assess_telemetry
+                # Inject only the memory findings. The action layer still
+                # needs a live, isolated fixture with a real process lifetime.
+                child = subprocess.Popen(
+                    [sys.executable, "-IB", "-c", "import time;time.sleep(30)"],
+                    start_new_session=True,
+                )
+                self.addCleanup(child.wait, timeout=5)
+                self.addCleanup(child.kill)
+                base = f"/proc/{child.pid}"
+                ident = behavior.process_identity(base, str(child.pid))
                 rep_mem = mrules.InspectionReport(
-                    pid=999999,
+                    pid=child.pid,
                     exe="/memfd:stage (deleted)",
                     mem_read_mode="tier1_vm_readv",
                     findings=[
@@ -549,7 +561,6 @@ class TestHearthImmuneML(unittest.TestCase):
                     ],
                 )
                 delta = mrules.to_immune_threat_delta(rep_mem)
-                ident = ("999999", b"777", "/memfd:stage (deleted)")
                 areas = behavior.ExecutableAreas(b"7f001000-7f002000 rwxp 00000000 00:00 0\n")
                 mon.processes._pending_immune_obs[ident] = (
                     [1.0, 1.0, 1.0, 0.30, 1.0, 1.0, 0.0, 0.72, 0.78, 0.20, 0.25, 1.0],
@@ -558,9 +569,11 @@ class TestHearthImmuneML(unittest.TestCase):
                     True,
                     8192,
                 )
-                with patch.object(monitor.self_identity, "is_hearthav_process", return_value=False):
+                with (
+                    patch.object(monitor.self_identity, "is_hearthav_process", return_value=False),
+                ):
                     mon.processes._dispatch_immune_observation(
-                        ident, "/proc/999999", ident[2], "999999", areas, set(), delta
+                        ident, base, ident[2], ident[0], areas, set(), delta
                     )
                     # Repeat at same threat level must deduplicate and not spam log.emit
                     first_emit_count = mon.log.emit.call_count
@@ -572,7 +585,7 @@ class TestHearthImmuneML(unittest.TestCase):
                         8192,
                     )
                     mon.processes._dispatch_immune_observation(
-                        ident, "/proc/999999", ident[2], "999999", areas, set(), delta
+                        ident, base, ident[2], ident[0], areas, set(), delta
                     )
 
                 self.assertGreaterEqual(first_emit_count, 1)
@@ -869,6 +882,7 @@ class TestHearthImmuneML(unittest.TestCase):
             mon.reset_at = None
             mon.problem = Mock()
 
+            hearth_immune.initialize_baseline(home=home, state_dir=state / "immune")
             fake_statvfs = SimpleNamespace(f_flag=0)
             writer_proc = None
             attacker_proc = None
@@ -879,7 +893,7 @@ class TestHearthImmuneML(unittest.TestCase):
                     mon._sync_immune()
                     assert mon.immune is not None
                     self.assertGreaterEqual(mon.immune.shadow.stats()["clean_baseline_entries"], 2)
-                    self.assertEqual(mon.processes.immune_pre_write_observer, mon._observe_immune_pre_write)
+                    self.assertIsNone(mon.processes.immune_pre_write_observer)
                     self.assertEqual(mon.processes.immune_protected_roots, (docs.resolve(),))
 
                     # New document created during calm period is preserved by calm bulk sweep.
@@ -889,7 +903,7 @@ class TestHearthImmuneML(unittest.TestCase):
                     mon._preserve_bulk_dir_clean(docs)
                     self.assertGreaterEqual(mon.immune.shadow.stats()["clean_baseline_entries"], 3)
 
-                    # Live writable-FD observation invokes production record_pre_write() & reuses clean baseline.
+                    # An idle editor must never acquire a permanent rollback alias.
                     writer_proc = subprocess.Popen(
                         [sys.executable, "-c",
                          "import sys, time; f = open(sys.argv[1], 'r+b'); time.sleep(30)",
@@ -903,39 +917,78 @@ class TestHearthImmuneML(unittest.TestCase):
                         if behavior._proc_protected_write_paths(f"/proc/{writer_proc.pid}", (docs,)):
                             break
                         time.sleep(0.02)
-                    w_ident = (str(writer_proc.pid), b"123", sys.executable)
+                    writer_base = f"/proc/{writer_proc.pid}"
+                    w_ident = behavior.process_identity(writer_base, str(writer_proc.pid))
                     areas = behavior.ExecutableAreas(b"")
                     mon.processes._pending_immune_obs[w_ident] = ([0.0] * 12, 3.0, True, False, 0)
                     with patch.object(monitor.self_identity, "is_hearthav_process", return_value=False):
                         mon.processes._dispatch_immune_observation(
-                            w_ident, f"/proc/{writer_proc.pid}", sys.executable, str(writer_proc.pid), areas, set(), {}
+                            w_ident, writer_base, w_ident[2], w_ident[0], areas, set(), {}
                         )
                     w_lin = behavior._safe_lineage_id(w_ident)
-                    self.assertIn((str(draft_doc.resolve()), w_lin), mon.immune.shadow._path_lineage_entry)
+                    self.assertNotIn((str(draft_doc.resolve()), w_lin), mon.immune.shadow._path_lineage_entry)
+                    self.assertTrue(mon.immune.shadow.baseline_matches_path(draft_doc))
                     writer_proc.kill()
                     writer_proc.wait(timeout=5)
                     writer_proc = None
 
-                    # Simulate rapid ransomware encrypting tax_2026.txt and deleting draft.txt.
+                    # A fresh guest-only writer holds the two fixture documents.
+                    # Sample before it saves one and removes the other.
                     attacker_proc = subprocess.Popen(
-                        [sys.executable, "-c", "import time; time.sleep(30)"],
-                        stdout=subprocess.DEVNULL,
+                        [sys.executable, "-IB", "-c", """
+from pathlib import Path
+import sys
+import time
+doc, draft = map(Path, sys.argv[1:])
+with doc.open('r+b') as first, draft.open('r+b') as second:
+    print('ready', flush=True)
+    assert sys.stdin.readline() == 'save\\n'
+    first.write(b'fixture revision')
+    draft.unlink()
+print('saved', flush=True)
+time.sleep(30)
+""", str(tax_doc), str(draft_doc)],
+                        stdin=subprocess.PIPE,
+                        stdout=subprocess.PIPE,
                         stderr=subprocess.DEVNULL,
                         start_new_session=True,
                     )
-                    tax_doc.write_bytes(os.urandom(128))
-                    draft_doc.unlink()
+                    self.addCleanup(attacker_proc.stdin.close)
+                    self.addCleanup(attacker_proc.stdout.close)
+                    self.assertEqual(attacker_proc.stdout.readline(), b"ready\n")
+                    base = f"/proc/{attacker_proc.pid}"
+                    actor = behavior.process_identity(base, str(attacker_proc.pid))
+                    mon.processes._prune_immune_observations({actor})
+                    mon.processes._pending_immune_obs[actor] = ([0.0] * 12, 3.0, True, False, 0)
+                    mon.processes._dispatch_immune_observation(actor, base, actor[2], actor[0], areas, set(), {})
+                    before_write = behavior.io_counters(base)[1]
+                    attacker_proc.stdin.write(b"save\n")
+                    attacker_proc.stdin.flush()
+                    self.assertEqual(attacker_proc.stdout.readline(), b"saved\n")
+                    self.assertTrue(tax_doc.read_bytes().startswith(b"fixture revision"))
+                    self.assertFalse(draft_doc.exists())
+                    # An unrelated editor saves work during the same interval.
+                    notes = safe_orig + b"Meeting notes from a parallel session\n"
+                    safe_doc.write_bytes(notes)
                     now = time.monotonic()
                     for idx in range(4):
                         mon.burst.record(docs / f"f{idx}.txt.locked", now, behavior.MOVED_TO)
                     mon.burst.record(tax_doc, now, behavior.CLOSE_WRITE)
                     mon.burst.record(draft_doc, now, behavior.DELETE)
+                    mon.burst.record(safe_doc, now, behavior.CLOSE_WRITE)
+                    delta = behavior.io_counters(base)[1] - before_write
+                    self.assertGreater(delta, 0)
+                    self.assertFalse(mon.processes.recovery_paths(mon.burst, int(actor[0]), int(actor[1]), now))
+                    mon.processes._pending_immune_obs[actor] = ([0.0] * 12, 3.0, False, False, delta)
+                    mon.processes._dispatch_immune_observation(actor, base, actor[2], actor[0], areas, set(), {})
 
                     # Active burst must NOT overwrite clean baseline shadows with encrypted data!
                     mon._preserve_bulk_dir_clean(docs)
 
                     # Confirmed deception.major triggers M2->M3->M4 automatic rollback!
-                    mon.deception = SimpleNamespace(last_attributed_pid=attacker_proc.pid)
+                    observed = (attacker_proc.pid, monitor.hearth_mesh.read_proc_start_ticks(attacker_proc.pid))
+                    self.assertGreater(observed[1], 0)
+                    mon.deception = SimpleNamespace(recent_attributed_proc=Mock(return_value=observed))
                     with patch.object(monitor.self_identity, "is_hearthav_process", return_value=False), \
                             patch.object(monitor.self_identity, "hearthav_sibling_pids", return_value=()):
                         mon._dispatch_immune_major()
@@ -944,22 +997,23 @@ class TestHearthImmuneML(unittest.TestCase):
                     self.assertIsNotNone(attacker_proc.poll())
                     attacker_proc = None
 
-                    # Both encrypted tax_2026.txt and deleted draft.txt are restored byte-for-byte!
+                    # Only the two documents observed with this writer are restored.
                     self.assertEqual(tax_doc.read_bytes(), tax_orig)
                     self.assertEqual(draft_doc.read_bytes(), draft_orig)
-                    self.assertEqual(safe_doc.read_bytes(), safe_orig)
+                    self.assertEqual(safe_doc.read_bytes(), notes)
+                    self.assertFalse(mon.immune.shadow._baseline_bindings)
 
                     # Verify SHA-256 RestoreProofs exist in AuditLedger for 1-click undo.
                     proofs = mon.immune.ledger._conn.execute(
                         "SELECT incident_id, target_path FROM vault_proofs WHERE operation='shadow_rollback'"
                     ).fetchall()
                     restored_paths = {row[1] for row in proofs}
-                    self.assertIn(str(tax_doc.resolve()), restored_paths)
-                    self.assertIn(str(draft_doc.resolve()), restored_paths)
+                    self.assertEqual(restored_paths, {str(tax_doc.resolve()), str(draft_doc.resolve())})
                     inc_id = proofs[0][0]
                     undo_rcpt = mon.immune.undo_incident(inc_id, actor="user")
                     self.assertGreaterEqual(undo_rcpt.restored_count, 2)
                     self.assertFalse(undo_rcpt.failed)
+                    self.assertEqual(safe_doc.read_bytes(), notes)
             finally:
                 if mon.immune is not None:
                     mon.immune.close()

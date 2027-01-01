@@ -127,14 +127,29 @@ class Daily(unittest.TestCase):
             self.assertNotIn("--daily-hash", launch.call_args.args[0])
 
     def test_stale_or_replaced_archive(self):
+        def identity():
+            return (), s.stamp(self.cld.stat()), self.cld.name
+
         self.cld.write_bytes(archive(0))
-        ident = ((), s.stamp(self.cld.stat()))
-        with patch.object(s, "DAILY", self.cld), patch.object(s, "_daily_identity", return_value=ident):
+        with patch.object(s, "DAILY", self.cld), patch.object(s, "_daily_identity", identity):
             self.assertFalse(s.daily_candidate(SHA, RULE))
-        self.cld.write_bytes(archive(self.now))
-        with patch.object(s, "DAILY", self.cld), patch.object(s, "_daily_identity",
-                side_effect=[((), s.stamp(self.cld.stat())), ident]):
-            self.assertFalse(s.daily_candidate(SHA, RULE))
+            self.cld.write_bytes(archive(self.now))
+            self.assertTrue(s.daily_candidate(SHA, RULE))
+            # Replace the open archive after parsing. Distinct inodes make
+            # the test independent of the filesystem's timestamp resolution.
+            other = self.root / "replacement"
+            other.write_bytes(self.cld.read_bytes())
+            other.chmod(0o600)
+            parse = s._daily_records
+
+            def replace_after_read(*args):
+                result = parse(*args)
+                other.replace(self.cld)
+                return result
+
+            with patch.object(s, "_daily_records", replace_after_read):
+                self.assertFalse(s.daily_candidate(SHA, RULE))
+            self.assertFalse(other.exists())
 
     def test_unsafe_owner_permissions_symlink_and_hardlink(self):
         original = Path.lstat

@@ -32,7 +32,7 @@ The drawer spans the available height of the display, or the HearthAV window for
 
 ## Defaults and controls
 
-For new native installations with background checks, guided setup recommends the full-speed profile below. Enhanced monitoring increases power use and can produce more alerts. The inspector requires the x86-64 analysis tools. Automatic actions require an eligible Downloads folder. Review the displayed location and clear any choices you don’t want. Saved preferences carry forward across updates. In the guided app, **Use defaults** previews these recommendations before you save.
+For new native installations with background checks, guided setup recommends the full-speed profile below. Enhanced monitoring increases power use and can produce more alerts. The inspector requires the x86-64 analysis tools. Automatic download actions require an eligible Downloads folder. HearthImmune has separate controls. Review the displayed location and clear any choices you don’t want. Saved preferences carry forward across updates. In the guided app, **Use defaults** previews these recommendations before you save.
 
 The fallback column applies to the separate system package, unconfigured monitors and a command-line settings reset. A missing or unverifiable profile never authorizes clipboard review, automatic quarantine or process pauses.
 
@@ -51,6 +51,7 @@ The fallback column applies to the separate system package, unconfigured monitor
 | `deep_review` | true | true | For selected file outliers inspect another 512 KiB at the midpoint or tail. A process outlier can request a scan of its on-disk executable under your home directory. |
 | `auto_quarantine` | true | false | Move eligible, twice-confirmed downloads to the private vault. |
 | `pause_process` | true | false | Pause up to 16 eligible processes running the same native download for about five seconds. Requires process monitoring. |
+| `immune_heal` | true when available | false | [Behavioral containment and recovery](#behavioral-containment-and-recovery) requires process monitoring and the native helper. Apps can stay paused until released. Stronger evidence can lead to termination and document recovery. |
 | `energy` | performance | adaptive | adaptive, performance or economy. Automatic uses the power supply's reported discharging state. |
 | `sensitivity` | sensitive | balanced | cautious, balanced or sensitive. Only the model threshold changes. |
 | `sweep_minutes` | 5 | 15 | 5, 15, 30 or 60 between reconciliation walks. |
@@ -58,11 +59,43 @@ The fallback column applies to the separate system package, unconfigured monitor
 | `batch_size` | 600 | 300 | 50, 150, 300 or 600 directory entries per walk batch. |
 | `burst_count` | 15 | 30 | 15, 30, 60 or 120 distinct documents changed within ten seconds for a bulk-change warning. |
 
-Use `hearthav settings` to view the stored choices. For example, `hearthav settings energy=adaptive sensitivity=cautious` changes two values. To return to alerts only, use `hearthav settings auto_quarantine=false pause_process=false`. Booleans are lowercase. The GUI asks for confirmation when saving enabled responses. The CLI accepts explicit settings without another prompt. MCP has no settings, process control or file-move tools.
+Use `hearthav settings` to view the stored choices. For example, `hearthav settings energy=adaptive sensitivity=cautious` changes two values. To turn off the three automatic responses above, use `hearthav settings auto_quarantine=false pause_process=false immune_heal=false`. This leaves existing recovery records and separate system policies in place. Booleans are lowercase. The GUI asks for confirmation when saving enabled download responses. The CLI accepts explicit settings without another prompt. MCP has no settings, process control or file-move tools.
 
 With process watching and deep review on, outside economy mode, the monitor [checks recent launches](../archive/design-notes/BEHAVIOR-RESEARCH.md) on its normal loop, typically every 400 ms when idle. Each check considers at most 24 new PID numbers. A live file warning can trigger one additional full process pass every ten seconds. These checks support review only. [Early warnings](../archive/design-notes/FAST-DETECTION.md) may precede an authoritative scan or [automatic quarantine](../archive/design-notes/RESPONSE-TIMING.md) by several seconds. The separate [in-home execution policy](../archive/legacy-core/SHIELD.md) can stop a direct launch from a marked folder. An administrator can use [existing storage](../archive/legacy-core/MOUNT-POLICY.md) for immediate direct-launch denial and add a [gate for selected interpreters](../archive/legacy-core/INTERPRETERS.md).
 
 Economy mode disables the quicker process check, doubles the sweep and process intervals, samples up to six mapping sets per pass instead of eighteen, caps walks at 75 entries, adds short yields to background work and writes the learning checkpoint about every three minutes. File events retain priority. Reduced sampling can miss more short-lived behavior. Signature loading can still consume considerable CPU and memory.
+
+## Behavioral containment and recovery
+
+Use **HearthImmune active healing & recovery** in Protection to choose whether HearthAV can act on behavior. **Watch running apps** must also be on. To keep process reviews without these actions, leave app monitoring on and use `hearthav settings immune_heal=false`. Check for existing holds separately.
+
+Several documents disappearing as files with extra suffixes appear can trigger a review. Check whether an export, backup or sync job explains it. This name warning alone cannot pause an app. The monitor separately checks which writable handles it could observe, whether the process wrote data and whether sampled files changed. It can miss short saves and shared writers.
+
+A change to a decoy file prompts review. It cannot identify the app that changed it. A verified connection to a decoy socket can lead to a reversible pause. For that connection to trigger termination and document recovery directly, the monitor must also link the process to changes in at least two documents with verified earlier copies, including at least one deletion. Separately, HearthMesh can recommend termination when multiple detection channels agree at its higher threshold. Legitimate programs can trigger these checks.
+
+| If Activity reports | What it means |
+| --- | --- |
+| M1 or M2 | HearthImmune slowed or paused a process. This can last until you release it. The five-second download timer does not apply. |
+| Process termination unconfirmed | The app may have exited or may still be paused. HearthImmune skipped file repair. Check for outstanding holds and review the affected files from a trusted session. |
+| Containment and recovery | Check which apps stopped and which files changed. Unsaved work can be lost. Undo cannot restart an app. |
+| M5 | HearthImmune recommends checking from a trusted environment. Keep affected files closed and follow the [recovery guide](RESCUE.md). Recording this notice does not start an offline scan. |
+
+**If you believe a normal app was interrupted**
+
+1. Run `hearthav immune status` from your account. Check `live_monitor_active`, `ledger_valid` and `incidents`. Under `active_holds`, match the incident ID and PID to Activity. Only release a process whose behavior and source you trust. If the incident list is unavailable, keep the private recovery data and check the error before proceeding.
+2. Substitute the incident ID for `ID` in `hearthav immune thaw ID`. Use `hearthav immune thaw ID --false-positive` when you have confirmed a mistaken hold. For a signed model release, that choice gives the same process up to 15 seconds before an equal or weaker model recommendation can interrupt it again. A stronger recommendation or independent evidence can still trigger action. Check status again if any app remains paused.
+3. Run `hearthav immune verify` to check the current configuration and review residual changes. An installer or a deliberate settings edit can account for a difference.
+4. For a mistaken file repair, check `pending_undo` and **back up all affected documents first**. The command `hearthav immune undo ID` applies to the whole incident. It can remove a recovered document that was missing before repair or bring back unsafe contents. Use it only if you trust the earlier state. Some files can be undone while others are skipped after later edits or changes of permission. Check each file and the reported failures.
+
+Status lists up to 32 recent incidents per category and reports omitted counts. `unconfirmed_repairs` and `interrupted_undo` indicate that the final outcome is uncertain. Keep the files and recovery records, check the actual versions and use a known-good backup if necessary. Avoid repeating an interrupted operation blindly.
+
+Check `ledger_state` before relying on an empty list. A value of `verified` means the local record passed its checks. A new account can show `uninitialized`. If you see `missing`, `unavailable` or `unverified`, HearthAV cannot confirm the history. An empty or unavailable report in that case cannot tell you whether a process is paused.
+
+**What recovery covers**
+
+HearthImmune keeps limited private copies of selected documents in monitored folders. It works through the folders in batches. An app can write before a copy is available. Storage limits, a restart or a filesystem that cannot safely restore a missing file can also leave a document unrecoverable. Keep independent backups. Software controlling your account can interfere with monitoring and local records.
+
+The startup baseline records selected configuration files when you first enable HearthImmune. The desktop monitor reports startup configuration differences for review. Its live alerts cannot authorize changes to those files. Unrelated settings changes and monitor restarts preserve the previous baseline. Only after checking all changes from a trusted session, stop monitoring, run `hearthav immune baseline` to accept the current configuration, then restart monitoring and verify it. Refreshing during an active session can return `LIVE_BASELINE_IN_USE`. A baseline created after compromise can preserve unwanted settings.
 
 ## Managed boot and recovery
 
@@ -76,11 +109,11 @@ The scanner can report coverage and the verifier can check its queue before a le
 
 **After admission, the watchdog withdraws the lease immediately when a check fails and requests recovery.** Even a temporary gap during a normal signature reload can trigger this during the evaluation. A recovered scanner alone cannot restore admission. Review the monitor and verifier journals, restore coverage and follow [managed recovery](../archive/legacy-core/MANAGED.md) from the local console.
 
-For development, run `/usr/bin/python3 -IBS test_watchdog.py` for offline status fixtures. Run `/usr/bin/python3 -IBS vm/check-watchdog.py --kernel /path/to/vmlinuz` with the [guest prerequisites](../../tests/vm/check-shield.py) and system Python development headers for a disposable, network-free systemd test. It runs the native reader, monitor, verifier and timer under the packaged service restrictions. The fixture replaces package prechecks, the initial guard checkpoint, the signature engine and the kernel status source. It checks startup without a lease, an unprivileged observer, an in-progress run, loss, failure, recovery and shutdown.
+For development, from the checkout root in an isolated guest, run `python3 -B -m unittest HearthAV.tests.monitoring.test_watchdog` for offline status fixtures. Run `/usr/bin/python3 -IBS HearthAV/tests/vm/check-watchdog.py --kernel /path/to/vmlinuz` with the [guest prerequisites](../../tests/vm/check-shield.py) and system Python development headers for a disposable, network-free systemd test. It runs the native reader, monitor, verifier and timer under the packaged service restrictions. The fixture replaces package prechecks, the initial guard checkpoint, the signature engine and the kernel status source. It checks startup without a lease, an unprivileged observer, an in-progress run, loss, failure, recovery and shutdown.
 
 ## If HearthAV cannot verify settings
 
-**The monitor uses alert-only defaults when it cannot verify your choices.** This turns on the default monitoring and learning options and disables both automatic actions. Check **Activity** and `hearthav audit security`. The desktop relay warns about a settings mismatch or failed activity check. A new installation with no settings file and no previous save starts with defaults.
+**The monitor uses alert-only defaults when it cannot verify your choices.** This turns on the default monitoring and learning options and disables automatic quarantine, brief download pauses and behavioral containment. Check **Activity** and `hearthav audit security`. The desktop relay warns about a settings mismatch or failed activity check. A new installation with no settings file and no previous save starts with defaults.
 
 Use the GUI or `hearthav settings` to make changes. HearthAV checks the effective settings against a digest in the verified activity journal. Guided desktop installations store them in `~/.local/state/hearthav-desktop/preferences.json`. The system package uses `~/.local/state/hearthav/preferences.json`. The binding survives normal pruning. Automatic response also requires the same Downloads path you selected when enabling it.
 

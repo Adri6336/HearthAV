@@ -420,9 +420,9 @@ class Wizard:
                 immune = toggle("HearthImmune behavioral containment & recovery", profile.immune_heal)
                 immune.set_sensitive(profile.can_immune)
                 self.body.add(label(
-                    "Runs the live behavioral sentinel in the monitor with reversible throttling/stasis (M1/M2), "
-                    "pre-write shadow recovery and persistence healing on confirmed intrusion alerts, plus "
-                    "'hearthav immune' thaw, verify and undo."
+                    "Can slow or pause apps until released. With additional evidence it can stop processes "
+                    "and restore selected documents. Unsaved work can be lost. "
+                    "Use 'hearthav immune status' to review holds."
                     if profile.can_immune else "Requires 64-bit Linux.", "sub"))
 
                 previous = {}

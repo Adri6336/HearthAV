@@ -74,43 +74,6 @@ def _read_proc_stat_fields(proc_root: Path, pid: int) -> tuple[str, int, int, in
         return None
 
 
-def _discover_descendants(proc_root: Path, seed_pids: Sequence[int]) -> list[int]:
-    """Enumerate seed_pids plus all live descendants currently visible in proc_root."""
-    children: dict[int, list[int]] = {}
-    live_pids: set[int] = set()
-    try:
-        entries = list(os.scandir(proc_root))
-    except OSError:
-        return list(seed_pids)
-
-    for ent in entries:
-        if not ent.name.isdigit():
-            continue
-        pid = int(ent.name)
-        info = _read_proc_stat_fields(proc_root, pid)
-        if info is None:
-            continue
-        state, ppid, _pgrp, _st = info
-        if state in ("Z", "X", "x"):
-            continue
-        live_pids.add(pid)
-        children.setdefault(ppid, []).append(pid)
-
-    result: list[int] = []
-    seen: set[int] = set()
-    queue: list[int] = [int(p) for p in seed_pids]
-    while queue:
-        cur = queue.pop(0)
-        if cur in seen:
-            continue
-        seen.add(cur)
-        result.append(cur)
-        for ch in children.get(cur, ()):
-            if ch not in seen:
-                queue.append(ch)
-    return result
-
-
 class EsysGuard:
     """Defense-in-depth immutable OS-safety exclusion guard (C11 + Python)."""
 
@@ -135,13 +98,9 @@ class EsysGuard:
         if pid == os.getpid() or pid == os.getppid():
             return True
         try:
-            if self._core.is_esys_pid(pid, self.proc_root):
-                return True
+            return self._core.is_esys_pid(pid, self.proc_root)
         except HIError:
-            # Fail safe on invalid/ambiguous errors for low PIDs
-            if pid <= 2:
-                return True
-        return False
+            return True
 
     def is_protected_cgroup(self, cgroup_path: Path) -> bool:
         cg = Path(cgroup_path)
@@ -187,7 +146,6 @@ class _ThrottleState:
         pids: list[int],
         cgroup_path: Path | None = None,
         prev_cpu_max: str | None = None,
-        prev_nice: dict[int, int] | None = None,
         starttimes: dict[int, int] | None = None,
         stop_event: threading.Event | None = None,
         thread: threading.Thread | None = None,
@@ -196,7 +154,6 @@ class _ThrottleState:
         self.pids = pids
         self.cgroup_path = cgroup_path
         self.prev_cpu_max = prev_cpu_max
-        self.prev_nice = prev_nice or {}
         self.starttimes = starttimes or {}
         self.stop_event = stop_event
         self.thread = thread
@@ -250,6 +207,112 @@ class HomeostaticReflex:
         with self._lock:
             return bool(self._throttled or self._frozen)
 
+    def _lifetime_ended(self, pid: int, start: int) -> bool:
+        """Confirm exit without signalling anything. A missing stat alone is ambiguous."""
+        if self.proc_root != Path("/proc") or not 1 < pid < 2**31 or not 0 < start < 2**64:
+            return False
+        current = _read_proc_stat_fields(self.proc_root, pid)
+        if current is not None:
+            return current[3] > start or (current[3] == start and current[0] in ("Z", "X", "x"))
+        try:
+            fd = os.pidfd_open(pid, 0)
+        except ProcessLookupError:
+            return True
+        except (OSError, AttributeError):
+            return False
+        os.close(fd)
+        return False
+
+    def retire_exited(self, records: dict[str, dict], boot_id: str) -> bool:
+        """Forget only fully retired pidfd holds from a verified ledger snapshot.
+
+        Never release a process or cgroup here. A verified change of boot
+        retires an earlier lifetime without inspecting its former PID.
+        """
+        if not records:
+            return False
+        with self._lock:
+            for local in (self._throttled, self._frozen):
+                for incident, state in local.items():
+                    held = records.get(incident)
+                    if (not held or held["boot_id"] != boot_id or state.backend != "pidfd_fallback"
+                            or held["start_ticks"] != state.starttimes):
+                        return False
+            for record in records.values():
+                if record["backend"] != "pidfd_fallback" or not record["start_ticks"]:
+                    return False
+                if record["boot_id"] == boot_id and not all(
+                    self._lifetime_ended(pid, start) for pid, start in record["start_ticks"].items()
+                ):
+                    return False
+            for state in self._throttled.values():
+                if state.stop_event is not None:
+                    state.stop_event.set()
+            self._throttled.clear()
+            self._frozen.clear()
+            return True
+
+    def live_starts(
+        self, pids: Iterable[int], expected: dict[int, int] | None = None, *, running_only: bool = False,
+    ) -> dict[int, int]:
+        """Return positive lifetimes, optionally restricted to a previous observation."""
+        starts = {}
+        for pid in pids:
+            info = _read_proc_stat_fields(self.proc_root, pid)
+            if info is None or info[0] in ("Z", "X", "x") or info[3] <= 0:
+                continue
+            if running_only and info[0] in ("T", "t"):
+                continue
+            if expected is None or info[3] == expected.get(pid):
+                starts[pid] = info[3]
+        return starts
+
+    def held_starts(self, incident_id: str) -> dict[int, int]:
+        """Return the identities used to signal this incident, never a fresh PID lookup."""
+        with self._lock:
+            state = self._frozen.get(incident_id) or self._throttled.get(incident_id)
+            return dict(state.starttimes) if state is not None else {}
+
+    def _owned_state(self, pid: int, start: int) -> str | None:
+        """Match a live same-user process and leave debugger stops alone."""
+        if type(pid) is not int or pid <= 1 or type(start) is not int or start <= 0:
+            return None
+        try:
+            if (self.proc_root / str(pid)).stat().st_uid != os.getuid():
+                return None
+        except (OSError, ValueError, OverflowError):
+            return None
+        info = _read_proc_stat_fields(self.proc_root, pid)
+        if info is None or info[3] != start or info[0] in ("Z", "X", "x", "t"):
+            return None
+        return info[0]
+
+    def releasable_targets(self, record: dict) -> list[int]:
+        """A historical PID alone cannot establish that this user still owns a hold."""
+        targets = []
+        stopped = record["action"] == "immune_frozen" and record["backend"] == "pidfd_fallback"
+        for pid in record["pids"]:
+            state = self._owned_state(pid, record["start_ticks"].get(pid, 0))
+            if state is not None and (not stopped or state == "T"):
+                targets.append(pid)
+        return targets
+
+    def _retire_dampers(self, starts: dict[int, int]) -> None:
+        """One live identity cannot be both duty-cycled and held in stasis."""
+        with self._lock:
+            overlapping = [
+                incident for incident, state in self._throttled.items()
+                if any(starts.get(pid) == tick for pid, tick in state.starttimes.items())
+            ]
+        for incident in overlapping:
+            self.unthrottle_m1(incident)
+
+    def end_dampers(self) -> tuple[str, ...]:
+        """Stop periodic workers before their ledger and control channel close."""
+        with self._lock:
+            active = tuple(self._throttled)
+        return tuple(incident for incident in active if self.unthrottle_m1(incident))
+
     def _usable_cgroup(self, cgroup_path: Path | None) -> Path | None:
         if cgroup_path is None:
             return None
@@ -267,6 +330,33 @@ class HomeostaticReflex:
             return None
         return cg_res
 
+    def _damper_loop(self, incident_id: str, stop_evt: threading.Event, active: dict[int, int]) -> None:
+        """End the periodic worker before release. Only continue a stop it submitted."""
+        stopping = True
+        paused = set()
+        while active and not stop_evt.is_set():
+            if self._external_thaw_check is not None and self._external_thaw_check(incident_id):
+                if not stop_evt.is_set():
+                    self._release_externally_thawed_m1(incident_id)
+                return
+            action = signal.SIGSTOP if stopping else signal.SIGCONT
+            for pid, start in tuple(active.items()):
+                if stop_evt.is_set():
+                    return
+                if not stopping and (pid not in paused or self._owned_state(pid, start) != "T"):
+                    continue
+                try:
+                    self._core.pidfd_signal(pid, action, start, self.proc_root)
+                    if stopping:
+                        paused.add(pid)
+                except HIError as exc:
+                    if exc.code in (HIErr.NOENT, HIErr.TOCTOU, HIErr.ESYS_PROTECTED):
+                        active.pop(pid, None)
+            if not stopping:
+                paused.clear()
+            stop_evt.wait(0.020 if stopping else 0.005)
+            stopping = not stopping
+
     def throttle_m1(
         self,
         incident_id: str,
@@ -274,9 +364,12 @@ class HomeostaticReflex:
         cgroup_path: Path | None = None,
         cpu_quota_us: int = 5000,
         cpu_period_us: int = 100000,
+        *, expected_starts: dict[int, int] | None = None,
     ) -> ContainmentRecord:
         t0 = time.perf_counter()
         actionable, skipped = self.esys_guard.filter_targets(pids)
+        starttimes = self.live_starts(actionable, expected_starts, running_only=True)
+        actionable = list(starttimes)
         if not actionable:
             return ContainmentRecord(
                 incident_id=incident_id,
@@ -303,6 +396,7 @@ class HomeostaticReflex:
                         pids=list(actionable),
                         cgroup_path=cg,
                         prev_cpu_max=prev_cpu_max,
+                        starttimes=starttimes,
                     )
                 return ContainmentRecord(
                     incident_id=incident_id,
@@ -314,59 +408,18 @@ class HomeostaticReflex:
                     cgroup_path=str(cg),
                 )
             except HIError:
-                pass  # Cleanly fall back to pidfd + priority damping
-
-        # Fallback: renice(+19) + bounded duty-cycle damping thread bound to starttime ticks
-        starttimes: dict[int, int] = {}
-        live_targets: list[int] = []
-        for pid in actionable:
-            info = _read_proc_stat_fields(self.proc_root, pid)
-            if info is None or info[0] in ("Z", "X", "x"):
-                continue
-            starttimes[pid] = info[3]
-            live_targets.append(pid)
-
-        prev_nice: dict[int, int] = {}
-        for pid in live_targets:
-            try:
-                prev_nice[pid] = os.getpriority(os.PRIO_PROCESS, pid)
-                os.setpriority(os.PRIO_PROCESS, pid, 19)
-            except OSError:
                 pass
 
+        # A desktop user can lower priority but may be unable to restore
+        # it. Keep the fallback reversible and bound to positive start times.
+        self._retire_dampers(starttimes)
+        live_targets = list(starttimes)
+
         stop_evt = threading.Event()
-        active_targets: dict[int, int] = dict(starttimes)
-
-        def _damper_loop() -> None:
-            # 20ms SIGSTOP / 5ms SIGCONT gentle homeostatic pulse while active;
-            # retire dead, PID-reused, or externally thawed entries immediately.
-            while not stop_evt.is_set() and active_targets:
-                if self._external_thaw_check is not None and self._external_thaw_check(incident_id):
-                    self._release_externally_thawed_m1(incident_id)
-                    return
-                for p, expected_st in list(active_targets.items()):
-                    if stop_evt.is_set():
-                        break
-                    try:
-                        self._core.pidfd_signal(p, signal.SIGSTOP, expected_st, self.proc_root)
-                    except HIError as exc:
-                        if exc.code in (HIErr.NOENT, HIErr.TOCTOU, HIErr.ESYS_PROTECTED):
-                            active_targets.pop(p, None)
-                if not active_targets or stop_evt.wait(0.020):
-                    break
-                if self._external_thaw_check is not None and self._external_thaw_check(incident_id):
-                    self._release_externally_thawed_m1(incident_id)
-                    return
-                for p, expected_st in list(active_targets.items()):
-                    try:
-                        self._core.pidfd_signal(p, signal.SIGCONT, expected_st, self.proc_root)
-                    except HIError as exc:
-                        if exc.code in (HIErr.NOENT, HIErr.TOCTOU, HIErr.ESYS_PROTECTED):
-                            active_targets.pop(p, None)
-                if not active_targets or stop_evt.wait(0.005):
-                    break
-
-        t = threading.Thread(target=_damper_loop, name=f"hi-m1-{incident_id}", daemon=True)
+        t = threading.Thread(
+            target=self._damper_loop, args=(incident_id, stop_evt, dict(starttimes)),
+            name=f"hi-m1-{incident_id}", daemon=True,
+        )
         with self._lock:
             old = self._throttled.pop(incident_id, None)
             if old and old.stop_event:
@@ -374,13 +427,11 @@ class HomeostaticReflex:
             self._throttled[incident_id] = _ThrottleState(
                 backend="pidfd_fallback",
                 pids=live_targets,
-                prev_nice=prev_nice,
                 starttimes=starttimes,
                 stop_event=stop_evt,
                 thread=t,
             )
-        if active_targets:
-            t.start()
+        t.start()
 
         return ContainmentRecord(
             incident_id=incident_id,
@@ -396,29 +447,62 @@ class HomeostaticReflex:
         self,
         pids: Sequence[int],
         starttimes: dict[int, int],
-        prev_nice: dict[int, int],
-    ) -> None:
-        for pid in pids:
-            expected_st = starttimes.get(pid, 0)
-            try:
-                self._core.pidfd_signal(pid, signal.SIGCONT, expected_st, self.proc_root)
-            except HIError:
+        *,
+        periodic: bool,
+    ) -> tuple[bool, dict[int, int]]:
+        """Return success and the exact stopped lifetimes still awaiting release."""
+        released = False
+        remaining = {}
+        # A successful SIGSTOP submission can precede the kernel state change.
+        # Share one small wait budget across all siblings on an immediate undo.
+        deadline = None
+        for pid in dict.fromkeys(pids):
+            start = starttimes.get(pid, 0)
+            if self._owned_state(pid, start) is None:
                 continue
-            if pid in prev_nice:
-                info = _read_proc_stat_fields(self.proc_root, pid)
-                if info is not None and (expected_st == 0 or info[3] == expected_st):
-                    try:
-                        os.setpriority(os.PRIO_PROCESS, pid, prev_nice[pid])
-                    except OSError:
-                        pass
+            protected = self.esys_guard.is_protected_pid(pid)
+            # The process may have resumed or attached a debugger while
+            # checking exclusions. Reconfirm its state just before release.
+            state = self._owned_state(pid, start)
+            if state is not None and state != "T":
+                deadline = deadline or time.perf_counter() + 0.008
+                while state is not None and state != "T" and time.perf_counter() < deadline:
+                    time.sleep(0.0005)
+                    state = self._owned_state(pid, start)
+            if state is None:
+                continue
+            if protected:
+                if state == "T":
+                    remaining[pid] = start
+                continue
+            if state != "T":
+                # The running phase of an M1 pulse still needs a receipt so
+                # its worker stops. It needs no additional continue signal.
+                released |= periodic
+                continue
+            try:
+                self._core.pidfd_signal(pid, signal.SIGCONT, start, self.proc_root)
+                released = True
+            except HIError:
+                if self._owned_state(pid, start) == "T":
+                    remaining[pid] = start
+        return released and not remaining, remaining
+
+    def _release_pidfd_hold(self, incident_id: str, state: _ThrottleState | _FreezeState) -> bool:
+        """Caller holds the reflex lock. Never retry a successfully resumed sibling."""
+        periodic = isinstance(state, _ThrottleState)
+        done, remaining = self._resume_pidfd_targets(state.pids, state.starttimes, periodic=periodic)
+        if remaining:
+            state.pids = list(remaining)
+            state.starttimes = remaining
+        elif periodic:
+            del self._throttled[incident_id]
+        else:
+            del self._frozen[incident_id]
+        return done
 
     def _release_externally_thawed_m1(self, incident_id: str) -> None:
-        with self._lock:
-            state = self._throttled.pop(incident_id, None)
-        if state is not None:
-            if state.stop_event is not None:
-                state.stop_event.set()
-            self._resume_pidfd_targets(state.pids, state.starttimes, state.prev_nice)
+        self.unthrottle_m1(incident_id)
         if self._on_external_thaw is not None:
             try:
                 self._on_external_thaw(incident_id)
@@ -427,7 +511,7 @@ class HomeostaticReflex:
 
     def unthrottle_m1(self, incident_id: str) -> bool:
         with self._lock:
-            state = self._throttled.pop(incident_id, None)
+            state = self._throttled.get(incident_id)
         if state is None:
             return False
 
@@ -441,6 +525,9 @@ class HomeostaticReflex:
                         quota = 0 if parts[0] == "max" else int(parts[0])
                         period = int(parts[1])
                 self._core.cgroup_throttle(state.cgroup_path, quota, period)
+                with self._lock:
+                    if self._throttled.get(incident_id) is state:
+                        del self._throttled[incident_id]
                 return True
             except (HIError, ValueError):
                 return False
@@ -453,8 +540,10 @@ class HomeostaticReflex:
             and state.thread is not threading.current_thread()
         ):
             state.thread.join(timeout=0.5)
-        self._resume_pidfd_targets(state.pids, state.starttimes, state.prev_nice)
-        return True
+        with self._lock:
+            if self._throttled.get(incident_id) is not state:
+                return False
+            return self._release_pidfd_hold(incident_id, state)
 
     def snapshot_evidence(
         self, incident_id: str, pids: Sequence[int]
@@ -556,18 +645,53 @@ class HomeostaticReflex:
             captured_elf_vault_paths=captured_elf_vault_paths,
         )
 
+    def _pause_observed(self, starts: dict[int, int]) -> dict[int, int]:
+        """Reversible fallback for observed targets only, with no process-group expansion."""
+        held = {}
+        for pid, tick in starts.items():
+            info = _read_proc_stat_fields(self.proc_root, pid)
+            if info is None or info[3] != tick or info[0] in ("Z", "X", "x", "t"):
+                continue
+            # Do not take ownership of unrelated shell or debugger stops.
+            if info[0] == "T":
+                with self._lock:
+                    if not any(s.starttimes.get(pid) == tick for s in self._frozen.values()):
+                        continue
+            try:
+                self._core.pidfd_signal(pid, signal.SIGSTOP, tick, self.proc_root)
+                held[pid] = tick
+            except HIError:
+                continue
+        return held
+
+    def _save_freeze(self, incident_id: str, held: _FreezeState) -> None:
+        """Keep at most one local thaw authority for the same observed process."""
+        with self._lock:
+            for key, previous in list(self._frozen.items()):
+                if previous.backend != "pidfd_fallback":
+                    continue
+                for pid, start in held.starttimes.items():
+                    if previous.starttimes.get(pid) == start:
+                        del previous.starttimes[pid]
+                        previous.pids.remove(pid)
+                if not previous.pids:
+                    del self._frozen[key]
+            self._frozen[incident_id] = held
+
     def freeze_m2(
         self,
         incident_id: str,
         pids: Sequence[int],
         cgroup_path: Path | None = None,
         capture_evidence: bool = True,
+        *, expected_starts: dict[int, int] | None = None,
     ) -> ContainmentRecord:
         t0 = time.perf_counter()
-        # Cancel any M1 damper first so it doesn't send SIGCONT during freeze
-        self.unthrottle_m1(incident_id)
-
         actionable, skipped = self.esys_guard.filter_targets(pids)
+        starts = self.live_starts(actionable, expected_starts)
+        self._retire_dampers(starts)
+        starts = self.live_starts(starts, starts)
+        actionable = list(starts)
         if not actionable:
             return ContainmentRecord(
                 incident_id=incident_id,
@@ -605,87 +729,47 @@ class HomeostaticReflex:
                 backend = "pidfd_fallback"
 
         if backend == "pidfd_fallback":
-            try:
-                self._core.kill_group_antirespawn(
-                    actionable, stop_only=True, max_rounds=32, proc_root=self.proc_root
+            starts = self._pause_observed(starts)
+            frozen_pids = list(starts)
+            if not frozen_pids:
+                return ContainmentRecord(
+                    incident_id=incident_id, response_level=ResponseLevel.M0,
+                    backend="no_verified_target", latency_ms=(time.perf_counter() - t0) * 1000.0,
+                    affected_pids=(), skipped_esys_pids=tuple(skipped),
                 )
-            except HIError as exc:
-                if exc.code == HIErr.ESYS_PROTECTED:
-                    return ContainmentRecord(
-                        incident_id=incident_id,
-                        response_level=ResponseLevel.M0,
-                        backend="esys_blocked",
-                        latency_ms=(time.perf_counter() - t0) * 1000.0,
-                        affected_pids=(),
-                        skipped_esys_pids=tuple(skipped + actionable),
-                    )
-            all_desc = _discover_descendants(self.proc_root, actionable)
-            desc_ok, desc_skip = self.esys_guard.filter_targets(all_desc)
-            frozen_pids = desc_ok
-            for s in desc_skip:
-                if s not in skipped:
-                    skipped.append(s)
 
         freeze_latency_ms = (time.perf_counter() - t0) * 1000.0
-
-        starttimes: dict[int, int] = {}
-        for p in frozen_pids:
-            info = _read_proc_stat_fields(self.proc_root, p)
-            if info is not None:
-                starttimes[p] = info[3]
-
-        evidence = (
-            self.snapshot_evidence(incident_id, frozen_pids)
-            if capture_evidence
-            else None
+        # A failed evidence write must not leave the process untracked.
+        held = _FreezeState(
+            backend=backend, pids=frozen_pids, starttimes=starts, cgroup_path=used_cg,
         )
-
-        with self._lock:
-            self._frozen[incident_id] = _FreezeState(
-                backend=backend,
-                pids=frozen_pids,
-                starttimes=starttimes,
-                cgroup_path=used_cg,
-                evidence=evidence,
-            )
+        self._save_freeze(incident_id, held)
+        if capture_evidence:
+            try:
+                held.evidence = self.snapshot_evidence(incident_id, frozen_pids)
+            except (OSError, ValueError):
+                pass
 
         return ContainmentRecord(
-            incident_id=incident_id,
-            response_level=ResponseLevel.M2,
-            backend=backend,
-            latency_ms=freeze_latency_ms,
-            affected_pids=tuple(frozen_pids),
-            skipped_esys_pids=tuple(skipped),
-            evidence=evidence,
-            cgroup_path=str(used_cg) if used_cg else (str(cgroup_path) if cgroup_path else None),
+            incident_id=incident_id, response_level=ResponseLevel.M2, backend=backend,
+            latency_ms=freeze_latency_ms, affected_pids=tuple(frozen_pids),
+            skipped_esys_pids=tuple(skipped), evidence=held.evidence,
+            cgroup_path=str(used_cg) if used_cg else None,
         )
 
     def thaw_m2(self, incident_id: str) -> bool:
         with self._lock:
-            state = self._frozen.pop(incident_id, None)
-        if state is None:
-            return False
-
-        if state.backend == "cgroup_v2" and state.cgroup_path is not None:
+            state = self._frozen.get(incident_id)
+            if state is None:
+                return False
+            if state.backend != "cgroup_v2" or state.cgroup_path is None:
+                return self._release_pidfd_hold(incident_id, state)
             try:
                 self._core.cgroup_freeze(state.cgroup_path, False)
+                del self._frozen[incident_id]
                 return True
             except HIError:
                 return False
-
-        any_ok = False
-        for pid in state.pids:
-            try:
-                self._core.pidfd_signal(
-                    pid,
-                    signal.SIGCONT,
-                    state.starttimes.get(pid, 0),
-                    self.proc_root,
-                )
-                any_ok = True
-            except HIError:
-                pass
-        return any_ok
 
     def thaw_cgroup_cross_process(self, cgroup_path: str | Path, action: str) -> bool:
         """Release a non-E_sys cgroup v2 freeze or throttle recorded in AuditLedger."""
@@ -703,29 +787,17 @@ class HomeostaticReflex:
             return False
         return False
 
-    def thaw_pids_cross_process(self, pids: Sequence[int]) -> bool:
-        """Resume non-E_sys same-UID processes recorded in AuditLedger from a separate CLI process."""
-        actionable, _skipped = self.esys_guard.filter_targets(pids)
-        any_ok = False
-        uid = os.getuid()
-        for pid in actionable:
-            pdir = self.proc_root / str(pid)
-            try:
-                if os.stat(pdir).st_uid != uid:
-                    continue
-            except OSError:
-                continue
-            info = _read_proc_stat_fields(self.proc_root, pid)
-            if info is None or info[0] in ("Z", "X", "x"):
-                continue
-            try:
-                self._core.pidfd_signal(pid, signal.SIGCONT, info[3], self.proc_root)
-                any_ok = True
-            except HIError:
-                continue
-        return any_ok
+    def thaw_pids_cross_process(
+        self, pids: Sequence[int], starts: dict[int, int], *, periodic: bool = False,
+        remaining: dict[int, int] | None = None,
+    ) -> bool:
+        """Keep the original receipt open on a partial release so another client can retry."""
+        done, held = self._resume_pidfd_targets(pids, starts, periodic=periodic)
+        if remaining is not None:
+            remaining.update(held)
+        return done
 
-    def quarantine_binary(self, src_path: Path, incident_id: str) -> str | None:
+    def quarantine_binary(self, src_path: Path, incident_id: str, *, expected_digest: str | None = None) -> str | None:
         """Copy a dropped payload safely into 0700 quarantine vault as 0400."""
         p = Path(src_path)
         s = str(p)
@@ -738,15 +810,42 @@ class HomeostaticReflex:
         safe_inc = "".join(ch if (ch.isalnum() or ch in "-_") else "_" for ch in incident_id)[:40]
         dst = self.quarantine_dir / f"{safe_inc}_{secrets.token_hex(6)}_{p.name}"
         try:
-            self._core.copy_file_safe(
+            copied = self._core.copy_file_safe(
                 p,
                 dst,
                 dst_mode=0o400,
                 flags=HI_COPY_FSYNC,
             )
+            if expected_digest is not None and copied.sha256_hex.decode("ascii") != expected_digest:
+                self._core.unlink_nosymlink(dst, expected_id=self._core.stat_nosymlink(dst))
+                return None
             return str(dst)
         except HIError:
             return None
+
+    def _evict_observed(self, starts: dict[int, int], max_rounds: int) -> bool:
+        """Limit the fallback to the same stopped lifetimes we recorded at M2.
+
+        A desktop launcher can have unrelated children or group members. A
+        process observation never grants authority over such applications.
+        Recheck exit separately, without sending another signal.
+        """
+        if self.proc_root != Path("/proc") or not starts or type(max_rounds) is not int:
+            return False
+        deadline = time.monotonic() + 0.008
+        while not all(self._owned_state(pid, tick) == "T" for pid, tick in starts.items()):
+            if time.monotonic() >= deadline:
+                return False
+            time.sleep(0.001)
+        for pid, tick in starts.items():
+            if self._owned_state(pid, tick) != "T":
+                return False
+            self._core.pidfd_signal(pid, signal.SIGKILL, tick, self.proc_root)
+        for _ in range(min(64, max(0, max_rounds))):
+            if all(self._lifetime_ended(pid, tick) for pid, tick in starts.items()):
+                return True
+            time.sleep(0.001)
+        return all(self._lifetime_ended(pid, tick) for pid, tick in starts.items())
 
     def evict_m3(
         self,
@@ -756,101 +855,54 @@ class HomeostaticReflex:
         max_rounds: int = 64,
     ) -> ContainmentRecord:
         t0 = time.perf_counter()
-        self.unthrottle_m1(incident_id)
-
         with self._lock:
-            prior_freeze = self._frozen.pop(incident_id, None)
+            prior = self._frozen.get(incident_id)
+        actionable, skipped = self.esys_guard.filter_targets(pids)
+        starts = prior.starttimes if prior else {}
+        evidence = prior.evidence if prior else None
 
-        combined_pids: list[int] = list(pids)
-        if prior_freeze is not None:
-            for p in prior_freeze.pids:
-                if p not in combined_pids:
-                    combined_pids.append(p)
-
-        actionable, skipped = self.esys_guard.filter_targets(combined_pids)
-        if not actionable:
+        def held(reason: str) -> ContainmentRecord:
             return ContainmentRecord(
-                incident_id=incident_id,
-                response_level=ResponseLevel.M0,
-                backend="esys_blocked",
-                latency_ms=(time.perf_counter() - t0) * 1000.0,
-                affected_pids=(),
-                skipped_esys_pids=tuple(skipped),
-                evidence=prior_freeze.evidence if prior_freeze else None,
-                cgroup_path=str(cgroup_path) if cgroup_path else None,
+                incident_id=incident_id, response_level=ResponseLevel.M2 if prior else ResponseLevel.M0,
+                backend=reason, latency_ms=(time.perf_counter() - t0) * 1000.0,
+                affected_pids=tuple(starts), skipped_esys_pids=tuple(skipped), evidence=evidence,
             )
 
-        # Ensure volatile evidence is captured BEFORE SIGKILL destroys /proc/<pid>/exe
-        evidence = prior_freeze.evidence if (prior_freeze and prior_freeze.evidence) else None
-        if evidence is None:
-            try:
-                self._core.kill_group_antirespawn(
-                    actionable, stop_only=True, max_rounds=16, proc_root=self.proc_root
-                )
-            except HIError:
-                pass
-            all_pre = _discover_descendants(self.proc_root, actionable)
-            pre_ok, _ = self.esys_guard.filter_targets(all_pre)
-            evidence = self.snapshot_evidence(incident_id, pre_ok or actionable)
-
-        cg = self._usable_cgroup(cgroup_path)
-        backend = "pidfd_fallback"
-        used_cg: Path | None = None
-
-        if cg is not None and (cg / "cgroup.kill").exists():
-            try:
+        # Never rebuild an actor set from bare PIDs after evidence collection.
+        # The user may already have thawed it, or the number may now be reused.
+        if not prior or not evidence or not starts or set(actionable) != set(starts):
+            return held("unverified_freeze")
+        cg = self._usable_cgroup(cgroup_path) if prior.backend == "cgroup_v2" else None
+        if cg != prior.cgroup_path:
+            return held("cgroup_changed")
+        backend = prior.backend
+        used_cg = prior.cgroup_path
+        if self.live_starts(actionable, starts) != starts:
+            return held("process_changed")
+        try:
+            if cg is not None:
                 self._core.cgroup_kill(cg)
-                # Poll briefly for empty cgroup
                 deadline = time.perf_counter() + 0.050
-                while time.perf_counter() < deadline:
-                    try:
-                        if self._core.cgroup_is_empty(cg):
-                            break
-                    except HIError:
-                        break
+                while not self._core.cgroup_is_empty(cg):
+                    if time.perf_counter() >= deadline:
+                        return held("group_still_active")
                     time.sleep(0.001)
-                backend = "cgroup_v2"
-                used_cg = cg
-            except HIError:
-                backend = "pidfd_fallback"
+            elif not self._evict_observed(starts, max_rounds):
+                return held("eviction_unconfirmed")
+            if self.live_starts(actionable, starts):
+                return held("process_still_active")
+        except HIError:
+            return held("eviction_unconfirmed")
 
-        if backend == "pidfd_fallback":
-            try:
-                kres = self._core.kill_group_antirespawn(
-                    actionable,
-                    stop_only=False,
-                    max_rounds=max_rounds,
-                    proc_root=self.proc_root,
-                )
-                if kres.skipped_esys_count > 0 and kres.killed_count == 0 and kres.stopped_count == 0:
-                    return ContainmentRecord(
-                        incident_id=incident_id,
-                        response_level=ResponseLevel.M0,
-                        backend="esys_blocked",
-                        latency_ms=(time.perf_counter() - t0) * 1000.0,
-                        affected_pids=(),
-                        skipped_esys_pids=tuple(skipped),
-                        evidence=evidence,
-                    )
-            except HIError as exc:
-                if exc.code == HIErr.ESYS_PROTECTED:
-                    return ContainmentRecord(
-                        incident_id=incident_id,
-                        response_level=ResponseLevel.M0,
-                        backend="esys_blocked",
-                        latency_ms=(time.perf_counter() - t0) * 1000.0,
-                        affected_pids=(),
-                        skipped_esys_pids=tuple(skipped + actionable),
-                        evidence=evidence,
-                    )
-
-        # Quarantine dropped non-system executables from evidence
-        if evidence is not None:
-            seen_exes: set[str] = set()
-            for exe_p in evidence.exe_paths.values():
-                if exe_p and exe_p not in seen_exes:
-                    seen_exes.add(exe_p)
-                    self.quarantine_binary(Path(exe_p), incident_id)
+        with self._lock:
+            if self._frozen.get(incident_id) is prior:
+                self._frozen.pop(incident_id)
+        # Preserve only bytes already captured from the frozen executable.
+        # A file newly placed at the old executable path is unrelated.
+        for pid, copy in evidence.captured_elf_vault_paths.items():
+            digest = evidence.exe_sha256.get(pid)
+            if digest:
+                self.quarantine_binary(Path(copy), incident_id, expected_digest=digest)
 
         return ContainmentRecord(
             incident_id=incident_id,

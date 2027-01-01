@@ -51,6 +51,8 @@ CREDENTIAL_TCP = "Interpreter, transfer utility or unusual executable has a cred
 CREDENTIAL_CLIENT = "Transfer utility arguments refer to a private credential file and upload options"
 EXTENSION_RUSH = "Several documents rapidly gained the same new extension. Check for unexpected encryption."
 DESTRUCTIVE_RUSH = "Multiple document types rapidly removed or moved. Check for unexpected bulk changes."
+DOCUMENT_REPLACEMENTS = ("Several documents disappeared as matching names with different extra extensions appeared. "
+                         "Check whether you expected these changes.")
 SLOW_RANSOMWARE = "At least 45 documents changed, moved or removed within 2 minutes. Check for slow-burn encryption or bulk changes."
 PACKED_BINARY = "ELF binary is packed or high-entropy with suspicious network, credential or syscall indicators"
 IMDS_HARVEST = "References cloud instance metadata service and credential or token endpoints"
@@ -129,6 +131,7 @@ SIGNALS = {
     CREDENTIAL_CLIENT: "process.credential_client",
     EXTENSION_RUSH: "activity.extension_rush",
     DESTRUCTIVE_RUSH: "activity.destructive_rush",
+    DOCUMENT_REPLACEMENTS: "activity.document_replacements",
     SLOW_RANSOMWARE: "activity.slow_changes",
     PACKED_BINARY: "file.packed_binary",
     IMDS_HARVEST: "file.cloud_imds",
