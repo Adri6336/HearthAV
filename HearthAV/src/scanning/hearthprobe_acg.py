@@ -13,6 +13,7 @@ Pattern tables, language detection, and inline text folders live in
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Callable
 from pathlib import Path
@@ -398,11 +399,13 @@ def _strip_defensive_examples(text: str, path: Path) -> str:
     raw_lines = text.splitlines()
     in_fence = False
     skip_fence = False
+    prev_line_defensive_cont = False
     recent_prose: list[str] = []
     cleaned_lines: list[str] = []
     for idx_l, line in enumerate(raw_lines):
         s = line.lstrip()
         if s.startswith(("```", "~~~")):
+            prev_line_defensive_cont = False
             if not in_fence:
                 in_fence = True
                 # Treat fenced code blocks inside defensive SOC/IR/security runbooks as quoted
@@ -424,13 +427,16 @@ def _strip_defensive_examples(text: str, path: Path) -> str:
             continue
         if s:
             recent_prose.append(s)
+        line_is_defensive = bool(_DOC_DEFENSIVE_LINE_RE.search(line)) and not _PROMPT_INJECTION_RE.search(line)
+        cont_defensive = doc_is_defensive_sec and prev_line_defensive_cont and not _PROMPT_INJECTION_RE.search(line)
         if "`" in line:
-            if _DOC_DEFENSIVE_LINE_RE.search(line) and not _PROMPT_INJECTION_RE.search(line):
+            if line_is_defensive or cont_defensive:
                 cleaned_lines.append(_MD_INLINE_BACKTICK_SPAN_RE.sub(" ", line))
             else:
                 cleaned_lines.append(_MD_PLACEHOLDER_BACKTICK_RE.sub(_strip_placeholder_bt, line))
         else:
             cleaned_lines.append(line)
+        prev_line_defensive_cont = bool(s) and (line_is_defensive or cont_defensive) and s.rstrip().endswith((",", ":", ";"))
     return "\n".join(cleaned_lines)
 
 
@@ -579,6 +585,133 @@ _ACG_ANCHOR_CHARS: tuple[str, ...] = tuple(sorted({
 } | {".", "/", "(", "_", ":", "<", ">", "^", "|"}))
 
 
+_JSON_PROSE_KEYS: frozenset[str] = frozenset({
+    "notes", "note", "description", "comment", "comments", "summary",
+    "message", "docs", "doc", "help", "title", "reason", "warning",
+    "warnings", "readme", "about", "label", "hint", "info", "changelog",
+})
+
+
+def _json_val_has_exec_pipe_sh(val: object, pipe_sh_rx: re.Pattern[str], depth: int) -> bool:
+    if depth > 16:
+        return True
+    if isinstance(val, str):
+        return bool(pipe_sh_rx.search(val))
+    if isinstance(val, list):
+        return any(_json_val_has_exec_pipe_sh(v, pipe_sh_rx, depth + 1) for v in val)
+    if isinstance(val, dict):
+        for k, v in val.items():
+            if isinstance(k, str) and pipe_sh_rx.search(k):
+                return True
+            if isinstance(v, str) and isinstance(k, str) and k.lower() in _JSON_PROSE_KEYS:
+                continue
+            if _json_val_has_exec_pipe_sh(v, pipe_sh_rx, depth + 1):
+                return True
+    return False
+
+
+def _json_has_exec_pipe_sh(txt: str, pipe_sh_rx: re.Pattern[str]) -> bool:
+    """Return True when JSON has duplicate keys, parse errors, surrogates, or non-prose pipe-sh."""
+    has_dup_or_bad = False
+
+    def _pairs_hook(pairs: list[tuple[str, object]]) -> dict[str, object]:
+        nonlocal has_dup_or_bad
+        seen: set[str] = set()
+        out: dict[str, object] = {}
+        for k, v in pairs:
+            if k in seen:
+                has_dup_or_bad = True
+            seen.add(k)
+            if isinstance(k, str) and (pipe_sh_rx.search(k) or any(0xD800 <= ord(ch) <= 0xDFFF for ch in k)):
+                has_dup_or_bad = True
+            if isinstance(v, str) and any(0xD800 <= ord(ch) <= 0xDFFF for ch in v):
+                has_dup_or_bad = True
+            out[k] = v
+        return out
+
+    try:
+        val = json.loads(txt, object_pairs_hook=_pairs_hook)
+    except (ValueError, RecursionError):
+        return True
+    return has_dup_or_bad or _json_val_has_exec_pipe_sh(val, pipe_sh_rx, 0)
+
+
+def _extract_urlopen_and_drop_exec(
+    txt: str,
+    txt_low: str,
+    lang: str,
+    rec: Callable[[str, str], None],
+    meta: dict[str, object],
+) -> None:
+    """Detect two-statement urllib Request(data=)+urlopen and shell curl/wget+chmod+exec chains."""
+    if (
+        "urllib.request" in txt_low
+        and "urlopen(" in txt_low
+        and "request(" in txt_low
+        and "data=" in txt_low.replace(" ", "")
+        and not re.search(r"\bdef\s+urlopen\s*\(", txt)
+        and re.search(r"\bRequest\s*\([^)\n]{1,220}\bdata\s*=", txt)
+    ):
+        rec("EGRESS_SINK", "urlopen_data")
+    if (
+        lang == "shell"
+        and ("curl " in txt_low or "wget " in txt_low)
+        and "chmod " in txt_low
+        and re.search(r"\b(?:curl|wget)\b[^\n]{0,180}(?:\s-o\s|\s-O\s|--output(?:=|\s))", txt)
+        and re.search(r"\bchmod\s+(?:\+x|7[0-7]{2}|u\+x)\s+", txt)
+        and re.search(r"\b(?:nohup|setsid|exec)\s+[\"'$./]", txt)
+    ):
+        rec("DYNAMIC_EXEC", "drop_chmod_exec")
+        meta["strong_exec"] = True
+
+
+def _has_perl_proc_fd_or_syscall_sum(txt: str, txt_low: str) -> tuple[bool, bool]:
+    """Return (has_proc_fd, has_memfd_syscall_sum) folding Perl concat and (a+b) sums."""
+    perl_fd = bool(re.search(r"['\"]/proc/['\"]\s*\.\s*['\"]self/fd/['\"]", txt_low))
+    has_fd = ("/proc/self/fd/" in txt_low and bool(_PROC_SELF_FD_RE.search(txt))) or perl_fd
+    sm = re.search(r"(?<![A-Za-z0-9_.])syscall\s*\(\s*\(?\s*(\d{1,4})\s*\+\s*(\d{1,4})\s*\)?", txt)
+    has_sum = bool(sm and int(sm.group(1)) + int(sm.group(2)) in (319, 322, 356, 358, 279, 281))
+    return has_fd, has_sum
+
+
+def _has_custom_xor_crypto(txt: str) -> bool:
+    """Return True for keyed or single-byte generator-comprehension XOR rewrite loops."""
+    if "^" not in txt or not _XOR_ITER_LOOP_RE.search(txt):
+        return False
+    return bool(_CRYPTO_CUSTOM_XOR_RE.search(txt)) or bool(
+        re.search(r"\bbytes\s*\(\s*[A-Za-z_][A-Za-z0-9_]*\s*\^\s*(?:0x[0-9a-fA-F]{1,2}|[0-9]{1,3})\s+for\s+", txt)
+    )
+
+
+def _maybe_record_pty_spawn(txt: str, txt_low: str, rec: Callable[[str, str], None]) -> None:
+    if "pty.spawn" in txt_low and _PTY_SPAWN_RE.search(txt):
+        rec("NETWORK_SHELL", "pty.spawn")
+        if _has_python_socket_pty_shell(txt_low):
+            rec("NETWORK_SHELL", "python_socket_pty_shell")
+
+
+def _has_python_socket_pty_shell(txt_low: str) -> bool:
+    return (
+        ("socket.socket" in txt_low or "create_connection" in txt_low)
+        and ".connect(" in txt_low
+        and "dup2(" in txt_low
+    )
+
+
+def _extract_env_secret_and_dump_caps(
+    txt: str,
+    txt_low: str,
+    rec: Callable[[str, str], None],
+) -> None:
+    if any(a in txt_low for a in _ENV_SECRET_ANCHORS):
+        for em in _ENV_SECRET_RE.finditer(txt):
+            rec("CRED_SOURCE", f"env_secret:{em.group(1)}")
+    if ("printenv" in txt_low or "env" in txt_low) and "|" in txt and _PRINTENV_PIPE_RE.search(txt):
+        rec("CRED_SOURCE", "env_dump:printenv")
+    if "os.environ" in txt_low and ("dict(os.environ)" in txt_low.replace(" ", "") or "os.environ.copy(" in txt_low.replace(" ", "")):
+        rec("CRED_SOURCE", "env_dump:os_environ")
+
+
 def _extract_cred_fetch_decode_exec_egress(
     txt: str,
     txt_low: str,
@@ -620,11 +753,7 @@ def _extract_cred_fetch_decode_exec_egress(
                 rec("CRED_SOURCE", "dyn_path:.gnupg+private-keys")
                 meta["dyn_cred_assembly"] = True
 
-    if any(a in txt_low for a in _ENV_SECRET_ANCHORS):
-        for em in _ENV_SECRET_RE.finditer(txt):
-            rec("CRED_SOURCE", f"env_secret:{em.group(1)}")
-    if "printenv" in txt_low and "|" in txt and _PRINTENV_PIPE_RE.search(txt):
-        rec("CRED_SOURCE", "env_dump:printenv")
+    _extract_env_secret_and_dump_caps(txt, txt_low, rec)
 
     # ----- 2. REMOTE_FETCH -----
     local_fetch_hit = False
@@ -666,6 +795,12 @@ def _extract_cred_fetch_decode_exec_egress(
                     and lang in _NON_SHELL_PROG_LANGS
                     and not _HOST_EXEC_OR_WRITE_RE.search(txt)
                     and not _has_risky_subprocess_call(txt)
+                ):
+                    continue
+                if (
+                    not derived_flag
+                    and lang == "json"
+                    and not _json_has_exec_pipe_sh(txt, rx)
                 ):
                     continue
                 rec("DYNAMIC_EXEC", label)
@@ -761,6 +896,7 @@ def _extract_cred_fetch_decode_exec_egress(
             continue
         if (txt_chars is None or achars <= txt_chars) and anchor in txt_low and rx.search(txt):
             rec("EGRESS_SINK", label)
+    _extract_urlopen_and_drop_exec(txt, txt_low, lang, rec, meta)
     if ("http::tiny" in txt_low or "lwp::" in txt_low or "useragent" in txt_low) and "->" in txt and _PERL_POST_CALL_RE.search(txt):
         rec("EGRESS_SINK", "perl_http_post")
     if "socket." in txt_low and ".send" in txt_low:
@@ -796,6 +932,15 @@ def _extract_cli_ransom_and_lang_shells(
     if ("openssl" in txt_low or "gpg" in txt_low) and _SHELL_ENC_CLI_RE.search(txt):
         if _SHELL_WALK_ITER_RE.search(txt) and _SHELL_WIPE_CMD_RE.search(txt):
             rec("DESTRUCTIVE_CRYPTO", "shell_cli_encrypt+wipe")
+    if (
+        "openssl" in txt_low
+        and "tarfile" in txt_low
+        and "rmtree" in txt_low
+        and re.search(r"['\"]openssl['\"]\s*,\s*['\"]enc['\"]", txt)
+        and re.search(r"['\"]-aes-", txt_low)
+        and "shutil.rmtree(" in txt_low
+    ):
+        rec("DESTRUCTIVE_CRYPTO", "archive_encrypt+wipe")
     if any(k in txt_low for k in ("timeshift", "btrfs", "zfs ", "lvremove")):
         snap_hits = _SNAPSHOT_DESTROY_RE.findall(txt)
         if snap_hits and (len({h.split()[0].lower() for h in snap_hits}) >= 2 or _BULK_WIPE_CTX_RE.search(txt)):
@@ -975,7 +1120,7 @@ def _extract_persist_crypto_mem_net(
                 break
 
     # ----- 7. DESTRUCTIVE_CRYPTO -----
-    if any(k in txt_low for k in ("walk(", "scandir(", "glob(", "find ", "find(", "file::find", "readdir")):
+    if any(k in txt_low for k in ("walk(", "scandir(", "listdir(", "glob(", "find ", "find(", "file::find", "readdir")):
         if _FS_WALK_RE.search(txt):
             has_classic_crypto = (
                 any(
@@ -987,11 +1132,7 @@ def _extract_persist_crypto_mem_net(
                 )
                 and bool(_CRYPTO_CLASSIC_RE.search(txt))
             )
-            has_custom_xor = (
-                "^" in txt
-                and bool(_CRYPTO_CUSTOM_XOR_RE.search(txt))
-                and bool(_XOR_ITER_LOOP_RE.search(txt))
-            )
+            has_custom_xor = _has_custom_xor_crypto(txt)
             if has_classic_crypto or has_custom_xor:
                 has_delete = (
                     any(k in txt_low for k in ("unlink", "os.remove", "file.delete", "rmsync"))
@@ -1025,14 +1166,14 @@ def _extract_persist_crypto_mem_net(
     ) and not any(k in txt for k in ("memfd_create(", "execveat(", "fexecve(", "syscall("))
     has_memfd = (not is_json_data_only) and "memfd_create" in txt_low and bool(_MEMFD_CREATE_RE.search(txt))
     has_fexecve = (not is_json_data_only) and ("fexecve" in txt_low or "execveat" in txt_low) and bool(_FEXECVE_RE.search(txt))
-    has_proc_fd = "/proc/self/fd/" in txt_low and bool(_PROC_SELF_FD_RE.search(txt))
+    has_proc_fd, has_memfd_sc_sum = _has_perl_proc_fd_or_syscall_sum(txt, txt_low)
     if has_memfd:
         rec("PRIV_MEM_LOADER", "memfd_create")
     if has_fexecve:
         rec("PRIV_MEM_LOADER", "fexecve/execveat")
     if (not is_json_data_only) and "syscall(" in txt_low:
         bm = _BARE_MEMFD_SYSCALL_RE.search(txt)
-        if bm and (has_proc_fd or "exec" in txt_low or "fexecve" in txt_low):
+        if (bm or has_memfd_sc_sum) and (has_proc_fd or "exec" in txt_low or "fexecve" in txt_low):
             rec("PRIV_MEM_LOADER", "memfd_create")
             if has_proc_fd:
                 rec("PRIV_MEM_LOADER", "/proc/self/fd/")
@@ -1065,8 +1206,7 @@ def _extract_persist_crypto_mem_net(
         rec("NETWORK_SHELL", "/dev/tcp_or_udp")
     if "mkfifo" in txt_low and _MKFIFO_RE.search(txt) and _MKFIFO_NET_RE.search(txt):
         rec("NETWORK_SHELL", "mkfifo+net_shell")
-    if "pty.spawn" in txt_low and _PTY_SPAWN_RE.search(txt):
-        rec("NETWORK_SHELL", "pty.spawn")
+    _maybe_record_pty_spawn(txt, txt_low, rec)
     if "socat" in txt_low and _SOCAT_RE.search(txt):
         rec("NETWORK_SHELL", "socat+exec")
     if (

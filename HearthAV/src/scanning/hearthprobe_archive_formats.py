@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import re
 import struct
 import zlib
 from dataclasses import dataclass
@@ -677,19 +678,21 @@ def inspect_zip_bytes(
         return eocd_comment_handled
 
     # Detect prefixed ZIP when not already handled as PDF/PNG polyglot or benign .pyz
-    if depth == 0 and base_offset > 0 and not outer_polyglot_flagged:
+    first_pk = data.find(b"PK\x03\x04", 0, min(len(data), 65536))
+    lead_prefix = base_offset if base_offset > 0 else (first_pk if first_pk > 0 else 0)
+    if depth == 0 and lead_prefix > 0 and not outer_polyglot_flagged:
         ext = root_path.suffix.lower() if root_path else ""
-        prefix_head = data[: min(base_offset, 256)].lower()
+        first_line = data[: min(lead_prefix, 256)].split(b"\n", 1)[0].lower()
         is_benign_pyz = (
             ext in ZIP_PREFIX_BENIGN_EXTS
-            and prefix_head.startswith(b"#!")
-            and b"python" in prefix_head
+            and first_line.startswith(b"#!")
+            and b"python" in first_line
         )
         if not is_benign_pyz:
             state.add_signal(
                 "polyglot.prefixed_zip",
-                4.5,
-                f"ZIP archive has {base_offset}-byte leading prefix before first header",
+                7.0,
+                f"ZIP archive prefixed with {lead_prefix} leading non-ZIP bytes",
             )
 
     # Path traversal check across all scanned CD entries
@@ -808,6 +811,73 @@ def _parse_pax_records(raw: bytes) -> tuple[dict[str, str], bool]:
     return out, malformed
 
 
+def _is_safe_tar_symlink_target(
+    member_name: str, link_target: str, *, allow_abs_deb: bool
+) -> bool:
+    """Validate a TAR symlink target against archive-root escape (POSIX stack norm).
+
+    Relative symlinks are resolved against ``dirname(member_name)`` so legitimate
+    intra-tree links (e.g. ``usr/bin/a -> ../share/a``) do not trigger traversal.
+    Absolute symlinks (e.g. Debian Policy §10.5 cross-directory FHS symlinks) are
+    accepted ONLY inside a validated ``.deb`` ``data.tar*`` member and must still
+    reject NUL/backslash/control chars and ``..`` escaping root.
+    """
+    if not link_target or "\x00" in link_target or "\\" in link_target:
+        return False
+    if any(ord(c) < 0x20 or ord(c) == 0x7F for c in link_target):
+        return False
+    norm_member = member_name.replace("\\", "/")
+    member_parts = [p for p in norm_member.split("/") if p and p != "."]
+    # Remove the symlink's own filename to get its parent directory depth.
+    if link_target.startswith("/"):
+        if not allow_abs_deb:
+            return False
+        parts = [p for p in link_target.split("/") if p and p != "."]
+        if any(p == ".." for p in parts):
+            return False
+        norm_abs = "/" + "/".join(parts)
+        if norm_abs.startswith(("/etc/cron", "/etc/pam")):
+            return False
+        sensitive = (
+            "/etc/shadow", "/etc/gshadow", "/etc/sudoers", "/etc/ld.so.preload",
+            "/etc/systemd", "/root", "/home", "/proc", "/sys", "/dev",
+        )
+        return not any(norm_abs == pfx or norm_abs.startswith(pfx + "/") for pfx in sensitive)
+    depth = max(0, len(member_parts) - 1)
+    for part in link_target.split("/"):
+        if not part or part == ".":
+            continue
+        if part == "..":
+            if depth == 0:
+                return False
+            depth -= 1
+        else:
+            depth += 1
+    return True
+
+
+def _record_tar_non_regular_entry(
+    typeflag: bytes,
+    full_name: str,
+    link_name: str,
+    allow_abs_deb: bool,
+    traversal_names: list[str],
+) -> None:
+    """Validate non-regular TAR entries and their symlink/hardlink targets."""
+    _, is_trav = _check_and_sanitize_member_name(full_name)
+    if is_trav:
+        traversal_names.append(full_name)
+    if not link_name:
+        return
+    if typeflag == b"2":
+        if not _is_safe_tar_symlink_target(full_name, link_name, allow_abs_deb=allow_abs_deb):
+            traversal_names.append(link_name)
+    elif typeflag == b"1":
+        _, link_trav = _check_and_sanitize_member_name(link_name)
+        if link_trav:
+            traversal_names.append(link_name)
+
+
 def inspect_tar_bytes(data: bytes, vprefix: str, depth: int, state: _ScanState) -> bool:
     """Safely parse an in-memory POSIX/GNU/PAX TAR stream. Returns True if valid TAR."""
     if depth >= state.max_recursion_depth:
@@ -901,13 +971,9 @@ def inspect_tar_bytes(data: bytes, vprefix: str, depth: int, state: _ScanState) 
             regular_entries.append((full_name, safe_name, data_off, size))
         else:
             pending_pax = None
-            _, is_trav = _check_and_sanitize_member_name(full_name)
-            if is_trav:
-                traversal_names.append(full_name)
-            if typeflag in (b"1", b"2") and link_name:
-                _, link_trav = _check_and_sanitize_member_name(link_name)
-                if link_trav:
-                    traversal_names.append(link_name)
+            _record_tar_non_regular_entry(
+                typeflag, full_name, link_name, state.in_deb_data_tar, traversal_names
+            )
 
         if next_pos <= pos:
             break
@@ -961,7 +1027,12 @@ def inspect_tar_bytes(data: bytes, vprefix: str, depth: int, state: _ScanState) 
         state.add_view(member_vname, content)
 
         if _looks_like_container(content, safe_name):
-            state.recurse(content, member_vname, depth + 1)
+            prev_deb = state.in_deb_data_tar
+            state.in_deb_data_tar = False
+            try:
+                state.recurse(content, member_vname, depth + 1)
+            finally:
+                state.in_deb_data_tar = prev_deb
 
     return header_count > 0 or bool(regular_entries)
 
@@ -1099,8 +1170,17 @@ def inspect_ar_bytes(data: bytes, vprefix: str, depth: int, state: _ScanState) -
             f"AR archive bundles {len(families)} private credential families: {', '.join(sorted(families))}",
         )
 
+    has_deb_bin = any(
+        raw_name == "debian-binary"
+        and bool(re.fullmatch(rb"2\.\d{1,3}\r?\n?", data[d_off : d_off + min(sz, 16)]))
+        for raw_name, _safe, d_off, sz in regular_entries
+    )
+    has_ctrl_tar = any(
+        raw_name.startswith("control.tar") for raw_name, _safe, _d_off, _sz in regular_entries
+    )
+    is_deb_ar = has_deb_bin and has_ctrl_tar
     regular_entries.sort(key=lambda item: _member_priority(item[0]))
-    for _raw_name, safe_name, data_off, size in regular_entries:
+    for raw_name, safe_name, data_off, size in regular_entries:
         if state.members_inspected >= MAX_MEMBERS_INSPECTED:
             state.add_limit(f"archive:max_members_inspected:{MAX_MEMBERS_INSPECTED}")
             break
@@ -1115,7 +1195,13 @@ def inspect_ar_bytes(data: bytes, vprefix: str, depth: int, state: _ScanState) -
         member_vname = f"{vprefix}!ar:{safe_name}"
         if is_nested:
             state.total_extracted += len(content)
-            state.recurse(content, member_vname, depth + 1)
+            is_data_tar = is_deb_ar and raw_name.startswith("data.tar")
+            prev_deb = state.in_deb_data_tar
+            state.in_deb_data_tar = is_data_tar
+            try:
+                state.recurse(content, member_vname, depth + 1)
+            finally:
+                state.in_deb_data_tar = prev_deb
         else:
             state.add_view(member_vname, content)
 
@@ -1225,7 +1311,12 @@ def inspect_cpio_bytes(data: bytes, vprefix: str, depth: int, state: _ScanState)
         member_vname = f"{vprefix}!cpio:{safe_name}"
         state.add_view(member_vname, content)
         if _looks_like_container(content, safe_name):
-            state.recurse(content, member_vname, depth + 1)
+            prev_deb = state.in_deb_data_tar
+            state.in_deb_data_tar = False
+            try:
+                state.recurse(content, member_vname, depth + 1)
+            finally:
+                state.in_deb_data_tar = prev_deb
 
     return header_count > 0 or bool(regular_entries)
 

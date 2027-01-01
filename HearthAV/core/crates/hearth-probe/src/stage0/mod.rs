@@ -123,6 +123,7 @@ struct ScanState {
     // Shallowest depth used for >MAX_MEMBER_BYTES nested container wrappers.
     seen_container_hashes: HashMap<u64, usize>,
     cred_families: HashSet<&'static str>,
+    in_deb_data_tar: bool,
 }
 
 impl ScanState {
@@ -141,6 +142,7 @@ impl ScanState {
             seen_hashes: HashMap::new(),
             seen_container_hashes: HashMap::new(),
             cred_families: HashSet::new(),
+            in_deb_data_tar: false,
         }
     }
 
@@ -1161,6 +1163,18 @@ pub fn inspect_containers_and_carve(path: &Path, data: &[u8]) -> Stage0Result {
         {
             inspect_zip_bytes(data, root_name, 0, &mut state, Some(path), false);
             root_container_parsed = true;
+        }
+    } else if !zip_handled && is_root_elf {
+        // ELF+ZIP polyglot where the appended ZIP may start inside the trailing padding of PT_LOAD.
+        let is_pyi = compute_elf_logical_end(data)
+            .is_some_and(|elf_end| is_verified_pyinstaller_mei(data, elf_end));
+        if !is_pyi
+            && data
+                .get(..data.len().min(65536))
+                .is_some_and(|s| memmem::find(s, b"PK\x03\x04").is_some())
+            && find_zip_eocd(data).is_some()
+        {
+            inspect_zip_bytes(data, root_name, 0, &mut state, Some(path), false);
         }
     }
 

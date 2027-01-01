@@ -83,6 +83,7 @@ class _ScanState:
     total_extracted: int = 0
     members_inspected: int = 0
     carved_objects: int = 0
+    in_deb_data_tar: bool = False
     _seen_signals: set[tuple[str, str]] = field(default_factory=set)
     _seen_limits: set[str] = field(default_factory=set)
     _seen_hashes: set[bytes] = field(default_factory=set)

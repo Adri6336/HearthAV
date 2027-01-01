@@ -365,7 +365,9 @@ class TestHearthMeshV2Core(unittest.TestCase):
                 exceed_20 += 1
             if e_mix >= 38.5:
                 exceed_38_5 += 1
-        # Wait: clipping below 1.0 shifts mean upward; verify exact unbiased H_0 mixture directly!
+        self.assertLessEqual(exceed_20 / trials, 0.05)
+        self.assertLessEqual(exceed_38_5 / trials, 0.026)
+        # Verify exact unbiased H_0 mixture directly matches analytical form!
         unbiased_20 = 0
         unbiased_38_5 = 0
         for _ in range(trials):
@@ -833,6 +835,68 @@ class TestHearthMeshV2BridgeAndDesktop(unittest.TestCase):
         b129 = bridge.encode_checkpoint_envelope(_payload(129), key, now_boottime_ns=now)
         self.assertIsNotNone(bridge.verify_and_decode_checkpoint(b128, key, now_boottime_ns=now))
         self.assertIsNone(bridge.verify_and_decode_checkpoint(b129, key, now_boottime_ns=now))
+
+    def test_c1_1_ville_confused_deputy_and_canary_floor(self) -> None:
+        # 1. Sub-unit / zero / negative / non-finite handling in convex_mixture_log_e
+        all_zero = rules.convex_mixture_log_e({p: 0.0 for p in rules.ORDERED_PLANES})
+        self.assertAlmostEqual(all_zero, math.log(rules.W_NULL), places=12)
+        all_neg = rules.convex_mixture_log_e({p: -2.0 for p in rules.ORDERED_PLANES})
+        self.assertAlmostEqual(all_neg, math.log(rules.W_NULL), places=12)
+        half_mix = rules.convex_mixture_log_e({p: 0.5 for p in rules.ORDERED_PLANES})
+        expected_half = math.log(0.02 + 0.04 * 0.5 + 0.24 * 0.25 + 0.70 * (0.5 ** 8))
+        self.assertAlmostEqual(half_mix, expected_half, places=12)
+        self.assertLess(half_mix, 0.0)
+        self.assertAlmostEqual(
+            rules.convex_mixture_log_e({rules.PLANE_STATIC: float("nan"), rules.PLANE_KERNEL: float("inf")}),
+            0.0,
+            places=12,
+        )
+
+        # 2. A8_malicious_nonbrowser_ext: role="" with out_of_envelope=True triggers confused_deputy >= R2
+        t0 = 9_000 * SEC
+        eng = hearth_mesh.HearthMeshEngine(mode="adaptive", power="battery")
+        obs_ext = bridge.observation_from_alert(
+            "browser.extension", "ext modified", pid=8101, start_ns=10, exe="/usr/bin/python3", ts_ns=t0,
+        )
+        self.assertIsNotNone(obs_ext)
+        self.assertTrue(obs_ext.out_of_envelope)
+        self.assertEqual(obs_ext.benign_role, "")
+        v_ext = eng.ingest(obs_ext)
+        self.assertGreaterEqual(v_ext.response_level, 2)
+        self.assertIn(rules.CUE_WALL_EGRESS_SCRUTINY, {c.cue_kind for c in v_ext.cues})
+        # Benign role="" with out_of_envelope=False is unaffected (stays fast-path skipped / R0)
+        v_benign = eng.ingest(rules.MeshObservation(
+            ts_ns=t0 + SEC, plane=rules.PLANE_KERNEL, tactic=rules.TAC_EXECUTION,
+            e_value=1.0, pid=8102, start_ns=11, lineage_id=8102, out_of_envelope=False,
+        ))
+        self.assertTrue(v_benign.skipped_fastpath)
+        self.assertEqual(v_benign.response_level, 0)
+        # Protected E_sys with out_of_envelope=True never emits confused-deputy cues
+        v_esys = eng.ingest(rules.MeshObservation(
+            ts_ns=t0 + 2 * SEC, plane=rules.PLANE_KERNEL, tactic=rules.TAC_EXECUTION,
+            e_value=1.0, pid=1, start_ns=1, lineage_id=1, benign_role="esys", out_of_envelope=True,
+        ))
+        self.assertEqual(v_esys.response_level, 0)
+        self.assertEqual(v_esys.cues, ())
+
+        # 3. A8_honey_decoy_touch_browser_role: deception.canary_mutation / deception.major clear log_e >= 2.1 -> R3
+        for rid in ("deception.canary_mutation", "deception.major"):
+            eng_d = hearth_mesh.HearthMeshEngine(mode="adaptive", power="battery")
+            obs_d = bridge.observation_from_alert(
+                rid, "canary hit", pid=8200, start_ns=20, benign_role="browser", ts_ns=t0,
+            )
+            self.assertIsNotNone(obs_d)
+            self.assertTrue(obs_d.hard_invariant)
+            self.assertTrue(obs_d.verified_trap)
+            self.assertGreaterEqual(obs_d.e_value, 15.0)
+            v_d = eng_d.ingest(obs_d)
+            self.assertGreaterEqual(v_d.log_e_total, 2.1, rid)
+            self.assertEqual(v_d.response_level, 3, rid)
+            self.assertEqual(v_d.rule_id, "mesh.r3_corroborated_stasis", rid)
+        # Non-trap deception.* stays conservative at 4.2
+        obs_nt = bridge.observation_from_alert("deception.meta_recon", "recon", pid=8201, start_ns=21, ts_ns=t0)
+        self.assertIsNotNone(obs_nt)
+        self.assertEqual(obs_nt.e_value, 4.2)
 
 
 if __name__ == "__main__":

@@ -955,19 +955,36 @@ def convex_mixture_log_e(
     eff: dict[str, float] = {}
     for p_name in ORDERED_PLANES:
         raw = plane_e.get(p_name, 1.0)
-        if not isinstance(raw, (int, float)) or isinstance(raw, bool) or not math.isfinite(raw) or raw < 1.0:
+        if not isinstance(raw, (int, float)) or isinstance(raw, bool) or not math.isfinite(raw):
             raw = 1.0
+        elif raw < 0.0:
+            raw = 0.0
         eff[p_name] = float(raw) if p_name in exempt_planes else min(float(raw), cap_e)
 
+    log_eff = {p_name: (math.log(val) if val > 0.0 else -math.inf) for p_name, val in eff.items()}
     log_terms = [math.log(W_NULL)]
-    avg_e = sum(eff.values()) / len(ORDERED_PLANES)
-    log_terms.append(math.log(W_AVG) + math.log(max(avg_e, 1.0)))
+    max_le = max(log_eff.values())
+    if math.isfinite(max_le):
+        log_avg = (
+            max_le
+            + math.log(sum(math.exp(lp - max_le) for lp in log_eff.values() if math.isfinite(lp)))
+            - math.log(len(ORDERED_PLANES))
+        )
+        log_terms.append(math.log(W_AVG) + log_avg)
     for pa, pb in COHERENT_PAIRS:
-        log_terms.append(math.log(W_PAIR) + math.log(eff[pa]) + math.log(eff[pb]))
+        la, lb = log_eff[pa], log_eff[pb]
+        if math.isfinite(la) and math.isfinite(lb):
+            log_terms.append(math.log(W_PAIR) + la + lb)
     log_prod = 0.0
-    for val in eff.values():
-        log_prod += math.log(val)
-    log_terms.append(math.log(W_PROD) + log_prod)
+    all_pos = True
+    for p_name in ORDERED_PLANES:
+        lp = log_eff[p_name]
+        if not math.isfinite(lp):
+            all_pos = False
+            break
+        log_prod += lp
+    if all_pos:
+        log_terms.append(math.log(W_PROD) + log_prod)
     max_t = max(log_terms)
     return max_t + math.log(sum(math.exp(t - max_t) for t in log_terms))
 

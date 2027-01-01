@@ -585,8 +585,15 @@ pub(super) fn inspect_zip_bytes(
                 .and_then(|e| e.to_str())
                 .map(|e| format!(".{}", e.to_ascii_lowercase()))
                 .unwrap_or_default();
+            let prefix_head = data.get(..first_pk.min(256)).unwrap_or(&[]);
+            let first_line = prefix_head.split(|&b| b == b'\n').next().unwrap_or(&[]);
+            let shebang_has_python = first_line
+                .windows(6)
+                .any(|w| w.eq_ignore_ascii_case(b"python"));
             let is_benign_zipapp = ZIP_PREFIX_BENIGN_EXTS.contains(&ext.as_str())
-                || (data.starts_with(b"#!") && first_pk <= 256);
+                && first_line.starts_with(b"#!")
+                && first_pk <= 256
+                && shebang_has_python;
             if !is_benign_zipapp {
                 state.add_signal(
                     "polyglot.prefixed_zip",
@@ -728,7 +735,12 @@ pub(super) fn inspect_plain_members(
             continue;
         };
         let sub_vname = format!("{vprefix}!{format}:{safe_name}");
+        let prev_deb = state.in_deb_data_tar;
+        if format == "tar" {
+            state.in_deb_data_tar = false;
+        }
         state.add_member(sub_vname, slice, &safe_name, depth + 1);
+        state.in_deb_data_tar = prev_deb;
     }
 }
 
@@ -817,6 +829,57 @@ pub(super) fn parse_pax_records(raw: &[u8], out: &mut PaxMeta) -> bool {
         }
         records += 1;
         offset = offset.saturating_add(rec_len);
+    }
+    true
+}
+
+pub(super) fn is_safe_tar_symlink_target(member_name: &str, link_target: &str, allow_abs_deb: bool) -> bool {
+    if link_target.is_empty()
+        || link_target.bytes().any(|b| b == 0 || b == b'\\' || b < 0x20 || b == 0x7F)
+    {
+        return false;
+    }
+    if link_target.starts_with('/') {
+        if !allow_abs_deb {
+            return false;
+        }
+        let parts: Vec<&str> = link_target
+            .split('/')
+            .filter(|p| !p.is_empty() && *p != ".")
+            .collect();
+        if parts.contains(&"..") {
+            return false;
+        }
+        let norm_abs = format!("/{}", parts.join("/"));
+        if norm_abs.starts_with("/etc/cron") || norm_abs.starts_with("/etc/pam") {
+            return false;
+        }
+        const SENSITIVE: &[&str] = &[
+            "/etc/shadow", "/etc/gshadow", "/etc/sudoers", "/etc/ld.so.preload",
+            "/etc/systemd", "/root", "/home", "/proc", "/sys", "/dev",
+        ];
+        return !SENSITIVE
+            .iter()
+            .any(|pfx| norm_abs == *pfx || norm_abs.starts_with(&format!("{pfx}/")));
+    }
+    let member_norm = member_name.replace('\\', "/");
+    let mut depth: usize = member_norm
+        .split('/')
+        .filter(|p| !p.is_empty() && *p != ".")
+        .count()
+        .saturating_sub(1);
+    for part in link_target.split('/') {
+        if part.is_empty() || part == "." {
+            continue;
+        }
+        if part == ".." {
+            if depth == 0 {
+                return false;
+            }
+            depth -= 1;
+        } else {
+            depth += 1;
+        }
     }
     true
 }
@@ -988,7 +1051,11 @@ pub(super) fn inspect_tar_bytes(data: &[u8], vprefix: &str, depth: usize, state:
                 .or_else(|| global_pax.linkpath.clone())
                 .unwrap_or(hdr_link);
             if !link_target.is_empty() {
-                let (_, link_trav) = check_and_sanitize_member_name(&link_target);
+                let link_trav = if typeflag == b'2' {
+                    !is_safe_tar_symlink_target(&full_name, &link_target, state.in_deb_data_tar)
+                } else {
+                    check_and_sanitize_member_name(&link_target).1
+                };
                 if link_trav {
                     state.add_limit("archive:path_traversal_rejected".to_string());
                     state.add_signal(
@@ -1216,7 +1283,59 @@ pub(super) fn inspect_ar_bytes(data: &[u8], vprefix: &str, depth: usize, state: 
     } else if pos != n {
         state.add_limit("archive:ar_incomplete".to_string());
     }
-    inspect_plain_members(data, vprefix, "ar", depth, state, members);
+    let has_deb_bin = members.iter().any(|(nm, ds, de)| {
+        if nm != "debian-binary" {
+            return false;
+        }
+        let ver = data.get(*ds..(*de).min(ds.saturating_add(16))).unwrap_or(&[]);
+        let trimmed = ver
+            .strip_suffix(b"\r\n")
+            .or_else(|| ver.strip_suffix(b"\n"))
+            .unwrap_or(ver);
+        if let Some(rest) = trimmed.strip_prefix(b"2.") {
+            !rest.is_empty() && rest.len() <= 3 && rest.iter().all(|b| b.is_ascii_digit())
+        } else {
+            false
+        }
+    });
+    let has_ctrl_tar = members.iter().any(|(nm, _, _)| nm.starts_with("control.tar"));
+    let is_deb_ar = has_deb_bin && has_ctrl_tar;
+    if is_deb_ar {
+        members.sort_by_key(|(name, _, _)| member_priority(name));
+        for (safe_name, dstart, dend) in members {
+            if state.members_inspected >= MAX_MEMBERS_INSPECTED {
+                state.add_limit(format!("archive:max_members_inspected:{MAX_MEMBERS_INSPECTED}"));
+                break;
+            }
+            let head_probe = data
+                .get(dstart..dend.min(dstart.saturating_add(512)))
+                .unwrap_or(&[]);
+            let member_limit = if looks_like_container(head_probe, &safe_name) {
+                MAX_CONTAINER_STREAM_BYTES
+            } else {
+                MAX_MEMBER_BYTES
+            };
+            let cap = member_limit.min(state.remaining_bytes());
+            if cap == 0 {
+                state.add_limit(format!("budget:max_total_extracted:{MAX_TOTAL_EXTRACTED}"));
+                break;
+            }
+            state.members_inspected += 1;
+            if dend.saturating_sub(dstart) > cap {
+                state.add_limit(format!("archive:member_size_capped:{cap}"));
+            }
+            let Some(slice) = data.get(dstart..dend.min(dstart.saturating_add(cap))) else {
+                continue;
+            };
+            let sub_vname = format!("{vprefix}!ar:{safe_name}");
+            let prev_deb = state.in_deb_data_tar;
+            state.in_deb_data_tar = safe_name.starts_with("data.tar");
+            state.add_member(sub_vname, slice, &safe_name, depth + 1);
+            state.in_deb_data_tar = prev_deb;
+        }
+    } else {
+        inspect_plain_members(data, vprefix, "ar", depth, state, members);
+    }
 
     parsed_any
 }

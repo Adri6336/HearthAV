@@ -724,16 +724,30 @@ pub struct EntityState {
 /// Exact Ville-valid convex subset mixture in log-space (`DESIGN_CONTRACT.md` §4.2).
 /// Shared between `EntityState` and `SessionCluster` for 100% Rust↔Python parity (`RC-04`).
 pub fn convex_mixture_log_e_from_log_p(log_p: &[f64; PLANE_COUNT]) -> f64 {
-    let lp_at = |p: Plane| log_p.get(p.idx()).copied().unwrap_or(0.0).max(0.0);
-    let lp_max = log_p.iter().copied().fold(0.0_f64, f64::max);
-    let log_avg = lp_max
-        + log_p
-            .iter()
-            .map(|&v| (v.max(0.0) - lp_max).exp())
-            .sum::<f64>()
-            .ln()
-        - (PLANE_COUNT as f64).ln();
-    let log_prod: f64 = log_p.iter().map(|&v| v.max(0.0)).sum();
+    let sanitize_lp = |v: f64| -> f64 {
+        if v.is_nan() || v == f64::INFINITY {
+            0.0
+        } else {
+            v
+        }
+    };
+    let mut lp = [0.0_f64; PLANE_COUNT];
+    for (dst, &src) in lp.iter_mut().zip(log_p.iter()) {
+        *dst = sanitize_lp(src);
+    }
+    let lp_at = |p: Plane| lp.get(p.idx()).copied().unwrap_or(0.0);
+    let lp_max = lp.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    let log_avg = if lp_max.is_finite() {
+        lp_max
+            + lp.iter()
+                .map(|&v| (v - lp_max).exp())
+                .sum::<f64>()
+                .ln()
+            - (PLANE_COUNT as f64).ln()
+    } else {
+        f64::NEG_INFINITY
+    };
+    let log_prod: f64 = lp.iter().sum();
 
     let terms = [
         W_NULL.ln(),
@@ -747,13 +761,12 @@ pub fn convex_mixture_log_e_from_log_p(log_p: &[f64; PLANE_COUNT]) -> f64 {
         W_PROD.ln() + log_prod,
     ];
     let max_term = terms.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-    let log_e_mix = max_term
+    max_term
         + terms
             .iter()
             .map(|&t| (t - max_term).exp())
             .sum::<f64>()
-            .ln();
-    log_e_mix.max(0.0)
+            .ln()
 }
 
 impl EntityState {

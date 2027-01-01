@@ -1539,10 +1539,15 @@ class HearthMeshEngine:
         third_plane = is_new_plane and pre_planes >= 2 and e_raw >= 3.5
 
         taint_flags = sanitize_u64(obs.taint_flags, maximum=0xFFFF_FFFF)
-        confused_deputy = role in CONFUSED_DEPUTY_ROLES and (
+        confused_deputy = (not ent.esys_protected) and (
             bool(obs.out_of_envelope)
-            or ((taint_flags & TAINT_IO_URING) != 0 and e_raw >= 1.5)
-            or (obs.plane == PLANE_KERNEL and obs.tactic == TAC_CREDENTIAL and e_raw >= 3.0 and TAC_EXFIL_C2 in pre_tactics)
+            or (
+                role in CONFUSED_DEPUTY_ROLES
+                and (
+                    ((taint_flags & TAINT_IO_URING) != 0 and e_raw >= 1.5)
+                    or (obs.plane == PLANE_KERNEL and obs.tactic == TAC_CREDENTIAL and e_raw >= 3.0 and TAC_EXFIL_C2 in pre_tactics)
+                )
+            )
         )
         if not ent.discount_revoked and (
             confused_deputy

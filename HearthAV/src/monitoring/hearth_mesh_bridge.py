@@ -643,6 +643,36 @@ def _make_extra_alert_obs(
     )
 
 
+_HARD_CANARY_RULES: frozenset[str] = frozenset({"deception.major", "deception.canary_mutation"})
+_VERIFIED_TRAP_RULES: frozenset[str] = _HARD_CANARY_RULES | frozenset({
+    "deception.cred_read",
+    "deception.credential_read",
+    "deception.canary",
+    "deception.active_trap",
+})
+
+
+def _deception_alert_obs(
+    rule_id: str, now: int, pid: int, start_ns: int, lineage_id: int, role: str, bucket_s: int,
+) -> MeshObservation:
+    is_hard_canary = rule_id in _HARD_CANARY_RULES
+    is_trap = rule_id in _VERIFIED_TRAP_RULES
+    e_val = 15.0 if is_hard_canary else (8.5 if is_trap else 4.2)
+    return MeshObservation(
+        ts_ns=now,
+        plane=PLANE_DECEPTION,
+        tactic=TAC_CREDENTIAL if "cred" in rule_id else TAC_IMPACT,
+        e_value=e_val,
+        pid=pid,
+        start_ns=start_ns,
+        lineage_id=lineage_id,
+        benign_role=role,
+        hard_invariant=is_hard_canary,
+        verified_trap=is_trap,
+        cause_key=keyed_token_u64("decep", f"{rule_id}:{pid}:{bucket_s}"),
+    )
+
+
 def observation_from_alert(
     rule_id: str,
     reason: str,
@@ -714,27 +744,7 @@ def observation_from_alert(
             cause_key=keyed_token_u64("rule", f"{rule_id}:{pid}:{bucket_s}"),
         )
     if rule_id.startswith("deception."):
-        is_trap = rule_id in (
-            "deception.major",
-            "deception.cred_read",
-            "deception.credential_read",
-            "deception.canary",
-            "deception.canary_mutation",
-            "deception.active_trap",
-        )
-        return MeshObservation(
-            ts_ns=now,
-            plane=PLANE_DECEPTION,
-            tactic=TAC_CREDENTIAL if "cred" in rule_id else TAC_IMPACT,
-            e_value=8.5 if is_trap else 4.2,
-            pid=pid,
-            start_ns=start_ns,
-            lineage_id=lineage_id,
-            benign_role=role,
-            hard_invariant=(rule_id in ("deception.major", "deception.canary_mutation")),
-            verified_trap=is_trap,
-            cause_key=keyed_token_u64("decep", f"{rule_id}:{pid}:{bucket_s}"),
-        )
+        return _deception_alert_obs(rule_id, now, pid, start_ns, lineage_id, role, bucket_s)
     if rule_id.startswith(("wall.", "fw.")):
         mapped = wall_alert_evidence(rule_id)
         if mapped is None:

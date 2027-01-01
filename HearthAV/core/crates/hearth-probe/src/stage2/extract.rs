@@ -6,6 +6,197 @@ use super::*;
 // ---------------------------------------------------------------------------
 // Per-View Capability Extraction (Single-Pass Aho-Corasick Prefiltered)
 // ---------------------------------------------------------------------------
+fn json_skip_ws(b: &[u8], i: &mut usize) {
+    while let Some(&c) = b.get(*i) {
+        if matches!(c, b' ' | b'\t' | b'\r' | b'\n') {
+            *i += 1;
+        } else {
+            break;
+        }
+    }
+}
+
+fn json_read_str(b: &[u8], i: &mut usize) -> Option<String> {
+    if b.get(*i) != Some(&b'"') {
+        return None;
+    }
+    *i += 1;
+    let mut out = String::new();
+    while let Some(&c) = b.get(*i) {
+        *i += 1;
+        if c == b'"' {
+            return Some(out);
+        }
+        if c == b'\\' {
+            let esc = *b.get(*i)?;
+            *i += 1;
+            match esc {
+                b'"' | b'\\' | b'/' => out.push(esc as char),
+                b'b' => out.push('\u{0008}'),
+                b'f' => out.push('\u{000C}'),
+                b'n' => out.push('\n'),
+                b'r' => out.push('\r'),
+                b't' => out.push('\t'),
+                b'u' => {
+                    let h = std::str::from_utf8(b.get(*i..*i + 4)?).ok()?;
+                    let cp = u32::from_str_radix(h, 16).ok()?;
+                    *i += 4;
+                    if let Some(ch) = char::from_u32(cp) {
+                        out.push(ch);
+                    }
+                }
+                _ => return None,
+            }
+        } else if c < 0x20 {
+            return None;
+        } else if c < 0x80 {
+            out.push(c as char);
+        } else {
+            let rest = std::str::from_utf8(b.get(*i - 1..)?).ok()?;
+            let ch = rest.chars().next()?;
+            out.push(ch);
+            *i += ch.len_utf8() - 1;
+        }
+    }
+    None
+}
+
+fn json_scan_val(b: &[u8], i: &mut usize, rx: &regex::Regex, depth: usize) -> Option<bool> {
+    const PROSE_KEYS: &[&str] = &[
+        "notes", "note", "description", "comment", "comments", "summary",
+        "message", "docs", "doc", "help", "title", "reason", "warning",
+        "warnings", "readme", "about", "label", "hint", "info", "changelog",
+    ];
+    if depth > 16 {
+        return None;
+    }
+    json_skip_ws(b, i);
+    match *b.get(*i)? {
+        b'"' => Some(rx.is_match(&json_read_str(b, i)?)),
+        b'[' => {
+            *i += 1;
+            json_skip_ws(b, i);
+            let mut hit = false;
+            if b.get(*i) == Some(&b']') {
+                *i += 1;
+                return Some(false);
+            }
+            loop {
+                hit |= json_scan_val(b, i, rx, depth + 1)?;
+                json_skip_ws(b, i);
+                match *b.get(*i)? {
+                    b',' => *i += 1,
+                    b']' => {
+                        *i += 1;
+                        return Some(hit);
+                    }
+                    _ => return None,
+                }
+            }
+        }
+        b'{' => {
+            *i += 1;
+            json_skip_ws(b, i);
+            let mut hit = false;
+            if b.get(*i) == Some(&b'}') {
+                *i += 1;
+                return Some(false);
+            }
+            let mut seen_keys: HashSet<String> = HashSet::new();
+            loop {
+                json_skip_ws(b, i);
+                let key = json_read_str(b, i)?;
+                if !seen_keys.insert(key.clone()) || rx.is_match(&key) {
+                    hit = true;
+                }
+                json_skip_ws(b, i);
+                if b.get(*i) != Some(&b':') {
+                    return None;
+                }
+                *i += 1;
+                json_skip_ws(b, i);
+                let is_prose = PROSE_KEYS.contains(&key.to_ascii_lowercase().as_str());
+                if b.get(*i) == Some(&b'"') {
+                    let v = json_read_str(b, i)?;
+                    if !is_prose && rx.is_match(&v) {
+                        hit = true;
+                    }
+                } else {
+                    hit |= json_scan_val(b, i, rx, depth + 1)?;
+                }
+                json_skip_ws(b, i);
+                match *b.get(*i)? {
+                    b',' => *i += 1,
+                    b'}' => {
+                        *i += 1;
+                        return Some(hit);
+                    }
+                    _ => return None,
+                }
+            }
+        }
+        b't' if b.get(*i..*i + 4) == Some(b"true") => {
+            *i += 4;
+            Some(false)
+        }
+        b'f' if b.get(*i..*i + 5) == Some(b"false") => {
+            *i += 5;
+            Some(false)
+        }
+        b'n' if b.get(*i..*i + 4) == Some(b"null") => {
+            *i += 4;
+            Some(false)
+        }
+        c if c == b'-' || c.is_ascii_digit() => {
+            while let Some(&d) = b.get(*i) {
+                if matches!(d, b'0'..=b'9' | b'-' | b'+' | b'.' | b'e' | b'E') {
+                    *i += 1;
+                } else {
+                    break;
+                }
+            }
+            Some(false)
+        }
+        _ => None,
+    }
+}
+
+fn json_has_exec_pipe_sh(txt: &str, pipe_sh_rx: &regex::Regex) -> bool {
+    let b = txt.as_bytes();
+    let mut i = 0usize;
+    match json_scan_val(b, &mut i, pipe_sh_rx, 0) {
+        Some(hit) => {
+            json_skip_ws(b, &mut i);
+            if i != b.len() { true } else { hit }
+        }
+        None => true,
+    }
+}
+
+fn extract_env_dump_caps(
+    txt: &str,
+    txt_low: &str,
+    hits: &[bool; NUM_ANCHORS],
+    caps: &mut HashMap<&'static str, HashSet<String>>,
+    meta: &mut AcgMeta,
+    is_derived: bool,
+) {
+    if txt.contains('|')
+        && ((hits[20] && s2().re_printenv_pipe.is_match(txt))
+            || (txt_low.contains("env")
+                && txt_low.contains("grep")
+                && s2().re_env_grep_secret.is_match(txt)))
+    {
+        add_cap(caps, meta, "CRED_SOURCE", "env_dump:printenv", is_derived);
+    }
+    if txt_low.contains("os.environ") {
+        let compact: String = txt_low.chars().filter(|c| !c.is_whitespace()).collect();
+        if compact.contains("dict(os.environ)") || compact.contains("os.environ.copy(") {
+            add_cap(caps, meta, "CRED_SOURCE", "env_dump:os_environ", is_derived);
+        }
+    }
+}
+
 pub(super) fn extract_view_capabilities(
     view_name: &str,
     raw_text: &str,
@@ -99,6 +290,11 @@ pub(super) fn extract_view_capabilities(
         && has_non_existence_cred_ref(txt, ".kube/config")
     {
         add_cap(caps, meta, "CRED_SOURCE", ".kube/config", is_derived);
+    }
+    if txt_low.contains("kubernetes.io/serviceaccount/token")
+        && has_non_existence_cred_ref(txt, "kubernetes.io/serviceaccount/token")
+    {
+        add_cap(caps, meta, "CRED_SOURCE", "k8s_sa_token", is_derived);
     }
     if hits[3]
         && ((txt_low.contains(".gnupg/private-keys")
@@ -258,9 +454,7 @@ pub(super) fn extract_view_capabilities(
             }
         }
     }
-    if hits[20] && txt.contains('|') && s2().re_printenv_pipe.is_match(txt) {
-        add_cap(caps, meta, "CRED_SOURCE", "env_dump:printenv", is_derived);
-    }
+    extract_env_dump_caps(txt, &txt_low, &hits, caps, meta, is_derived);
 
     // ----- 2. REMOTE_FETCH -----
     let mut local_fetch = false;
@@ -557,7 +751,12 @@ pub(super) fn extract_view_capabilities(
             lang,
             "python" | "javascript" | "typescript" | "rust" | "c" | "cpp" | "go" | "java"
         );
-        if is_derived || is_bc || !is_non_shell_prog || has_host_exec_or_write_sink(txt) {
+        let json_prose_only = !is_derived
+            && lang == "json"
+            && !json_has_exec_pipe_sh(txt, &s2().re_pipe_sh);
+        if !json_prose_only
+            && (is_derived || is_bc || !is_non_shell_prog || has_host_exec_or_write_sink(txt))
+        {
             add_cap(caps, meta, "DYNAMIC_EXEC", "pipe_sh", is_derived);
             meta.strong_exec = true;
         }
@@ -576,6 +775,16 @@ pub(super) fn extract_view_capabilities(
     }
     if hits[73] && s2().re_tmp_chmod_exec.is_match(txt) {
         add_cap(caps, meta, "DYNAMIC_EXEC", "tmp_chmod_exec", is_derived);
+        meta.strong_exec = true;
+    }
+    if lang == "shell"
+        && (txt_low.contains("curl ") || txt_low.contains("wget "))
+        && txt_low.contains("chmod ")
+        && s2().re_drop_curl_out.is_match(txt)
+        && s2().re_drop_chmod_x.is_match(txt)
+        && s2().re_drop_exec_run.is_match(txt)
+    {
+        add_cap(caps, meta, "DYNAMIC_EXEC", "drop_chmod_exec", is_derived);
         meta.strong_exec = true;
     }
     if hits[74]
@@ -1011,63 +1220,7 @@ pub(super) fn extract_view_capabilities(
     }
 
     // ----- 7. DESTRUCTIVE_CRYPTO (all 3 sub-primitives required; cross-language Python/Ruby/Node/Perl/Shell) -----
-    if (hits[123] || hits[124] || hits[125] || hits[149] || hits[150] || hits[171] || hits[210])
-        && s2().re_fs_walk.is_match(txt)
-    {
-        let has_classic = s2().re_crypto_classic.is_match(txt);
-        let has_iter = (txt.contains("for ") && s2().re_for_loop.is_match(txt))
-            || s2().re_crosslang_iter.is_match(txt);
-        let has_xor = txt.contains('^') && has_iter && s2().re_crypto_xor.is_match(txt);
-        if has_classic || has_xor {
-            let has_del = (txt.contains(".unlink")
-                || txt.contains("os.remove")
-                || txt.contains("File.delete")
-                || txt.contains("unlinkSync")
-                || txt.contains("rmSync"))
-                && s2().re_delete_file.is_match(txt);
-            let has_write = (txt.contains("write_bytes")
-                || txt.contains("open(")
-                || txt.contains("File.binwrite")
-                || txt.contains("File.write")
-                || txt.contains("writeFileSync"))
-                && s2().re_write_bytes.is_match(txt);
-            let has_rep = (txt.contains("replace(")
-                || txt.contains("rename(")
-                || txt.contains("renameSync(")
-                || txt.contains("shutil.move("))
-                && s2().re_inplace_replace.is_match(txt);
-            let has_write_rep = has_write && (has_rep || has_del);
-            let has_overwrite = has_write && has_inplace_overwrite(txt);
-            // Require destructive commit (unlink/remove/rename/replace/shutil.move or in-place
-            // overwrite of source files) so copy-only encrypted backups never FP (RT_B15).
-            if has_classic && (has_del || has_write_rep || has_overwrite) {
-                add_cap(caps, meta, "DESTRUCTIVE_CRYPTO", "walk+crypto+destructive_commit", is_derived);
-            } else if has_xor && (has_write_rep || has_overwrite) {
-                add_cap(caps, meta, "DESTRUCTIVE_CRYPTO", "walk+custom_xor+write_replace", is_derived);
-                if s2().re_doc_ext.is_match(txt) {
-                    add_cap(caps, meta, "DESTRUCTIVE_CRYPTO", "target_doc_extensions", is_derived);
-                }
-            }
-        }
-    }
-    if (hits[165] || hits[166])
-        && s2().re_shell_enc_cli.is_match(txt)
-        && s2().re_shell_walk_iter.is_match(txt)
-        && s2().re_shell_wipe_cmd.is_match(txt)
-    {
-        add_cap(caps, meta, "DESTRUCTIVE_CRYPTO", "shell_cli_encrypt+wipe", is_derived);
-    }
-    if hits[167] || hits[168] || hits[169] || hits[170] {
-        let mut snap_tools: HashSet<String> = HashSet::new();
-        for m in s2().re_snapshot_destroy.find_iter(txt).take(16) {
-            if let Some(tool) = m.as_str().split_whitespace().next() {
-                snap_tools.insert(tool.to_ascii_lowercase());
-            }
-        }
-        if !snap_tools.is_empty() && (snap_tools.len() >= 2 || s2().re_bulk_wipe_ctx.is_match(txt)) {
-            add_cap(caps, meta, "DESTRUCTIVE_CRYPTO", "backup_snapshot_destruction+wipe", is_derived);
-        }
-    }
+    extract_destructive_crypto_caps(txt, &txt_low, &hits, caps, meta, is_derived);
 
     // ----- 8. PRIV_MEM_LOADER -----
     let trimmed_txt = txt.trim_start();
@@ -1086,16 +1239,21 @@ pub(super) fn extract_view_capabilities(
     let has_fexecve = !is_json_data_only
         && ((hits[113] && (contains_call_bounded(txt, "fexecve") || txt.contains(".fexecve(")))
             || (hits[114] && (contains_call_bounded(txt, "execveat") || txt.contains(".execveat("))));
-    let has_proc_fd = hits[115];
+    let has_proc_fd = hits[115] || s2().re_perl_proc_fd_concat.is_match(&txt_low);
     if has_memfd {
         add_cap(caps, meta, "PRIV_MEM_LOADER", "memfd_create", is_derived);
     }
     if has_fexecve {
         add_cap(caps, meta, "PRIV_MEM_LOADER", "fexecve/execveat", is_derived);
     }
+    let has_memfd_sc_sum = s2().re_bare_memfd_syscall_sum.captures(txt).is_some_and(|cap| {
+        let a = cap.get(1).and_then(|m| m.as_str().parse::<u32>().ok()).unwrap_or(0);
+        let b = cap.get(2).and_then(|m| m.as_str().parse::<u32>().ok()).unwrap_or(0);
+        matches!(a.saturating_add(b), 319 | 322 | 356 | 358 | 279 | 281)
+    });
     if !is_json_data_only
         && hits[173]
-        && s2().re_bare_memfd_syscall.is_match(txt)
+        && (s2().re_bare_memfd_syscall.is_match(txt) || has_memfd_sc_sum)
         && (has_proc_fd || txt_low.contains("exec") || txt_low.contains("fexecve"))
     {
         add_cap(caps, meta, "PRIV_MEM_LOADER", "memfd_create", is_derived);
@@ -1169,6 +1327,12 @@ pub(super) fn extract_view_capabilities(
     }
     if hits[120] && txt.contains("pty.spawn(") {
         add_cap(caps, meta, "NETWORK_SHELL", "pty.spawn", is_derived);
+        if (txt_low.contains("socket.socket") || txt_low.contains("create_connection"))
+            && txt_low.contains(".connect(")
+            && txt_low.contains("dup2(")
+        {
+            add_cap(caps, meta, "NETWORK_SHELL", "python_socket_pty_shell", is_derived);
+        }
     }
     if hits[121] && s2().re_socat.is_match(txt) {
         add_cap(caps, meta, "NETWORK_SHELL", "socat+exec", is_derived);
@@ -1196,6 +1360,88 @@ pub(super) fn extract_view_capabilities(
     extract_supply_chain_and_agent(path, lang, &clean_zw, &code_text, has_zw, caps, meta);
 }
 
+/// Record destructive encryption / wipe capabilities across scripting languages.
+fn extract_destructive_crypto_caps(
+    txt: &str,
+    txt_low: &str,
+    hits: &[bool; NUM_ANCHORS],
+    caps: &mut HashMap<&'static str, HashSet<String>>,
+    meta: &mut AcgMeta,
+    is_derived: bool,
+) {
+    if (hits[123]
+        || hits[124]
+        || hits[125]
+        || hits[149]
+        || hits[150]
+        || hits[171]
+        || hits[210]
+        || txt_low.contains("listdir("))
+        && s2().re_fs_walk.is_match(txt)
+    {
+        let has_classic = s2().re_crypto_classic.is_match(txt);
+        let has_iter = (txt.contains("for ") && s2().re_for_loop.is_match(txt))
+            || s2().re_crosslang_iter.is_match(txt);
+        let has_xor = txt.contains('^')
+            && has_iter
+            && (s2().re_crypto_xor.is_match(txt) || s2().re_crypto_xor_comp.is_match(txt));
+        if has_classic || has_xor {
+            let has_del = (txt.contains(".unlink")
+                || txt.contains("os.remove")
+                || txt.contains("File.delete")
+                || txt.contains("unlinkSync")
+                || txt.contains("rmSync"))
+                && s2().re_delete_file.is_match(txt);
+            let has_write = (txt.contains("write_bytes")
+                || txt.contains("open(")
+                || txt.contains("File.binwrite")
+                || txt.contains("File.write")
+                || txt.contains("writeFileSync"))
+                && s2().re_write_bytes.is_match(txt);
+            let has_rep = (txt.contains("replace(")
+                || txt.contains("rename(")
+                || txt.contains("renameSync(")
+                || txt.contains("shutil.move("))
+                && s2().re_inplace_replace.is_match(txt);
+            let has_write_rep = has_write && (has_rep || has_del);
+            let has_overwrite = has_write && has_inplace_overwrite(txt);
+            if has_classic && (has_del || has_write_rep || has_overwrite) {
+                add_cap(caps, meta, "DESTRUCTIVE_CRYPTO", "walk+crypto+destructive_commit", is_derived);
+            } else if has_xor && (has_write_rep || has_overwrite) {
+                add_cap(caps, meta, "DESTRUCTIVE_CRYPTO", "walk+custom_xor+write_replace", is_derived);
+                if s2().re_doc_ext.is_match(txt) {
+                    add_cap(caps, meta, "DESTRUCTIVE_CRYPTO", "target_doc_extensions", is_derived);
+                }
+            }
+        }
+    }
+    if (hits[165] || hits[166])
+        && s2().re_shell_enc_cli.is_match(txt)
+        && s2().re_shell_walk_iter.is_match(txt)
+        && s2().re_shell_wipe_cmd.is_match(txt)
+    {
+        add_cap(caps, meta, "DESTRUCTIVE_CRYPTO", "shell_cli_encrypt+wipe", is_derived);
+    }
+    if txt_low.contains("openssl")
+        && txt_low.contains("tarfile")
+        && txt_low.contains("shutil.rmtree(")
+        && s2().re_py_openssl_enc_list.is_match(txt)
+    {
+        add_cap(caps, meta, "DESTRUCTIVE_CRYPTO", "archive_encrypt+wipe", is_derived);
+    }
+    if hits[167] || hits[168] || hits[169] || hits[170] {
+        let mut snap_tools: HashSet<String> = HashSet::new();
+        for m in s2().re_snapshot_destroy.find_iter(txt).take(16) {
+            if let Some(tool) = m.as_str().split_whitespace().next() {
+                snap_tools.insert(tool.to_ascii_lowercase());
+            }
+        }
+        if !snap_tools.is_empty() && (snap_tools.len() >= 2 || s2().re_bulk_wipe_ctx.is_match(txt)) {
+            add_cap(caps, meta, "DESTRUCTIVE_CRYPTO", "backup_snapshot_destruction+wipe", is_derived);
+        }
+    }
+}
+
 /// Record outbound HTTP operations using the current view's shared anchor table.
 fn extract_http_uploads(
     txt: &str,
@@ -1217,7 +1463,14 @@ fn extract_http_uploads(
     if hits[139] && (txt.contains("Soup.Message") || txt.contains("send_async") || txt.contains("send_and_read")) {
         add_cap(caps, meta, "EGRESS_SINK", "gjs_soup_egress", is_derived);
     }
-    if hits[81] && s2().re_urlopen_data.is_match(txt) && !txt.contains("def urlopen(") {
+    if hits[81]
+        && !txt.contains("def urlopen(")
+        && (s2().re_urlopen_data.is_match(txt)
+            || (txt.contains("urllib.request")
+                && txt.contains("Request(")
+                && txt.contains("urlopen(")
+                && s2().re_urllib_request_data.is_match(txt)))
+    {
         add_cap(caps, meta, "EGRESS_SINK", "urlopen_data", is_derived);
     }
     if hits[26] && s2().re_ruby_nethttp_post.is_match(txt) {

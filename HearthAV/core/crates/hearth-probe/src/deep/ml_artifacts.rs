@@ -9,24 +9,16 @@ use flate2::read::DeflateDecoder;
 
 /// One static ML artifact security finding.
 #[derive(Clone, Debug, PartialEq)]
-pub struct MlArtifactFinding {
-    pub code: &'static str, pub severity: f64, pub detail: String,
-}
+pub struct MlArtifactFinding { pub code: &'static str, pub severity: f64, pub detail: String }
 /// Output of [`scan_pickle_opcodes`] / [`scan_pytorch_zip_pickle`].
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct PickleScanResult {
-    pub steps_inspected: usize, pub truncated: bool, pub findings: Vec<MlArtifactFinding>,
-}
+pub struct PickleScanResult { pub steps_inspected: usize, pub truncated: bool, pub findings: Vec<MlArtifactFinding> }
 /// Output of [`scan_safetensors_header`].
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct SafetensorsScanResult {
-    pub parsed_header: bool, pub findings: Vec<MlArtifactFinding>,
-}
+pub struct SafetensorsScanResult { pub parsed_header: bool, pub findings: Vec<MlArtifactFinding> }
 /// Output of [`scan_gguf_header`].
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct GgufScanResult {
-    pub version: Option<u32>, pub findings: Vec<MlArtifactFinding>,
-}
+pub struct GgufScanResult { pub version: Option<u32>, pub findings: Vec<MlArtifactFinding> }
 
 fn read_line_end(data: &[u8], start: usize, max_len: usize) -> Option<usize> {
     (start..start.saturating_add(max_len).min(data.len())).find(|&i| data.get(i) == Some(&b'\n'))
@@ -313,8 +305,8 @@ pub fn scan_pytorch_zip_pickle(data: &[u8]) -> Option<PickleScanResult> {
     if data.len() < 22 { return None; }
     let pk0 = data.get(..data.len().min(65_536))?.windows(4).position(|w| w == b"PK\x03\x04")?;
     let (eocd, total, cd_sz, cd_off) = find_valid_zip_eocd(data)?;
-    let delta = eocd.saturating_sub(cd_off.saturating_add(cd_sz)).min(pk0);
-    let (mut pos, cd_end, mut count, mut found_any) = (if data.get(cd_off..cd_off + 4) == Some(b"PK\x01\x02") { cd_off } else { cd_off.saturating_add(delta) }, cd_off.saturating_add(cd_sz).saturating_add(delta).min(eocd), 0usize, false);
+    let delta = eocd.saturating_sub(cd_off.saturating_add(cd_sz));
+    let (mut pos, cd_end, mut count, mut found_any) = (cd_off.saturating_add(delta), cd_off.saturating_add(cd_sz).saturating_add(delta).min(eocd), 0usize, false);
     let mut combined = PickleScanResult::default();
     while pos.saturating_add(46) <= cd_end && count < total && data.get(pos..pos + 4) == Some(b"PK\x01\x02") {
         count = count.saturating_add(1);
@@ -325,7 +317,7 @@ pub fn scan_pytorch_zip_pickle(data: &[u8]) -> Option<PickleScanResult> {
         let next_cd = pos.saturating_add(46 + name_len + extra_len + cmt_len);
         if next_cd <= pos { break; }
         pos = next_cd;
-        let lfh_off = if data.get(lfh_raw..lfh_raw.saturating_add(4)) == Some(b"PK\x03\x04") { lfh_raw } else { lfh_raw.saturating_add(pk0) };
+        let lfh_off = if delta > 0 { lfh_raw.saturating_add(delta) } else if data.get(lfh_raw..lfh_raw.saturating_add(4)) == Some(b"PK\x03\x04") { lfh_raw } else { lfh_raw.saturating_add(pk0) };
         if data.get(lfh_off..lfh_off.saturating_add(4)) != Some(b"PK\x03\x04") { continue; }
         let b_start = lfh_off.saturating_add(30 + read_le_u16(data, lfh_off + 26).unwrap_or(0) as usize + read_le_u16(data, lfh_off + 28).unwrap_or(0) as usize);
         let raw = data.get(b_start..b_start.saturating_add(comp_sz).min(data.len())).unwrap_or(&[]);
@@ -399,7 +391,7 @@ pub fn scan_safetensors_header(data: &[u8], max_header_bytes: u64, total_file_si
     let Some(header_len) = read_le_u64(data, 0) else { return result; };
     if header_len == 0 || header_len > max_header_bytes {
         if header_len > max_header_bytes {
-            result.findings.push(MlArtifactFinding { code: "ml.safetensors.header_oversize", severity: 6.0, detail: "Safetensors header length exceeds safety bound.".to_string() });
+            result.findings.push(MlArtifactFinding { code: "ml.safetensors.span_oob", severity: 7.5, detail: "Safetensors header length exceeds safety bound.".to_string() });
         }
         return result;
     }
@@ -408,34 +400,44 @@ pub fn scan_safetensors_header(data: &[u8], max_header_bytes: u64, total_file_si
     result.parsed_header = true;
     let payload_len = total_file_size.unwrap_or(data.len() as u64).max(data.len() as u64).saturating_sub(header_end as u64);
     let (marker, mut spans, mut oob_seen, mut entries, mut search) = (b"\"data_offsets\"", Vec::new(), 0usize, 0usize, 0usize);
+    let push_oob = |r: &mut SafetensorsScanResult, oob: &mut usize| {
+        *oob = oob.saturating_add(1);
+        if r.findings.len() < 64 {
+            r.findings.push(MlArtifactFinding { code: "ml.safetensors.span_oob", severity: 7.5, detail: "Safetensors tensor span is negative, inverted, or extends beyond file bounds.".to_string() });
+        }
+    };
     while let Some(rel) = hdr.get(search..).and_then(|s| s.windows(marker.len()).position(|w| w == marker)) {
         let mut c = search.saturating_add(rel).saturating_add(marker.len());
         while let Some(b) = hdr.get(c).copied() { c = c.saturating_add(1); if b == b'[' || b == b'}' { break; } }
-        if let Some((s, next)) = parse_u64_ascii(hdr, c) {
+        let mut ws = c;
+        while hdr.get(ws).copied().is_some_and(|b| matches!(b, b' ' | b'\t' | b'\n' | b'\r')) { ws = ws.saturating_add(1); }
+        if hdr.get(ws) == Some(&b'-') { push_oob(&mut result, &mut oob_seen); }
+        else if let Some((s, next)) = parse_u64_ascii(hdr, ws) {
             let mut c2 = next;
             while hdr.get(c2).copied().is_some_and(|b| matches!(b, b' ' | b'\t' | b',')) { c2 = c2.saturating_add(1); }
-            if let Some((e, _)) = parse_u64_ascii(hdr, c2) {
+            if hdr.get(c2) == Some(&b'-') { push_oob(&mut result, &mut oob_seen); }
+            else if let Some((e, _)) = parse_u64_ascii(hdr, c2) {
                 entries = entries.saturating_add(1);
-                if e < s || e > payload_len {
-                    oob_seen = oob_seen.saturating_add(1);
-                    if result.findings.len() < 64 {
-                        result.findings.push(MlArtifactFinding { code: "ml.safetensors.span_oob", severity: 7.5, detail: "Safetensors tensor span is inverted or extends beyond file bounds.".to_string() });
-                    }
-                } else {
-                    spans.push((s, e));
-                }
+                if e < s || e > payload_len { push_oob(&mut result, &mut oob_seen); } else { spans.push((s, e)); }
             }
         }
         search = c.saturating_add(1);
         if search >= hdr.len() || spans.len() >= 16_384 || entries >= 16_384 || oob_seen >= 64 { break; }
     }
     spans.sort_unstable();
+    let max_end = spans.iter().map(|&(_, e)| e).max().unwrap_or(0);
     for pair in spans.windows(2) {
         if let [prev, cur] = pair {
             if cur.0 < prev.1 && result.findings.len() < 64 {
                 result.findings.push(MlArtifactFinding { code: "ml.safetensors.span_overlap", severity: 7.0, detail: "Safetensors header declares overlapping tensor byte ranges.".to_string() });
                 break;
             }
+        }
+    }
+    if let Some(trailing) = usize::try_from(max_end).ok().and_then(|m| header_end.checked_add(m)).and_then(|o| data.get(o..)) {
+        let t = trailing.iter().position(|&b| b != 0).and_then(|i| trailing.get(i..)).unwrap_or(&[]);
+        if !t.is_empty() && (is_pickle_stream_head(t) || t.starts_with(b"PK\x03\x04") || t.starts_with(b"\x7fELF")) {
+            result.findings.push(MlArtifactFinding { code: "ml.safetensors.trailing_payload", severity: 8.0, detail: "Safetensors file carries embedded pickle/archive/ELF payload past declared tensor data.".to_string() });
         }
     }
     result

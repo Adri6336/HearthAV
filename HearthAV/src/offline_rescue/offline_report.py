@@ -84,6 +84,7 @@ _CTRL_STRIP_TABLE = {
     **{cp: None for cp in range(0x80, 0xA0)},
     **{ord(ch): None for ch in _BIDI_CONTROLS},
     **{cp: None for cp in range(0xD800, 0xE000)},
+    **{cp: None for cp in range(0xE0000, 0xE0080)},
     **{ord(ch): " " for ch in _WHITESPACE_CTRLS},
 }
 _HEX64_RE = re.compile(r"[a-f0-9]{64}")
@@ -316,10 +317,15 @@ def sanitize_untrusted_text(value, limit=256, *, escape_markup=True, _control_ch
     """Sanitize untrusted filenames/strings into safe single-line text in linear O(n) time.
 
     Strips ANSI CSI/OSC/DCS sequences, C1 CSI (U+009B), BiDi overrides/isolates/marks,
-    C0/C1 controls (including NUL and whitespace controls), U+2028/U+2029/U+0085,
-    lone UTF-16 surrogates, and excessive combining Zalgo runs (>2). Defangs spoofed
-    status/reassurance banners and defaults to XML/Pango entity escaping with
-    entity-safe truncation so untrusted text cannot masquerade as markup or verdicts.
+    Unicode Tag characters (U+E0000–U+E007F), C0/C1/Cf controls (including NUL and
+    whitespace controls), U+2028/U+2029/U+0085, lone UTF-16 surrogates, and excessive
+    combining Zalgo runs (>2). Defangs spoofed status/reassurance banners and defaults to
+    XML/Pango entity escaping with entity-safe truncation so untrusted text cannot
+    masquerade as markup or verdicts.
+
+    Idempotent when `escape_markup=False`; when `escape_markup=True`, `&`, `<`, `>`, `"`,
+    and `'` are unconditionally escaped (matching `html.escape`/`GLib.markup_escape_text`)
+    so literal entities in untrusted input (e.g. `&lt;`) are rendered faithfully as text.
     """
     if not isinstance(value, str):
         value = str(value)
@@ -344,9 +350,16 @@ def sanitize_untrusted_text(value, limit=256, *, escape_markup=True, _control_ch
         if _control_char is not None:
             if ch in ("\u2028", "\u2029"):
                 ch = " "
-            elif category(ch).startswith("C") or ch in _BIDI_CONTROLS or 0xD800 <= cp <= 0xDFFF:
+            elif (
+                category(ch).startswith("C")
+                or ch in _BIDI_CONTROLS
+                or 0xD800 <= cp <= 0xDFFF
+                or 0xE0000 <= cp <= 0xE007F
+            ):
                 ch = _control_char
                 cp = ord(ch)
+        elif cp >= 0x80 and category(ch) in ("Cc", "Cf", "Cs"):
+            continue
         if ch == " ":
             if _control_char is None and last_space:
                 continue

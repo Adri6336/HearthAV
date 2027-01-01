@@ -559,7 +559,16 @@ def _run_ml_artifact_checks(
         _emit_pickle_signals(list(res.get("findings", ())), collector, add_limit, "PyTorch ZIP pickle member")
     if is_gguf:
         res = _ml_rules.audit_gguf_bytes(data)
-        if any(f.startswith("gguf.jinja2_ssti") for f in res.get("findings", ())):
+        gg_findings = list(res.get("findings", ()))
+        if "gguf.header_count_anomaly" in gg_findings:
+            collector.append({
+                "code": "ml.gguf.header_count_anomaly",
+                "severity": 6.5,
+                "mitre": "T1499",
+                "detail": "GGUF header declares an abnormally large tensor or metadata count.",
+                "stage": "stage3",
+            })
+        if any(f.startswith("gguf.jinja2_ssti") for f in gg_findings):
             collector.append({
                 "code": "ml.gguf.jinja_ssti",
                 "severity": 8.5,
@@ -584,6 +593,14 @@ def _run_ml_artifact_checks(
                     "severity": 7.5,
                     "mitre": "T1203",
                     "detail": "Safetensors tensor span is inverted or extends beyond file bounds.",
+                    "stage": "stage3",
+                })
+            elif "trailing_payload" in f:
+                collector.append({
+                    "code": "ml.safetensors.trailing_payload",
+                    "severity": 8.0,
+                    "mitre": "T1027",
+                    "detail": "Safetensors file carries embedded pickle/archive/ELF payload past declared tensor data.",
                     "stage": "stage3",
                 })
 

@@ -846,18 +846,26 @@ pub(super) fn cryptanalyze_xor_blob(
         }
     }
 
-    // 1. Single-byte XOR (keys 1..=255)
-    let mut best_single: Option<(usize, u8, Vec<u8>)> = None;
+    // 1. Single-byte XOR (keys 1..=255): rank printable keys by ASCII weights, check top 3
+    let w = ascii_weights();
+    let mut ranked_single: Vec<(f64, u8)> = Vec::new();
     for k in 1u8..=255 {
         let mut p_ok = 0usize;
+        let mut ws = 0.0f64;
         for &b in prefix {
-            if is_printable(b ^ k) {
+            let db = b ^ k;
+            if is_printable(db) {
                 p_ok += 1;
             }
+            ws += w.get(db as usize).copied().unwrap_or(-6.0);
         }
         if (p_ok as f64 / prefix.len() as f64) < 0.85 {
             continue;
         }
+        ranked_single.push((ws, k));
+    }
+    ranked_single.sort_by(|a, b| b.0.total_cmp(&a.0));
+    for (_, k) in ranked_single.into_iter().take(3) {
         let dec: Vec<u8> = sample.iter().map(|&b| b ^ k).collect();
         if printable_ratio(&dec) < 0.85 {
             continue;
@@ -865,22 +873,9 @@ pub(super) fn cryptanalyze_xor_blob(
         if input_was_printable && alpha_ratio(&dec) < 0.35 {
             continue;
         }
-        let cribs = count_xor_cribs(&dec);
-        if cribs >= 1 {
-            let take = match &best_single {
-                None => true,
-                Some((prev, _, _)) => cribs > *prev,
-            };
-            if take {
-                best_single = Some((cribs, k, dec));
-                if cribs >= 3 {
-                    break;
-                }
-            }
+        if count_xor_cribs(&dec) >= 1 {
+            return Some(("single", vec![k], dec));
         }
-    }
-    if let Some((_, k, dec)) = best_single {
-        return Some(("single", vec![k], dec));
     }
 
     // 2. Multi-byte XOR (key lengths 2..=8) via prefix-crib recovery (strict tail validation)

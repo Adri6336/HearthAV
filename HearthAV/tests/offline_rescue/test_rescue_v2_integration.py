@@ -367,6 +367,31 @@ class TestControllerAndUIV2(unittest.TestCase):
         self.assertIn("[untrusted-claim]", reports.sanitize_untrusted_text(spoof_zw))
         self.assertEqual(reports.sanitize_untrusted_text("résumé_2026_clean.pdf"), "résumé_2026_clean.pdf")
 
+    def test_am57_unicode_tags_and_format_controls_stripped_both_modes(self):
+        tags = "\U000e0000\U000e0001\U000e0020\U000e0041\U000e007f"
+        raw = f"ok_{tags}_\u206a\ufff9_end"
+        stripped = reports.sanitize_untrusted_text(raw, limit=256, escape_markup=True, _control_char=None)
+        replaced = reports.sanitize_untrusted_text(raw, limit=256, escape_markup=True, _control_char="?")
+        for out in (stripped, replaced):
+            self.assertTrue(all(not (0xE0000 <= ord(ch) <= 0xE007F) for ch in out))
+            self.assertNotIn("\u206a", out)
+            self.assertNotIn("\ufff9", out)
+        self.assertEqual(stripped, "ok___end")
+        self.assertEqual(replaced, "ok_?????_??_end")
+        # Tag chars inserted inside a spoofed verdict must still be defanged in strip mode.
+        spoof_tag = "100% sa\U000e0041fe no mal\U000e007fware found"
+        self.assertIn("[untrusted-claim]", reports.sanitize_untrusted_text(spoof_tag, _control_char=None))
+        # escape_markup=False is idempotent; escape_markup=True unconditionally escapes literal entities.
+        self.assertEqual(
+            reports.sanitize_untrusted_text(raw, escape_markup=False, _control_char=None),
+            reports.sanitize_untrusted_text(
+                reports.sanitize_untrusted_text(raw, escape_markup=False, _control_char=None),
+                escape_markup=False,
+                _control_char=None,
+            ),
+        )
+        self.assertEqual(reports.sanitize_untrusted_text("&lt;b&gt;", escape_markup=True), "&amp;lt;b&amp;gt;")
+
 
 if __name__ == "__main__":
     unittest.main()

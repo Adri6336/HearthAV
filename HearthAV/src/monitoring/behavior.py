@@ -583,26 +583,22 @@ def _verified_ro_fuse_tmp_mount(path, *, allow_missing_synthetic=False):
 
 
 def _proc_ancestry_exes(proc_base):
-    """Read bounded parent resolved /proc/<ppid>/exe chain (depth <= 8); never trust comm."""
+    """Read immediate parent resolved /proc/<ppid>/exe; never trust comm or distant ancestors."""
     if not proc_base:
         return ()
-    exes, cur = [], proc_base
-    for _ in range(8):
-        try:
-            with open(cur + "/status", "rb") as fh:
-                ppid = 0
-                for line in fh.read(1024).splitlines():
-                    if line.startswith(b"PPid:"):
-                        val = line.split(None, 1)[1].strip()
-                        ppid = int(val) if val.isdigit() else 0
-                        break
-            if ppid <= 1:
-                break
-            cur = f"/proc/{ppid}"
-            exes.append(os.readlink(cur + "/exe"))
-        except (OSError, IndexError, ValueError):
-            break
-    return tuple(exes)
+    try:
+        with open(proc_base + "/status", "rb") as fh:
+            ppid = 0
+            for line in fh.read(1024).splitlines():
+                if line.startswith(b"PPid:"):
+                    val = line.split(None, 1)[1].strip()
+                    ppid = int(val) if val.isdigit() else 0
+                    break
+        if ppid <= 1:
+            return ()
+        return (os.readlink(f"/proc/{ppid}/exe"),)
+    except (OSError, IndexError, ValueError):
+        return ()
 
 
 def _verified_tmp_build(path, *, allow_missing_synthetic=False, mapping=False, proc_base=None):
@@ -614,7 +610,7 @@ def _verified_tmp_build(path, *, allow_missing_synthetic=False, mapping=False, p
     try:
         owner_uid = os.stat(path).st_uid
     except OSError:
-        return bool(allow_missing_synthetic)
+        return bool(allow_missing_synthetic and proc_base is None)
     if allow_missing_synthetic and proc_base is None:
         return owner_uid in (os.getuid(), 0)
     return is_verified_tmp_build_path(

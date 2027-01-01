@@ -296,6 +296,26 @@ class SpineAndAntiBlindingTests(unittest.TestCase):
         self.assertTrue(mir.is_verified_tmp_build_path("/tmp/pytest-of-u/run", owner_uid=1000, expected_uid=1000, parent_exes=("/usr/bin/python3.11",)))
         self.assertTrue(mir.is_verified_tmp_build_path("/tmp/go-build-1/prog", owner_uid=1000, expected_uid=1000, parent_exes=("/usr/bin/go",)))
         self.assertFalse(mir.is_verified_tmp_build_path("/tmp/go-build-1/prog", owner_uid=1001, expected_uid=1000, parent_exes=("/usr/bin/go",)))
+        # C1-1: python3.X MUST NOT authorize non-Python /tmp prefixes (go-build, jna-).
+        self.assertFalse(mir.is_verified_tmp_build_path("/tmp/go-build-1/prog", owner_uid=1000, expected_uid=1000, parent_exes=("/usr/bin/python3.12",)))
+        self.assertFalse(mir.is_verified_tmp_build_path("/tmp/jna-123/lib.so", owner_uid=1000, expected_uid=1000, parent_exes=("/usr/bin/python3.12",), mapping=True))
+        self.assertTrue(mir.is_verified_tmp_build_path("/tmp/pip-build-env-1/wheel", owner_uid=1000, expected_uid=1000, parent_exes=("/usr/bin/python3.12",)))
+        # C1-1: distant trusted grandparent MUST NOT vouch for untrusted immediate parent.
+        self.assertFalse(mir.is_verified_tmp_build_path("/tmp/pytest-of-u/run", owner_uid=1000, expected_uid=1000, parent_exes=("/tmp/.cargo/bin/go", "/usr/bin/python3.12")))
+        self.assertFalse(mir.is_verified_tmp_build_path("/tmp/go-build-1/prog", owner_uid=1000, expected_uid=1000, parent_exes=("/tmp/evil", "/usr/bin/go")))
+        # C1-1: _proc_ancestry_exes returns ONLY the immediate parent (depth 1).
+        from io import BytesIO
+        status_map = {
+            "/proc/300/status": b"PPid:\t200\n",
+            "/proc/200/status": b"PPid:\t100\n",
+        }
+        link_map = {
+            "/proc/200/exe": "/tmp/.cargo/bin/go",
+            "/proc/100/exe": "/usr/bin/python3.12",
+        }
+        with patch("builtins.open", side_effect=lambda p, *a, **k: BytesIO(status_map[p])), \
+                patch.object(b.os, "readlink", side_effect=lambda p: link_map[p]):
+            self.assertEqual(b._proc_ancestry_exes("/proc/300"), ("/tmp/.cargo/bin/go",))
 
     def test_mesh_bridge_tactics_new_rules_and_confused_deputy(self):
         o_cred = bridge.observation_from_alert("process.remote_credentials", "cred (PID 9)", pid=9, exe="/usr/bin/code")

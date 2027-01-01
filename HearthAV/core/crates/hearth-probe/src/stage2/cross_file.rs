@@ -78,6 +78,8 @@ const CRED_READ_NEEDLES: &[&str] = &[
     "wallet.dat",
     "key4.db",
     "logins.json",
+    "dict(os.environ)",
+    "os.environ.copy()",
 ];
 
 const NET_EGRESS_NEEDLES: &[&str] = &[
@@ -202,8 +204,16 @@ fn patterns() -> &'static Patterns {
 }
 
 fn normalize_rel_path(raw: &str) -> String {
+    let mut s = raw;
+    for tag in ["!zip:", "!tar:", "!ar:", "!cpio:"] {
+        if let Some(idx) = s.rfind(tag) {
+            if let Some(tail) = s.get(idx + tag.len()..) {
+                s = tail;
+            }
+        }
+    }
     let mut parts: Vec<&str> = Vec::new();
-    for seg in raw.split(['/', '\\']) {
+    for seg in s.split(['/', '\\']) {
         if seg.is_empty() || seg == "." {
             continue;
         }

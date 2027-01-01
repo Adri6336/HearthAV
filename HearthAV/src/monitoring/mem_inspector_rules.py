@@ -118,7 +118,9 @@ def _is_trusted_toolchain_exe(
     if not trusted:
         return False
     base = os.path.basename(exe_path).lower()
-    return base in allowed_names or bool(_PYTHON_VER_RE.fullmatch(base))
+    if base in allowed_names:
+        return True
+    return "python3" in allowed_names and bool(_PYTHON_VER_RE.fullmatch(base))
 
 
 def is_tmp_build_candidate(path: str, *, mapping: bool = False) -> bool:
@@ -157,9 +159,8 @@ def is_verified_tmp_build_path(
     user_home = _user_home_dir(expected_uid)
     for prefix, allowed in _TMP_TOOLCHAIN_ANCESTORS:
         if path.startswith(prefix):
-            return any(
-                _is_trusted_toolchain_exe(str(exe), allowed, expected_uid=expected_uid, user_home=user_home)
-                for exe in parent_exes
+            return _is_trusted_toolchain_exe(
+                str(parent_exes[0]), allowed, expected_uid=expected_uid, user_home=user_home
             )
     return False
 INTERPRETER_NAMES: frozenset[str] = frozenset({

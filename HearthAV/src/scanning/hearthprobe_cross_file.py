@@ -111,6 +111,8 @@ _CRED_READ_NEEDLES: tuple[str, ...] = (
     "wallet.dat",
     "key4.db",
     "logins.json",
+    "dict(os.environ)",
+    "os.environ.copy()",
 )
 
 _NET_EGRESS_NEEDLES: tuple[str, ...] = (
@@ -285,8 +287,13 @@ def _all_urls_trusted_api_only(text: str) -> bool:
 
 
 def _normalize_rel_path(raw: str) -> str:
+    s = raw
+    for tag in ("!zip:", "!tar:", "!ar:", "!cpio:"):
+        idx = s.rfind(tag)
+        if idx != -1:
+            s = s[idx + len(tag) :]
     parts: list[str] = []
-    for seg in raw.replace("\\", "/").split("/"):
+    for seg in s.replace("\\", "/").split("/"):
         if not seg or seg == ".":
             continue
         if seg == "..":

@@ -86,11 +86,11 @@ _ANSI_STR_UNTERM_RE = re.compile(
 _ANSI_CSI_RE = re.compile(r"(?:\x1b\[|\x9b)[0-?]*[ -/]*[@-~]?")
 _ANSI_ESC2_RE = re.compile(r"\x1b[ -/]*[@-Z\\-_~]")
 _BIDI_AND_INVIS_RE = re.compile(
-    r"[\u00ad\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\U000e0000-\U000e007f]"
+    r"[\u00ad\u034f\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\U000e0000-\U000e007f]"
 )
 _AMP_UNESCAPED_RE = re.compile(r"&(?!(?:amp|lt|gt);)")
 _LINEBREAK_RE = re.compile(r"[\r\n\t\u2028\u2029]+")
-_CTRL_RE = re.compile(r"[\x00-\x1f\x7f-\x9f]")
+_CTRL_RE = re.compile(r"[\x00-\x1f\x7f-\x9f\ud800-\udfff]")
 _MULTI_SPACE_RE = re.compile(r" {2,}")
 
 # Provenance parsing patterns (match both raw and sanitized detail prefixes)
@@ -120,8 +120,9 @@ def sanitize_display_text(value: Any, *, max_len: int | None = None) -> str:
 
     Idempotent: strips ECMA-48 7-bit/8-bit ANSI escape sequences (CSI/OSC/DCS/APC/PM/SOS),
     escapes Unicode BiDi/invisible/Tag controls as `[U+XXXX]`, collapses line breaks into
-    spaces, removes C0/C1 control bytes, and escapes `&`, `<`, `>` as `&amp;`, `&lt;`, `&gt;`
-    so attacker strings never forge terminal output, log lines, or Pango/XML/HTML markup.
+    spaces, removes C0/C1 control bytes and lone UTF-16 surrogates (`U+D800–U+DFFF`), and
+    escapes `&`, `<`, `>` as `&amp;`, `&lt;`, `&gt;` so attacker strings never forge terminal
+    output, log lines, or Pango/XML/HTML markup.
     """
     if value is None:
         return ""

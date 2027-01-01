@@ -26,6 +26,7 @@ This directory stores concise, immutable Architecture Decision Records (ADRs) do
 | [0017](0017-desktop-observation-wire-contract.md) | Limit desktop Mesh observations to evidence about opaque tokens | Proposed | CIRS T3 / IPC / unified_core_bpf / monitoring_response | 2027-01-01 |
 | [0018](0018-homefront-shield-wave1-hardening-and-deep-wiring.md) | Homefront Shield Wave 1 — P0 Bypass Closure, TCB Reclamation, Format-Physics Ransomware Defense & Live AI-Model Auditing | Accepted | CIRS T3 / Regime-3 / 8 subsystems | 2027-01-01 |
 | [0019](0019-homefront-shield-wave2-ml-crossfile-and-kernel-storage.md) | Homefront Shield Wave 2 — Red-Team Closure, Pure-Monotonic Compact ML, Cross-File Archive Taint & Non-Evictable Kernel Storage | Accepted | CIRS T3 / Regime-3 / 7 subsystems | 2027-01-01 |
+| [0020](0020-hsp1-epistemic-scientific-calibration-and-parity.md) | HSP-1 Epistemic Scientific Calibration, Ville Soundness, `.deb` FHS Symlink Policy & Regime-3 Parity Closure | Accepted | CIRS T3 / Regime-3 / HearthAudit v1 | 2027-01-01 |
 
 ## Mandatory ADR Triggers (Pillar `O2`)
 

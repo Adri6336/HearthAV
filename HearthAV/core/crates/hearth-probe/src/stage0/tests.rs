@@ -378,3 +378,13 @@ fn gnu_ar_longnames_resolve_cleanly_and_flag_hidden_traversal() {
         res_bad.signals
     );
 }
+
+#[test]
+fn deb_abs_symlink_rejects_sensitive_and_dotdot_targets() {
+    assert!(formats::is_safe_tar_symlink_target("usr/bin/a", "/usr/share/a", true));
+    assert!(formats::is_safe_tar_symlink_target("usr/bin/a", "/etc/alternatives/a", true));
+    assert!(!formats::is_safe_tar_symlink_target("usr/bin/a", "/etc/ld.so.preload", true));
+    assert!(!formats::is_safe_tar_symlink_target("usr/bin/a", "/usr/share/../../etc/shadow", true));
+    assert!(!formats::is_safe_tar_symlink_target("usr/bin/a", "/root/.ssh/authorized_keys", true));
+    assert!(!formats::is_safe_tar_symlink_target("usr/bin/a", "/usr/share/a", false));
+}

@@ -1712,13 +1712,14 @@ impl MeshEngine {
             role,
             BenignRole::Ide | BenignRole::Build | BenignRole::Browser | BenignRole::Container
         );
-        let confused_deputy_trigger = is_deputy_role
+        let confused_deputy_trigger = !ent.esys_protected
             && (obs.out_of_envelope
-                || ((obs.taint_flags & TAINT_IO_URING) != 0 && e_raw >= 1.5)
-                || (matches!(obs.plane, Plane::Kernel)
-                    && matches!(obs.tactic, Tactic::Credential)
-                    && e_raw >= 3.0
-                    && has_prior_exfil));
+                || (is_deputy_role
+                    && (((obs.taint_flags & TAINT_IO_URING) != 0 && e_raw >= 1.5)
+                        || (matches!(obs.plane, Plane::Kernel)
+                            && matches!(obs.tactic, Tactic::Credential)
+                            && e_raw >= 3.0
+                            && has_prior_exfil))));
         if !ent.discount_revoked
             && (persist_revoke
                 || cred_exfil_revoke

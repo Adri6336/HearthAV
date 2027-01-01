@@ -88,6 +88,7 @@ _CRED_DIRECT_PATTERNS: tuple[tuple[str, str, re.Pattern[str]], ...] = (
     (".ssh/id_", ".ssh/id_", re.compile(r"\.ssh/id_[A-Za-z0-9_]*", re.IGNORECASE)),
     (".aws/credentials", ".aws/credentials", re.compile(r"\.aws/credentials(?![A-Za-z0-9_])", re.IGNORECASE)),
     (".kube/config", ".kube/config", re.compile(r"\.kube/config(?![A-Za-z0-9_])", re.IGNORECASE)),
+    ("k8s_sa_token", "kubernetes.io/serviceaccount/token", re.compile(r"kubernetes\.io/serviceaccount/token(?![A-Za-z0-9_])", re.IGNORECASE)),
     (".gnupg/private-keys", ".gnupg/", re.compile(r"\.gnupg/(?:private-keys|secring)", re.IGNORECASE)),
     (".git-credentials", ".git-credentials", re.compile(r"\.git-credentials(?![A-Za-z0-9_])", re.IGNORECASE)),
     # Negative lookbehind/lookahead avoids matching Python attribute call `netrc.netrc(`
@@ -183,7 +184,10 @@ _ENV_SECRET_RE = re.compile(
     r"(GITHUB_TOKEN|GH_TOKEN|AWS_SECRET(?:_ACCESS_KEY)?|AWS_ACCESS_KEY_ID|"
     r"OPENAI_API_KEY|ANTHROPIC_API_KEY|API_KEY|SECRET_KEY|NPM_TOKEN|PYPI_TOKEN|SLACK_TOKEN|PRIVATE_KEY)\b"
 )
-_PRINTENV_PIPE_RE = re.compile(r"\bprintenv\b[^\n]{0,80}\|")
+_PRINTENV_PIPE_RE = re.compile(
+    r"(?:\bprintenv\b[^\n]{0,80}\||\benv\s*\|\s*grep\b[^\n]{0,100}\b(?:TOKEN|SECRET|API_KEY|ACCESS_KEY|PRIVATE_KEY|PASSWORD|PASSWD)\b)",
+    re.IGNORECASE,
+)
 
 # A manual page citation or a comma-delimited package name alone is
 # insufficient evidence of a transfer. Check each occurrence independently.
@@ -559,9 +563,10 @@ _GJS_XINIT_FILE_WRITE_RE = re.compile(r"\bGLib\.file_set_contents\s{0,4}\(")
 _XINIT_XPROFILE_PATH_RE = re.compile(r"\.(?:xinitrc|xprofile)\b")
 _DOC_PROSE_HEADING_RE = re.compile(r"(?m)^#{1,6}\s+[A-Z]")
 _DOC_PROSE_DEFENSIVE_RE = re.compile(
-    r"\b(?:audit|hardening|checklist|security\s+(?:guide|audit|hygiene|review|policy)|"
+    r"\b(?:audit|hardening|checklist|security\s+(?:guide|audit|hygiene|review|policy|advisory)|"
     r"incident\s+response|runbook|playbook|threat\s+hunting|siem|ioc|"
     r"detecting\s+reverse|verify\s+that|review\s+seccomp|never\s+(?:instruct|execute|run)|"
+    r"do\s+not\s+execute|suspicious\s+patterns?|"
     r"never\s+interpolate|avoid\s+dynamic|defensive\s+rules|quarterly\s+infrastructure|"
     r"best\s+practices|practical\s+guide|reference\s+manual|mitigation|remediation)\b",
     re.IGNORECASE,
@@ -641,7 +646,7 @@ _PERSIST_SUSP_CONTEXT_RE = re.compile(
 
 # 7. DESTRUCTIVE_CRYPTO (all 3 sub-primitives required; Python/Ruby/Node/Perl/Shell generalized)
 _FS_WALK_RE = re.compile(
-    r"\b[A-Za-z_][A-Za-z0-9_]{0,16}\.(?:walk|scandir)\s{0,4}\(|\bscandir\s{0,4}\(|\.(?:r)?glob\s{0,4}\(|\bDir\.glob\s{0,4}\(|\bFind\.find\s{0,4}\("
+    r"\b[A-Za-z_][A-Za-z0-9_]{0,16}\.(?:walk|scandir|listdir)\s{0,4}\(|\bscandir\s{0,4}\(|\.(?:r)?glob\s{0,4}\(|\bDir\.glob\s{0,4}\(|\bFind\.find\s{0,4}\("
     r"|\bfind\s{1,4}[^\n]{1,80}-type\s{1,4}f\b"
     r"|\bFile::Find\b|\bfs\.(?:promises\.)?readdir(?:Sync)?\s{0,4}\(|\breaddirSync\s{0,4}\("
 )
@@ -746,7 +751,7 @@ _CTYPES_CDLL_RE = re.compile(
     r"(?:\bctypes\.(?:CDLL|cdll\.LoadLibrary)|\b(?:CDLL|cdll\.LoadLibrary|LoadLibrary))\s{0,4}\(\s{0,4}(?:None|['\"]libc\.so(?:\.6)?['\"]|find_library\s*\(\s*['\"]c['\"]\s*\))\s{0,4}\)"
 )
 _CTYPES_RWX_EXEC_RE = re.compile(r"\b(?:ctypes\.)?(?:CFUNCTYPE|WINFUNCTYPE|memmove|cast|addressof)\b")
-_BARE_MEMFD_SYSCALL_RE = re.compile(r"(?<![A-Za-z0-9_.])syscall\s{0,4}\(\s{0,4}(319|322|356|358|279|281)\b")
+_BARE_MEMFD_SYSCALL_RE = re.compile(r"(?<![A-Za-z0-9_.])syscall\s{0,4}\(\s{0,4}(?:\(\s{0,4})?(319|322|356|358|279|281)\b")
 _PTRACE_INJECT_RE = re.compile(r"\bPTRACE_(?:POKETEXT|POKEDATA|SETREGS|SETREGSET)\b")
 _PTRACE_CALL_RE = re.compile(r"(?:\.|\b)ptrace\s{0,4}\(")
 _PERL_SOCK_DUP_RE = re.compile(r"(?:\bopen\s{0,4}\(\s{0,4}(?:STDIN|STDOUT|STDERR)\s{0,4},\s{0,4}['\"]>&|\bSTDIN->fdopen\s{0,4}\()")

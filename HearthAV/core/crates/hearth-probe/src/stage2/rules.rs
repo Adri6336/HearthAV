@@ -433,6 +433,15 @@ pub(super) struct Stage2Compiled {
     pub(super) re_subprocess_call_open: Regex,
     pub(super) re_subprocess_const_list: Regex,
     pub(super) re_subprocess_risky_arg: Regex,
+    pub(super) re_env_grep_secret: Regex,
+    pub(super) re_urllib_request_data: Regex,
+    pub(super) re_drop_curl_out: Regex,
+    pub(super) re_drop_chmod_x: Regex,
+    pub(super) re_drop_exec_run: Regex,
+    pub(super) re_crypto_xor_comp: Regex,
+    pub(super) re_py_openssl_enc_list: Regex,
+    pub(super) re_perl_proc_fd_concat: Regex,
+    pub(super) re_bare_memfd_syscall_sum: Regex,
 }
 
 pub(super) fn s2() -> &'static Stage2Compiled {
@@ -548,7 +557,7 @@ pub(super) fn s2() -> &'static Stage2Compiled {
             re_x11_rc_write: c(r#"(?:file_set_contents|>>?\s{0,4}|tee\s{1,4}|open\s{0,4}\(|write(?:_text|_bytes)?\s{0,4}\()[^\n]{0,120}\.(?:xinitrc|xprofile)\b|\.(?:xinitrc|xprofile)['"`\s][^\n]{0,120}(?:file_set_contents|write)"#),
             re_desktop_exec_line: c(r"(?m)^\s*Exec\s*=\s*([^\n]+)"),
             re_ssh_proxycommand: c(r"(?im)^\s*ProxyCommand\s+([^\n]+)"),
-            re_fs_walk: c(r"\b[A-Za-z_][A-Za-z0-9_]{0,16}\.walk\s{0,4}\(|\bos\.scandir\s{0,4}\(|\.(?:r)?glob\s{0,4}\(|\bDir\.glob\s{0,4}\(|\bFind\.find\s{0,4}\(|\breaddirSync\s{0,4}\(|\bFile::Find\b|\bfilepath\.Walk\s{0,4}\(|\bWalkDir::new\s{0,4}\(|\bfind\s{1,4}[^\n]{1,80}-type\s{1,4}f\b"),
+            re_fs_walk: c(r"\b[A-Za-z_][A-Za-z0-9_]{0,16}\.(?:walk|listdir)\s{0,4}\(|\bos\.scandir\s{0,4}\(|\.(?:r)?glob\s{0,4}\(|\bDir\.glob\s{0,4}\(|\bFind\.find\s{0,4}\(|\breaddirSync\s{0,4}\(|\bFile::Find\b|\bfilepath\.Walk\s{0,4}\(|\bWalkDir::new\s{0,4}\(|\bfind\s{1,4}[^\n]{1,80}-type\s{1,4}f\b"),
             re_crosslang_iter: c(r"\b(?:each_with_index|each_byte|forEach|foreach)\b|\.(?:each|map)\s*(?:\{|\(|do\b)|\bfor\s*\("),
             re_crypto_classic: c(r"\.encrypt(?:or)?\s{0,4}\(|\bFernet\s{0,4}\(|\bAES(?:GCM)?(?:\.new)?\s{0,4}\(|\bChaCha20(?:Poly1305)?\b|\bCrypto\.Cipher\b|\bcryptography\.(?:fernet|hazmat\.primitives\.ciphers)\b|\bCipher\s{0,4}\(|\bOpenSSL::Cipher\b|\bcreateCipheriv\s{0,4}\(|\bCrypt::CBC\b"),
             re_crypto_xor: c(r"(?:\^=?\s{0,4}\$?[A-Za-z_][A-Za-z0-9_]{0,16}\s{0,4}\[|\^=?\s{0,4}\$?key\b|\$?key\s{0,4}\[[^\]]{1,24}\]\s{0,4}\^)"),
@@ -574,7 +583,7 @@ pub(super) fn s2() -> &'static Stage2Compiled {
             re_syscall_call: c(r"\.syscall\s{0,4}\(\s{0,4}(?:(0x[0-9a-fA-F]{1,8}|[0-9]{1,9})(?:\s{0,4}([+\-^|&])\s{0,4}(0x[0-9a-fA-F]{1,8}|[0-9]{1,9}))?|([A-Za-z_][A-Za-z0-9_]{0,24}))"),
             re_rootkit_sym: c(r"\b(?:readdir(?:64)?|getdents(?:64)?|openat(?:64)?|pam_sm_authenticate|__xstat)\b"),
             re_dev_tcp: c(r"/dev/(?:tcp|udp)/[A-Za-z0-9._:/-]{3,80}"),
-            re_mkfifo_net: c(r"(?s)\bmkfifo\s+[^\n]{1,60}.{0,220}\b(?:nc|ncat|netcat|telnet|/bin/sh|/bin/bash)\b"),
+            re_mkfifo_net: c(r"(?s)\bmkfifo\s+[^\n]{1,60}.{0,220}(?:\b(?:nc|ncat|netcat|telnet)\b|/bin/(?:ba|da|z|k|a)?sh\b|\bopenssl\s+s_client\b)"),
             re_socat: c(
                 r#"(?i)\bsocat\b[^\n]{0,180}(?:(?:TCP|TCP-CONNECT|TCP-LISTEN|TCP4|TCP6|UDP|OPENSSL)[^\n]{0,120}(?:EXEC|SYSTEM):['"]?(?:/usr)?(?:/bin/)?(?:ba|da|z|k|a)?sh(?:\s+-[iclp]+)?(?:['",\s]|$)|(?:EXEC|SYSTEM):['"]?(?:/usr)?(?:/bin/)?(?:ba|da|z|k|a)?sh(?:\s+-[iclp]+)?(?:['",\s]|$)[^\n]{0,120}(?:TCP|TCP-CONNECT|TCP-LISTEN|TCP4|TCP6|UDP|OPENSSL))"#,
             ),
@@ -629,6 +638,15 @@ pub(super) fn s2() -> &'static Stage2Compiled {
             re_subprocess_call_open: c(r"\bsubprocess\.(?:Popen|run|call|check_output|check_call)\s*\("),
             re_subprocess_const_list: c(r"^\s*(?:args\s*=\s*)?[\[(]\s*(?:['\x22][^'\x22\n]{1,120}['\x22]\s*,\s*)*['\x22][^'\x22\n]{1,120}['\x22]\s*,?\s*[\])]"),
             re_subprocess_risky_arg: c(r"(?i)(?:\bshell\s*=\s*true\b|['\x22]-(?:c|e|ec|enc|encodedcommand|command)['\x22]|\bstdin\s*=\s*subprocess\.pipe\b|\binput\s*=|/(?:tmp|dev/shm|var/tmp)/|\b(?:curl|wget)\b|(?:/(?:usr/)?bin/)?(?:ba|da|z)?sh['\x22])"),
+            re_env_grep_secret: c(r"(?i)\benv\s*\|\s*grep\b[^\n]{0,100}\b(?:TOKEN|SECRET|API_KEY|ACCESS_KEY|PRIVATE_KEY|PASSWORD|PASSWD)\b"),
+            re_urllib_request_data: c(r"\bRequest\s*\([^)\n]{1,220}\bdata\s*="),
+            re_drop_curl_out: c(r"\b(?:curl|wget)\b[^\n]{0,180}(?:\s-o\s|\s-O\s|--output(?:=|\s))"),
+            re_drop_chmod_x: c(r"\bchmod\s+(?:\+x|7[0-7]{2}|u\+x)\s+"),
+            re_drop_exec_run: c(r#"\b(?:nohup|setsid|exec)\s+["'$./]"#),
+            re_crypto_xor_comp: c(r"\bbytes\s*\(\s*[A-Za-z_][A-Za-z0-9_]*\s*\^\s*(?:0x[0-9a-fA-F]{1,2}|[0-9]{1,3})\s+for\s+"),
+            re_py_openssl_enc_list: c(r#"(?i)['"]openssl['"]\s*,\s*['"]enc['"][^\n]{0,120}['"]-aes-"#),
+            re_perl_proc_fd_concat: c(r#"['"]/proc/['"]\s*\.\s*['"]self/fd/['"]"#),
+            re_bare_memfd_syscall_sum: c(r"\bsyscall\s*\(\s*\(?\s*(\d{1,4})\s*\+\s*(\d{1,4})\s*\)?"),
         }
     })
 }

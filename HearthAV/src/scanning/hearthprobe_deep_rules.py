@@ -1462,11 +1462,33 @@ def audit_safetensors_bytes(data: bytes, *, total_file_size: int | None = None) 
     max_end = max(0, prev_end)
     if in_slice_body_len > max_end:
         trailing = data[8 + hdr_len + max_end:]
-        if len(trailing) > 16 or any(trailing):
+        if _looks_like_embedded_trailing_payload(trailing):
+            findings.append(f"safetensors.trailing_payload:{len(trailing)}")
+        elif len(trailing) > 16 or any(trailing):
             findings.append(f"safetensors.trailing_unreferenced_data:{len(trailing)}")
 
     uniq = sorted(set(findings))
     return {"valid": not uniq, "threat": bool(uniq), "findings": uniq, "tensor_count": tensor_count}
+
+
+def _looks_like_embedded_trailing_payload(buf: bytes) -> bool:
+    """Return True when unreferenced trailing safetensors bytes contain a pickle/ZIP/ELF header."""
+    if not buf:
+        return False
+    stripped = buf.lstrip(b"\x00")
+    if not stripped:
+        return False
+    if stripped[:2] in (b"\x80\x02", b"\x80\x03", b"\x80\x04", b"\x80\x05"):
+        return True
+    if stripped[:4] in (b"PK\x03\x04", b"\x7fELF"):
+        return True
+    if stripped.startswith(b"c") and b"\n" in stripped[1:128]:
+        nl1 = stripped.find(b"\n", 1, 128)
+        if nl1 != -1 and b"\n" in stripped[nl1 + 1 : nl1 + 129]:
+            nl2 = stripped.find(b"\n", nl1 + 1, nl1 + 129)
+            if nl2 != -1 and any(op in stripped[nl2 + 1 :] for op in (b"R", b"o", b"(")):
+                return True
+    return False
 
 
 _GGUF_SCALAR_SIZES: dict[int, int] = {
@@ -1593,6 +1615,8 @@ def audit_gguf_bytes(data: bytes) -> dict[str, Any]:
     if ver not in (2, 3):
         findings.append(f"gguf.unexpected_version:{ver}")
         return {"valid": False, "version": ver, "n_tensors": n_tensors, "n_kv": n_kv, "threat": True, "findings": findings}
+    if n_tensors > 1_000_000 or n_kv > 1_000_000:
+        findings.append("gguf.header_count_anomaly")
 
     pos = 24
     for _ in range(min(n_kv, GGUF_MAX_KV)):
@@ -1604,9 +1628,10 @@ def audit_gguf_bytes(data: bytes) -> dict[str, Any]:
         strs, pos = _gguf_skip_value(data, pos, vtype)
         is_tmpl = key == "tokenizer.chat_template" or "template" in key.lower()
         for sval in strs:
-            if "{{" not in sval and "{%" not in sval:
+            sval_nfkc = unicodedata.normalize("NFKC", sval)
+            if "{{" not in sval_nfkc and "{%" not in sval_nfkc:
                 continue
-            exprs = _extract_jinja_expressions(sval)
+            exprs = _extract_jinja_expressions(sval_nfkc)
             if exprs and any(
                 _JINJA_SSTI_RE.search(e)
                 or _JINJA_GADGET_IN_TMPL_RE.search(e)

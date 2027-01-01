@@ -67,6 +67,17 @@ class SanitizationAndAntiInjectionTests(unittest.TestCase):
         # Strict idempotence
         self.assertEqual(hp_explain.sanitize_display_text(cleaned), cleaned)
 
+    def test_sanitize_display_text_strips_lone_surrogates_and_invisible_joiners(self):
+        raw = "prefix_\ud800_\udb40_\udc00_\udfff_\u034f_\u180e_suffix"
+        cleaned = hp_explain.sanitize_display_text(raw)
+        self.assertTrue(all(not (0xD800 <= ord(ch) <= 0xDFFF) for ch in cleaned))
+        self.assertNotIn("\u034f", cleaned)
+        self.assertNotIn("\u180e", cleaned)
+        self.assertIn("[U+034F]", cleaned)
+        self.assertIn("[U+180E]", cleaned)
+        cleaned.encode("utf-8", errors="strict")
+        self.assertEqual(hp_explain.sanitize_display_text(cleaned), cleaned)
+
     def test_sanitize_truncation_never_splits_entities(self):
         text = "<b>" * 20
         truncated = hp_explain.sanitize_display_text(text, max_len=14)

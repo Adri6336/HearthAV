@@ -670,3 +670,57 @@ fn v2_round2_blue_hardening_rc2_01_through_rc2_07() {
     });
     assert!((v04.log_e_total - 1.2795).abs() < 1e-3, "expected ~1.2795, got {}", v04.log_e_total);
 }
+
+#[test]
+fn c1_1_ville_convex_mixture_and_out_of_envelope_parity() {
+    // 1. Sub-unit / zero (-inf) / NaN / +inf handling matches Python convex_mixture_log_e.
+    let all_zero = efuse::convex_mixture_log_e_from_log_p(&[f64::NEG_INFINITY; efuse::PLANE_COUNT]);
+    assert!((all_zero - W_NULL.ln()).abs() < 1e-12);
+
+    let half_lp = [0.5_f64.ln(); efuse::PLANE_COUNT];
+    let half_mix = efuse::convex_mixture_log_e_from_log_p(&half_lp);
+    let expected_half = (0.02 + 0.04 * 0.5 + 0.24 * 0.25 + 0.70 * 0.5_f64.powi(8)).ln();
+    assert!((half_mix - expected_half).abs() < 1e-12);
+    assert!(half_mix < 0.0);
+
+    let mut corrupt = [0.0_f64; efuse::PLANE_COUNT];
+    corrupt[0] = f64::NAN;
+    corrupt[1] = f64::INFINITY;
+    assert!((efuse::convex_mixture_log_e_from_log_p(&corrupt) - 0.0).abs() < 1e-12);
+
+    // 2. out_of_envelope=true with BenignRole::None triggers confused_deputy >= R2 + cues.
+    let t0 = 9_000 * SECOND;
+    let mut eng = MeshEngine::new(MeshMode::Adaptive, MeshPower::Battery);
+    let v_none = eng.ingest(&MeshObservation {
+        ts_ns: t0,
+        plane: Plane::Static,
+        tactic: Tactic::Persistence,
+        e_value: 3.8,
+        pid: 8101,
+        start_ns: 10,
+        lineage_id: 8101,
+        benign_role: BenignRole::None,
+        out_of_envelope: true,
+        cause_key: 810101,
+        ..Default::default()
+    });
+    assert!(v_none.response_level >= 2);
+    assert!(v_none.cues.iter().any(|c| matches!(c.kind, CueKind::WallEgressScrutiny)));
+
+    // 3. E_sys remains immune to out_of_envelope escalation.
+    let v_esys = eng.ingest(&MeshObservation {
+        ts_ns: t0 + SECOND,
+        plane: Plane::Kernel,
+        tactic: Tactic::Execution,
+        e_value: 1.0,
+        pid: 1,
+        start_ns: 1,
+        lineage_id: 1,
+        benign_role: BenignRole::Esys,
+        out_of_envelope: true,
+        cause_key: 810102,
+        ..Default::default()
+    });
+    assert_eq!(v_esys.response_level, 0);
+    assert!(v_esys.cues.is_empty());
+}
