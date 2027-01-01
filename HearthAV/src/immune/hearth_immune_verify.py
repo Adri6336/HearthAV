@@ -458,6 +458,31 @@ class PostHealVerifier:
                     )
                 )
 
+    def _read_cgroup_procs_safe(self, cgroup_path: Path) -> list[int] | None:
+        procs_f = cgroup_path / "cgroup.procs"
+        try:
+            fd = self._core.open_nosymlink(procs_f, os.O_RDONLY | os.O_NONBLOCK)
+        except (HIError, OSError):
+            return None
+        try:
+            st = os.fstat(fd)
+            if not stat.S_ISREG(st.st_mode):
+                return None
+            chunks: list[bytes] = []
+            total = 0
+            while total < 256 * 1024:
+                chunk = os.read(fd, min(65536, 256 * 1024 - total))
+                if not chunk:
+                    break
+                chunks.append(chunk)
+                total += len(chunk)
+            text = b"".join(chunks).decode("ascii", errors="ignore")
+        except OSError:
+            return None
+        finally:
+            os.close(fd)
+        return [int(ln.strip()) for ln in text.splitlines() if ln.strip().isdigit()]
+
     def verify(
         self,
         incident_id: str,
@@ -470,6 +495,7 @@ class PostHealVerifier:
         pkg_integrity_results: dict[str, str] | None = None,
         verifier_db_ok: bool = True,
         tainted_paths: Sequence[Path] | None = None,
+        expected_dead_starts: dict[int, int] | None = None,
     ) -> VerificationReport:
         """Report observed residuals and any required offline recovery."""
         t0 = time.perf_counter()
@@ -496,24 +522,18 @@ class PostHealVerifier:
                             )
                         )
                 except HIError:
-                    # Fallback: inspect cgroup.procs if cgroup.events absent
-                    procs_f = cg / "cgroup.procs"
-                    if procs_f.is_file():
-                        rem = [
-                            ln.strip()
-                            for ln in procs_f.read_text(encoding="ascii", errors="ignore").splitlines()
-                            if ln.strip().isdigit()
-                        ]
-                        if rem:
-                            cgroup_empty = False
-                            findings.append(
-                                VerifyFinding(
-                                    code="CGROUP_NOT_EMPTY",
-                                    severity=TrustLevel.L1,
-                                    detail=f"Target cgroup {cg} still lists PIDs: {rem}",
-                                    artifact=str(cg),
-                                )
+                    # Fallback: inspect cgroup.procs safely if cgroup.events absent
+                    rem = self._read_cgroup_procs_safe(cg)
+                    if rem:
+                        cgroup_empty = False
+                        findings.append(
+                            VerifyFinding(
+                                code="CGROUP_NOT_EMPTY",
+                                severity=TrustLevel.L1,
+                                detail=f"Target cgroup {cg} still lists PIDs: {rem}",
+                                artifact=str(cg),
                             )
+                        )
 
         visible_pids: set[int] = set()
         try:
@@ -529,6 +549,9 @@ class PostHealVerifier:
                 continue
             info = _read_proc_stat_fields(self.proc_root, pid)
             if info is not None and info[0] not in ("Z", "X", "x"):
+                if expected_dead_starts is not None and pid in expected_dead_starts:
+                    if info[3] != expected_dead_starts[pid]:
+                        continue
                 if pid not in survivor_pids:
                     survivor_pids.append(pid)
                 findings.append(
@@ -566,24 +589,18 @@ class PostHealVerifier:
                 )
 
         if cgroup_path is not None:
-            procs_f = Path(cgroup_path) / "cgroup.procs"
-            if procs_f.is_file():
-                try:
-                    for ln in procs_f.read_text(encoding="ascii", errors="ignore").splitlines():
-                        ln = ln.strip()
-                        if ln.isdigit():
-                            cpid = int(ln)
-                            if cpid not in visible_pids:
-                                findings.append(
-                                    VerifyFinding(
-                                        code="HIDDEN_PID_CROSSVIEW",
-                                        severity=TrustLevel.L3,
-                                        detail=f"cgroup.procs PID {cpid} missing from {self.proc_root} listing",
-                                        artifact=str(cpid),
-                                    )
-                                )
-                except OSError:
-                    pass
+            rem_pids = self._read_cgroup_procs_safe(Path(cgroup_path))
+            if rem_pids:
+                for cpid in rem_pids:
+                    if cpid not in visible_pids:
+                        findings.append(
+                            VerifyFinding(
+                                code="HIDDEN_PID_CROSSVIEW",
+                                severity=TrustLevel.L3,
+                                detail=f"cgroup.procs PID {cpid} missing from {self.proc_root} listing",
+                                artifact=str(cpid),
+                            )
+                        )
 
         self._check_live_fds(findings, survivor_pids, visible_pids)
         self._check_persistence(findings, persistence_residuals, tainted_paths=tainted_paths)

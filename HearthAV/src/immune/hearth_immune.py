@@ -53,14 +53,15 @@ except ImportError:
 (
     AutonomyCircuitBreaker, ImmuneControlServer, _bump_thaw_gen, _compute_thaw_ledger_mac,
     _load_or_create_thaw_key, _mint_thaw_token, _read_boot_id,
-    _read_thaw_gen_stamp, _request_live_reset_breaker, _request_live_thaw,
+    _read_thaw_gen_stamp, _request_live_reset_breaker, _request_live_thaw, _request_live_undo,
     _verify_immune_authority, _verify_thaw_ledger_mac, _verify_thaw_token,
 ) = (
     _hipc.AutonomyCircuitBreaker, _hipc.ImmuneControlServer, _hipc.bump_thaw_gen,
     _hipc.compute_thaw_ledger_mac,
     _hipc.load_or_create_thaw_key, _hipc.mint_thaw_token, _hipc.read_boot_id,
     _hipc.read_thaw_gen_stamp, _hipc.request_live_reset_breaker, _hipc.request_live_thaw,
-    _hipc.verify_immune_authority, _hipc.verify_thaw_ledger_mac, _hipc.verify_thaw_token,
+    _hipc.request_live_undo, _hipc.verify_immune_authority, _hipc.verify_thaw_ledger_mac,
+    _hipc.verify_thaw_token,
 )
 
 __all__ = [
@@ -815,10 +816,17 @@ class ImmuneEngine:
             )
 
         # 6. Autonomy Circuit Breaker Guardrail (W2-6)
+        bin_sha = signal.binary_sha256
+        if not bin_sha and cont_m2.evidence is not None and cont_m2.evidence.exe_sha256:
+            unique_shas = sorted({v for v in cont_m2.evidence.exe_sha256.values() if v})
+            if len(unique_shas) == 1:
+                bin_sha = unique_shas[0]
+            elif unique_shas:
+                bin_sha = hashlib.sha256(":".join(unique_shas).encode("ascii")).hexdigest()
         was_open = self.circuit_breaker.is_open
         tripped = self.circuit_breaker.record_m3_execution(
             signal.lineage_id,
-            binary_sha256=signal.binary_sha256,
+            binary_sha256=bin_sha,
             canary_tripped=signal.canary_tripped,
         )
         if was_open or tripped:
@@ -916,10 +924,12 @@ class ImmuneEngine:
         for p in actionable_pids:
             if p not in expected_dead:
                 expected_dead.append(p)
+        dead_starts = self.reflex.held_starts(inc_id)
 
         verification = self.verifier.verify(
             incident_id=inc_id,
             expected_dead_pids=expected_dead,
+            expected_dead_starts=dead_starts or None,
             cgroup_path=signal.cgroup_path,
             observed_scheduler_pids=overrides.get("observed_scheduler_pids"),
             bpf_progs_snapshot=overrides.get("bpf_progs_snapshot"),
@@ -1764,6 +1774,25 @@ def cli(argv: list[str]) -> int:
         if args.subcommand == "verify":
             return _verify_cli(eng)
         if args.subcommand == "undo":
+            tok = None
+            try:
+                k = _load_or_create_immune_key(sdir, create=False)
+                if k is not None:
+                    tok = _mint_thaw_token(k, args.incident_id, True, action="undo")
+            except (OSError, ValueError):
+                tok = None
+            live_reply = _request_live_undo(sdir, args.incident_id, auth_token=tok, touch_proof=tproof)
+            if live_reply is not None:
+                out = {
+                    "incident_id": live_reply["incident_id"],
+                    "proof_ids": [],
+                    "restored_count": int(live_reply.get("restored_count", 0)),
+                    "verified_sha256_matches": 0,
+                    "failed": {},
+                    "handled_by": str(live_reply.get("handled_by", "live_monitor")),
+                }
+                print(json.dumps(out, sort_keys=True, indent=2))
+                return 0 if out["restored_count"] > 0 else 2
             receipt = eng.undo_incident(args.incident_id, actor="user", touch_proof=tproof)
             out = {
                 "incident_id": receipt.incident_id,

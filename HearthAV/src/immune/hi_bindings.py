@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import stat
+import threading
 from dataclasses import dataclass
 from enum import Enum, IntEnum
 from pathlib import Path
@@ -453,16 +454,24 @@ def verify_proof_binding(proof: RestoreProof) -> bool:
 
 
 def ensure_private_dir(path: Path) -> Path:
-    """Create a 0700 directory safely without following a final symlink."""
+    """Create a 0700 directory safely without following symlinks or path-based chmod."""
     path = Path(path)
     if path.is_symlink():
         raise HISymlinkError(HIErr.SYMLINK, f"Refusing symlink directory: {path}")
     path.mkdir(parents=True, exist_ok=True, mode=0o700)
-    st = os.lstat(path)
-    if stat.S_ISLNK(st.st_mode) or not stat.S_ISDIR(st.st_mode):
-        raise HISymlinkError(HIErr.SYMLINK, f"Not a real directory: {path}")
-    if stat.S_IMODE(st.st_mode) != 0o700:
-        os.chmod(path, 0o700)
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+    try:
+        fd = os.open(path, flags)
+    except OSError as exc:
+        raise HISymlinkError(HIErr.SYMLINK, f"Unsafe or non-directory path: {path}") from exc
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISDIR(st.st_mode) or st.st_uid != os.geteuid():
+            raise HIPermissionError(HIErr.PERM, f"Directory not owned by caller: {path}")
+        if stat.S_IMODE(st.st_mode) != 0o700:
+            os.fchmod(fd, 0o700)
+    finally:
+        os.close(fd)
     return path
 
 
@@ -479,13 +488,53 @@ def _encode_path(path: str | os.PathLike[str], name: str = "path") -> bytes:
 def _default_hi_core_path(here: Path | None = None) -> Path:
     base = (Path(__file__).resolve().parent if here is None else here)
     direct = base / "libhi_core.so"
-    if direct.is_file():
+    if direct.is_file() and not direct.is_symlink():
         return direct
     for root in (base, base.parent.parent if base.parent.name == "src" else base):
         cand = root / "prebuilt" / "libhi_core.so"
-        if cand.is_file():
+        if cand.is_file() and not cand.is_symlink():
             return cand
     return direct
+
+
+def _open_verified_shared_lib(lib_path: Path) -> ctypes.CDLL:
+    """Verify libhi_core.so ownership/mode/non-symlink invariants and dlopen via /proc/self/fd."""
+    if not lib_path.is_absolute() or ".." in lib_path.parts:
+        raise HIBoundaryError(HIErr.BOUNDARY, f"libhi_core.so path must be absolute: {lib_path}")
+    is_root = os.geteuid() == 0
+    trusted_uids = (0,) if is_root else (0, os.getuid())
+    cur = Path("/")
+    for part in lib_path.parts[1:-1]:
+        cur = cur / part
+        try:
+            dst = os.lstat(cur)
+        except OSError as exc:
+            raise HIError(HIErr.NOENT, f"Missing library ancestor {cur}") from exc
+        if stat.S_ISLNK(dst.st_mode) or not stat.S_ISDIR(dst.st_mode):
+            raise HISymlinkError(HIErr.SYMLINK, f"Unsafe library ancestor {cur}")
+        if is_root:
+            if dst.st_uid != 0 or ((dst.st_mode & 0o022) != 0 and not (dst.st_mode & stat.S_ISVTX)):
+                raise HIPermissionError(HIErr.PERM, f"Writable library ancestor {cur}")
+        else:
+            if (dst.st_mode & 0o002) != 0 and not (dst.st_mode & stat.S_ISVTX):
+                raise HIPermissionError(HIErr.PERM, f"World-writable library ancestor {cur}")
+            if (dst.st_mode & 0o020) != 0 and not (dst.st_mode & stat.S_ISVTX):
+                # Allow Linux user-private-group (0775 self:self) under unprivileged checkouts only.
+                if dst.st_uid != os.getuid() or dst.st_gid != os.getegid():
+                    raise HIPermissionError(HIErr.PERM, f"Group-writable library ancestor {cur}")
+    try:
+        fd = os.open(lib_path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    except OSError as exc:
+        raise HISymlinkError(HIErr.SYMLINK, f"Refusing unsafe libhi_core.so: {lib_path}") from exc
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1:
+            raise HISymlinkError(HIErr.SYMLINK, f"libhi_core.so must be single-link regular file: {lib_path}")
+        if st.st_uid not in trusted_uids or (st.st_mode & 0o022) != 0:
+            raise HIPermissionError(HIErr.PERM, f"Unsafe libhi_core.so owner/mode: {lib_path}")
+        return ctypes.CDLL(f"/proc/self/fd/{fd}", use_errno=True)
+    finally:
+        os.close(fd)
 
 
 class HICore:
@@ -495,7 +544,7 @@ class HICore:
         if lib_path is None:
             lib_path = _default_hi_core_path()
         self.lib_path = Path(lib_path)
-        self._lib = ctypes.CDLL(str(self.lib_path), use_errno=True)
+        self._lib = _open_verified_shared_lib(self.lib_path)
         self._bind_signatures()
         ver = self._lib.hi_abi_version()
         if ver != HI_ABI_VERSION:
@@ -717,7 +766,8 @@ class HICore:
         if not (0 <= mode <= 0o7777):
             raise HIError(HIErr.EINVAL, f"Invalid mode: {mode:#o}")
         raw = bytes(data)
-        buf_ptr = ctypes.c_char_p(raw) if len(raw) > 0 else ctypes.c_void_p(0)
+        buf = ctypes.create_string_buffer(raw, len(raw)) if raw else None
+        buf_ptr = ctypes.cast(buf, ctypes.c_void_p) if buf is not None else ctypes.c_void_p(0)
         exp_ptr = ctypes.byref(expected_id) if expected_id is not None else None
         out_sha = ctypes.create_string_buffer(HI_SHA256_HEX_LEN)
         rc = int(
@@ -800,8 +850,10 @@ class HICore:
         expected_starttime_ticks: int = 0,
         proc_root: str | os.PathLike[str] = "/proc",
     ) -> None:
-        if pid <= 0 or not (0 <= sig <= 64):
+        if not (0 < pid <= 0x7FFFFFFF) or not (0 <= sig <= 64):
             raise HIError(HIErr.EINVAL, f"Invalid pid={pid} or sig={sig}")
+        if not (0 <= expected_starttime_ticks < (1 << 64)):
+            raise HIError(HIErr.EINVAL, f"Invalid expected_starttime_ticks={expected_starttime_ticks}")
         bproc = _encode_path(proc_root, "proc_root")
         rc = int(
             self._lib.hi_pidfd_signal(
@@ -820,6 +872,10 @@ class HICore:
     ) -> HIKillResult:
         if not seed_pids or len(seed_pids) > HI_MAX_PIDS:
             raise HIError(HIErr.EINVAL, f"Invalid seed_pids count: {len(seed_pids)}")
+        if any(type(p) is bool or not (0 < int(p) <= 0x7FFFFFFF) for p in seed_pids):
+            raise HIError(HIErr.EINVAL, "seed_pids entries must be in 1..2147483647")
+        if not (0 <= int(max_rounds) <= 512):
+            raise HIError(HIErr.EINVAL, f"Invalid max_rounds: {max_rounds}")
         bproc = _encode_path(proc_root, "proc_root")
         arr = (ctypes.c_int32 * len(seed_pids))(*(int(p) for p in seed_pids))
         res = HIKillResult()
@@ -844,6 +900,8 @@ class HICore:
         cpu_quota_us: int,
         cpu_period_us: int = 100000,
     ) -> None:
+        if not (0 <= int(cpu_quota_us) < (1 << 64)) or not (0 < int(cpu_period_us) < (1 << 64)):
+            raise HIError(HIErr.EINVAL, "cpu_quota_us/cpu_period_us out of uint64 range")
         bcg = _encode_path(cgroup_dir, "cgroup_dir")
         rc = int(
             self._lib.hi_cgroup_throttle(bcg, int(cpu_quota_us), int(cpu_period_us))
@@ -877,12 +935,14 @@ class HICore:
 
 
 _DEFAULT_CORE: HICore | None = None
+_DEFAULT_CORE_LOCK = threading.Lock()
 
 
 def get_core(lib_path: Path | None = None) -> HICore:
     global _DEFAULT_CORE
     if lib_path is not None:
         return HICore(lib_path)
-    if _DEFAULT_CORE is None:
-        _DEFAULT_CORE = HICore()
-    return _DEFAULT_CORE
+    with _DEFAULT_CORE_LOCK:
+        if _DEFAULT_CORE is None:
+            _DEFAULT_CORE = HICore()
+        return _DEFAULT_CORE

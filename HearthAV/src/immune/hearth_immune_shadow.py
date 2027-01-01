@@ -437,11 +437,10 @@ class ShadowJournal:
             if norm in self._clean_inflight:
                 return False
             try:
-                lst = os.lstat(tpath)
-                if not stat.S_ISREG(lst.st_mode) or lst.st_nlink != 1:
-                    return False
                 fid = self._core.stat_nosymlink(tpath)
                 if not stat.S_ISREG(fid.mode) or fid.nlink != 1:
+                    return False
+                if os.geteuid() != 0 and fid.uid != os.getuid():
                     return False
             except (HIError, OSError):
                 return False
@@ -452,7 +451,7 @@ class ShadowJournal:
             if len(self._protected_origin_paths) < self.max_metadata_entries:
                 self._protected_origin_paths.add(norm)
             prev = self._clean_baselines.get(norm)
-            if prev and self._matches_baseline(prev, lst) and Path(prev.shadow_path).is_file():
+            if prev and prev.ino == fid.ino and prev.dev == fid.dev and prev.size == fid.size and prev.mtime_ns == (fid.mtime_sec * 1_000_000_000 + fid.mtime_nsec) and prev.ctime_ns == (fid.ctime_sec * 1_000_000_000 + fid.ctime_nsec) and Path(prev.shadow_path).is_file():
                 self._clean_baselines.move_to_end(norm)
                 return True
             # An unreferenced copy is reusable protected capacity, but
@@ -491,7 +490,20 @@ class ShadowJournal:
             sha_hex = cres.sha256_hex.decode("ascii")
             actual_size = int(cres.bytes_copied)
             backend_used = int(cres.backend_used)
-            captured = actual_size == file_size and restore.matches_version(fid, os.lstat(tpath))
+            src_id = cres.src_id
+            src_mtime_ns = src_id.mtime_sec * 1_000_000_000 + src_id.mtime_nsec
+            src_ctime_ns = src_id.ctime_sec * 1_000_000_000 + src_id.ctime_nsec
+            after_fid = self._core.stat_nosymlink(tpath)
+            captured = (
+                actual_size == file_size
+                and src_id.dev == fid.dev
+                and src_id.ino == fid.ino
+                and src_id.size == fid.size
+                and after_fid.dev == src_id.dev
+                and after_fid.ino == src_id.ino
+                and after_fid.ctime_sec == src_id.ctime_sec
+                and after_fid.ctime_nsec == src_id.ctime_nsec
+            )
         except OSError:
             captured = False
 
@@ -514,10 +526,10 @@ class ShadowJournal:
                 sha256=sha_hex,
                 size=actual_size,
                 mode=file_mode,
-                dev=lst.st_dev,
-                ino=lst.st_ino,
-                mtime_ns=lst.st_mtime_ns,
-                ctime_ns=lst.st_ctime_ns,
+                dev=int(src_id.dev),
+                ino=int(src_id.ino),
+                mtime_ns=int(src_mtime_ns),
+                ctime_ns=int(src_ctime_ns),
                 backend_used=backend_used,
                 captured_at=time.time(),
             )
@@ -925,7 +937,7 @@ class ShadowJournal:
             if not is_new_file:
                 try:
                     fid = self._core.stat_nosymlink(tpath)
-                    if stat.S_ISREG(fid.mode) and fid.nlink == 1:
+                    if stat.S_ISREG(fid.mode) and fid.nlink == 1 and (os.geteuid() == 0 or fid.uid == os.getuid()):
                         existed = True
                         file_size = int(fid.size)
                         file_mode = stat.S_IMODE(fid.mode)
@@ -951,7 +963,7 @@ class ShadowJournal:
                     self._inflight.add((norm, lineage_id))
                     dst_path = self.shadow_dir / f"{entry_id}.shadow"
                     # Durability fsync on protected tier; avoid blocking ephemeral bursts
-                    copy_flags = HI_COPY_FSYNC if is_protected else 0
+                    copy_flags = HI_COPY_REJECT_HARDLINK | (HI_COPY_FSYNC if is_protected else 0)
                     if self.backend == ShadowBackend.COW_REFLINK:
                         copy_flags |= HI_COPY_PREFER_FICLONE
             self._observe_write(norm, lineage_id, entry_id)
@@ -1159,6 +1171,9 @@ class ShadowJournal:
                     continue
                 if tfid.nlink > 1:
                     failed[norm_path] = "HI_ERR_TOCTOU: hardlinked target rejected"
+                    continue
+                if os.geteuid() != 0 and tfid.uid != os.getuid():
+                    failed[norm_path] = "HI_ERR_PERM: target not owned by caller"
                     continue
                 target_exists = True
             except HIError as exc:

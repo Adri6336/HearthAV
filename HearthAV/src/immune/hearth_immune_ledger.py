@@ -140,14 +140,9 @@ class AuditLedger:
         self.db_path = Path(db_path)
         if mode == "rwc":
             ensure_private_dir(self.db_path.parent)
-            if os.path.lexists(self.db_path):
-                st = self.db_path.lstat()
-                if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1 or st.st_uid != os.getuid():
-                    raise ValueError("Unsafe incident history path")
+            self._verify_db_and_sidecars(require_main=False)
         elif mode in ("ro", "rw"):
-            st = self.db_path.lstat()
-            if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1 or st.st_uid != os.getuid() or not st.st_size:
-                raise ValueError("Unavailable incident history")
+            self._verify_db_and_sidecars(require_main=True)
         else:
             raise ValueError("Unknown ledger access mode")
         self._lock = threading.RLock()
@@ -238,28 +233,63 @@ class AuditLedger:
             os.umask(old_umask)
         self._restrict_db_permissions()
 
+    def _verify_db_and_sidecars(self, *, require_main: bool) -> None:
+        dir_fd = os.open(self.db_path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+        try:
+            for suffix in ("", "-wal", "-shm", "-journal"):
+                name = self.db_path.name + suffix
+                try:
+                    st = os.stat(name, dir_fd=dir_fd, follow_symlinks=False)
+                except FileNotFoundError:
+                    if suffix == "" and require_main:
+                        raise ValueError("Unavailable incident history")
+                    continue
+                if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1 or st.st_uid != os.getuid():
+                    raise ValueError("Unsafe incident history path")
+                if suffix == "" and require_main and not st.st_size:
+                    raise ValueError("Unavailable incident history")
+                if st.st_mode & 0o077:
+                    raise ValueError("Incident history permissions are too open")
+        finally:
+            os.close(dir_fd)
+
     def _restrict_db_permissions(self) -> None:
-        for suffix in ("", "-wal", "-shm"):
+        for suffix in ("", "-wal", "-shm", "-journal"):
             p = Path(f"{self.db_path}{suffix}")
             try:
-                if p.exists() and not p.is_symlink():
-                    os.chmod(p, 0o600)
+                fd = os.open(p, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+            except OSError:
+                continue
+            try:
+                st = os.fstat(fd)
+                if stat.S_ISREG(st.st_mode) and st.st_uid == os.getuid() and st.st_nlink == 1:
+                    if stat.S_IMODE(st.st_mode) != 0o600:
+                        os.fchmod(fd, 0o600)
             except OSError:
                 pass
+            finally:
+                os.close(fd)
 
     def load_breaker_state(self) -> tuple[bool, list[tuple[float, str]], list[tuple[float, str]]]:
         with self._lock:
             row = self._conn.execute(
                 "SELECT is_open, m3_events, fp_events FROM circuit_breaker_state WHERE id = 1"
             ).fetchone()
+            trip_row = self._conn.execute(
+                "SELECT COALESCE(MAX(seq), 0) FROM ledger_entries WHERE action = 'circuit_breaker_tripped'"
+            ).fetchone()
+            reset_row = self._conn.execute(
+                "SELECT COALESCE(MAX(seq), 0) FROM ledger_entries WHERE action = 'circuit_breaker_reset'"
+            ).fetchone()
+        ledger_open = bool(trip_row and int(trip_row[0]) > (int(reset_row[0]) if reset_row else 0))
         if not row:
-            return False, [], []
+            return ledger_open, [], []
         try:
             m3_raw = json.loads(row[1])
             fp_raw = json.loads(row[2])
             m3 = [(float(ts), str(k)) for ts, k in m3_raw] if isinstance(m3_raw, list) else []
             fp = [(float(ts), str(k)) for ts, k in fp_raw] if isinstance(fp_raw, list) else []
-            return bool(row[0]), m3, fp
+            return bool(row[0]) or ledger_open, m3, fp
         except (ValueError, TypeError, json.JSONDecodeError):
             # Fail closed: treat corrupted breaker state as OPEN
             return True, [], []

@@ -1138,29 +1138,16 @@ int32_t hi_atomic_replace_file(int32_t root_fd, const char *target_path,
     char sha_hex[HI_SHA256_HEX_LEN];
     sha256_final_hex(&ctx, sha_hex);
 
-    if (rc == HI_OK && geteuid() == 0 && target_exists && S_ISREG(target_st.st_mode)) {
-        if (fchown(tmp_fd, target_st.st_uid, target_st.st_gid) != 0) {
-            rc = map_errno(errno);
-        }
-    }
-    if (rc == HI_OK && fchmod(tmp_fd, (mode_t)(mode & 0777u)) != 0) {
-        rc = map_errno(errno);
-    }
-    if (rc == HI_OK && fsync(tmp_fd) != 0) {
-        rc = map_errno(errno);
-    }
-    if (close(tmp_fd) != 0 && rc == HI_OK) {
-        rc = map_errno(errno);
-    }
-
     if (rc == HI_OK) {
-        /* Re-validate target immediately before atomic renameat */
         struct stat recheck_st;
         bool recheck_exists = false;
         memset(&recheck_st, 0, sizeof(recheck_st));
         rc = check_replace_target(dir_fd, base, flags, expected_id, &recheck_st, &recheck_exists);
+        if (rc == HI_OK && target_exists != recheck_exists) {
+            rc = HI_ERR_TOCTOU;
+        }
         if (rc == HI_OK && geteuid() == 0 && target_exists && S_ISREG(target_st.st_mode)) {
-            if (!recheck_exists || !S_ISREG(recheck_st.st_mode) ||
+            if (!S_ISREG(recheck_st.st_mode) ||
                 recheck_st.st_uid != target_st.st_uid ||
                 recheck_st.st_gid != target_st.st_gid) {
                 rc = HI_ERR_TOCTOU;
@@ -1168,30 +1155,39 @@ int32_t hi_atomic_replace_file(int32_t root_fd, const char *target_path,
         }
     }
 
-    if (rc == HI_OK) {
-        if (renameat(dir_fd, tmp_name, dir_fd, base) != 0) {
-            rc = map_errno(errno);
-        }
-    }
-
+    if (rc == HI_OK && fsync(tmp_fd) != 0) rc = map_errno(errno);
+    if (rc == HI_OK && renameat(dir_fd, tmp_name, dir_fd, base) != 0) rc = map_errno(errno);
     if (rc != HI_OK) {
+        close(tmp_fd);
         (void)unlinkat(dir_fd, tmp_name, 0);
         close(dir_fd);
         return rc;
     }
 
-    if ((flags & HI_REPLACE_FSYNC_DIR) != 0) {
-        if (fsync(dir_fd) != 0) {
-            int saved = errno;
-            close(dir_fd);
-            return map_errno(saved);
-        }
+    struct stat tmp_st, landed_st;
+    if (fstat(tmp_fd, &tmp_st) != 0 || fstatat(dir_fd, base, &landed_st, AT_SYMLINK_NOFOLLOW) != 0 ||
+        landed_st.st_dev != tmp_st.st_dev || landed_st.st_ino != tmp_st.st_ino ||
+        landed_st.st_size != tmp_st.st_size) {
+        close(tmp_fd);
+        close(dir_fd);
+        return HI_ERR_TOCTOU;
     }
+    if (geteuid() == 0 && target_exists && S_ISREG(target_st.st_mode) &&
+        fchown(tmp_fd, target_st.st_uid, target_st.st_gid) != 0) {
+        rc = map_errno(errno);
+    }
+    if (rc == HI_OK && fchmod(tmp_fd, (mode_t)(mode & 0777u)) != 0) rc = map_errno(errno);
+    if (rc == HI_OK && fsync(tmp_fd) != 0) rc = map_errno(errno);
+    if (close(tmp_fd) != 0 && rc == HI_OK) rc = map_errno(errno);
+    if (rc != HI_OK) { close(dir_fd); return rc; }
 
-    close(dir_fd);
-    if (out_sha256 != NULL) {
-        memcpy(out_sha256, sha_hex, HI_SHA256_HEX_LEN);
+    if ((flags & HI_REPLACE_FSYNC_DIR) != 0 && fsync(dir_fd) != 0) {
+        int saved = errno;
+        close(dir_fd);
+        return map_errno(saved);
     }
+    close(dir_fd);
+    if (out_sha256 != NULL) memcpy(out_sha256, sha_hex, HI_SHA256_HEX_LEN);
     return HI_OK;
 }
 
@@ -1488,15 +1484,25 @@ int32_t hi_cgroup_is_protected(const char *cgroup_dir) {
                 return 1;
             }
         } else {
-            /* Protect exact /user.slice/user-<uid>.slice/user@<uid>.service without blocking child scopes */
+            /* Protect exact user@<uid>.service, session.slice/, and core user daemons */
             const char *child = slash + 1;
             size_t parent_len = (size_t)(slash - user_slice_cand);
-            if (parent_len > 6 &&
-                memcmp(user_slice_cand + parent_len - 6, ".slice", 6) == 0 &&
-                str_starts_with(child, "user@") &&
-                str_ends_with(child, ".service") &&
-                strchr(child, '/') == NULL) {
-                return 1;
+            if (parent_len > 6 && memcmp(user_slice_cand + parent_len - 6, ".slice", 6) == 0 &&
+                str_starts_with(child, "user@")) {
+                const char *uend = strstr(child, ".service");
+                if (uend != NULL && uend[8] == '\0') return 1;
+                if (uend != NULL && uend[8] == '/') {
+                    const char *sub = uend + 9;
+                    if (str_starts_with(sub, "session.slice/") ||
+                        strcmp(sub, "session.slice") == 0 ||
+                        str_starts_with(sub, "app.slice/gpg-agent.service") ||
+                        str_starts_with(sub, "app.slice/ssh-agent.service") ||
+                        str_starts_with(sub, "app.slice/gcr-ssh-agent.service") ||
+                        str_starts_with(sub, "app.slice/dbus.service") ||
+                        str_starts_with(sub, "app.slice/dbus-broker.service") ||
+                        str_starts_with(sub, "app.slice/gnome-keyring") ||
+                        str_starts_with(sub, "app.slice/hearthav-")) return 1;
+                }
             }
         }
     }
@@ -1621,32 +1627,28 @@ static bool is_allowed_hearth_exe_base(const char *base) {
     return false;
 }
 
-static bool is_protected_sys_exe_path(const char *exe, bool verify_disk_stat) {
-    if (exe == NULL || exe[0] != '/') {
-        return false;
-    }
-    /* Never grant E_sys to deleted binaries or memfd fileless payloads */
-    if (strstr(exe, " (deleted)") != NULL ||
-        str_starts_with(exe, "/memfd:") ||
-        str_starts_with(exe, "memfd:")) {
-        return false;
-    }
+static bool same_proc_ns(const char *proot, pid_t pid, const char *ns_name) {
+    char ppath[HI_MAX_PATH], spath[64], pbuf[128], sbuf[128];
+    int pn = snprintf(ppath, sizeof(ppath), "%s/%ld/ns/%s", proot, (long)pid, ns_name);
+    int sn = snprintf(spath, sizeof(spath), "/proc/self/ns/%s", ns_name);
+    if (pn <= 0 || (size_t)pn >= sizeof(ppath) || sn <= 0 || (size_t)sn >= sizeof(spath)) return false;
+    ssize_t pl = readlink(ppath, pbuf, sizeof(pbuf) - 1);
+    ssize_t sl = readlink(spath, sbuf, sizeof(sbuf) - 1);
+    return pl > 0 && sl > 0 && pl == sl && memcmp(pbuf, sbuf, (size_t)pl) == 0;
+}
 
-    /* User-writable directories (including ~/.local/share/hearthav-desktop/)
-     * NEVER receive automatic path-based E_sys immunity; unprivileged HearthAV
-     * processes are protected via self_pid/ancestry/extra_protected_pids. */
-    if (!is_canonical_sys_prefix(exe)) {
-        return false;
-    }
-
+static bool is_protected_sys_exe_path(const char *exe, const char *exe_link, bool verify_disk_stat) {
+    if (exe == NULL || exe[0] != '/') return false;
+    if (strstr(exe, " (deleted)") != NULL || strstr(exe, "/../") != NULL ||
+        str_ends_with(exe, "/..") || str_starts_with(exe, "/memfd:") ||
+        str_starts_with(exe, "memfd:")) return false;
+    if (!is_canonical_sys_prefix(exe)) return false;
     if (verify_disk_stat) {
-        struct stat st;
-        if (stat(exe, &st) != 0) {
-            return false;
-        }
-        if (!S_ISREG(st.st_mode) || st.st_uid != 0 || (st.st_mode & 0002u) != 0) {
-            return false;
-        }
+        struct stat proc_st, host_st;
+        if (exe_link == NULL || stat(exe_link, &proc_st) != 0 || stat(exe, &host_st) != 0) return false;
+        if (!S_ISREG(proc_st.st_mode) || proc_st.st_uid != 0 || (proc_st.st_mode & 0022u) != 0 ||
+            !S_ISREG(host_st.st_mode) || host_st.st_uid != 0 || (host_st.st_mode & 0022u) != 0 ||
+            proc_st.st_dev != host_st.st_dev || proc_st.st_ino != host_st.st_ino) return false;
     }
 
     /* HearthAV system-installed binaries (already verified root-owned above) */
@@ -1679,6 +1681,10 @@ static bool is_protected_sys_exe_path(const char *exe, bool verify_disk_stat) {
         "cosmic-comp", "cosmic-greeter", "cosmic-session", "cosmic-panel",
         "labwc", "river", "niri", "xfwm4", "marco", "cinnamon", "openbox",
         "login", "agetty", "sshd", "polkitd", "sudo", "pkexec",
+        "ssh-agent", "gpg-agent", "gcr-ssh-agent", "gnome-keyring-daemon",
+        "kwalletd5", "kwalletd6", "pipewire", "wireplumber", "pulseaudio",
+        "xdg-desktop-portal", "gnome-session-binary", "plasmashell",
+        "i3", "bspwm", "awesome", "dwm", "clamd",
         "hearthd", "hearth-anchor", "hearth-scan-worker", "hearthav",
         NULL
     };
@@ -1757,44 +1763,38 @@ int32_t hi_is_esys_pid(pid_t pid, const char *proc_root) {
 
     /* Predicate 2: Kernel thread check */
     char status_path[HI_MAX_PATH];
-    snprintf(status_path, sizeof(status_path), "%s/%ld/status", proot, (long)pid);
+    int sn = snprintf(status_path, sizeof(status_path), "%s/%ld/status", proot, (long)pid);
+    if (sn <= 0 || (size_t)sn >= sizeof(status_path)) return HI_ERR_EINVAL;
     char status_buf[8192];
-    pid_t ppid = 0;
-    int kthread = 0;
-    bool has_vmsize = false;
+    pid_t ppid = 0; int kthread = 0; bool has_vmsize = false;
     if (read_small_file(status_path, status_buf, sizeof(status_buf)) > 0) {
         parse_status_fields(status_buf, &ppid, &kthread, &has_vmsize);
-        if (kthread == 1) {
-            return 1;
-        }
+        if (kthread == 1) return 1;
     }
 
-    char exe_link[HI_MAX_PATH];
-    snprintf(exe_link, sizeof(exe_link), "%s/%ld/exe", proot, (long)pid);
-    char exe_buf[HI_MAX_PATH];
+    char exe_link[HI_MAX_PATH], exe_buf[HI_MAX_PATH];
+    int en = snprintf(exe_link, sizeof(exe_link), "%s/%ld/exe", proot, (long)pid);
+    if (en <= 0 || (size_t)en >= sizeof(exe_link)) return HI_ERR_EINVAL;
     ssize_t exe_len = readlink(exe_link, exe_buf, sizeof(exe_buf) - 1);
     int exe_errno = (exe_len < 0) ? errno : 0;
 
-    char cmd_path[HI_MAX_PATH];
-    snprintf(cmd_path, sizeof(cmd_path), "%s/%ld/cmdline", proot, (long)pid);
-    char cmd_buf[16];
+    char cmd_path[HI_MAX_PATH], cmd_buf[16];
+    int cn = snprintf(cmd_path, sizeof(cmd_path), "%s/%ld/cmdline", proot, (long)pid);
+    if (cn <= 0 || (size_t)cn >= sizeof(cmd_path)) return HI_ERR_EINVAL;
     ssize_t cmd_len = read_small_file(cmd_path, cmd_buf, sizeof(cmd_buf));
+    if (ppid == 2 && !has_vmsize && cmd_len == 0 && exe_len < 0 && exe_errno == ENOENT) return 1;
 
-    if (ppid == 2 && !has_vmsize && cmd_len == 0 && exe_len < 0 && exe_errno == ENOENT) {
-        return 1;
-    }
-
-    /* Predicate 3: Canonical system binary check via /proc/<pid>/exe (NEVER /comm) */
-    if (exe_len > 0) {
+    /* Predicate 3: Canonical system binary check (same user+mnt ns when live /proc) */
+    if (exe_len > 0 && exe_len < (ssize_t)(sizeof(exe_buf) - 1)) {
         exe_buf[exe_len] = '\0';
-        if (is_protected_sys_exe_path(exe_buf, is_real_proc)) {
-            return 1;
-        }
+        bool ns_ok = !is_real_proc || (same_proc_ns(proot, pid, "user") && same_proc_ns(proot, pid, "mnt"));
+        if (ns_ok && is_protected_sys_exe_path(exe_buf, exe_link, is_real_proc)) return 1;
     }
 
     /* Predicate 4: Protected cgroup slice check */
     char cg_path[HI_MAX_PATH];
-    snprintf(cg_path, sizeof(cg_path), "%s/%ld/cgroup", proot, (long)pid);
+    int gn = snprintf(cg_path, sizeof(cg_path), "%s/%ld/cgroup", proot, (long)pid);
+    if (gn <= 0 || (size_t)gn >= sizeof(cg_path)) return HI_ERR_EINVAL;
     char cg_buf[4096];
     if (read_small_file(cg_path, cg_buf, sizeof(cg_buf)) > 0) {
         const char *line = cg_buf;
@@ -1894,7 +1894,7 @@ static int32_t read_proc_stat(const char *proc_root, pid_t pid, hi_proc_stat_t *
         field++;
     }
 
-    return HI_OK;
+    return (field <= 22) ? HI_ERR_CORRUPT : HI_OK;
 }
 
 /* -------------------------------------------------------------------------
@@ -1996,8 +1996,9 @@ static ssize_t scan_all_procs(const char *proc_root, hi_proc_stat_t *out, size_t
             continue;
         }
         char *endptr = NULL;
+        errno = 0;
         long val = strtol(ent->d_name, &endptr, 10);
-        if (endptr == ent->d_name || *endptr != '\0' || val <= 2) {
+        if (errno == ERANGE || endptr == ent->d_name || *endptr != '\0' || val <= 2 || val > INT_MAX) {
             continue;
         }
         if (read_proc_stat(proc_root, (pid_t)val, &out[count]) == HI_OK) {
@@ -2143,7 +2144,8 @@ int32_t hi_kill_group_antirespawn(const pid_t *seed_pids, size_t seed_count,
                 if (find_tracked(tracked, tracked_cnt, cand) >= 0) {
                     continue;
                 }
-                bool is_child = (find_tracked(tracked, tracked_cnt, snapshot[i].ppid) >= 0);
+                int p_idx = find_tracked(tracked, tracked_cnt, snapshot[i].ppid);
+                bool is_child = (p_idx >= 0 && snapshot[i].starttime >= tracked[p_idx].starttime);
                 bool is_peer_pgrp = (seed_pgrp_cnt > 0 &&
                                      snapshot[i].pgrp > 1 &&
                                      snapshot[i].pgrp != caller_pgrp &&
@@ -2205,14 +2207,25 @@ int32_t hi_kill_group_antirespawn(const pid_t *seed_pids, size_t seed_count,
                 }
             }
 
-            /* Find current state in snapshot (bound to exact starttime) */
+            /* Find current state in snapshot (bound to exact starttime); retire if gone */
             char cur_state = 'Z';
+            bool found = false;
             for (size_t j = 0; j < snap_cnt; ++j) {
                 if (snapshot[j].pid == tracked[i].pid &&
                     snapshot[j].starttime == tracked[i].starttime) {
                     cur_state = snapshot[j].state;
+                    found = true;
                     break;
                 }
+            }
+            if (!found) {
+                if (tracked[i].pidfd >= 0) {
+                    close(tracked[i].pidfd);
+                    tracked[i].pidfd = -1;
+                    if (open_pidfds > 0) open_pidfds--;
+                }
+                tracked[i].retired = true;
+                continue;
             }
 
             if (is_live_non_zombie(cur_state) && !is_stopped_state(cur_state)) {
@@ -2400,47 +2413,18 @@ static int32_t cgroup_write_control(const char *cgroup_dir, const char *ctrl_fil
 }
 
 int32_t hi_cgroup_throttle(const char *cgroup_dir, uint64_t cpu_quota_us, uint64_t cpu_period_us) {
-    if (cgroup_dir == NULL) {
-        return HI_ERR_EINVAL;
-    }
-    int32_t prot = hi_cgroup_is_protected(cgroup_dir);
-    if (prot < 0) {
-        return prot;
-    }
-    if (prot > 0) {
-        return HI_ERR_ESYS_PROTECTED;
-    }
-    if (cpu_period_us == 0) {
-        return HI_ERR_EINVAL;
-    }
+    if (cgroup_dir == NULL || cpu_period_us == 0) return HI_ERR_EINVAL;
     char payload[64];
-    int n = 0;
-    if (cpu_quota_us == 0) {
-        n = snprintf(payload, sizeof(payload), "max %llu\n", (unsigned long long)cpu_period_us);
-    } else {
-        n = snprintf(payload, sizeof(payload), "%llu %llu\n",
-                     (unsigned long long)cpu_quota_us, (unsigned long long)cpu_period_us);
-    }
-    if (n <= 0 || (size_t)n >= sizeof(payload)) {
-        return HI_ERR_EINVAL;
-    }
+    int n = (cpu_quota_us == 0)
+        ? snprintf(payload, sizeof(payload), "max %llu\n", (unsigned long long)cpu_period_us)
+        : snprintf(payload, sizeof(payload), "%llu %llu\n",
+                   (unsigned long long)cpu_quota_us, (unsigned long long)cpu_period_us);
+    if (n <= 0 || (size_t)n >= sizeof(payload)) return HI_ERR_EINVAL;
     return cgroup_write_control(cgroup_dir, "cpu.max", payload);
 }
 
 int32_t hi_cgroup_freeze(const char *cgroup_dir, int32_t freeze_flag) {
-    if (cgroup_dir == NULL) {
-        return HI_ERR_EINVAL;
-    }
-    int32_t prot = hi_cgroup_is_protected(cgroup_dir);
-    if (prot < 0) {
-        return prot;
-    }
-    if (prot > 0) {
-        return HI_ERR_ESYS_PROTECTED;
-    }
-    if (freeze_flag != 0 && freeze_flag != 1) {
-        return HI_ERR_EINVAL;
-    }
+    if (cgroup_dir == NULL || (freeze_flag != 0 && freeze_flag != 1)) return HI_ERR_EINVAL;
     return cgroup_write_control(cgroup_dir, "cgroup.freeze", freeze_flag ? "1\n" : "0\n");
 }
 
@@ -2449,49 +2433,39 @@ int32_t hi_cgroup_kill(const char *cgroup_dir) {
 }
 
 int32_t hi_cgroup_populated(const char *cgroup_dir, int32_t *out_populated) {
-    if (cgroup_dir == NULL || out_populated == NULL) {
-        return HI_ERR_EINVAL;
-    }
+    if (cgroup_dir == NULL || out_populated == NULL) return HI_ERR_EINVAL;
     *out_populated = -1;
-
-    int32_t dir_fd = hi_open_nosymlink(-1, cgroup_dir, O_RDONLY | O_DIRECTORY | O_NONBLOCK, 0);
-    if (dir_fd < 0) {
-        return dir_fd;
+    char norm[HI_MAX_PATH];
+    int32_t nrc = normalize_cgroup_path(cgroup_dir, norm);
+    if (nrc != HI_OK) return nrc;
+    static const char CG_PREFIX[] = "/sys/fs/cgroup/";
+    if (strncmp(norm, CG_PREFIX, sizeof(CG_PREFIX) - 1u) != 0) return HI_ERR_BOUNDARY;
+    int32_t dir_fd = hi_open_nosymlink(-1, norm, O_RDONLY | O_DIRECTORY | O_NONBLOCK, 0);
+    if (dir_fd < 0) return dir_fd;
+    struct statfs sfs;
+    if (fstatfs(dir_fd, &sfs) != 0 || (unsigned long)sfs.f_type != (unsigned long)CGROUP2_SUPER_MAGIC) {
+        close(dir_fd); return HI_ERR_BOUNDARY;
     }
-
     int fd = openat(dir_fd, "cgroup.events", O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
     int saved = errno;
     close(dir_fd);
-    if (fd < 0) {
-        return map_errno(saved);
-    }
-
+    if (fd < 0) return map_errno(saved);
     struct stat st;
-    if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode)) {
-        close(fd);
-        return HI_ERR_CORRUPT;
-    }
-
+    if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode)) { close(fd); return HI_ERR_CORRUPT; }
     char buf[1024];
-    ssize_t n = read(fd, buf, sizeof(buf) - 1);
+    ssize_t n;
+    do { n = read(fd, buf, sizeof(buf) - 1); } while (n < 0 && errno == EINTR);
     saved = errno;
     close(fd);
-    if (n < 0) {
-        return map_errno(saved);
-    }
+    if (n < 0) return map_errno(saved);
     buf[n] = '\0';
-
-    const char *p = buf;
-    while (*p != '\0') {
+    for (const char *p = buf; *p != '\0';) {
         const char *eol = strchr(p, '\n');
         if (strncmp(p, "populated ", 10) == 0) {
-            long val = strtol(p + 10, NULL, 10);
-            *out_populated = (val != 0) ? 1 : 0;
+            *out_populated = (strtol(p + 10, NULL, 10) != 0) ? 1 : 0;
             return HI_OK;
         }
-        if (eol == NULL) {
-            break;
-        }
+        if (eol == NULL) break;
         p = eol + 1;
     }
     return HI_ERR_CORRUPT;

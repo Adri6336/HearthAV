@@ -1043,51 +1043,63 @@ class LiquidImmuneSentinel:
         key = bytes(sign_key) if sign_key is not None else self._sign_key
         if target_dir is None or key is None:
             raise ValueError("state_dir and sign_key are required to checkpoint immune ML state")
+        if target_dir.is_symlink():
+            raise ValueError("Refusing symlinked immune ML directory")
         target_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
-        with self._lock:
-            payload = {
-                "anchor_m1": self._anchor_m1,
-                "anchor_m2": self._anchor_m2,
-                "q_m1": self._q_m1,
-                "pid_integral": self._pid_integral,
-                "pid_prev_err": self._pid_prev_err,
-                "frozen": self._frozen,
-                "quarantined_adapt": self._quarantined_adapt,
-                "anchor_sha256": self._anchor_sha256,
-            }
-            if self._hold_receipt is not None:
-                payload["hold_receipt"] = self._hold_receipt
-            envelope = {
-                "version": CHECKPOINT_VERSION,
-                "state": payload,
-                "mac": _sign_payload(payload, key),
-            }
-        raw = _canonical_bytes(envelope) + b"\n"
-        dest = target_dir / CHECKPOINT_NAME
-        fd, tmp = tempfile.mkstemp(prefix=".mltmp-", dir=str(target_dir))
-        fd_open = True
+        dir_fd = os.open(target_dir, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
         try:
-            os.fchmod(fd, 0o600)
-            view = memoryview(raw)
-            written = 0
-            while written < len(raw):
-                n = os.write(fd, view[written:])
-                if n <= 0:
-                    raise OSError("short write saving immune ML checkpoint")
-                written += n
-            os.fsync(fd)
-            os.close(fd)
-            fd_open = False
-            os.replace(tmp, dest)
-        except Exception:
-            if fd_open:
-                try:
-                    os.close(fd)
-                except OSError:
-                    pass
-            Path(tmp).unlink(missing_ok=True)
-            raise
-        return dest
+            dst = os.fstat(dir_fd)
+            if dst.st_uid != os.getuid():
+                raise ValueError("Immune ML directory not owned by caller")
+            if stat.S_IMODE(dst.st_mode) != 0o700:
+                os.fchmod(dir_fd, 0o700)
+            with self._lock:
+                payload = {
+                    "anchor_m1": self._anchor_m1,
+                    "anchor_m2": self._anchor_m2,
+                    "q_m1": self._q_m1,
+                    "pid_integral": self._pid_integral,
+                    "pid_prev_err": self._pid_prev_err,
+                    "frozen": self._frozen,
+                    "quarantined_adapt": self._quarantined_adapt,
+                    "anchor_sha256": self._anchor_sha256,
+                }
+                if self._hold_receipt is not None:
+                    payload["hold_receipt"] = self._hold_receipt
+                envelope = {
+                    "version": CHECKPOINT_VERSION,
+                    "state": payload,
+                    "mac": _sign_payload(payload, key),
+                }
+            raw = _canonical_bytes(envelope) + b"\n"
+            dest = target_dir / CHECKPOINT_NAME
+            fd, tmp = tempfile.mkstemp(prefix=".mltmp-", dir=str(target_dir))
+            fd_open = True
+            try:
+                os.fchmod(fd, 0o600)
+                view = memoryview(raw)
+                written = 0
+                while written < len(raw):
+                    n = os.write(fd, view[written:])
+                    if n <= 0:
+                        raise OSError("short write saving immune ML checkpoint")
+                    written += n
+                os.fsync(fd)
+                os.close(fd)
+                fd_open = False
+                os.replace(Path(tmp).name, CHECKPOINT_NAME, src_dir_fd=dir_fd, dst_dir_fd=dir_fd)
+                os.fsync(dir_fd)
+            except Exception:
+                if fd_open:
+                    try:
+                        os.close(fd)
+                    except OSError:
+                        pass
+                Path(tmp).unlink(missing_ok=True)
+                raise
+            return dest
+        finally:
+            os.close(dir_fd)
 
     def load_state(self, state_dir: Path | None = None, sign_key: bytes | None = None) -> bool:
         """Fail-closed atomic load of HMAC-authenticated calibration state."""
@@ -1095,8 +1107,14 @@ class LiquidImmuneSentinel:
         key = bytes(sign_key) if sign_key is not None else self._sign_key
         if target_dir is None or key is None:
             raise ValueError("state_dir and sign_key are required to load immune ML state")
-        path = target_dir / CHECKPOINT_NAME
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK)
+        dir_fd = os.open(target_dir, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+        try:
+            dst = os.fstat(dir_fd)
+            if dst.st_uid != os.getuid() or (dst.st_mode & 0o077):
+                raise ValueError("Unsafe immune ML checkpoint directory")
+            fd = os.open(CHECKPOINT_NAME, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK, dir_fd=dir_fd)
+        finally:
+            os.close(dir_fd)
         try:
             st = os.fstat(fd)
             if (

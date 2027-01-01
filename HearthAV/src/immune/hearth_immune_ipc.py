@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections import OrderedDict
+import errno
 import hashlib
 import hmac
 import json
@@ -168,6 +169,104 @@ def load_or_create_thaw_key(
     return key
 
 
+def _loads_control_json(raw: bytes, max_depth: int = 16) -> Any | None:
+    """Parse bounded ASCII JSON safely, rejecting non-finite constants and deep nesting."""
+    try:
+        text = raw.decode("ascii")
+    except UnicodeDecodeError:
+        return None
+    depth = 0
+    in_str = False
+    esc = False
+    for ch in text:
+        if esc:
+            esc = False
+            continue
+        if in_str:
+            if ch == "\\":
+                esc = True
+            elif ch == '"':
+                in_str = False
+            continue
+        if ch == '"':
+            in_str = True
+        elif ch in "{[":
+            depth += 1
+            if depth > max_depth:
+                return None
+        elif ch in "}]":
+            depth -= 1
+            if depth < 0:
+                return None
+
+    def _reject_const(_tok: str) -> Any:
+        raise ValueError("non-finite JSON constant")
+
+    try:
+        return json.loads(text, parse_constant=_reject_const)
+    except (ValueError, json.JSONDecodeError, RecursionError):
+        return None
+
+
+def _prune_and_record_nonce(
+    cache: OrderedDict[str, int] | set[str] | dict[str, int],
+    nonce: str,
+    exp_ns: int,
+    now_ns: int,
+    max_size: int,
+) -> bool:
+    """Record a consumed nonce without ever wiping unexpired entries."""
+    if isinstance(cache, set):
+        if len(cache) >= max_size:
+            return False
+        cache.add(nonce)
+        return True
+    expired = [k for k, exp in cache.items() if exp <= now_ns]
+    for old_k in expired:
+        cache.pop(old_k, None)
+    if len(cache) >= max_size:
+        if isinstance(cache, OrderedDict):
+            cache.popitem(last=False)
+        else:
+            oldest = min(cache, key=cache.__getitem__)
+            cache.pop(oldest, None)
+    cache[nonce] = exp_ns
+    return True
+
+
+def _read_proc_cmdline_bounded(proc_dir: Path, max_bytes: int = 16384) -> bytes | None:
+    """Read /proc/<pid>/cmdline via O_NOFOLLOW without unbounded allocation."""
+    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
+    try:
+        fd = os.open(proc_dir / "cmdline", flags)
+    except OSError:
+        return None
+    try:
+        chunks: list[bytes] = []
+        total = 0
+        while total <= max_bytes:
+            chunk = os.read(fd, min(4096, max_bytes - total + 1))
+            if not chunk:
+                break
+            chunks.append(chunk)
+            total += len(chunk)
+        if total > max_bytes:
+            return None
+        return b"".join(chunks)
+    except OSError:
+        return None
+    finally:
+        os.close(fd)
+
+
+def _check_private_state_dir(path: Path) -> bool:
+    try:
+        st = os.lstat(path)
+    except OSError:
+        return False
+    return stat.S_ISDIR(st.st_mode) and st.st_uid == os.getuid() and (st.st_mode & 0o077) == 0
+
+
 def compute_thaw_ledger_mac(
     thaw_key: bytes,
     boot_id: str,
@@ -194,9 +293,7 @@ def compute_thaw_ledger_mac(
     msg = f"immune_thawed|{bid}|{incident_id}|{nonce}|{int(mark_false_positive)}|{lin}".encode("ascii")
     mac = hmac.new(bytes(thaw_key), msg, hashlib.sha256).hexdigest()
     if nonce_cache is not None:
-        if len(nonce_cache) >= 1024:
-            nonce_cache.clear()
-        nonce_cache[nonce] = _boottime_ns() + 86_400 * 1_000_000_000
+        _prune_and_record_nonce(nonce_cache, nonce, _boottime_ns() + 86_400 * 1_000_000_000, _boottime_ns(), 1024)
     return mac
 
 
@@ -258,6 +355,8 @@ def verify_thaw_ledger_mac(
         return False
     if mem_nonces is not None and nonce in mem_nonces:
         return False
+    now_ns = _boottime_ns()
+    exp_ns = now_ns + 86_400 * 1_000_000_000
     if consume_conn is not None:
         ev_seq = event.get("seq")
         if isinstance(ev_seq, int) and not isinstance(ev_seq, bool) and ev_seq > 0:
@@ -285,16 +384,12 @@ def verify_thaw_ledger_mac(
                 return False
             if dup:
                 return False
-        now_ns = _boottime_ns()
-        exp_ns = now_ns + 86_400 * 1_000_000_000
         if not check_and_consume_nonce_sqlite(
             consume_conn, nonce, exp_ns, expected_bid, now_ns, consume=True, lock=consume_lock
         ):
             return False
-        if mem_nonces is not None:
-            if len(mem_nonces) >= 1024:
-                mem_nonces.clear()
-            mem_nonces[nonce] = exp_ns
+    if mem_nonces is not None and not _prune_and_record_nonce(mem_nonces, nonce, exp_ns, now_ns, 1024):
+        return False
     return True
 
 
@@ -481,18 +576,8 @@ def verify_thaw_token(
             return False
 
     if consumed_nonces is not None and consume:
-        if isinstance(consumed_nonces, OrderedDict):
-            for old_n in [k for k, exp in consumed_nonces.items() if exp <= now_boot_ns]:
-                consumed_nonces.pop(old_n, None)
-            while len(consumed_nonces) >= max_consumed:
-                consumed_nonces.popitem(last=False)
-            consumed_nonces[nonce] = exp_boot_ns
-        elif isinstance(consumed_nonces, set):
-            if len(consumed_nonces) >= max_consumed:
-                consumed_nonces.clear()
-            consumed_nonces.add(nonce)
-        else:
-            consumed_nonces[nonce] = exp_boot_ns
+        if not _prune_and_record_nonce(consumed_nonces, nonce, exp_boot_ns, now_boot_ns, max_consumed):
+            return False
     return True
 
 
@@ -550,9 +635,9 @@ def socket_identity(path: Path) -> tuple[int, int, int] | None:
 def peer_cred(sock: socket.socket) -> tuple[int, int] | None:
     """Return kernel-verified SO_PEERCRED `(pid, uid)` for a connected AF_UNIX socket."""
     try:
-        raw = sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i"))
-        pid, uid, _gid = struct.unpack("3i", raw)
-        if pid <= 0:
+        raw = sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("iII"))
+        pid, uid, _gid = struct.unpack("iII", raw)
+        if pid <= 0 or uid == 0xFFFFFFFF:
             return None
         return (int(pid), int(uid))
     except (OSError, struct.error):
@@ -599,6 +684,38 @@ def _valid_control_script_args(script_name: str, script_args: list[bytes]) -> bo
     return True
 
 
+def _load_live_control_peer(
+    sock: socket.socket | None, peer_pid: int | None, uid: int, _si: Any,
+) -> tuple[bool, Path | None, str, list[bytes] | None]:
+    if sock is not None:
+        cred = peer_cred(sock)
+        if cred is None or cred[1] not in (0, uid):
+            return False, None, "", None
+        pid = cred[0]
+    else:
+        pid = peer_pid if isinstance(peer_pid, int) else -1
+    if pid <= 0:
+        return False, None, "", None
+    if pid == os.getpid() or _si.is_tracked_child(pid):
+        return True, None, "", None
+    proc_dir = Path(f"/proc/{pid}")
+    try:
+        pst = proc_dir.lstat()
+        if pst.st_uid not in (0, uid):
+            return False, None, "", None
+        if os.readlink(proc_dir / "ns/user") != os.readlink("/proc/self/ns/user"):
+            return False, None, "", None
+        exe = os.readlink(proc_dir / "exe")
+        raw_cmd = _read_proc_cmdline_bounded(proc_dir)
+        if raw_cmd is None:
+            return False, None, "", None
+    except OSError:
+        return False, None, "", None
+    if _si._has_unsafe_proc_environ(proc_dir, strict=(pst.st_uid == uid)):
+        return False, None, "", None
+    return False, proc_dir, exe, _si._parse_raw_cmdline(raw_cmd)
+
+
 def is_verified_control_peer(
     sock: socket.socket | None = None,
     *,
@@ -612,33 +729,12 @@ def is_verified_control_peer(
     uid = os.getuid()
     synthetic = exe_override is not None or cmdline_override is not None
     proc_dir: Path | None = None
-    pid = -1
     if not synthetic:
-        if sock is not None:
-            cred = peer_cred(sock)
-            if cred is None or cred[1] not in (0, uid):
-                return False
-            pid = cred[0]
-        else:
-            pid = peer_pid if isinstance(peer_pid, int) else -1
-        if pid <= 0:
-            return False
-        if pid == os.getpid() or _si.is_tracked_child(pid):
+        trusted_self, proc_dir, exe, cmdline = _load_live_control_peer(sock, peer_pid, uid, _si)
+        if trusted_self:
             return True
-        proc_dir = Path(f"/proc/{pid}")
-        try:
-            pst = proc_dir.lstat()
-            if pst.st_uid not in (0, uid):
-                return False
-            if os.readlink(proc_dir / "ns/user") != os.readlink("/proc/self/ns/user"):
-                return False
-            exe = os.readlink(proc_dir / "exe")
-            raw_cmd = (proc_dir / "cmdline").read_bytes()
-        except OSError:
+        if proc_dir is None:
             return False
-        if _si._has_unsafe_proc_environ(proc_dir, strict=(pst.st_uid == uid)):
-            return False
-        cmdline = _si._parse_raw_cmdline(raw_cmd)
     else:
         if sock is not None:
             cred = peer_cred(sock)
@@ -747,13 +843,12 @@ def request_live_thaw(
             if peer_uid(cli_sock) != os.getuid():
                 return None
             cli_sock.sendall(payload)
-            raw = cli_sock.recv(MAX_CONTROL_BYTES)
+            raw = cli_sock.recv(MAX_CONTROL_BYTES + 1)
     except OSError:
         return None
-    try:
-        reply = json.loads(raw.decode("ascii"))
-    except (UnicodeDecodeError, ValueError, json.JSONDecodeError):
+    if len(raw) > MAX_CONTROL_BYTES:
         return None
+    reply = _loads_control_json(raw)
     if (
         isinstance(reply, dict)
         and reply.get("ok") is True
@@ -761,6 +856,44 @@ def request_live_thaw(
         and type(reply.get("thawed")) is bool
         and type(reply.get("ml_frozen")) is bool
     ):
+        return reply
+    return None
+
+
+def request_live_undo(
+    state_dir: Path,
+    incident_id: str,
+    *,
+    timeout: float = 2.5,
+    auth_token: dict[str, Any] | None = None,
+    touch_proof: dict[str, Any] | None = None,
+) -> dict[str, Any] | None:
+    """Ask a running session monitor to undo an incident's heals via authenticated IPC."""
+    if not INCIDENT_ID_RE.fullmatch(incident_id):
+        return None
+    sock_path = Path(state_dir) / CONTROL_SOCK_NAME
+    if len(os.fsencode(sock_path)) > 104 or socket_identity(sock_path) is None:
+        return None
+    body: dict[str, Any] = {"cmd": "undo", "incident_id": incident_id}
+    if auth_token is not None:
+        body["auth_token"] = auth_token
+    if touch_proof is not None:
+        body["touch_proof"] = touch_proof
+    payload = canonical_json(body).encode("ascii")
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET | socket.SOCK_CLOEXEC) as cli_sock:
+            cli_sock.settimeout(timeout)
+            cli_sock.connect(str(sock_path))
+            if peer_uid(cli_sock) != os.getuid():
+                return None
+            cli_sock.sendall(payload)
+            raw = cli_sock.recv(MAX_CONTROL_BYTES + 1)
+    except OSError:
+        return None
+    if len(raw) > MAX_CONTROL_BYTES:
+        return None
+    reply = _loads_control_json(raw)
+    if isinstance(reply, dict) and reply.get("ok") is True and reply.get("cmd") == "undo":
         return reply
     return None
 
@@ -797,13 +930,12 @@ def request_live_reset_breaker(
             if peer_uid(cli_sock) != os.getuid():
                 return None
             cli_sock.sendall(payload)
-            raw = cli_sock.recv(MAX_CONTROL_BYTES)
+            raw = cli_sock.recv(MAX_CONTROL_BYTES + 1)
     except OSError:
         return None
-    try:
-        reply = json.loads(raw.decode("ascii"))
-    except (UnicodeDecodeError, ValueError, json.JSONDecodeError):
+    if len(raw) > MAX_CONTROL_BYTES:
         return None
+    reply = _loads_control_json(raw)
     if isinstance(reply, dict):
         if (
             reply.get("ok") is True
@@ -824,7 +956,10 @@ def request_live_reset_breaker(
 
 def _send_unauthorized(conn: socket.socket) -> None:
     try:
-        conn.sendall(canonical_json({"ok": False, "error": "unauthorized"}).encode("ascii"))
+        conn.send(
+            canonical_json({"ok": False, "error": "unauthorized"}).encode("ascii"),
+            socket.MSG_DONTWAIT | socket.MSG_NOSIGNAL,
+        )
     except OSError:
         pass
 
@@ -841,6 +976,8 @@ class ImmuneControlServer:
     def start(self) -> bool:
         if self._sock is not None:
             return True
+        if not _check_private_state_dir(self.state_dir):
+            return False
         sock_path = self.state_dir / CONTROL_SOCK_NAME
         if len(os.fsencode(sock_path)) > 104:
             return False
@@ -850,23 +987,32 @@ class ImmuneControlServer:
                     probe.settimeout(0.2)
                     probe.connect(str(sock_path))
                 return False
-            except OSError:
+            except OSError as exc:
+                if exc.errno != errno.ECONNREFUSED:
+                    return False
                 try:
                     sock_path.unlink()
                 except OSError:
                     return False
-        old_umask = os.umask(0o077)
         srv: socket.socket | None = None
         try:
             srv = socket.socket(
                 socket.AF_UNIX, socket.SOCK_SEQPACKET | socket.SOCK_NONBLOCK | socket.SOCK_CLOEXEC
             )
             srv.bind(str(sock_path))
-            os.chmod(sock_path, 0o600)
+            st = os.lstat(sock_path)
+            if not stat.S_ISSOCK(st.st_mode) or st.st_uid != os.getuid():
+                srv.close()
+                return False
+            os.chmod(sock_path, 0o600, follow_symlinks=False)
             srv.listen(8)
             ident = socket_identity(sock_path)
             if ident is None:
                 srv.close()
+                try:
+                    sock_path.unlink()
+                except OSError:
+                    pass
                 return False
             self._sock = srv
             self._path = sock_path
@@ -876,8 +1022,6 @@ class ImmuneControlServer:
             if srv is not None:
                 srv.close()
             return False
-        finally:
-            os.umask(old_umask)
 
     def fileno(self) -> int | None:
         return self._sock.fileno() if self._sock is not None else None
@@ -896,6 +1040,33 @@ class ImmuneControlServer:
                 path.unlink()
             except OSError:
                 pass
+
+    @staticmethod
+    def _read_control_request(conn: socket.socket) -> tuple[str, str, dict[str, Any]] | None:
+        try:
+            raw = conn.recv(MAX_CONTROL_BYTES + 1)
+        except OSError:
+            return None
+        if len(raw) > MAX_CONTROL_BYTES:
+            _send_unauthorized(conn)
+            return None
+        req = _loads_control_json(raw)
+        if not isinstance(req, dict):
+            _send_unauthorized(conn)
+            return None
+        cmd = req.get("cmd")
+        if cmd not in ("thaw", "undo", "reset_breaker"):
+            _send_unauthorized(conn)
+            return None
+        inc_id = req.get("incident_id", "circuit-breaker" if cmd == "reset_breaker" else None)
+        if not isinstance(inc_id, str) or not INCIDENT_ID_RE.fullmatch(inc_id):
+            _send_unauthorized(conn)
+            return None
+        touch_proof = req.get("touch_proof")
+        if touch_proof is not None and not isinstance(touch_proof, dict):
+            _send_unauthorized(conn)
+            return None
+        return cmd, inc_id, req
 
     def poll(
         self,
@@ -925,6 +1096,7 @@ class ImmuneControlServer:
             except (BlockingIOError, OSError):
                 break
             with conn:
+                conn.settimeout(0.05)
                 cred = peer_cred(conn)
                 if cred is None or cred[1] not in (0, os.getuid()):
                     _send_unauthorized(conn)
@@ -938,25 +1110,12 @@ class ImmuneControlServer:
                     if not peer_ok:
                         _send_unauthorized(conn)
                         continue
-                conn.settimeout(0.25)
-                try:
-                    raw = conn.recv(MAX_CONTROL_BYTES)
-                    req = json.loads(raw.decode("ascii"))
-                except (OSError, UnicodeDecodeError, ValueError, json.JSONDecodeError):
+                parsed = self._read_control_request(conn)
+                if parsed is None:
                     continue
-                cmd = req.get("cmd") if isinstance(req, dict) else None
-                if cmd not in ("thaw", "undo", "reset_breaker"):
-                    _send_unauthorized(conn)
-                    continue
-                inc_id = req.get("incident_id", "circuit-breaker" if cmd == "reset_breaker" else None)
-                if not isinstance(inc_id, str) or not INCIDENT_ID_RE.fullmatch(inc_id):
-                    _send_unauthorized(conn)
-                    continue
+                cmd, inc_id, req = parsed
                 auth_tok = req.get("auth_token")
                 touch_proof = req.get("touch_proof")
-                if touch_proof is not None and not isinstance(touch_proof, dict):
-                    _send_unauthorized(conn)
-                    continue
                 if cmd == "reset_breaker":
                     if handle_reset_breaker is None:
                         _send_unauthorized(conn)
@@ -1113,21 +1272,28 @@ class AutonomyCircuitBreaker:
         max_fp_strikes: int = 2,
         max_unrelated_m3: int = 3,
         ledger: Any = None,
+        max_canary_m3: int | None = None,
     ) -> None:
         self.window_seconds = max(1, int(window_seconds))
         self.max_fp_strikes = max(1, int(max_fp_strikes))
         self.max_unrelated_m3 = max(1, int(max_unrelated_m3))
+        self.max_canary_m3 = max(self.max_unrelated_m3 * 2, 6) if max_canary_m3 is None else max(1, int(max_canary_m3))
         self._ledger = ledger
         self._lock = threading.RLock()
         self._open = False
         self._m3_events: list[tuple[float, str]] = []
         self._fp_events: list[tuple[float, str]] = []
+        self._canary_events: list[tuple[float, str]] = []
         if self._ledger is not None:
             persisted_open, m3_ev, fp_ev = self._ledger.load_breaker_state()
             self._open = persisted_open
             self._m3_events = m3_ev
             self._fp_events = fp_ev
-            self._prune(time.time())
+            self._prune(self._now())
+
+    @staticmethod
+    def _now() -> float:
+        return _boottime_ns() / 1_000_000_000.0
 
     def _persist(self) -> None:
         if self._ledger is not None:
@@ -1137,6 +1303,7 @@ class AutonomyCircuitBreaker:
         cutoff = now - float(self.window_seconds)
         self._m3_events = [(ts, k) for ts, k in self._m3_events if ts >= cutoff]
         self._fp_events = [(ts, k) for ts, k in self._fp_events if ts >= cutoff]
+        self._canary_events = [(ts, k) for ts, k in self._canary_events if ts >= cutoff]
 
     @property
     def is_open(self) -> bool:
@@ -1150,14 +1317,18 @@ class AutonomyCircuitBreaker:
         canary_tripped: bool = False,
     ) -> bool:
         """Records an autonomous M3 execution; returns True if breaker is now OPEN."""
-        now = time.time()
+        now = self._now()
         with self._lock:
             self._prune(now)
             if self._open:
                 return True
-            if canary_tripped:
-                return False
             family_key = f"sha:{binary_sha256}" if binary_sha256 else f"lin:{lineage_id}"
+            if canary_tripped:
+                self._canary_events.append((now, family_key))
+                if len({k for _ts, k in self._canary_events}) >= self.max_canary_m3:
+                    self._open = True
+                    self._persist()
+                return self._open
             self._m3_events.append((now, family_key))
             distinct_families = {k for _ts, k in self._m3_events}
             if len(distinct_families) >= self.max_unrelated_m3:
@@ -1167,7 +1338,7 @@ class AutonomyCircuitBreaker:
 
     def record_false_positive_undo(self, lineage_id: str) -> bool:
         """Records a false-positive thaw/undo strike; returns True if breaker is now OPEN."""
-        now = time.time()
+        now = self._now()
         with self._lock:
             self._prune(now)
             self._fp_events.append((now, str(lineage_id)))
@@ -1180,7 +1351,7 @@ class AutonomyCircuitBreaker:
     def reset(self, actor: str = "user", *, authorized: bool = False) -> None:
         _ = actor
         with self._lock:
-            if (self._open or self._m3_events or self._fp_events) and not authorized:
+            if (self._open or self._m3_events or self._fp_events or self._canary_events) and not authorized:
                 raise PermissionError(
                     "AutonomyCircuitBreaker.reset requires verified human authorization "
                     "via ImmuneEngine.reset_circuit_breaker()"
@@ -1188,6 +1359,7 @@ class AutonomyCircuitBreaker:
             self._open = False
             self._m3_events.clear()
             self._fp_events.clear()
+            self._canary_events.clear()
             self._persist()
 
     def reload_from_ledger(self) -> None:
@@ -1199,4 +1371,4 @@ class AutonomyCircuitBreaker:
             self._open = persisted_open
             self._m3_events = m3_ev
             self._fp_events = fp_ev
-            self._prune(time.time())
+            self._prune(self._now())

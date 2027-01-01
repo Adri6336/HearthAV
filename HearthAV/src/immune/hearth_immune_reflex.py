@@ -110,16 +110,27 @@ class EsysGuard:
         except HIError:
             return True
 
-        # Predicate 5: Never freeze/kill a shared cgroup containing any E_sys PID
+        # Predicate 5: Never freeze/kill a shared cgroup containing any E_sys PID (fail closed!)
         procs_file = cg / "cgroup.procs"
         try:
-            if procs_file.exists() and not procs_file.is_symlink():
-                for line in procs_file.read_text(encoding="ascii", errors="ignore").splitlines():
-                    line = line.strip()
-                    if line.isdigit() and self.is_protected_pid(int(line)):
-                        return True
+            fd = self._core.open_nosymlink(procs_file, os.O_RDONLY | os.O_NONBLOCK)
+        except HIError as exc:
+            if exc.code == HIErr.NOENT:
+                return False
+            return True
+        try:
+            st = os.fstat(fd)
+            if not stat.S_ISREG(st.st_mode):
+                return True
+            raw = os.read(fd, 65536)
         except OSError:
-            pass
+            return True
+        finally:
+            os.close(fd)
+        for line in raw.decode("ascii", errors="ignore").splitlines():
+            line = line.strip()
+            if line.isdigit() and self.is_protected_pid(int(line)):
+                return True
         return False
 
     def filter_targets(self, pids: Iterable[int]) -> tuple[list[int], list[int]]:
@@ -137,6 +148,25 @@ class EsysGuard:
             else:
                 actionable.append(pid)
         return actionable, skipped
+
+
+_MAX_M1_INCIDENTS = 16
+_MAX_VAULT_SUBDIR_BYTES = 128 * 1024 * 1024
+
+
+def _dir_total_bytes(folder: Path) -> int:
+    total = 0
+    try:
+        with os.scandir(folder) as it:
+            for ent in it:
+                try:
+                    if ent.is_file(follow_symlinks=False):
+                        total += ent.stat(follow_symlinks=False).st_size
+                except OSError:
+                    continue
+    except OSError:
+        return _MAX_VAULT_SUBDIR_BYTES
+    return total
 
 
 class _ThrottleState:
@@ -201,6 +231,9 @@ class HomeostaticReflex:
         self._lock = threading.RLock()
         self._throttled: dict[str, _ThrottleState] = {}
         self._frozen: dict[str, _FreezeState] = {}
+        self._m1_stop = threading.Event()
+        self._m1_thread: threading.Thread | None = None
+        self._m1_jobs: dict[str, tuple[threading.Event, dict[int, int], set[int]]] = {}
 
     def has_active_containment(self) -> bool:
         """Return True iff any M1 throttle or M2 freeze is currently held locally."""
@@ -330,32 +363,66 @@ class HomeostaticReflex:
             return None
         return cg_res
 
-    def _damper_loop(self, incident_id: str, stop_evt: threading.Event, active: dict[int, int]) -> None:
-        """End the periodic worker before release. Only continue a stop it submitted."""
+    def _step_m1_job(
+        self,
+        incident_id: str,
+        stop_evt: threading.Event,
+        active: dict[int, int],
+        paused: set[int],
+        stopping: bool,
+    ) -> None:
+        if stop_evt.is_set() or not active:
+            with self._lock:
+                self._m1_jobs.pop(incident_id, None)
+            return
+        if self._external_thaw_check is not None and self._external_thaw_check(incident_id):
+            if not stop_evt.is_set():
+                self._release_externally_thawed_m1(incident_id)
+            with self._lock:
+                self._m1_jobs.pop(incident_id, None)
+            return
+        action = signal.SIGSTOP if stopping else signal.SIGCONT
+        for pid, start in tuple(active.items()):
+            if stop_evt.is_set():
+                break
+            if not stopping and (pid not in paused or self._owned_state(pid, start) != "T"):
+                continue
+            try:
+                self._core.pidfd_signal(pid, action, start, self.proc_root)
+                if stopping:
+                    paused.add(pid)
+            except HIError as exc:
+                if exc.code in (HIErr.NOENT, HIErr.TOCTOU, HIErr.ESYS_PROTECTED):
+                    active.pop(pid, None)
+        if not stopping:
+            paused.clear()
+
+    def _m1_scheduler_loop(self) -> None:
+        """Single bounded scheduler thread multiplexing all active M1 duty-cycle holds."""
         stopping = True
-        paused = set()
-        while active and not stop_evt.is_set():
-            if self._external_thaw_check is not None and self._external_thaw_check(incident_id):
-                if not stop_evt.is_set():
-                    self._release_externally_thawed_m1(incident_id)
-                return
-            action = signal.SIGSTOP if stopping else signal.SIGCONT
-            for pid, start in tuple(active.items()):
-                if stop_evt.is_set():
+        while not self._m1_stop.is_set():
+            with self._lock:
+                jobs = list(self._m1_jobs.items())
+                if not jobs:
+                    self._m1_thread = None
                     return
-                if not stopping and (pid not in paused or self._owned_state(pid, start) != "T"):
-                    continue
-                try:
-                    self._core.pidfd_signal(pid, action, start, self.proc_root)
-                    if stopping:
-                        paused.add(pid)
-                except HIError as exc:
-                    if exc.code in (HIErr.NOENT, HIErr.TOCTOU, HIErr.ESYS_PROTECTED):
-                        active.pop(pid, None)
-            if not stopping:
-                paused.clear()
-            stop_evt.wait(0.020 if stopping else 0.005)
+            for incident_id, (stop_evt, active, paused) in jobs:
+                self._step_m1_job(incident_id, stop_evt, active, paused, stopping)
+            self._m1_stop.wait(0.020 if stopping else 0.005)
             stopping = not stopping
+
+    def _start_m1_job(self, incident_id: str, stop_evt: threading.Event, active: dict[int, int]) -> bool:
+        with self._lock:
+            if incident_id not in self._m1_jobs and len(self._m1_jobs) >= _MAX_M1_INCIDENTS:
+                return False
+            self._m1_jobs[incident_id] = (stop_evt, active, set())
+            if self._m1_thread is None or not self._m1_thread.is_alive():
+                self._m1_stop.clear()
+                self._m1_thread = threading.Thread(
+                    target=self._m1_scheduler_loop, name="hi-m1-sched", daemon=True,
+                )
+                self._m1_thread.start()
+            return True
 
     def throttle_m1(
         self,
@@ -416,22 +483,37 @@ class HomeostaticReflex:
         live_targets = list(starttimes)
 
         stop_evt = threading.Event()
-        t = threading.Thread(
-            target=self._damper_loop, args=(incident_id, stop_evt, dict(starttimes)),
-            name=f"hi-m1-{incident_id}", daemon=True,
-        )
         with self._lock:
+            if incident_id not in self._m1_jobs and len(self._m1_jobs) >= _MAX_M1_INCIDENTS:
+                return ContainmentRecord(
+                    incident_id=incident_id,
+                    response_level=ResponseLevel.M0,
+                    backend="m1_capacity_limit",
+                    latency_ms=(time.perf_counter() - t0) * 1000.0,
+                    affected_pids=(),
+                    skipped_esys_pids=tuple(skipped),
+                    cgroup_path=str(cgroup_path) if cgroup_path else None,
+                )
             old = self._throttled.pop(incident_id, None)
             if old and old.stop_event:
                 old.stop_event.set()
+            if not self._start_m1_job(incident_id, stop_evt, dict(starttimes)):
+                return ContainmentRecord(
+                    incident_id=incident_id,
+                    response_level=ResponseLevel.M0,
+                    backend="m1_capacity_limit",
+                    latency_ms=(time.perf_counter() - t0) * 1000.0,
+                    affected_pids=(),
+                    skipped_esys_pids=tuple(skipped),
+                    cgroup_path=str(cgroup_path) if cgroup_path else None,
+                )
             self._throttled[incident_id] = _ThrottleState(
                 backend="pidfd_fallback",
                 pids=live_targets,
                 starttimes=starttimes,
                 stop_event=stop_evt,
-                thread=t,
+                thread=self._m1_thread,
             )
-        t.start()
 
         return ContainmentRecord(
             incident_id=incident_id,
@@ -545,6 +627,20 @@ class HomeostaticReflex:
                 return False
             return self._release_pidfd_hold(incident_id, state)
 
+    def _write_elf_evidence(self, digest: str, elf_bytes: bytes) -> str | None:
+        ev_path = self.evidence_dir / f"{digest}.elf"
+        if not ev_path.exists() and not ev_path.is_symlink():
+            if _dir_total_bytes(self.evidence_dir) + len(elf_bytes) <= _MAX_VAULT_SUBDIR_BYTES:
+                self._core.atomic_replace_file(
+                    ev_path,
+                    elf_bytes,
+                    mode=0o400,
+                    flags=HI_REPLACE_REJECT_HARDLINK | HI_REPLACE_FSYNC_DIR,
+                )
+        if ev_path.is_file() and not ev_path.is_symlink():
+            return str(ev_path)
+        return None
+
     def snapshot_evidence(
         self, incident_id: str, pids: Sequence[int]
     ) -> EvidenceSnapshot:
@@ -599,16 +695,9 @@ class HomeostaticReflex:
                     digest = hashlib.sha256(elf_bytes).hexdigest()
                     exe_sha256[pid] = digest
                     if is_fileless or not any(resolved.startswith(pre) for pre in _SYSTEM_EXE_PREFIXES):
-                        ev_name = f"{safe_inc}_pid{pid}_{digest[:16]}.elf"
-                        ev_path = self.evidence_dir / ev_name
-                        if not ev_path.exists():
-                            self._core.atomic_replace_file(
-                                ev_path,
-                                elf_bytes,
-                                mode=0o400,
-                                flags=HI_REPLACE_REJECT_HARDLINK | HI_REPLACE_FSYNC_DIR,
-                            )
-                        captured_elf_vault_paths[pid] = str(ev_path)
+                        ev_str = self._write_elf_evidence(digest, elf_bytes)
+                        if ev_str is not None:
+                            captured_elf_vault_paths[pid] = ev_str
             except OSError:
                 pass
 
@@ -807,6 +896,12 @@ class HomeostaticReflex:
             return None
         if not p.exists() or p.is_symlink():
             return None
+        try:
+            src_size = p.lstat().st_size
+        except OSError:
+            return None
+        if _dir_total_bytes(self.quarantine_dir) + src_size > _MAX_VAULT_SUBDIR_BYTES:
+            return None
         safe_inc = "".join(ch if (ch.isalnum() or ch in "-_") else "_" for ch in incident_id)[:40]
         dst = self.quarantine_dir / f"{safe_inc}_{secrets.token_hex(6)}_{p.name}"
         try:
@@ -814,7 +909,7 @@ class HomeostaticReflex:
                 p,
                 dst,
                 dst_mode=0o400,
-                flags=HI_COPY_FSYNC,
+                flags=HI_COPY_FSYNC | HI_COPY_REJECT_HARDLINK,
             )
             if expected_digest is not None and copied.sha256_hex.decode("ascii") != expected_digest:
                 self._core.unlink_nosymlink(dst, expected_id=self._core.stat_nosymlink(dst))
