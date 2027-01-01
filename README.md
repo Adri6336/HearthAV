@@ -47,7 +47,7 @@
 > [!WARNING]
 > **Active R&D, pre-release (`Desktop 4.1.0~rc2~dev6.4.5`, `Unified Core 0.2.0`):** No release has been published yet. Please treat installs as testing and review builds rather than daily-driver protection. Results in this README come from maintainer-run lab tests and isolated virtual machines. No independent third-party security firm has audited HearthAV yet, and no multi-week physical laptop battery study has been published. Keep Linux updated, use a password manager with two-factor authentication, and keep an unplugged backup of files you cannot lose.
 
-<sub><b>Ongoing data collection:</b> A separate secondary audit is underway in <a href="https://github.com/Adri6336/HearthAV-Research-Data">HearthAV-Research-Data</a>, collecting scan and ambient data from real VMs running benign Linux distributions alongside pentesting distributions like Kali Linux and ParrotSec. As of now, HearthAV has not been developed or tuned against this dataset.</sub>
+<sub><b>Ongoing data collection:</b> A separate secondary audit is underway in <a href="https://github.com/Adri6336/HearthAV-Research-Data">HearthAV-Research-Data</a>, collecting scan and ambient data from real VMs running benign Linux distributions alongside pentesting distributions like Kali Linux and ParrotSec.</sub>
 
 ---
 
