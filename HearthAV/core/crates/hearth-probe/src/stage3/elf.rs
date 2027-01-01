@@ -1876,22 +1876,14 @@ pub(super) fn analyze_elf(path: &Path, data: &[u8]) -> Stage3Result {
         }
     }
 
-    if !is_legit_dynamic_runtime {
-        let body = data.get(..data.len().min(512 * 1024)).unwrap_or(data);
-        let body_low: Vec<u8> = body.iter().map(|b| b.to_ascii_lowercase()).collect();
-        if memmem::find(&body_low, b"memfd_create").is_some()
-            && (memmem::find(&body_low, b"execveat").is_some()
-                || memmem::find(&body_low, b"fexecve").is_some()
-                || memmem::find(&body_low, b"/proc/self/fd/").is_some())
-        {
-            signals.push((
-                "elf.in_memory_exec_loader".to_string(),
-                8.0,
-                "T1620".to_string(),
-                "Non-standard/starved ELF contains memfd_create + execveat/fexecve//proc/self/fd/ indicators"
-                    .to_string(),
-            ));
-        }
+    let has_inmem_dyn_import = dynsym_has_inmem_import(data, &sections, &section_entsizes, dynstr_slice, wide, le);
+    let is_hardened_so_rodata_safe = is_hardened_shared_lib_rodata_safe(
+        e_type, parsed_shnum, has_relro, has_build_id, has_rwx, has_exec_stack,
+        anomalous_interp, &anomalous_init_ptrs, &anomalous_fini_ptrs, &bad_rpaths,
+        dt_needed.len(), import_count, export_count, has_inmem_dyn_import, &syscalls,
+    );
+    if !is_legit_dynamic_runtime && !is_hardened_so_rodata_safe {
+        maybe_push_inmem_loader_signal(data, &mut signals);
     }
 
     let mut sc_vec: Vec<u32> = syscalls.into_iter().collect();
@@ -1903,6 +1895,101 @@ pub(super) fn analyze_elf(path: &Path, data: &[u8]) -> Stage3Result {
         recovered_views,
         syscalls: sc_vec,
         coverage_gaps,
+    }
+}
+
+fn dynsym_has_inmem_import(
+    data: &[u8],
+    sections: &HashMap<String, (u32, u64, usize, usize)>,
+    section_entsizes: &HashMap<String, usize>,
+    dynstr_slice: &[u8],
+    wide: bool,
+    le: bool,
+) -> bool {
+    if dynstr_slice.is_empty() {
+        return false;
+    }
+    let Some(&(_, _, d_off, d_sz)) = sections.get(".dynsym") else {
+        return false;
+    };
+    let min_ent = if wide { 24 } else { 16 };
+    let entsz = section_entsizes.get(".dynsym").copied().unwrap_or(min_ent);
+    if entsz < min_ent || d_off >= data.len() {
+        return false;
+    }
+    let n_syms = (d_sz / entsz)
+        .min(MAX_DYNSYM_SCAN)
+        .min((data.len() - d_off) / entsz);
+    let shndx_rel = if wide { 6 } else { 14 };
+    (1..n_syms).any(|i| {
+        let base = d_off + i * entsz;
+        if r_u16(data, base + shndx_rel, le) != Some(0) {
+            return false;
+        }
+        let Some(st_name) = r_u32(data, base, le) else {
+            return false;
+        };
+        let sym = read_cstr(dynstr_slice, st_name as usize, 64);
+        matches!(sym.as_str(), "memfd_create" | "execveat" | "fexecve")
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn is_hardened_shared_lib_rodata_safe(
+    e_type: u16,
+    parsed_shnum: usize,
+    has_relro: bool,
+    has_build_id: bool,
+    has_rwx: bool,
+    has_exec_stack: bool,
+    anomalous_interp: bool,
+    anomalous_init_ptrs: &[String],
+    anomalous_fini_ptrs: &[String],
+    bad_rpaths: &[String],
+    dt_needed_count: usize,
+    import_count: usize,
+    export_count: usize,
+    has_inmem_dyn_import: bool,
+    syscalls: &HashSet<u32>,
+) -> bool {
+    let has_inmem_raw_sc = [319u32, 322, 356, 358, 279, 281]
+        .iter()
+        .any(|id| syscalls.contains(id));
+    e_type == 3
+        && parsed_shnum >= 10
+        && has_relro
+        && has_build_id
+        && !has_rwx
+        && !has_exec_stack
+        && !anomalous_interp
+        && anomalous_init_ptrs.is_empty()
+        && anomalous_fini_ptrs.is_empty()
+        && bad_rpaths.is_empty()
+        && dt_needed_count >= 1
+        && import_count >= 15
+        && export_count >= 15
+        && !has_inmem_dyn_import
+        && !has_inmem_raw_sc
+}
+
+fn maybe_push_inmem_loader_signal(
+    data: &[u8],
+    signals: &mut Vec<(String, f64, String, String)>,
+) {
+    let body = data.get(..data.len().min(512 * 1024)).unwrap_or(data);
+    let body_low: Vec<u8> = body.iter().map(|b| b.to_ascii_lowercase()).collect();
+    if memmem::find(&body_low, b"memfd_create").is_some()
+        && (memmem::find(&body_low, b"execveat").is_some()
+            || memmem::find(&body_low, b"fexecve").is_some()
+            || memmem::find(&body_low, b"/proc/self/fd/").is_some())
+    {
+        signals.push((
+            "elf.in_memory_exec_loader".to_string(),
+            8.0,
+            "T1620".to_string(),
+            "Non-standard/starved ELF contains memfd_create + execveat/fexecve//proc/self/fd/ indicators"
+                .to_string(),
+        ));
     }
 }
 

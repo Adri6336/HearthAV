@@ -8,6 +8,7 @@ features, 2,112 nodes, zero GTK/systemd/disk I/O).
 
 from __future__ import annotations
 
+import bisect
 import math
 import re
 import struct
@@ -17,9 +18,11 @@ from pathlib import Path
 from typing import Any
 
 _OCTET = r"(?:25[0-5]|2[0-4]\d|1?\d?\d)"
-_IPV4_RE = re.compile(rf"\b{_OCTET}(?:\.{_OCTET}){{3}}\b".encode("ascii"))
+_DELIM_IPV4_RE = re.compile(
+    rf"(?<![0-9A-Za-z_.]){_OCTET}(?:\.{_OCTET}){{3}}(?=[ \t\r\n'\"/:;,)\]}}])".encode("ascii")
+)
 _HI_BLOB_RE = re.compile(rb"""'([A-Za-z0-9+/=_-]{64,4096})'|"([A-Za-z0-9+/=_-]{64,4096})""" + b'"')
-_COMMENT_LINE_RE = re.compile(rb"(?m)^[ \t]*(?:#(?!!)|//)[^\n]*\n?|^[ \t]*\n")
+_ENVELOPE_CHECKPOINTS: tuple[int, ...] = (4096, 16384, 65536, 262144, 524288)
 _ZW_UTF8: tuple[bytes, ...] = (
     "\u200b".encode(), "\u200c".encode(), "\u200d".encode(), "\u00ad".encode(), "\ufeff".encode(),
 )
@@ -640,16 +643,32 @@ def eval_script_text_probability(features: list[float] | tuple[float, ...]) -> f
 _DYN_CALL_RE = re.compile(rb"(?:exec|eval|compile|__import__|loadstring)\(")
 _REFL_CALL_RE = re.compile(rb"getattr\(")
 _ATOB_CALL_RE = re.compile(rb"atob\(")
-_SIMPLE_IPV4_RE = re.compile(rb"\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}")
 
 
-def _count_call_fast(lb: bytes, rx: re.Pattern[bytes]) -> int:
-    cnt = 0
+def _strip_nuls(data: bytes) -> bytes:
+    """Monoid-homomorphic NUL-byte filter (no comment stripping; preserves ZW/bidi)."""
+    return data[:_MAX_SCAN_BYTES].replace(b"\x00", b"")
+
+
+def _call_match_ends(lb: bytes, rx: re.Pattern[bytes]) -> list[int]:
+    out: list[int] = []
     for m in rx.finditer(lb):
         s = m.start()
         if s == 0 or not (lb[s - 1 : s].isalnum() or lb[s - 1] in (95, 46)):
-            cnt += 1
-    return cnt
+            out.append(m.end())
+    return out
+
+
+def _substr_match_ends(hay: bytes, needle: bytes) -> list[int]:
+    out: list[int] = []
+    pos = 0
+    nlen = len(needle)
+    while True:
+        idx = hay.find(needle, pos)
+        if idx == -1:
+            return out
+        out.append(idx + nlen)
+        pos = idx + nlen
 
 
 def _hist_256(buf: bytes) -> list[int]:
@@ -657,34 +676,41 @@ def _hist_256(buf: bytes) -> list[int]:
     return [c.get(i, 0) for i in range(256)]
 
 
-def _renyi_metrics(buf: bytes) -> tuple[float, float, float, float, float]:
-    n = len(buf)
+def _renyi_from_hist(h: list[int], n: int) -> tuple[float, float, float, float, float]:
     if n == 0:
         return (0.0, 0.0, 0.0, 0.0, 0.0)
-    h = _hist_256(buf)
     uniq = 0
     h1 = 0.0
     p2 = 0.0
     max_c = 0
+    inv_n = 1.0 / n
     for c in h:
         if c:
             uniq += 1
-            p = c / n
+            p = c * inv_n
             h1 -= p * math.log2(p)
             p2 += p * p
             if c > max_c:
                 max_c = c
     nz_total = n - h[0]
-    h_nz = 0.0
-    if nz_total > 0:
+    h_nz = h1 if nz_total == n else 0.0
+    if nz_total > 0 and nz_total != n:
+        inv_nz = 1.0 / nz_total
         for c in h[1:]:
             if c:
-                p = c / nz_total
+                p = c * inv_nz
                 h_nz -= p * math.log2(p)
     h0 = math.log2(uniq) if uniq > 0 else 0.0
     h2 = -math.log2(p2) if p2 > 0.0 else 0.0
-    h_inf = -math.log2(max_c / n) if max_c > 0 else 0.0
+    h_inf = -math.log2(max_c * inv_n) if max_c > 0 else 0.0
     return (h0, h1, h_nz, max(0.0, h1 - h2), max(0.0, h1 - h_inf))
+
+
+def _renyi_metrics(buf: bytes) -> tuple[float, float, float, float, float]:
+    n = len(buf)
+    if n == 0:
+        return (0.0, 0.0, 0.0, 0.0, 0.0)
+    return _renyi_from_hist(_hist_256(buf), n)
 
 
 def _js_div(a: list[int], na: int, b: list[int], nb: int) -> float:
@@ -704,31 +730,46 @@ def _js_div(a: list[int], na: int, b: list[int], nb: int) -> float:
     return max(0.0, 0.5 * (kl_a + kl_b))
 
 
-def _count_ipv4_literals(text: bytes) -> int:
-    if b"." not in text:
-        return 0
-    cnt = 0
-    n = len(text)
-    for m in _SIMPLE_IPV4_RE.finditer(text):
-        s, e = m.span()
-        if (s > 0 and chr(text[s - 1]).isalnum()) or (e < n and chr(text[e]).isalnum()):
-            continue
-        if all(int(o) <= 255 for o in m.group(0).split(b".")):
-            cnt += 1
-    return cnt
+def _collect_additive_ends(buf: bytes, lb: bytes) -> tuple[list[int], ...]:
+    """Collect sorted match end-offsets for all 9 additive count features (f[19..27])."""
+    dyn = _call_match_ends(lb, _DYN_CALL_RE)
+    for pat in (b"system(", b"popen(", b"iex "):
+        dyn.extend(_substr_match_ends(lb, pat))
+    refl = _call_match_ends(lb, _REFL_CALL_RE)
+    for pat in (b"__builtins__", b"import_module(", b"globals()[", b"globalthis[", b"reflect."):
+        refl.extend(_substr_match_ends(lb, pat))
+    dec = _call_match_ends(lb, _ATOB_CALL_RE)
+    for pat in (b"b64decode(", b"b85decode(", b"fromhex(", b"frombase64string", b"base64 -d"):
+        dec.extend(_substr_match_ends(lb, pat))
+    decomp: list[int] = []
+    for pat in (b"decompress(", b"gzinflate(", b"gunzip", b"inflatesync(", b"zlib.", b"gzip."):
+        decomp.extend(_substr_match_ends(lb, pat))
+    blobs = [m.end() for m in _HI_BLOB_RE.finditer(buf)] if (b"'" in buf or b'"' in buf) else []
+    zw: list[int] = []
+    for pat in _ZW_UTF8:
+        zw.extend(_substr_match_ends(buf, pat))
+    bidi: list[int] = []
+    for pat in _BIDI_UTF8:
+        bidi.extend(_substr_match_ends(buf, pat))
+    urls = _substr_match_ends(lb, b"http://") + _substr_match_ends(lb, b"https://")
+    ips = [m.end() for m in _DELIM_IPV4_RE.finditer(buf)] if b"." in buf else []
+    groups = (dyn, refl, dec, decomp, blobs, zw, bidi, urls, ips)
+    for g in groups:
+        g.sort()
+    return groups
 
 
-def _count_high_ent_blobs(text: bytes) -> int:
-    if b"'" not in text and b'"' not in text:
-        return 0
-    return len(_HI_BLOB_RE.findall(text))
-
-
-def _strip_comments_and_nuls(data: bytes) -> bytes:
-    """Strip full-line `#`/`//` comments (keeping `#!` shebang) and NUL bytes."""
-    cleaned = data.replace(b"\x00", b"").replace(b"\r", b"")
-    stripped = _COMMENT_LINE_RE.sub(b"", cleaned)
-    return stripped[:_MAX_SCAN_BYTES]
+def _update_max_line_len(chunk: bytes, cur_ll: int, max_ll: int) -> tuple[int, int]:
+    if b"\n" not in chunk:
+        cur_ll += len(chunk)
+        return cur_ll, max(max_ll, cur_ll)
+    parts = chunk.split(b"\n")
+    max_ll = max(max_ll, cur_ll + len(parts[0]))
+    for midp in parts[1:-1]:
+        if len(midp) > max_ll:
+            max_ll = len(midp)
+    cur_ll = len(parts[-1])
+    return cur_ll, max(max_ll, cur_ll)
 
 
 def _count_call_bounded(hay: bytes, needle: bytes) -> int:
@@ -768,79 +809,92 @@ def _friedman_ioc_probe_parity(buf: bytes) -> tuple[float, bool]:
     return (best_ioc / 0.0385, raw_print < 0.85 and best_ioc >= 0.055)
 
 
-def extract_script_text_features(data: bytes) -> list[float]:
-    """Compute whole-file 31-feature vector on comment/NUL-stripped bytes."""
-    buf = _strip_comments_and_nuls(data)
-    f = [0.0] * N_FEATURES
-    if not buf:
-        return f
-    h0, _h1_all, h_nz, h1_minus_h2, renyi_spread = _renyi_metrics(buf)
-    n = len(buf)
-    head = buf[: min(n, _WIN_4K)]
-    mid_start = max(0, (n // 2) - (_WIN_4K // 2))
-    mid = buf[mid_start : min(n, mid_start + _WIN_4K)]
-    tail = buf[max(0, n - _WIN_4K) : n]
-
-    _, h_head, _, _, _ = _renyi_metrics(head)
+def _build_prefix_candidate(
+    buf: bytes,
+    length: int,
+    hist: list[int],
+    max_ll: int,
+    head_4k_info: tuple[float, list[int]],
+    add_groups: tuple[list[int], ...],
+    z_cache: dict[int, tuple[float, float, float, bool]],
+) -> list[float]:
+    h0, _, h_nz, h1_minus_h2, renyi_spread = _renyi_from_hist(hist, length)
+    if length >= _WIN_4K:
+        h_head, hh = head_4k_info
+        hlen = _WIN_4K
+    else:
+        h_head, hh, hlen = h_nz, hist, length
+    mid_start = max(0, (length // 2) - (_WIN_4K // 2))
+    mid = buf[mid_start : min(length, mid_start + _WIN_4K)]
+    tail = buf[max(0, length - _WIN_4K) : length]
     _, h_mid, _, _, _ = _renyi_metrics(mid)
     _, h_tail, _, _, _ = _renyi_metrics(tail)
     h_mean = (h_head + h_mid + h_tail) / 3.0
     h_var = ((h_head - h_mean) ** 2 + (h_mid - h_mean) ** 2 + (h_tail - h_mean) ** 2) / 3.0
-
-    hh, hm, ht = _hist_256(head), _hist_256(mid), _hist_256(tail)
+    hm, ht = _hist_256(mid), _hist_256(tail)
+    zk = min(length, _MAX_ZLIB_SCAN_BYTES)
+    cached = z_cache.get(zk)
+    if cached is None:
+        zs = buf[:zk]
+        ioc_ratio, xor_acc = _friedman_ioc_probe_parity(zs)
+        cl = len(zlib.compress(zs, level=1))
+        zr = cl / max(1, len(zs))
+        c_xy = len(zlib.compress(zs + _REF_BUF, level=1))
+        ncd = (c_xy - min(cl, _REF_CLEN)) / max(1, cl, _REF_CLEN)
+        cached = (zr, ncd, ioc_ratio, xor_acc)
+        z_cache[zk] = cached
+    zr, ncd, ioc_ratio, xor_acc = cached
+    f = [0.0] * N_FEATURES
     f[0], f[1], f[2], f[3], f[4], f[5] = h0, h_nz, h1_minus_h2, renyi_spread, h_head, h_var
-    f[6] = _js_div(hh, len(head), hm, len(mid))
+    f[6] = _js_div(hh, hlen, hm, len(mid))
     f[7] = _js_div(hm, len(mid), ht, len(tail))
-    f[8] = _js_div(hh, len(head), ht, len(tail))
-    f[9] = 0.0
-
-    ioc_ratio, xor_acc = _friedman_ioc_probe_parity(buf)
+    f[8] = _js_div(hh, hlen, ht, len(tail))
     f[10] = ioc_ratio
     f[13] = 1.0 if xor_acc else 0.0
     f[14] = 1.0 if h_nz >= 7.20 else 0.0
-    f[15] = float(len(max(buf.split(b"\n"), key=len))) if buf else 0.0
-
-    lb = buf.lower()
-    f[19] = float(
-        _count_call_fast(lb, _DYN_CALL_RE)
-        + lb.count(b"system(")
-        + lb.count(b"popen(")
-        + lb.count(b"iex ")
-    )
-    f[20] = float(
-        lb.count(b"__builtins__")
-        + _count_call_fast(lb, _REFL_CALL_RE)
-        + lb.count(b"import_module(")
-        + lb.count(b"globals()[")
-        + lb.count(b"globalthis[")
-        + lb.count(b"reflect.")
-    )
-    f[21] = float(
-        lb.count(b"b64decode(")
-        + lb.count(b"b85decode(")
-        + lb.count(b"fromhex(")
-        + lb.count(b"frombase64string")
-        + _count_call_fast(lb, _ATOB_CALL_RE)
-        + lb.count(b"base64 -d")
-    )
-    f[22] = float(sum(lb.count(t) for t in (b"decompress(", b"gzinflate(", b"gunzip", b"inflatesync(", b"zlib.", b"gzip.")))
-    f[23] = float(_count_high_ent_blobs(buf))
-    zw = sum(buf.count(t) for t in _ZW_UTF8)
-    bidi = sum(buf.count(t) for t in _BIDI_UTF8)
-    f[24], f[25] = float(zw), float(bidi)
-    f[26] = float(lb.count(b"http://") + lb.count(b"https://"))
-    f[27] = float(_count_ipv4_literals(buf))
-
-    zsample = buf[: min(n, _MAX_ZLIB_SCAN_BYTES)]
-    cl = len(zlib.compress(zsample, level=1))
-    zr = cl / max(1, len(zsample))
-    c_xy = len(zlib.compress(zsample + _REF_BUF, level=1))
-    mn = min(cl, _REF_CLEN)
-    mx = max(1, cl, _REF_CLEN)
-    f[28] = zr
-    f[29] = zr
-    f[30] = (c_xy - mn) / mx
+    f[15] = float(max_ll)
+    for off, grp in enumerate(add_groups):
+        f[19 + off] = float(bisect.bisect_right(grp, length))
+    f[28], f[29], f[30] = zr, zr, ncd
     return f
+
+
+def extract_script_text_features(data: bytes) -> list[float]:
+    """Compute Pure-Scale Monotone Prefix-Envelope 31-feature vector on NUL-stripped raw bytes."""
+    buf = _strip_nuls(data)
+    if not buf:
+        return [0.0] * N_FEATURES
+    n = len(buf)
+    lb = buf.lower()
+    add_groups = _collect_additive_ends(buf, lb)
+    base = [0.0] * N_FEATURES
+    base[0] = math.log2(max(1, len(set(buf))))
+    base[15] = float(max((len(ln) for ln in buf.split(b"\n")), default=0))
+    for off, grp in enumerate(add_groups):
+        base[19 + off] = float(len(grp))
+    best_f = base
+    best_p = eval_script_text_probability(base)
+    head_4k = buf[: min(n, _WIN_4K)]
+    hh = _hist_256(head_4k)
+    _, h_head_4k, _, _, _ = _renyi_from_hist(hh, len(head_4k))
+    head_4k_info = (h_head_4k, hh)
+    hist = [0] * 256
+    prev_l = cur_ll = max_ll = 0
+    z_cache: dict[int, tuple[float, float, float, bool]] = {}
+    for cp in _ENVELOPE_CHECKPOINTS:
+        if cp > n:
+            break
+        chunk = buf[prev_l:cp]
+        for b, cnt in Counter(chunk).items():
+            hist[b] += cnt
+        cur_ll, max_ll = _update_max_line_len(chunk, cur_ll, max_ll)
+        prev_l = cp
+        cand = _build_prefix_candidate(buf, cp, hist, max_ll, head_4k_info, add_groups, z_cache)
+        p = eval_script_text_probability(cand)
+        if p > best_p:
+            best_p = p
+            best_f = cand
+    return best_f
 
 
 def _utf8_invalid_within_budget(sample: bytes) -> bool:
@@ -883,7 +937,7 @@ def is_script_text_routable(path: Path, data: bytes) -> bool:
 
 
 def has_cheap_tree_trigger(data: bytes) -> bool:
-    stripped = _strip_comments_and_nuls(data)
+    stripped = _strip_nuls(data)
     if len(stripped) < 64:
         return False
     low = stripped.lower()

@@ -62,6 +62,7 @@ from hearthprobe_binary_defs import (
     PF_W,
     PF_X,
     PT_DYNAMIC,
+    PT_GNU_RELRO,
     PT_GNU_STACK,
     PT_INTERP,
     PT_LOAD,
@@ -352,6 +353,10 @@ class _ElfContext:
     interp_str: str = ""
     has_rwx: bool = False
     has_exec_stack: bool = False
+    has_relro: bool = False
+    has_build_id: bool = False
+    has_inmem_dyn_import: bool = False
+    raw_syscalls: set[int] = field(default_factory=set)
     max_phdr_end: int = 0
     parsed_phnum: int = 0
 
@@ -452,6 +457,8 @@ def _parse_elf_program_headers(ctx: _ElfContext) -> None:
                     ctx.interp_str = _cstr(data, p_offset, min(p_filesz, 256))
             elif p_type == PT_GNU_STACK and (p_flags & PF_X):
                 ctx.has_exec_stack = True
+            elif p_type == PT_GNU_RELRO:
+                ctx.has_relro = True
     elif ctx.e_phnum > 0:
         ctx.features["parse_warnings"].append("phdr_invalid_bounds")
         ctx.limits.append("elf:malformed_header")
@@ -1324,6 +1331,7 @@ def _analyze_elf_syscalls_and_xor(ctx: _ElfContext) -> None:
         syscall_caps.update(_RISCV_SYSCALL_NAMES[s] for s in syscalls if s in _RISCV_SYSCALL_NAMES)
 
     if syscalls:
+        ctx.raw_syscalls.update(syscalls)
         ctx.features["syscalls"] = sorted(syscalls)
     if ia32_compat_syscalls:
         ctx.features["ia32_compat_syscalls"] = sorted(ia32_compat_syscalls)
@@ -1730,8 +1738,33 @@ def _analyze_elf_nim_zig_nodejs_runtimes(ctx: _ElfContext, rt_blob: bytes, rt_lo
                 )
 
 
+def _dynsym_has_inmem_import(ctx: _ElfContext, dynstr_slice: bytes) -> bool:
+    """True if any undefined .dynsym import names memfd_create, execveat, or fexecve."""
+    if not dynstr_slice or ".dynsym" not in ctx.sections:
+        return False
+    _, _, d_off, d_sz = ctx.sections[".dynsym"]
+    min_entsz = 24 if ctx.wide else 16
+    entsz = ctx.section_entsizes.get(".dynsym", min_entsz)
+    if entsz < min_entsz or d_off >= len(ctx.data):
+        return False
+    n_syms = min(d_sz // entsz, MAX_DYNSYM_SCAN, (len(ctx.data) - d_off) // entsz)
+    shndx_rel = 6 if ctx.wide else 14
+    for i in range(1, n_syms):
+        base = d_off + i * entsz
+        st_shndx = struct.unpack_from(ctx.endian + "H", ctx.data, base + shndx_rel)[0]
+        if st_shndx != 0:
+            continue
+        st_name = struct.unpack_from(ctx.endian + "I", ctx.data, base)[0]
+        if st_name < len(dynstr_slice):
+            sym = _cstr(dynstr_slice, st_name, 64)
+            if sym in ("memfd_create", "execveat", "fexecve"):
+                return True
+    return False
+
+
 def _analyze_elf_in_memory_exec_and_finalize(ctx: _ElfContext) -> None:
     """Phase 11: Calibrated in-memory execution check and summary feature population."""
+    ctx.has_build_id = ".note.gnu.build-id" in ctx.sections
     is_legit_shared_lib = (
         ctx.e_type == 3
         and not ctx.anomalous_interp
@@ -1740,6 +1773,23 @@ def _analyze_elf_in_memory_exec_and_finalize(ctx: _ElfContext) -> None:
         and (ctx.export_count >= 50 or ctx.is_std_versioned_so)
         and not ctx.has_rwx
         and not ctx.bad_rpaths
+    )
+    is_hardened_shared_lib_rodata_safe = (
+        ctx.e_type == 3
+        and ctx.parsed_shnum >= 10
+        and ctx.has_relro
+        and ctx.has_build_id
+        and not ctx.has_rwx
+        and not ctx.has_exec_stack
+        and not ctx.anomalous_interp
+        and not ctx.anomalous_init_ptrs
+        and not ctx.anomalous_fini_ptrs
+        and not ctx.bad_rpaths
+        and len(ctx.dt_needed) >= 1
+        and ctx.import_count >= 15
+        and ctx.export_count >= 15
+        and not ctx.has_inmem_dyn_import
+        and not (ctx.raw_syscalls & {319, 322, 356, 358, 279, 281})
     )
     is_legit_dynamic_runtime = (
         (
@@ -1753,7 +1803,7 @@ def _analyze_elf_in_memory_exec_and_finalize(ctx: _ElfContext) -> None:
         )
         or is_legit_shared_lib
     )
-    if not is_legit_dynamic_runtime:
+    if not is_legit_dynamic_runtime and not is_hardened_shared_lib_rodata_safe:
         body_low = ctx.data[: min(len(ctx.data), 512 * 1024)].lower()
         if b"memfd_create" in body_low and (
             b"execveat" in body_low or b"fexecve" in body_low or b"/proc/self/fd/" in body_low
@@ -1915,6 +1965,7 @@ def _analyze_elf(path: Path, data: bytes) -> dict[str, Any]:
 
     _count_dynsym_imports_exports(ctx)
     dynstr_slice, array_specs = _parse_elf_dynamic_table(ctx)
+    ctx.has_inmem_dyn_import = _dynsym_has_inmem_import(ctx, dynstr_slice)
     _check_elf_dynamic_hooks(ctx, dynstr_slice, array_specs)
     _analyze_elf_sections_and_overlay(ctx)
     _analyze_elf_entropy_and_packers(ctx)

@@ -1484,7 +1484,7 @@
       "HearthAV/core/crates/hearth-probe/src/stage2/extract.rs:extract_supply_chain_and_agent": 353,
       "HearthAV/core/crates/hearth-probe/src/stage2/extract.rs:extract_view_capabilities": 1162,
       "HearthAV/core/crates/hearth-probe/src/stage2/mod.rs:synthesize_signals": 307,
-      "HearthAV/core/crates/hearth-probe/src/stage3/elf.rs:analyze_elf": 1245,
+      "HearthAV/core/crates/hearth-probe/src/stage3/elf.rs:analyze_elf": 1237,
       "HearthAV/core/crates/hearth-probe/src/stage3/slicers.rs:eval_x64_slice_reg": 844,
       "HearthAV/core/crates/hearth-provenance/src/dpkg/oracle.rs:from_rootfs": 388,
       "HearthAV/core/crates/hearth-provenance/src/elf.rs:inspect_elf_provenance": 311,

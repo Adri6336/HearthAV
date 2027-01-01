@@ -209,11 +209,17 @@ from hearthprobe_acg_rules import (
     _fold_m4_macros,
     _fold_shell_vars,
     _fold_simple_concat,
+    _DECL_EXEC_SPOOF_TOKENS,
+    _decode_pattern_matches,
+    _has_active_attack_syntax,
     _has_importlib_dynamic_exec,
     _has_inplace_overwrite,
+    _has_ld_preload_write,
     _has_line_xor_loop,
+    _has_manual_script_decl,
     _has_non_decl_exec_call,
     _has_non_existence_cred_match,
+    _has_non_index_xor_hex,
     _has_risky_subprocess_call,
     _has_prose_sensitive_caps,
     _is_bytecode_view,
@@ -224,6 +230,7 @@ from hearthprobe_acg_rules import (
     _markdown_blocks,
     _prose_extension,
     _resolve_ctypes_syscalls,
+    _strip_doc_comp_suffix,
     _strip_hash_comment_lines,
     _unescape_ansi_c_shell,
     _unescape_octal_inline,
@@ -231,53 +238,8 @@ from hearthprobe_acg_rules import (
     detect_language_hint,
 )
 
-_MANUAL_SCRIPT_DECL_RE = re.compile(
-    r"(?m)^\s*(?:import\s+[A-Za-z_]|from\s+[A-Za-z_][\w.]*\s+import\b"
-    r"|def\s+[A-Za-z_]|class\s+[A-Za-z_]|function\s+[A-Za-z_]"
-    r"|\[Service\]|\[Desktop Entry\])"
-)
 
-
-_DECL_EXEC_SPOOF_TOKENS = (
-    "memfd_create(", "fexecve(", "execveat(", "ptrace(", "chmod +x", "chmod 7",
-    "/dev/tcp/", "ld_preload=",
-)
-
-
-_ACTIVE_ATTACK_PIPE_RE = re.compile(
-    r"(?:\|\s{0,4}(?:/(?:usr/)?bin/)?(?:ba|da|z|k|a)?sh\b"
-    r"|\b(?:python3?|perl|ruby|node)\s+-[a-zA-Z]*[ce]\b"
-    r"|\bphp\s+-[a-zA-Z]*r\b"
-    r"|\b(?:ba|da|z)?sh\s+<\s*\("
-    r"|\b(?:nc|ncat|netcat)\s+[^\n]{0,40}-e\b"
-    r"|>>?\s{0,4}['\"]?/etc/cron\."
-    r"|>>?\s{0,4}['\"]?/var/spool/cron/)",
-    re.IGNORECASE,
-)
-_ACTIVE_ATTACK_SUBS: tuple[str, ...] = (
-    "base64 -d |", "base64 -d|", "base64 --decode", "b64decode(", "b85decode(",
-    "printenv |", "printenv|", "curl -x post", "curl -d ", "curl -f ", "curl -fssl",
-    "curl -o ", "wget -qo", "wget -o ", 'eval "$(curl', 'eval "$(wget',
-    "eval $(curl", "eval $(wget", "--upload-file", "/dev/tcp/", "/dev/udp/",
-    "memfd_create(", "fexecve(", "execveat(", "ptrace(", "chmod +x", "chmod 7",
-)
-
-
-def _has_active_attack_syntax(text: str) -> bool:
-    low = text.lower()
-    if any(tok in low for tok in _ACTIVE_ATTACK_SUBS):
-        return True
-    if _ACTIVE_ATTACK_PIPE_RE.search(low):
-        return True
-    # Catch multi-line `curl https://...\n| bash`
-    if ("http://" in low or "https://" in low) and re.search(
-        r"\|\s{0,4}(?:/(?:usr/)?bin/)?(?:ba|da|z|k|a)?sh\b", low
-    ):
-        return True
-    return False
-
-
-def _is_non_exec_declarative_format(text: str) -> bool:
+def _is_non_exec_declarative_format(text: str, allow_truncated_tail: bool = False) -> bool:
     """True for non-executable AppArmor, APT RFC-822, or Adobe PPD metadata files."""
     if not text:
         return False
@@ -302,11 +264,13 @@ def _is_non_exec_declarative_format(text: str) -> bool:
         # Reject spoofed RFC-822 headers followed by non-indented shell lines or active attack syntax
         if _has_active_attack_syntax(text):
             return False
-        for line in text.splitlines():
-            s = line.strip()
-            if not s:
+        rlines = text.splitlines()
+        last_idx = len(rlines) - 1
+        trunc_ok = allow_truncated_tail and not text.endswith("\n")
+        for idx, line in enumerate(rlines):
+            if not line.strip() or line[0] in (" ", "\t") or re.match(r"^[A-Za-z][A-Za-z0-9-]*:\s", line):
                 continue
-            if line[0] in (" ", "\t") or re.match(r"^[A-Za-z][A-Za-z0-9-]*:\s", line):
+            if trunc_ok and idx == last_idx and re.fullmatch(r"[A-Za-z][A-Za-z0-9-]*:?", line):
                 continue
             return False
         return True
@@ -315,11 +279,16 @@ def _is_non_exec_declarative_format(text: str) -> bool:
         (ln.startswith("abi <abi/") or ln.startswith("profile "))
         for ln in lines[:80]
     )
+    has_classic_aa_header = (
+        not has_real_aa_header
+        and any(ln.lstrip().startswith(("#include <tunables/", "include <tunables/")) for ln in lines[:80])
+    )
     if (
-        has_real_aa_header
-        and ("capability " in head or "deny " in head or "owner " in head)
+        (has_real_aa_header or has_classic_aa_header)
+        and ("capability " in head or "deny " in head or "owner " in head or (has_classic_aa_header and " r," in head))
         and "{" in head
         and "}" in text
+        and not _has_ld_preload_write(text)
     ):
         return not _has_active_attack_syntax(text) and not (
             ("http://" in low or "https://" in low) and ("curl " in low or "wget " in low)
@@ -348,7 +317,7 @@ def _is_clean_named_project_doc_prose(text: str) -> bool:
 def _classify_manual_doc(text: str, head: str, path: Path | None) -> tuple[bool, bool]:
     """Return (is_std_manual_doc, manual_doc_clean_syntax) for known manual/changelog formats."""
     lines = text.splitlines()
-    head_lines = lines[:80]
+    head_lines = lines[:220]
     is_troff_preamble = (
         head.startswith((".TH ", '.\\"', "'\\\"", ".ds ", ".de ", ".ig", ".nh", ".ad", ".if ", ".ie ", ".nr ", ".so "))
         and any(line.startswith((".TH ", ".SH ")) for line in head_lines)
@@ -364,16 +333,17 @@ def _classify_manual_doc(text: str, head: str, path: Path | None) -> tuple[bool,
         and "\n -- " in text
     )
     name_low = path.name.lower() if path is not None else ""
+    eff_suffix = Path(_strip_doc_comp_suffix(name_low)).suffix.lower() if name_low else ""
     is_named_proj_doc = (
         name_low.startswith(("changelog", "changes", "news", "readme", "faq", "spec.txt"))
         and path is not None
-        and path.suffix.lower() in ("", ".txt", ".rst", ".debian", ".html", ".gz", ".xz")
-        and not _MANUAL_SCRIPT_DECL_RE.search(text)
+        and eff_suffix in ("", ".txt", ".md", ".markdown", ".rst", ".debian", ".html")
+        and not _has_manual_script_decl(text)
         and not any(t in text.lower() for t in ("memfd_create(", "fexecve(", "execveat(", "ptrace(", "chmod +x"))
         and _is_clean_named_project_doc_prose(text)
     )
     if is_troff_preamble or is_vim_help or is_texinfo or is_deb_changelog or is_named_proj_doc:
-        return True, (not _MANUAL_SCRIPT_DECL_RE.search(text) and not _has_active_attack_syntax(text))
+        return True, (not _has_manual_script_decl(text) and not _has_active_attack_syntax(text))
     return False, False
 
 
@@ -772,7 +742,7 @@ def _extract_cred_fetch_decode_exec_egress(
     for label, anchor, achars, rx in _DECODE_GATED:
         if label == "map_chr" and "map" not in txt_low:
             continue
-        if (txt_chars is None or achars <= txt_chars) and anchor in txt_low and rx.search(txt):
+        if (txt_chars is None or achars <= txt_chars) and anchor in txt_low and _decode_pattern_matches(label, rx, txt):
             rec("DECODE_TRANSFORM", label)
     if (txt_chars is None or "^" in txt_chars) and _has_line_xor_loop(txt):
         rec("DECODE_TRANSFORM", "xor_loop")
@@ -1949,8 +1919,11 @@ def analyze_script_acg(
         doc_candidates
         and not meta["has_zw"]
         and not meta["has_decoded_stage1_layer"]
-        and _is_non_exec_declarative_format(doc_candidates[0])
-        and not _MANUAL_SCRIPT_DECL_RE.search(doc_candidates[0])
+        and _is_non_exec_declarative_format(doc_candidates[0], allow_truncated_tail=not has_full_raw)
+        and all(
+            not _has_manual_script_decl(t) and not _has_active_attack_syntax(t)
+            for t in doc_candidates
+        )
     ):
         meta["is_non_exec_declarative"] = True
 

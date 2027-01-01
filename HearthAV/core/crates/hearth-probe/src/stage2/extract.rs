@@ -6,6 +6,59 @@ use super::*;
 // ---------------------------------------------------------------------------
 // Per-View Capability Extraction (Single-Pass Aho-Corasick Prefiltered)
 // ---------------------------------------------------------------------------
+const XOR_BYTE_CTX_TOKENS: &[&str] = &[
+    "chr(", "ord(", "bytes(", "bytearray", "fromhex", "pack(", "unpack(",
+    "b64decode", "b85decode", "xor", "^=",
+];
+
+fn has_non_index_xor_hex(txt: &str) -> bool {
+    for m in s2().re_xor_hex.find_iter(txt) {
+        let s = m.start();
+        let e = m.end();
+        let mstr = m.as_str();
+        if s > 0
+            && txt.as_bytes().get(s - 1) == Some(&b'/')
+            && (mstr.starts_with("^0x") || mstr.starts_with("^0X"))
+        {
+            continue;
+        }
+        let hex_part = mstr
+            .split_once("0x")
+            .or_else(|| mstr.split_once("0X"))
+            .map(|(_, h)| h)
+            .unwrap_or("ff");
+        let val = u32::from_str_radix(hex_part, 16).unwrap_or(0xff);
+        if val > 0x0f && !(val <= 0x80 && (val & (val - 1)) == 0) {
+            return true;
+        }
+        let ls = txt.get(..s).and_then(|p| p.rfind('\n')).map(|i| i + 1).unwrap_or(0);
+        let le = txt.get(e..).and_then(|p| p.find('\n')).map(|i| e + i).unwrap_or(txt.len());
+        let line = txt.get(ls..le).unwrap_or("");
+        let rel_s = s.saturating_sub(ls);
+        let rel_e = e.saturating_sub(ls);
+        let before = line.get(..rel_s).unwrap_or("");
+        let after = line.get(rel_e..).unwrap_or("");
+        let lb = before.rfind('[');
+        let rb_before = before.rfind(']');
+        let rb_after = after.find(']');
+        let lb_after = after.find('[');
+        let in_subscript = match (lb, rb_after) {
+            (Some(li), Some(ri)) => {
+                rb_before.is_none_or(|rbi| li > rbi) && lb_after.is_none_or(|lbi| ri < lbi)
+            }
+            _ => false,
+        };
+        if !in_subscript {
+            return true;
+        }
+        let llow = line.to_ascii_lowercase();
+        if XOR_BYTE_CTX_TOKENS.iter().any(|t| llow.contains(t)) {
+            return true;
+        }
+    }
+    false
+}
+
 fn json_skip_ws(b: &[u8], i: &mut usize) {
     while let Some(&c) = b.get(*i) {
         if matches!(c, b' ' | b'\t' | b'\r' | b'\n') {
@@ -229,7 +282,7 @@ pub(super) fn extract_view_capabilities(
 
     if is_derived && !is_bc && !view_name.to_ascii_lowercase().starts_with("norm")
         && !view_name.to_ascii_lowercase().starts_with("fold")
-        && !view_name.eq_ignore_ascii_case("gapless_anchors")
+        && !view_name.to_ascii_lowercase().starts_with("gapless_anchors")
     {
         meta.has_decoded_stage1_layer = true;
         add_cap(
@@ -657,7 +710,7 @@ pub(super) fn extract_view_capabilities(
         add_cap(caps, meta, "DECODE_TRANSFORM", "pipe_rev", is_derived);
     }
     if txt.contains('^') {
-        if s2().re_xor_hex.is_match(txt) {
+        if has_non_index_xor_hex(txt) {
             add_cap(caps, meta, "DECODE_TRANSFORM", "xor_hex", is_derived);
         }
         if txt.contains("for ") {

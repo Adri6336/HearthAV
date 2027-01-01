@@ -727,20 +727,183 @@ fn has_high_markdown_prose_density(raw_text: &str) -> bool {
         && prose_lines * 10 >= non_heading * 7
 }
 
+const DOC_COMP_SUFFIXES: &[&str] = &[".gz", ".xz", ".bz2", ".zst"];
+const KNOWN_RUNTIME_IMPORT_MODS: &[&str] = &[
+    "os", "sys", "subprocess", "urllib", "requests", "httpx", "socket", "base64",
+    "ctypes", "shutil", "tempfile", "json", "hashlib", "zlib", "tarfile", "zipfile",
+    "codecs", "re", "pathlib", "ssl", "http", "io", "time", "threading",
+    "multiprocessing", "asyncio", "pickle", "marshal", "importlib", "builtins",
+    "glob", "stat", "signal", "pty", "fcntl", "struct", "binascii", "net", "fs",
+    "child_process", "crypto",
+];
+
+fn strip_doc_comp_suffix(name_low: &str) -> &str {
+    for &sfx in DOC_COMP_SUFFIXES {
+        if let Some(stem) = name_low.strip_suffix(sfx) {
+            if stem.len() > 1 {
+                return stem;
+            }
+        }
+    }
+    name_low
+}
+
+fn is_ident_byte(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || b == b'_'
+}
+
+fn has_manual_script_decl(raw_text: &str) -> bool {
+    raw_text.lines().any(|raw_ln| {
+        let ln = raw_ln.trim();
+        if ln.is_empty() {
+            return false;
+        }
+        let low = ln.to_ascii_lowercase();
+        if low == "[service]"
+            || low == "[desktop entry]"
+            || low.starts_with("[service] ")
+            || low.starts_with("[desktop entry] ")
+        {
+            return true;
+        }
+        if let Some(rest) = ln.strip_prefix("def ") {
+            let r = rest.trim_start();
+            let id_len = r.bytes().take_while(|&b| is_ident_byte(b)).count();
+            if id_len > 0 && r.get(id_len..).is_some_and(|t| t.trim_start().starts_with('(')) {
+                return true;
+            }
+        }
+        if let Some(rest) = ln.strip_prefix("function") {
+            let first = rest.as_bytes().first().copied();
+            if first.is_some_and(|b| b.is_ascii_whitespace() || b == b'(' || b == b'{') {
+                let r = rest.trim_start();
+                if r.starts_with('(') || r.starts_with('{') {
+                    return true;
+                }
+                let id_len = r.bytes().take_while(|&b| is_ident_byte(b)).count();
+                if id_len > 0
+                    && r.get(id_len..)
+                        .is_some_and(|t| t.trim_start().starts_with('(') || t.trim_start().starts_with('{'))
+                {
+                    return true;
+                }
+            }
+        }
+        if let Some(rest) = ln.strip_prefix("class ") {
+            let r = rest.trim_start();
+            let id_len = r.bytes().take_while(|&b| is_ident_byte(b)).count();
+            if id_len > 0 {
+                let tail = r.get(id_len..).unwrap_or("").trim_start();
+                if tail.starts_with(':')
+                    || tail.starts_with('(')
+                    || tail.starts_with('{')
+                    || tail.starts_with("extends ")
+                    || tail.starts_with("implements ")
+                {
+                    return true;
+                }
+            }
+        }
+        if let Some(rest) = ln.strip_prefix("from ") {
+            let r = rest.trim_start();
+            let mod_len = r
+                .bytes()
+                .take_while(|&b| is_ident_byte(b) || b == b'.')
+                .count();
+            if mod_len > 0 {
+                if let Some(after_mod) = r.get(mod_len..).and_then(|t| t.trim_start().strip_prefix("import ")) {
+                    let sym = after_mod.trim_start();
+                    if sym.bytes().next().is_some_and(|b| is_ident_byte(b) || b == b'*' || b == b'(') {
+                        return true;
+                    }
+                }
+            }
+        }
+        if let Some(rest) = ln.strip_prefix("import ") {
+            let r = rest.trim_start();
+            if r.starts_with('{') || r.starts_with('(') || r.starts_with('"') || r.starts_with('\'') || r.starts_with('*') {
+                return true;
+            }
+            let mod_len = r
+                .bytes()
+                .take_while(|&b| is_ident_byte(b) || b == b'.')
+                .count();
+            if mod_len > 0 {
+                let mod_tok = r.get(..mod_len).unwrap_or("");
+                let tail = r.get(mod_len..).unwrap_or("").trim_start();
+                let clean_tail = tail.is_empty()
+                    || tail.starts_with(';')
+                    || tail.starts_with(',')
+                    || tail.starts_with("as ")
+                    || tail.starts_with("from ");
+                if (mod_tok.contains('.') || KNOWN_RUNTIME_IMPORT_MODS.contains(&mod_tok))
+                    && (clean_tail || tail.starts_with('#'))
+                {
+                    return true;
+                }
+                if clean_tail {
+                    return true;
+                }
+            }
+        }
+        false
+    })
+}
+
+fn has_ld_preload_write(raw_text: &str) -> bool {
+    const WRITE_OPS: &[&str] = &[
+        ">", "tee", "echo", "cat", "cp ", "mv ", "install ", "open(", "write", "sed ", "dd ",
+    ];
+    raw_text.lines().any(|raw_ln| {
+        let low = raw_ln.to_ascii_lowercase();
+        if !low.contains("/etc/ld.so.preload") {
+            return false;
+        }
+        if WRITE_OPS.iter().any(|op| low.contains(op)) {
+            return true;
+        }
+        let ln = raw_ln.trim();
+        let Some(no_comma) = ln.strip_suffix(',') else {
+            return true;
+        };
+        if ln.to_ascii_lowercase().starts_with("deny ") {
+            return false;
+        }
+        let mut toks = no_comma.split_whitespace();
+        let first = toks.next();
+        let last = toks.last();
+        if first.is_none() {
+            return true;
+        }
+        let Some(perm) = last else {
+            return true;
+        };
+        !perm.bytes().all(|b| b == b'r')
+    })
+}
+
 fn is_verified_manual_or_project_doc(path: &Path, ext: &str, raw_text: &str, trimmed: &str) -> bool {
     let name_low = path
         .file_name()
         .and_then(|n| n.to_str())
         .map(|s| s.to_ascii_lowercase())
         .unwrap_or_default();
-    let is_info_split = ext
+    let eff_name = strip_doc_comp_suffix(&name_low);
+    let eff_ext = Path::new(eff_name)
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|s| s.to_ascii_lowercase())
+        .unwrap_or_else(|| ext.to_string());
+    let is_info_split = eff_ext
         .strip_prefix("info-")
         .is_some_and(|s| !s.is_empty() && s.len() <= 3 && s.bytes().all(|b| b.is_ascii_digit()));
     let is_info_gz = name_low.ends_with(".info.gz")
         || name_low.ends_with(".info.xz")
+        || name_low.ends_with(".info.bz2")
+        || name_low.ends_with(".info.zst")
         || name_low.contains(".info-");
     let is_man_ext = matches!(
-        ext,
+        eff_ext.as_str(),
         "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "man" | "txt" | "mdoc" | "info"
     ) || is_info_split
         || is_info_gz
@@ -762,10 +925,13 @@ fn is_verified_manual_or_project_doc(path: &Path, ext: &str, raw_text: &str, tri
         || name_low.starts_with("readme")
         || name_low.starts_with("faq")
         || name_low.starts_with("spec.txt"))
-        && matches!(ext, "" | "txt" | "rst" | "debian" | "html" | "gz" | "xz")
+        && matches!(
+            eff_ext.as_str(),
+            "" | "txt" | "md" | "markdown" | "rst" | "debian" | "html"
+        )
         && !has_doc_spoof_call
         && is_clean_named_project_doc_prose(raw_text);
-    // (a) troff/groff man pages (optional comment/macro preamble + .TH/.SH within 80 lines)
+    // (a) troff/groff man pages (optional comment/macro preamble + .TH/.SH within 220 lines)
     let is_troff_preamble = trimmed.starts_with(".TH ")
         || trimmed.starts_with(".\\\"")
         || trimmed.starts_with("'\\\"")
@@ -782,7 +948,7 @@ fn is_verified_manual_or_project_doc(path: &Path, ext: &str, raw_text: &str, tri
         && is_troff_preamble
         && raw_text
             .lines()
-            .take(80)
+            .take(220)
             .any(|l| l.starts_with(".TH ") || l.starts_with(".SH "));
     // (b) Vim help reference manuals (*<name>.txt*  For Vim version ...)
     let is_vim_help_manual = is_man_ext
@@ -805,18 +971,8 @@ fn is_verified_manual_or_project_doc(path: &Path, ext: &str, raw_text: &str, tri
             .find(|l| !l.is_empty())
             .is_some_and(|l| l.contains(" (") && l.contains(") ") && l.contains("; urgency="))
         && raw_text.contains("\n -- ");
-    let has_manual_script_decl = raw_text.lines().any(|line| {
-        let tl = line.trim_start().to_ascii_lowercase();
-        tl.starts_with("import ")
-            || (tl.starts_with("from ") && tl.contains(" import "))
-            || tl.starts_with("def ")
-            || tl.starts_with("class ")
-            || tl.starts_with("function ")
-            || tl.starts_with("[service]")
-            || tl.starts_with("[desktop entry]")
-    });
     (is_troff_man || is_vim_help_manual || is_texinfo || is_deb_changelog || is_named_proj_doc)
-        && !has_manual_script_decl
+        && !has_manual_script_decl(raw_text)
         && !has_active_attack_syntax(raw_text)
 }
 
@@ -1221,7 +1377,7 @@ fn is_inert_unit_test_fixture(
     true
 }
 
-fn is_non_exec_declarative_format(raw_text: &str, meta: &AcgMeta) -> bool {
+fn is_non_exec_declarative_format(raw_text: &str, meta: &AcgMeta, allow_truncated_tail: bool) -> bool {
     if meta.has_zw || meta.has_decoded_stage1_layer {
         return false;
     }
@@ -1241,17 +1397,7 @@ fn is_non_exec_declarative_format(raw_text: &str, meta: &AcgMeta) -> bool {
     let has_fetch_url = (low.contains("http://") || low.contains("https://"))
         && (low.contains("curl ") || low.contains("wget "));
     let has_active = has_active_attack_syntax(raw_text);
-    let has_script_decl = raw_text.lines().any(|line| {
-        let tl = line.trim_start().to_ascii_lowercase();
-        tl.starts_with("import ")
-            || (tl.starts_with("from ") && tl.contains(" import "))
-            || tl.starts_with("def ")
-            || tl.starts_with("class ")
-            || tl.starts_with("function ")
-            || tl.starts_with("[service]")
-            || tl.starts_with("[desktop entry]")
-    });
-    if has_script_decl {
+    if has_manual_script_decl(raw_text) {
         return false;
     }
     if trimmed.starts_with("*PPD-Adobe:") {
@@ -1266,7 +1412,10 @@ fn is_non_exec_declarative_format(raw_text: &str, meta: &AcgMeta) -> bool {
         if has_active {
             return false;
         }
-        return raw_text.lines().all(|line| {
+        let lines: Vec<&str> = raw_text.lines().collect();
+        let last_idx = lines.len().saturating_sub(1);
+        let trunc_ok = allow_truncated_tail && !raw_text.ends_with('\n');
+        return lines.into_iter().enumerate().all(|(idx, line)| {
             if line.trim().is_empty() || line.starts_with(' ') || line.starts_with('\t') {
                 return true;
             }
@@ -1275,7 +1424,10 @@ fn is_non_exec_declarative_format(raw_text: &str, meta: &AcgMeta) -> bool {
             } else if let Some(k) = line.strip_suffix(':') {
                 !k.is_empty() && k.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
             } else {
-                false
+                trunc_ok
+                    && idx == last_idx
+                    && line.bytes().next().is_some_and(|b| b.is_ascii_alphabetic())
+                    && line.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
             }
         });
     }
@@ -1283,10 +1435,19 @@ fn is_non_exec_declarative_format(raw_text: &str, meta: &AcgMeta) -> bool {
         .lines()
         .take(80)
         .any(|ln| ln.starts_with("abi <abi/") || ln.starts_with("profile "));
-    if has_real_aa_header
-        && (head.contains("capability ") || head.contains("deny ") || head.contains("owner "))
+    let has_classic_aa_header = !has_real_aa_header
+        && raw_text.lines().take(80).any(|ln| {
+            let t = ln.trim_start();
+            t.starts_with("#include <tunables/") || t.starts_with("include <tunables/")
+        });
+    if (has_real_aa_header || has_classic_aa_header)
+        && (head.contains("capability ")
+            || head.contains("deny ")
+            || head.contains("owner ")
+            || (has_classic_aa_header && head.contains(" r,")))
         && head.contains('{')
         && raw_text.contains('}')
+        && !has_ld_preload_write(raw_text)
     {
         return !has_active && !has_fetch_url;
     }
@@ -1368,18 +1529,33 @@ pub fn analyze_script_acg(path: &Path, views: &[(String, Vec<u8>)]) -> Stage2Res
 
     let mut signals = synthesize_signals(&capabilities, &meta, &lang, all_urls_trusted);
     if !signals.is_empty() {
+        let has_full_raw = views.iter().any(|(vn, b)| !b.is_empty() && vn == "raw");
         if let Some((index, (_, raw_bytes))) = views
             .iter()
             .enumerate()
-            .find(|(_, (vn, b))| !b.is_empty() && (vn == "raw" || vn.starts_with("norm_l0")))
+            .find(|(_, (vn, b))| {
+                !b.is_empty()
+                    && (vn == "raw"
+                        || vn.starts_with("norm_l0")
+                        || (!has_full_raw && vn == "window_head"))
+            })
         {
             let capped = raw_bytes
                 .get(..MAX_VIEW_BYTES)
                 .unwrap_or(raw_bytes);
             let raw_doc = String::from_utf8_lossy(capped);
+            let all_raw_decl_safe = has_full_raw
+                || views.iter().all(|(vn, vb)| {
+                    if vb.is_empty() || is_derived_view(vn) || is_bytecode_view(vn) {
+                        return true;
+                    }
+                    let c = vb.get(..MAX_VIEW_BYTES).unwrap_or(vb);
+                    let t = String::from_utf8_lossy(c);
+                    !has_manual_script_decl(&t) && !has_active_attack_syntax(&t)
+                });
             if (is_defensive_documentation_prose(path, &lang, &raw_doc, &meta)
                 && !other_view_has_http_call(views, index))
-                || is_non_exec_declarative_format(&raw_doc, &meta)
+                || (is_non_exec_declarative_format(&raw_doc, &meta, !has_full_raw) && all_raw_decl_safe)
                 || is_inert_unit_test_fixture(&lang, &raw_doc, &capabilities, &meta)
             {
                 signals.clear();

@@ -22,6 +22,7 @@ pub const ALPHA_1E4_THRESHOLD: f64 = 0.9435482975145633;
 const MAX_SCAN_BYTES: usize = 512 * 1024;
 const MAX_ZLIB_SCAN_BYTES: usize = 16 * 1024;
 const WIN_4K: usize = 4096;
+const ENVELOPE_CHECKPOINTS: [usize; 5] = [4096, 16384, 65536, 262144, 524288];
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -640,18 +641,16 @@ fn hist_256(buf: &[u8]) -> [u32; 256] {
     h
 }
 
-fn renyi_metrics(buf: &[u8]) -> (f64, f64, f64, f64, f64) {
-    let n = buf.len();
+fn renyi_from_hist(h: &[u32; 256], n: usize) -> (f64, f64, f64, f64, f64) {
     if n == 0 {
         return (0.0, 0.0, 0.0, 0.0, 0.0);
     }
-    let h = hist_256(buf);
     let nf = n as f64;
     let mut uniq = 0u32;
     let mut h1 = 0.0f64;
     let mut p2 = 0.0f64;
     let mut max_c = 0u32;
-    for &c in &h {
+    for &c in h {
         if c > 0 {
             uniq += 1;
             let p = (c as f64) / nf;
@@ -661,7 +660,9 @@ fn renyi_metrics(buf: &[u8]) -> (f64, f64, f64, f64, f64) {
         }
     }
     let nz_total = n.saturating_sub(h[0] as usize) as u32;
-    let h_nz = if nz_total > 0 {
+    let h_nz = if nz_total as usize == n {
+        h1
+    } else if nz_total > 0 {
         let nzf = f64::from(nz_total);
         let mut s = 0.0f64;
         for &c in h.iter().skip(1) {
@@ -678,6 +679,14 @@ fn renyi_metrics(buf: &[u8]) -> (f64, f64, f64, f64, f64) {
     let h2 = if p2 > 0.0 { -p2.log2() } else { 0.0 };
     let h_inf = if max_c > 0 { -(f64::from(max_c) / nf).log2() } else { 0.0 };
     (h0, h1, h_nz, (h1 - h2).max(0.0), (h1 - h_inf).max(0.0))
+}
+
+fn renyi_metrics(buf: &[u8]) -> (f64, f64, f64, f64, f64) {
+    if buf.is_empty() {
+        return (0.0, 0.0, 0.0, 0.0, 0.0);
+    }
+    let h = hist_256(buf);
+    renyi_from_hist(&h, buf.len())
 }
 
 fn js_div(a: &[u32; 256], na: usize, b: &[u32; 256], nb: usize) -> f64 {
@@ -699,21 +708,41 @@ fn js_div(a: &[u32; 256], na: usize, b: &[u32; 256], nb: usize) -> f64 {
     0.5 * (kl_a + kl_b).max(0.0)
 }
 
-fn count_substr(hay: &[u8], needle: &[u8]) -> usize {
+fn substr_match_ends(hay: &[u8], needle: &[u8], out: &mut Vec<usize>) {
     if needle.is_empty() || needle.len() > hay.len() {
-        return 0;
+        return;
     }
-    let mut count = 0usize;
     let mut pos = 0usize;
     while let Some(rel) = hay.get(pos..).and_then(|s| s.windows(needle.len()).position(|w| w == needle)) {
-        count = count.saturating_add(1);
-        pos = pos.saturating_add(rel).saturating_add(needle.len());
+        let end = pos.saturating_add(rel).saturating_add(needle.len());
+        out.push(end);
+        pos = end;
     }
-    count
 }
 
-fn count_ipv4_literals(text: &[u8]) -> usize {
-    let mut count = 0usize;
+fn call_match_ends(hay: &[u8], needle: &[u8], out: &mut Vec<usize>) {
+    if needle.is_empty() || needle.len() > hay.len() {
+        return;
+    }
+    let mut pos = 0usize;
+    while let Some(rel) = hay.get(pos..).and_then(|s| s.windows(needle.len()).position(|w| w == needle)) {
+        let idx = pos.saturating_add(rel);
+        let prev_ok = idx == 0
+            || !hay.get(idx - 1).is_some_and(|&c| c.is_ascii_alphanumeric() || c == b'_' || c == b'.');
+        let end = idx.saturating_add(needle.len());
+        if prev_ok {
+            out.push(end);
+        }
+        pos = end;
+    }
+}
+
+fn is_ipv4_delim(b: u8) -> bool {
+    matches!(b, b' ' | b'\t' | b'\r' | b'\n' | b'\'' | b'"' | b'/' | b':' | b';' | b',' | b')' | b']' | b'}')
+}
+
+fn ipv4_match_ends(text: &[u8]) -> Vec<usize> {
+    let mut out = Vec::new();
     let mut i = 0usize;
     while i < text.len() {
         if text[i].is_ascii_digit() {
@@ -738,32 +767,33 @@ fn count_ipv4_literals(text: &[u8]) -> usize {
                 i += 1;
             }
             if ok && dots == 3 && oct_digits > 0 {
-                let prev_ok = start == 0 || !text[start - 1].is_ascii_alphanumeric();
-                let next_ok = i == text.len() || !text[i].is_ascii_alphanumeric();
-                if prev_ok && next_ok { count += 1; }
+                let prev_ok = start == 0
+                    || !text.get(start - 1).is_some_and(|&c| c.is_ascii_alphanumeric() || c == b'_' || c == b'.');
+                let next_ok = text.get(i).is_some_and(|&c| is_ipv4_delim(c));
+                if prev_ok && next_ok { out.push(i); }
             }
         } else {
             i += 1;
         }
     }
-    count
+    out
 }
 
-fn count_zw_and_bidi(text: &str) -> (usize, usize) {
-    let mut zw = 0usize;
-    let mut bidi = 0usize;
-    for ch in text.chars() {
-        match ch {
-            '\u{200B}' | '\u{200C}' | '\u{200D}' | '\u{00AD}' | '\u{FEFF}' => zw += 1,
-            '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' => bidi += 1,
-            _ => {}
-        }
-    }
+fn zw_bidi_match_ends(buf: &[u8]) -> (Vec<usize>, Vec<usize>) {
+    const ZW_PATS: &[&[u8]] = &[b"\xe2\x80\x8b", b"\xe2\x80\x8c", b"\xe2\x80\x8d", b"\xc2\xad", b"\xef\xbb\xbf"];
+    const BIDI_PATS: &[&[u8]] = &[
+        b"\xe2\x80\xaa", b"\xe2\x80\xab", b"\xe2\x80\xac", b"\xe2\x80\xad", b"\xe2\x80\xae",
+        b"\xe2\x81\xa6", b"\xe2\x81\xa7", b"\xe2\x81\xa8", b"\xe2\x81\xa9",
+    ];
+    let mut zw = Vec::new();
+    for pat in ZW_PATS { substr_match_ends(buf, pat, &mut zw); }
+    let mut bidi = Vec::new();
+    for pat in BIDI_PATS { substr_match_ends(buf, pat, &mut bidi); }
     (zw, bidi)
 }
 
-fn count_high_ent_blobs(text: &[u8]) -> usize {
-    let mut count = 0usize;
+fn high_ent_blob_ends(text: &[u8]) -> Vec<usize> {
+    let mut out = Vec::new();
     let mut i = 0usize;
     while i < text.len() {
         if text[i] == b'\'' || text[i] == b'"' {
@@ -778,49 +808,71 @@ fn count_high_ent_blobs(text: &[u8]) -> usize {
                 j += 1;
             }
             if j < text.len() && text[j] == q && (64..=4096).contains(&(j - s)) {
-                count += 1;
+                out.push(j + 1);
             }
             i = j.max(s);
         } else {
             i += 1;
         }
     }
-    count
+    out
 }
 
-fn strip_comments_and_nuls(data: &[u8]) -> Vec<u8> {
-    let mut out = Vec::with_capacity(data.len().min(MAX_SCAN_BYTES));
-    for line in data.split(|&b| b == b'\n') {
-        if out.len() >= MAX_SCAN_BYTES {
-            break;
-        }
-        let start = line
-            .iter()
-            .position(|&b| !matches!(b, b' ' | b'\t' | b'\r' | 0))
-            .unwrap_or(line.len());
-        let trimmed = line.get(start..).unwrap_or(&[]);
-        if trimmed.is_empty() {
-            continue;
-        }
-        if (trimmed.starts_with(b"#") && !trimmed.starts_with(b"#!"))
-            || trimmed.starts_with(b"//")
-        {
-            continue;
-        }
-        for &b in line {
-            if b == 0 || b == b'\r' {
-                continue;
-            }
-            if out.len() >= MAX_SCAN_BYTES {
-                break;
-            }
-            out.push(b);
-        }
-        if out.len() < MAX_SCAN_BYTES {
-            out.push(b'\n');
+fn strip_nuls(data: &[u8]) -> Vec<u8> {
+    let cap = data.len().min(MAX_SCAN_BYTES);
+    data.get(..cap)
+        .unwrap_or(data)
+        .iter()
+        .copied()
+        .filter(|&b| b != 0)
+        .collect()
+}
+
+fn collect_additive_ends(buf: &[u8], lb: &[u8]) -> [Vec<usize>; 9] {
+    let mut dyn_e = Vec::new();
+    for p in [b"exec(".as_slice(), b"eval(", b"compile(", b"__import__(", b"loadstring("] {
+        call_match_ends(lb, p, &mut dyn_e);
+    }
+    for p in [b"system(".as_slice(), b"popen(", b"iex "] {
+        substr_match_ends(lb, p, &mut dyn_e);
+    }
+    let mut refl_e = Vec::new();
+    call_match_ends(lb, b"getattr(", &mut refl_e);
+    for p in [b"__builtins__".as_slice(), b"import_module(", b"globals()[", b"globalthis[", b"reflect."] {
+        substr_match_ends(lb, p, &mut refl_e);
+    }
+    let mut dec_e = Vec::new();
+    call_match_ends(lb, b"atob(", &mut dec_e);
+    for p in [b"b64decode(".as_slice(), b"b85decode(", b"fromhex(", b"frombase64string", b"base64 -d"] {
+        substr_match_ends(lb, p, &mut dec_e);
+    }
+    let mut decomp_e = Vec::new();
+    for p in [b"decompress(".as_slice(), b"gzinflate(", b"gunzip", b"inflatesync(", b"zlib.", b"gzip."] {
+        substr_match_ends(lb, p, &mut decomp_e);
+    }
+    let blobs_e = high_ent_blob_ends(buf);
+    let (zw_e, bidi_e) = zw_bidi_match_ends(buf);
+    let mut urls_e = Vec::new();
+    substr_match_ends(lb, b"http://", &mut urls_e);
+    substr_match_ends(lb, b"https://", &mut urls_e);
+    let ips_e = ipv4_match_ends(buf);
+    let mut groups = [dyn_e, refl_e, dec_e, decomp_e, blobs_e, zw_e, bidi_e, urls_e, ips_e];
+    for g in &mut groups {
+        g.sort_unstable();
+    }
+    groups
+}
+
+fn update_max_line_len(chunk: &[u8], cur_ll: &mut usize, max_ll: &mut usize) {
+    for &b in chunk {
+        if b == b'\n' {
+            if *cur_ll > *max_ll { *max_ll = *cur_ll; }
+            *cur_ll = 0;
+        } else {
+            *cur_ll = cur_ll.saturating_add(1);
+            if *cur_ll > *max_ll { *max_ll = *cur_ll; }
         }
     }
-    out
 }
 
 fn count_call_bounded(hay: &[u8], needle: &[u8]) -> usize {
@@ -893,100 +945,124 @@ fn friedman_ioc_probe_parity(buf: &[u8]) -> (f64, bool) {
     (best_ioc / 0.0385, raw_print < 0.85 && best_ioc >= 0.055)
 }
 
-/// Compute whole-file 31-feature vector on comment/NUL-stripped bytes (single <= 16 KiB zlib).
-#[must_use]
-pub fn extract_script_text_features(data: &[u8]) -> [f64; N_FEATURES] {
-    let buf = strip_comments_and_nuls(data);
-    let mut f = [0.0f64; N_FEATURES];
-    if buf.is_empty() {
-        return f;
-    }
-    let n = buf.len();
-    let (h0, _h1_all, h_nz, h1_minus_h2, renyi_spread) = renyi_metrics(&buf);
-    let head = buf.get(..n.min(WIN_4K)).unwrap_or(&buf);
-    let mid_start = (n / 2).saturating_sub(WIN_4K / 2);
-    let mid = buf.get(mid_start..n.min(mid_start.saturating_add(WIN_4K))).unwrap_or(&[]);
-    let tail_start = n.saturating_sub(WIN_4K);
-    let tail = buf.get(tail_start..n).unwrap_or(&[]);
-
-    let (_, h_head, _, _, _) = renyi_metrics(head);
+fn build_prefix_candidate(
+    buf: &[u8],
+    len: usize,
+    hist: &[u32; 256],
+    max_ll: usize,
+    head_4k_info: (f64, &[u32; 256]),
+    add_groups: &[Vec<usize>; 9],
+    z_cache: &mut Vec<(usize, f64, f64, f64, bool)>,
+) -> [f64; N_FEATURES] {
+    let (h0, _, h_nz, h1_minus_h2, renyi_spread) = renyi_from_hist(hist, len);
+    let (h_head, hh, hlen) = if len >= WIN_4K {
+        (head_4k_info.0, head_4k_info.1, WIN_4K)
+    } else {
+        (h_nz, hist, len)
+    };
+    let mid_start = (len / 2).saturating_sub(WIN_4K / 2);
+    let mid = buf.get(mid_start..len.min(mid_start.saturating_add(WIN_4K))).unwrap_or(&[]);
+    let tail_start = len.saturating_sub(WIN_4K);
+    let tail = buf.get(tail_start..len).unwrap_or(&[]);
     let (_, h_mid, _, _, _) = renyi_metrics(mid);
     let (_, h_tail, _, _, _) = renyi_metrics(tail);
     let h_mean = (h_head + h_mid + h_tail) / 3.0;
     let h_var = ((h_head - h_mean).powi(2) + (h_mid - h_mean).powi(2) + (h_tail - h_mean).powi(2)) / 3.0;
-
-    let (hh, hm, ht) = (hist_256(head), hist_256(mid), hist_256(tail));
+    let (hm, ht) = (hist_256(mid), hist_256(tail));
+    let zk = len.min(MAX_ZLIB_SCAN_BYTES);
+    let (zr, ncd, ioc_ratio, xor_acc) = if let Some(&entry) = z_cache.iter().find(|e| e.0 == zk) {
+        (entry.1, entry.2, entry.3, entry.4)
+    } else {
+        let zsample = buf.get(..zk).unwrap_or(buf);
+        let (ir, xa) = friedman_ioc_probe_parity(zsample);
+        let (ref_clen, ref_buf) = random_ref_compressed_len();
+        let cl = zlib_fast_len(zsample);
+        let zrat = (cl as f64) / (zsample.len().max(1) as f64);
+        let mut joined = Vec::with_capacity(zsample.len() + ref_buf.len());
+        joined.extend_from_slice(zsample);
+        joined.extend_from_slice(&ref_buf);
+        let c_xy = zlib_fast_len(&joined);
+        let mn = cl.min(ref_clen) as f64;
+        let mx = cl.max(ref_clen).max(1) as f64;
+        let ncd_v = ((c_xy as f64) - mn) / mx;
+        z_cache.push((zk, zrat, ncd_v, ir, xa));
+        (zrat, ncd_v, ir, xa)
+    };
+    let mut f = [0.0f64; N_FEATURES];
     f[0] = h0;
     f[1] = h_nz;
     f[2] = h1_minus_h2;
     f[3] = renyi_spread;
     f[4] = h_head;
     f[5] = h_var;
-    f[6] = js_div(&hh, head.len(), &hm, mid.len());
+    f[6] = js_div(hh, hlen, &hm, mid.len());
     f[7] = js_div(&hm, mid.len(), &ht, tail.len());
-    f[8] = js_div(&hh, head.len(), &ht, tail.len());
-    f[9] = 0.0;
-
-    let (ioc_ratio, xor_acc) = friedman_ioc_probe_parity(&buf);
+    f[8] = js_div(hh, hlen, &ht, tail.len());
     f[10] = ioc_ratio;
     f[13] = if xor_acc { 1.0 } else { 0.0 };
     f[14] = if h_nz >= 7.20 { 1.0 } else { 0.0 };
-    f[15] = buf.split(|&b| b == b'\n').map(<[u8]>::len).max().unwrap_or(0) as f64;
-
-    let text = String::from_utf8_lossy(&buf);
-    let low_bytes: Vec<u8> = buf.iter().map(u8::to_ascii_lowercase).collect();
-    let lb = low_bytes.as_slice();
-    let dyn_exec = count_call_bounded(lb, b"exec(")
-        + count_call_bounded(lb, b"eval(")
-        + count_call_bounded(lb, b"compile(")
-        + count_call_bounded(lb, b"__import__(")
-        + count_call_bounded(lb, b"loadstring(")
-        + count_substr(lb, b"system(")
-        + count_substr(lb, b"popen(")
-        + count_substr(lb, b"iex ");
-    let refl = count_substr(lb, b"__builtins__")
-        + count_call_bounded(lb, b"getattr(")
-        + count_substr(lb, b"import_module(")
-        + count_substr(lb, b"globals()[")
-        + count_substr(lb, b"globalthis[")
-        + count_substr(lb, b"reflect.");
-    let dec = count_substr(lb, b"b64decode(")
-        + count_substr(lb, b"b85decode(")
-        + count_substr(lb, b"fromhex(")
-        + count_substr(lb, b"frombase64string")
-        + count_call_bounded(lb, b"atob(")
-        + count_substr(lb, b"base64 -d");
-    let decomp = count_substr(lb, b"decompress(")
-        + count_substr(lb, b"gzinflate(")
-        + count_substr(lb, b"gunzip")
-        + count_substr(lb, b"inflatesync(")
-        + count_substr(lb, b"zlib.")
-        + count_substr(lb, b"gzip.");
-    let (zw, bidi) = count_zw_and_bidi(&text);
-    f[19] = dyn_exec as f64;
-    f[20] = refl as f64;
-    f[21] = dec as f64;
-    f[22] = decomp as f64;
-    f[23] = count_high_ent_blobs(&buf) as f64;
-    f[24] = zw as f64;
-    f[25] = bidi as f64;
-    f[26] = (count_substr(lb, b"http://") + count_substr(lb, b"https://")) as f64;
-    f[27] = count_ipv4_literals(&buf) as f64;
-
-    let (ref_clen, ref_buf) = random_ref_compressed_len();
-    let zsample = buf.get(..n.min(MAX_ZLIB_SCAN_BYTES)).unwrap_or(&buf);
-    let cl = zlib_fast_len(zsample);
-    let zr = (cl as f64) / (zsample.len().max(1) as f64);
-    let mut joined = Vec::with_capacity(zsample.len() + ref_buf.len());
-    joined.extend_from_slice(zsample);
-    joined.extend_from_slice(&ref_buf);
-    let c_xy = zlib_fast_len(&joined);
-    let mn = cl.min(ref_clen) as f64;
-    let mx = cl.max(ref_clen).max(1) as f64;
+    f[15] = max_ll as f64;
+    for (off, grp) in add_groups.iter().enumerate() {
+        f[19 + off] = grp.partition_point(|&e| e <= len) as f64;
+    }
     f[28] = zr;
     f[29] = zr;
-    f[30] = ((c_xy as f64) - mn) / mx;
+    f[30] = ncd;
     f
+}
+
+/// Compute Pure-Scale Monotone Prefix-Envelope 31-feature vector on NUL-stripped raw bytes.
+#[must_use]
+pub fn extract_script_text_features(data: &[u8]) -> [f64; N_FEATURES] {
+    let buf = strip_nuls(data);
+    if buf.is_empty() {
+        return [0.0f64; N_FEATURES];
+    }
+    let n = buf.len();
+    let lb: Vec<u8> = buf.iter().map(u8::to_ascii_lowercase).collect();
+    let add_groups = collect_additive_ends(&buf, &lb);
+    let mut base = [0.0f64; N_FEATURES];
+    let mut seen = [false; 256];
+    let mut uniq = 0u32;
+    for &b in &buf {
+        let slot = &mut seen[usize::from(b)];
+        if !*slot { *slot = true; uniq += 1; }
+    }
+    base[0] = f64::from(uniq.max(1)).log2();
+    base[15] = buf.split(|&b| b == b'\n').map(<[u8]>::len).max().unwrap_or(0) as f64;
+    for (off, grp) in add_groups.iter().enumerate() {
+        base[19 + off] = grp.len() as f64;
+    }
+    let mut best_f = base;
+    let mut best_p = eval_script_text_probability(&base);
+    let head_4k = buf.get(..n.min(WIN_4K)).unwrap_or(&buf);
+    let hh = hist_256(head_4k);
+    let (_, h_head_4k, _, _, _) = renyi_from_hist(&hh, head_4k.len());
+    let mut hist = [0u32; 256];
+    let mut prev_l = 0usize;
+    let mut cur_ll = 0usize;
+    let mut max_ll = 0usize;
+    let mut z_cache: Vec<(usize, f64, f64, f64, bool)> = Vec::with_capacity(2);
+    for cp in ENVELOPE_CHECKPOINTS {
+        if cp > n {
+            break;
+        }
+        let chunk = buf.get(prev_l..cp).unwrap_or(&[]);
+        for &b in chunk {
+            if let Some(s) = hist.get_mut(usize::from(b)) {
+                *s = s.saturating_add(1);
+            }
+        }
+        update_max_line_len(chunk, &mut cur_ll, &mut max_ll);
+        prev_l = cp;
+        let cand = build_prefix_candidate(&buf, cp, &hist, max_ll, (h_head_4k, &hh), &add_groups, &mut z_cache);
+        let p = eval_script_text_probability(&cand);
+        if p > best_p {
+            best_p = p;
+            best_f = cand;
+        }
+    }
+    best_f
 }
 
 #[cfg(test)]
@@ -1042,6 +1118,49 @@ mod tests {
                 p_pad >= p_orig - 1e-6,
                 "padding lowered prob: p_pad={p_pad} < p_orig={p_orig}"
             );
+        }
+    }
+
+    #[test]
+    fn raw_byte_append_monotonicity_am10_and_adversarial() {
+        let base_scripts: [&[u8]; 3] = [
+            b"import base64\nx = 'AAAA'\nprint(x)\n",
+            b"def run(v):\n    return v + 1\n",
+            b"#!/usr/bin/env python3\nimport os\nprint(os.getcwd())\n",
+        ];
+        let mut blob_line = b"\nx = '".to_vec();
+        blob_line.extend_from_slice(&b"AbCd0123".repeat(20));
+        blob_line.extend_from_slice(b"'\n");
+        let add_risks: [&[u8]; 5] = [
+            b"\nexec(base64.b64decode('aW1wb3J0IG9zO29zLnN5c3RlbSgiaWQiKQ=='))\n",
+            b"\n__builtins__['eval']('1+1')\n",
+            b"\nloadstring(b64decode('YWJj'))\n",
+            b"\n# \xe2\x80\x8b\xe2\x80\xae\xe2\x81\xa6\n",
+            &blob_line,
+        ];
+        for i in 0..30usize {
+            let mut s0 = base_scripts[i % 3].to_vec();
+            s0.extend_from_slice(format!("# {i}\n").as_bytes());
+            let mut s1 = s0.clone();
+            s1.extend_from_slice(add_risks[i % 5]);
+            let p0 = eval_script_text_probability(&extract_script_text_features(&s0));
+            let p1 = eval_script_text_probability(&extract_script_text_features(&s1));
+            assert!(p1 + 1e-12 >= p0, "AM-10 pair {i} dipped: {p0} -> {p1}");
+        }
+        let edges: [(&[u8], &[u8]); 6] = [
+            (b"http://1.2.3.4/x", b"999"),
+            (b"x = 1.2.3.4 ", b"999"),
+            (b"import os\nexec(a)\n", b"/"),
+            (b"import os\nexec(a)\n# c", b" "),
+            (b"import os\nexec(a)\n", b"# \xe2\x80\x8b\xe2\x80\xae\xe2\x81\xa6\n"),
+            (b"import os\nexec(a)\n", b"\x00\x00\x00\x00"),
+        ];
+        for (s0, add) in edges {
+            let mut s1 = s0.to_vec();
+            s1.extend_from_slice(add);
+            let p0 = eval_script_text_probability(&extract_script_text_features(s0));
+            let p1 = eval_script_text_probability(&extract_script_text_features(&s1));
+            assert!(p1 + 1e-12 >= p0, "edge dipped: {p0} -> {p1}");
         }
     }
 
@@ -1159,7 +1278,7 @@ fn is_script_text_routable(path: &Path, data: &[u8]) -> bool {
 }
 
 fn has_cheap_tree_trigger(data: &[u8]) -> bool {
-    let stripped = strip_comments_and_nuls(data);
+    let stripped = strip_nuls(data);
     if stripped.len() < 64 {
         return false;
     }

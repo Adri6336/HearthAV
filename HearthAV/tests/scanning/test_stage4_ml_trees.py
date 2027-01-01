@@ -89,6 +89,38 @@ class TestStage4MlTrees(unittest.TestCase):
             p_pad = hpt.eval_script_text_probability(hpt.extract_script_text_features(core + pad))
             self.assertGreaterEqual(p_pad, p_orig - 1e-6, f"padding lowered prob: {p_pad} < {p_orig}")
 
+    def test_raw_byte_append_monotonicity_am10_and_adversarial(self) -> None:
+        base_scripts = [
+            b"import base64\nx = 'AAAA'\nprint(x)\n",
+            b"def run(v):\n    return v + 1\n",
+            b"#!/usr/bin/env python3\nimport os\nprint(os.getcwd())\n",
+        ]
+        add_risks = [
+            b"\nexec(base64.b64decode('aW1wb3J0IG9zO29zLnN5c3RlbSgiaWQiKQ=='))\n",
+            b"\n__builtins__['eval']('1+1')\n",
+            b"\nloadstring(b64decode('YWJj'))\n",
+            b"\n# \xe2\x80\x8b\xe2\x80\xae\xe2\x81\xa6\n",
+            b"\n" + b"x = '" + b"AbCd0123" * 20 + b"'\n",
+        ]
+        for i in range(30):
+            s0 = base_scripts[i % len(base_scripts)] + f"# {i}\n".encode()
+            s1 = s0 + add_risks[i % len(add_risks)]
+            p0 = hpt.eval_script_text_probability(hpt.extract_script_text_features(s0))
+            p1 = hpt.eval_script_text_probability(hpt.extract_script_text_features(s1))
+            self.assertGreaterEqual(p1 + 1e-12, p0, f"AM-10 pair {i} dipped: {p0} -> {p1}")
+        edge_pairs = [
+            (b"http://1.2.3.4/x", b"999"),
+            (b"x = 1.2.3.4 ", b"999"),
+            (b"import os\nexec(a)\n", b"/"),
+            (b"import os\nexec(a)\n# c", b" "),
+            (b"import os\nexec(a)\n", b"# \xe2\x80\x8b\xe2\x80\xae\xe2\x81\xa6\n"),
+            (b"import os\nexec(a)\n" * 40, b"\x00" * 8192),
+        ]
+        for s0, add in edge_pairs:
+            p0 = hpt.eval_script_text_probability(hpt.extract_script_text_features(s0))
+            p1 = hpt.eval_script_text_probability(hpt.extract_script_text_features(s0 + add))
+            self.assertGreaterEqual(p1 + 1e-12, p0, f"Edge pair dipped: {s0[:24]!r} + {add[:16]!r}")
+
     def test_benign_scripts_and_assets_zero_fp_and_latency(self) -> None:
         samples = [
             ("stdlib.py", (

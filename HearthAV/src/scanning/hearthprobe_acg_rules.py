@@ -1565,7 +1565,155 @@ def _iter_html_comments(text: str, max_comments: int = 128, max_len: int = 2048)
         pos = end + 3
 
 
+_DECL_EXEC_SPOOF_TOKENS = (
+    "memfd_create(", "fexecve(", "execveat(", "ptrace(", "chmod +x", "chmod 7",
+    "/dev/tcp/", "ld_preload=",
+)
+_ACTIVE_ATTACK_PIPE_RE = re.compile(
+    r"(?:\|\s{0,4}(?:/(?:usr/)?bin/)?(?:ba|da|z|k|a)?sh\b"
+    r"|\b(?:python3?|perl|ruby|node)\s+-[a-zA-Z]*[ce]\b"
+    r"|\bphp\s+-[a-zA-Z]*r\b"
+    r"|\b(?:ba|da|z)?sh\s+<\s*\("
+    r"|\b(?:nc|ncat|netcat)\s+[^\n]{0,40}-e\b"
+    r"|>>?\s{0,4}['\"]?/etc/cron\."
+    r"|>>?\s{0,4}['\"]?/var/spool/cron/)",
+    re.IGNORECASE,
+)
+_ACTIVE_ATTACK_SUBS: tuple[str, ...] = (
+    "base64 -d |", "base64 -d|", "base64 --decode", "b64decode(", "b85decode(",
+    "printenv |", "printenv|", "curl -x post", "curl -d ", "curl -f ", "curl -fssl",
+    "curl -o ", "wget -qo", "wget -o ", 'eval "$(curl', 'eval "$(wget',
+    "eval $(curl", "eval $(wget", "--upload-file", "/dev/tcp/", "/dev/udp/",
+    "memfd_create(", "fexecve(", "execveat(", "ptrace(", "chmod +x", "chmod 7",
+)
+
+
+def _has_active_attack_syntax(text: str) -> bool:
+    """True if text contains active shell/pipeline/memory-loader attack syntax."""
+    low = text.lower()
+    if any(tok in low for tok in _ACTIVE_ATTACK_SUBS) or _ACTIVE_ATTACK_PIPE_RE.search(low):
+        return True
+    return ("http://" in low or "https://" in low) and bool(
+        re.search(r"\|\s{0,4}(?:/(?:usr/)?bin/)?(?:ba|da|z|k|a)?sh\b", low)
+    )
+
+
 _DOC_BASENAME_PREFIXES = ("changelog", "changes", "news", "readme", "faq", "todo", "authors", "release", "spec.txt")
+_DOC_COMP_SUFFIXES = (".gz", ".xz", ".bz2", ".zst")
+_KNOWN_RUNTIME_IMPORT_MODS: frozenset[str] = frozenset({
+    "os", "sys", "subprocess", "urllib", "requests", "httpx", "socket", "base64",
+    "ctypes", "shutil", "tempfile", "json", "hashlib", "zlib", "tarfile", "zipfile",
+    "codecs", "re", "pathlib", "ssl", "http", "io", "time", "threading",
+    "multiprocessing", "asyncio", "pickle", "marshal", "importlib", "builtins",
+    "glob", "stat", "signal", "pty", "fcntl", "struct", "binascii", "net", "fs",
+    "child_process", "crypto",
+})
+_MANUAL_DEF_FN_CLS_RE = re.compile(
+    r"(?:def\s+[A-Za-z_]\w*\s*\(|function(?:\s+[A-Za-z_]\w*)?\s*[\(\{]"
+    r"|class\s+[A-Za-z_]\w*\s*(?:[:(\{]|\bextends\b|\bimplements\b)"
+    r"|from\s+[A-Za-z_][\w.]*\s+import\s+(?:[A-Za-z_*]|\())"
+)
+_MANUAL_IMPORT_RE = re.compile(
+    r"import\s+(?:([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)(?P<tail>[^\n]*)|[\{\(\"'*])"
+)
+_LD_PRELOAD_WRITE_OPS = (">", "tee", "echo", "cat", "cp ", "mv ", "install ", "open(", "write", "sed ", "dd ")
+_XOR_BYTE_CTX_TOKENS = (
+    "chr(", "ord(", "bytes(", "bytearray", "fromhex", "pack(", "unpack(",
+    "b64decode", "b85decode", "xor", "^=",
+)
+_XOR_HEX_VALUE_RE = re.compile(r"\^\s{0,4}0x([0-9a-fA-F]{1,4})\b")
+
+
+def _strip_doc_comp_suffix(name_low: str) -> str:
+    """Strip at most one trailing compression extension for manual/doc classification."""
+    for sfx in _DOC_COMP_SUFFIXES:
+        if name_low.endswith(sfx) and len(name_low) > len(sfx) + 1:
+            return name_low[: -len(sfx)]
+    return name_low
+
+
+def _line_is_manual_import_decl(ln: str) -> bool:
+    """True if a single trimmed line is a real script import statement."""
+    m = _MANUAL_IMPORT_RE.match(ln)
+    if not m:
+        return False
+    mod = m.group(1)
+    if mod is None:
+        return True
+    tail = (m.group("tail") or "").lstrip()
+    if not tail or tail[0] in ";," or tail.startswith(("as ", "from ")):
+        return True
+    return tail[0] == "#" and ("." in mod or mod in _KNOWN_RUNTIME_IMPORT_MODS)
+
+
+def _has_manual_script_decl(text: str) -> bool:
+    """True only for real script/unit declarations, avoiding English prose hits."""
+    for raw_ln in text.splitlines():
+        ln = raw_ln.strip()
+        if not ln:
+            continue
+        low = ln.lower()
+        if low in ("[service]", "[desktop entry]") or low.startswith(("[service] ", "[desktop entry] ")):
+            return True
+        if _MANUAL_DEF_FN_CLS_RE.match(ln):
+            return True
+        if low.startswith("import ") and _line_is_manual_import_decl(ln):
+            return True
+    return False
+
+
+def _decode_pattern_matches(label: str, rx: re.Pattern[str], txt: str) -> bool:
+    """Match a decode-transform rule, applying the xor_hex subscript mask guard."""
+    if label == "xor_hex":
+        return _has_non_index_xor_hex(txt)
+    return bool(rx.search(txt))
+
+
+def _has_ld_preload_write(text: str) -> bool:
+    """True if any /etc/ld.so.preload line grants write/exec or uses shell write ops."""
+    for raw_ln in text.splitlines():
+        if "/etc/ld.so.preload" not in raw_ln.lower():
+            continue
+        ln = raw_ln.strip()
+        low = ln.lower()
+        if any(op in low for op in _LD_PRELOAD_WRITE_OPS):
+            return True
+        if not ln.endswith(","):
+            return True
+        if low.startswith("deny "):
+            continue
+        toks = ln[:-1].split()
+        if len(toks) < 2 or not all(ch == "r" for ch in toks[-1]):
+            return True
+    return False
+
+
+def _has_non_index_xor_hex(txt: str) -> bool:
+    """Suppress regex `/^0x` anchors and low-nibble/single-bit `[...]` subscript flags without cipher context."""
+    for m in _XOR_HEX_VALUE_RE.finditer(txt):
+        s, e = m.start(), m.end()
+        if s > 0 and txt[s - 1] == "/" and m.group(0).lower().startswith("^0x"):
+            continue
+        val = int(m.group(1), 16)
+        if val > 0x0F and not (val <= 0x80 and (val & (val - 1)) == 0):
+            return True
+        ls = txt.rfind("\n", 0, s) + 1
+        le = txt.find("\n", e)
+        if le == -1:
+            le = len(txt)
+        line = txt[ls:le]
+        rel_s, rel_e = s - ls, e - ls
+        lb = line.rfind("[", 0, rel_s)
+        rb_before = line.rfind("]", 0, rel_s)
+        rb_after = line.find("]", rel_e)
+        lb_after = line.find("[", rel_e)
+        in_subscript = lb != -1 and lb > rb_before and rb_after != -1 and (lb_after == -1 or rb_after < lb_after)
+        if not in_subscript:
+            return True
+        llow = line.lower()
+        if any(tok in llow for tok in _XOR_BYTE_CTX_TOKENS):
+            return True
+    return False
 
 
 def _is_manual_doc_extension(path: Path | None) -> bool:
@@ -1574,12 +1722,17 @@ def _is_manual_doc_extension(path: Path | None) -> bool:
     name_low = path.name.lower()
     if name_low.startswith(_DOC_BASENAME_PREFIXES):
         return True
-    suffix = path.suffix.lower()
+    eff_name = _strip_doc_comp_suffix(name_low)
+    suffix = Path(eff_name).suffix.lower()
     return suffix in _MANUAL_DOC_EXTENSIONS or suffix == ".info" or bool(_MANUAL_SECTION_EXT_RE.fullmatch(suffix))
 
 
 def _prose_extension(path: Path | None, lang: str) -> bool:
-    suffix = path.suffix.lower() if path is not None else ""
+    if path is not None:
+        eff_name = _strip_doc_comp_suffix(path.name.lower())
+        suffix = Path(eff_name).suffix.lower()
+    else:
+        suffix = ""
     return suffix in (".md", ".markdown", ".rst", ".txt", "") or lang == "markdown"
 
 
