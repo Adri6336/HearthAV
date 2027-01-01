@@ -167,7 +167,7 @@ class TestAuditRegressions(unittest.TestCase):
     def test_h44_recovery_mount_and_lvm_auto_multi_fs(self) -> None:
         cases = [
             ("ext4", "ro,noload,nosuid,nodev,noexec", 0xEF53, 2),
-            ("btrfs", "ro,norecovery,nosuid,nodev,noexec", 0x9123683E, 256),
+            ("btrfs", "ro,rescue=nologreplay,nosuid,nodev,noexec", 0x9123683E, 256),
             ("xfs", "ro,norecovery,nosuid,nodev,noexec", 0x58465342, 64),
         ]
         for fs, expected_opts, magic, ino in cases:

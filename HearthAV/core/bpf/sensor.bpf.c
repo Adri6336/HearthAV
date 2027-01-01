@@ -166,7 +166,8 @@ __noinline int telemetry_allow(__u32 bucket, __u32 task_limit) {
 // even after LRU eviction. Never inherit a recycled PID or a different UID.
 static __always_inline void enrich(struct frame *e) {
     struct task_struct *task = bpf_get_current_task_btf();
-    struct task_taint *tt = task ? bpf_task_storage_get(&task_taint_storage, task, 0, 0) : 0;
+    struct task_struct *leader = task ? task->group_leader : 0;
+    struct task_taint *tt = leader ? bpf_task_storage_get(&task_taint_storage, leader, 0, 0) : 0;
     if (tt && tt->uid == e->uid) {
         e->taint_flags = tt->flags;
         e->agent_zone_id = tt->zone;
@@ -185,12 +186,13 @@ static __always_inline void enrich(struct frame *e) {
 
 static __always_inline void sync_task_taint(struct task_struct *task,
                                             const struct proc_lineage *next) {
-    if (!task) return;
+    struct task_struct *leader = task ? task->group_leader : 0;
+    if (!leader) return;
     struct task_taint init = {
         .root = next->root, .uid = next->uid, .zone = next->zone,
         .flags = next->flags, .quarantined = 0,
     };
-    struct task_taint *tt = bpf_task_storage_get(&task_taint_storage, task, &init, BPF_LOCAL_STORAGE_GET_F_CREATE);
+    struct task_taint *tt = bpf_task_storage_get(&task_taint_storage, leader, &init, BPF_LOCAL_STORAGE_GET_F_CREATE);
     if (tt) {
         tt->root = init.root;
         tt->uid = init.uid;
@@ -203,8 +205,10 @@ static __always_inline void sync_task_taint(struct task_struct *task,
 static __noinline void lineage(struct frame *e, struct task_struct *task, struct task_struct *parent_task) {
     struct process_key self = {e->start,e->pid,0};
     struct process_key parent = {e->pstart,e->ppid,0};
-    struct task_taint *tt = task ? bpf_task_storage_get(&task_taint_storage, task, 0, 0) : 0;
-    struct task_taint *ptt = parent_task ? bpf_task_storage_get(&task_taint_storage, parent_task, 0, 0) : 0;
+    struct task_struct *leader = task ? task->group_leader : 0;
+    struct task_struct *pleader = parent_task ? parent_task->group_leader : 0;
+    struct task_taint *tt = leader ? bpf_task_storage_get(&task_taint_storage, leader, 0, 0) : 0;
+    struct task_taint *ptt = pleader ? bpf_task_storage_get(&task_taint_storage, pleader, 0, 0) : 0;
     struct proc_lineage *p = bpf_map_lookup_elem(&proc_lineage_map, &self);
     if (!p) p = bpf_map_lookup_elem(&proc_lineage_map, &parent);
     struct proc_lineage next = {.tgid=e->pid,.ppid=e->ppid,.start=e->start,.pstart=e->pstart,
@@ -653,6 +657,15 @@ static __noinline int volatile_exec(struct dentry *leaf, struct vfsmount *mnt) {
 SEC("tp_btf/sched_process_fork")
 int BPF_PROG(on_fork, struct task_struct *parent, struct task_struct *child) {
     (void)ctx;
+    if (child->pid != child->tgid && monitored()) {
+        struct task_struct *pleader = parent ? parent->group_leader : 0;
+        struct task_taint *ptt = pleader ? bpf_task_storage_get(&task_taint_storage, pleader, 0, 0) : 0;
+        if (ptt) {
+            struct task_taint copy = *ptt;
+            bpf_task_storage_get(&task_taint_storage, child, &copy, BPF_LOCAL_STORAGE_GET_F_CREATE);
+        }
+        return 0;
+    }
     if (child->pid == child->tgid && monitored()) {
         struct frame e = {};
         process(&e, FORK, child, parent);
@@ -946,6 +959,7 @@ static __always_inline int network(struct socket *sock, void *name, int len, __u
         struct { __u16 family; __be16 port; } header;
         if (len < (int)sizeof(header) || bpf_probe_read_kernel(&header, sizeof(header), name))
             return 0;
+        if (kind == SENDMSG && !header.family && family == 2) header.family = 2;
         family = header.family;
         port = header.port;
         if (family == 2) {

@@ -182,6 +182,11 @@ pub fn parse_tpms_attest(raw: &[u8]) -> Result<ParsedTpmsAttest, TpmError> {
 
     // TPMS_QUOTE_INFO: TPML_PCR_SELECTION + TPM2B_DIGEST pcrDigest
     let sel_count = read_be_u32(raw, off)? as usize;
+    if sel_count != 1 {
+        return Err(TpmError::HardwareProtocol(
+            "TPMS_QUOTE_INFO must contain exactly one SHA-256 PCR selection".to_string(),
+        ));
+    }
     off = off.saturating_add(4);
     let mut pcr_indices = Vec::new();
     for _ in 0..sel_count {
@@ -189,18 +194,21 @@ pub fn parse_tpms_attest(raw: &[u8]) -> Result<ParsedTpmsAttest, TpmError> {
         let sz = usize::from(*raw.get(off.saturating_add(2)).ok_or_else(|| {
             TpmError::HardwareProtocol("truncated TPMS_QUOTE_INFO PCR selection".to_string())
         })?);
+        if alg != TPM_ALG_SHA256 || sz != 3 {
+            return Err(TpmError::HardwareProtocol(
+                "TPMS_QUOTE_INFO must use SHA-256 with 3-byte PCR bitmap".to_string(),
+            ));
+        }
         let sel_bytes = raw
             .get(off.saturating_add(3)..off.saturating_add(3 + sz))
             .ok_or_else(|| {
                 TpmError::HardwareProtocol("truncated TPMS_QUOTE_INFO bitmap".to_string())
             })?;
-        if alg == TPM_ALG_SHA256 {
-            for (b_idx, &byte) in sel_bytes.iter().enumerate() {
-                for bit in 0..8usize {
-                    if (byte & (1u8 << bit)) != 0 {
-                        if let Ok(pcr_id) = u8::try_from(b_idx * 8 + bit) {
-                            pcr_indices.push(pcr_id);
-                        }
+        for (b_idx, &byte) in sel_bytes.iter().enumerate() {
+            for bit in 0..8usize {
+                if (byte & (1u8 << bit)) != 0 {
+                    if let Ok(pcr_id) = u8::try_from(b_idx * 8 + bit) {
+                        pcr_indices.push(pcr_id);
                     }
                 }
             }

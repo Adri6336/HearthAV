@@ -494,7 +494,7 @@ __noinline int hw_ndp_opts(struct xdp_md *ctx, __u64 opt_off, __u64 len,
         opt += step;
         len -= step;
     }
-    if (len) return HW_INVALID;
+    if (len) return check_kind ? HW_CONFLICT : HW_INVALID;
     return HW_PASS;
 }
 
@@ -613,7 +613,8 @@ static __noinline __u32 hw_tcp_valid(struct xdp_md *ctx, __u32 tcp_off, __u32 le
                                      struct hw_xdp_meta *meta) {
     const __u8 *data = (void *)(long)ctx->data;
     const __u8 *end = (void *)(long)ctx->data_end;
-    tcp_off &= 0x3ffU;
+    if (tcp_off > 16383U) return 0;
+    tcp_off &= 0x3fffU;
     const __u8 *tcp = data + tcp_off;
     if (tcp + 20 > end || len < 20) return 0;
     __u32 header = ((__u32)(tcp[12] >> 4)) * 4U;
@@ -753,6 +754,8 @@ static __always_inline int hw_inspect(struct xdp_md *ctx, __u32 revision) {
         __builtin_memcpy(meta.local, key.local, 4);
         meta.family = 2;
         meta.protocol = key.protocol;
+        if (hw_quarantined(mode, revision, key.family, key.remote))
+            return HW_QUARANTINED;
 
         __u16 frag = hw_short(ip+6) & 0x3fff;
         __u16 frag_off = frag & 0x1fff;
@@ -762,9 +765,8 @@ static __always_inline int hw_inspect(struct xdp_md *ctx, __u32 revision) {
             hw_xdp_emit(ctx, &meta, 0);
             return HW_INVALID;
         }
-        // Non-first trailing fragments drop quarantined sources before kernel IP reassembly.
-        if (frag_off > 1)
-            return hw_quarantined(mode, revision, key.family, key.remote) ? HW_QUARANTINED : HW_PASS;
+        // Non-first trailing fragments skip transport header parsing before kernel reassembly.
+        if (frag_off > 0) return HW_PASS;
         if (frag & 0x2000) {
             is_frag_hdr = 1;
             is_more_frags = 1;
@@ -784,6 +786,8 @@ static __always_inline int hw_inspect(struct xdp_md *ctx, __u32 revision) {
         __builtin_memcpy(meta.local, key.local, 16);
         meta.family = 10;
         meta.protocol = key.protocol;
+        if (hw_quarantined(mode, revision, key.family, key.remote))
+            return HW_QUARANTINED;
 
         if (hw_mapped(ip+8) || hw_mapped(ip+24)) {
             meta.xdp_flags = HW_XDP_MAPPED_V6;
@@ -931,7 +935,11 @@ static __always_inline int hw_inspect(struct xdp_md *ctx, __u32 revision) {
     }
 
     // Closed port: check active in-kernel stateless SipHash-2-4 XDP_TX Mirage (Autonomous/Strict).
-    if (key.protocol == 6 && mode >= HW_AUTONOMOUS) {
+    const __u8 *m_eth = (void *)(long)ctx->data;
+    const __u8 *m_end = (void *)(long)ctx->data_end;
+    int mirage_l2_ok = m_eth + 14 <= m_end && !((m_eth[0] & 1) || (m_eth[6] & 1)) &&
+                       key.port && key.local_port;
+    if (key.protocol == 6 && mode >= HW_AUTONOMOUS && mirage_l2_ok) {
         __u32 zero = 0;
         const struct hw_mirage_cfg *cfg = bpf_map_lookup_elem(&hw_mirage_cfg, &zero);
         if (cfg && cfg->enabled && cfg->revision == revision) {
@@ -953,23 +961,25 @@ static __always_inline int hw_inspect(struct xdp_md *ctx, __u32 revision) {
                     peer->zwp_sent < (__u32)peer->zwp_max) {
                     __u32 prev_zwp = peer->zwp_sent;
                     __sync_fetch_and_add(&peer->zwp_sent, 1);
-                    __u32 mix = (meta.tcp_ack - 1U) ^ (prev_zwp * 0x9e37U);
-                    __u16 ip_id = (__u16)((mix ^ (mix >> 16) ^ meta.src_port ^ meta.dst_port) & 0xffffU);
-                    if (!ip_id) ip_id = 1U;
-                    r = (struct hw_rewrite_args){
-                        .reply_seq = meta.tcp_ack,
-                        .reply_ack = meta.tcp_seq + meta.payload_len,
-                        .peer_tsval = meta.peer_tsval,
-                        .ts_now = (__u32)(mono_ns / 1000000ULL),
-                        .reply_win = hw_mirage_zwp_window(prev_zwp, peer->window),
-                        .ip_id = ip_id,
-                        .family = key.family,
-                        .ttl = peer->ttl,
-                        .reply_flags = 0x10,
-                        .persona_id = peer->persona_id,
-                        .has_peer_ts = meta.has_peer_ts,
-                    };
-                    if (hw_mirage_rewrite(ctx, &r)) return HW_MIRAGE_SENT;
+                    if (peer->zwp_sent <= (__u32)peer->zwp_max) {
+                        __u32 mix = (meta.tcp_ack - 1U) ^ (prev_zwp * 0x9e37U);
+                        __u16 ip_id = (__u16)((mix ^ (mix >> 16) ^ meta.src_port ^ meta.dst_port) & 0xffffU);
+                        if (!ip_id) ip_id = 1U;
+                        r = (struct hw_rewrite_args){
+                            .reply_seq = meta.tcp_ack,
+                            .reply_ack = meta.tcp_seq + meta.payload_len,
+                            .peer_tsval = meta.peer_tsval,
+                            .ts_now = (__u32)(mono_ns / 1000000ULL),
+                            .reply_win = hw_mirage_zwp_window(prev_zwp, peer->window),
+                            .ip_id = ip_id,
+                            .family = key.family,
+                            .ttl = peer->ttl,
+                            .reply_flags = 0x10,
+                            .persona_id = peer->persona_id,
+                            .has_peer_ts = meta.has_peer_ts,
+                        };
+                        if (hw_mirage_rewrite(ctx, &r)) return HW_MIRAGE_SENT;
+                    }
                 }
                 return HW_MIRAGE_DROP;
             }
@@ -981,27 +991,29 @@ static __always_inline int hw_inspect(struct xdp_md *ctx, __u32 revision) {
                     peer->expires_boot > boot_ns &&
                     peer->synack_sent < (__u32)peer->synack_max) {
                     __sync_fetch_and_add(&peer->synack_sent, 1);
-                    __u32 isn = hw_mirage_isn(cfg, &meta, mono_ns / 60000000000ULL,
-                                              peer->persona_id);
-                    __u16 ip_id = (__u16)((isn ^ (isn >> 16) ^ meta.src_port ^ meta.dst_port) & 0xffffU);
-                    if (!ip_id) ip_id = 1U;
-                    r = (struct hw_rewrite_args){
-                        .reply_seq = isn,
-                        .reply_ack = meta.tcp_seq + 1U,
-                        .peer_tsval = meta.peer_tsval,
-                        .ts_now = (__u32)(mono_ns / 1000000ULL),
-                        .reply_win = peer->window,
-                        .ip_id = ip_id,
-                        .family = key.family,
-                        .ttl = peer->ttl,
-                        .reply_flags = 0x12,
-                        .persona_id = peer->persona_id,
-                        .has_peer_ts = meta.has_peer_ts,
-                    };
-                    if (hw_mirage_rewrite(ctx, &r)) {
-                        meta.xdp_flags = HW_XDP_MIRAGE_TX;
-                        hw_xdp_emit(ctx, &meta, 0);
-                        return HW_MIRAGE_SENT;
+                    if (peer->synack_sent <= (__u32)peer->synack_max) {
+                        __u32 isn = hw_mirage_isn(cfg, &meta, mono_ns / 60000000000ULL,
+                                                  peer->persona_id);
+                        __u16 ip_id = (__u16)((isn ^ (isn >> 16) ^ meta.src_port ^ meta.dst_port) & 0xffffU);
+                        if (!ip_id) ip_id = 1U;
+                        r = (struct hw_rewrite_args){
+                            .reply_seq = isn,
+                            .reply_ack = meta.tcp_seq + 1U,
+                            .peer_tsval = meta.peer_tsval,
+                            .ts_now = (__u32)(mono_ns / 1000000ULL),
+                            .reply_win = peer->window,
+                            .ip_id = ip_id,
+                            .family = key.family,
+                            .ttl = peer->ttl,
+                            .reply_flags = 0x12,
+                            .persona_id = peer->persona_id,
+                            .has_peer_ts = meta.has_peer_ts,
+                        };
+                        if (hw_mirage_rewrite(ctx, &r)) {
+                            meta.xdp_flags = HW_XDP_MIRAGE_TX;
+                            hw_xdp_emit(ctx, &meta, 0);
+                            return HW_MIRAGE_SENT;
+                        }
                     }
                 }
             }

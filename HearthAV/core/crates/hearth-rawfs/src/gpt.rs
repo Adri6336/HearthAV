@@ -279,7 +279,7 @@ pub fn scan_gpt_disk(ctx: &mut ScanContext, reader: &RawImageReader, sector_size
 
     let bootcode = mbr.get(0..440).unwrap_or_default();
     let bc_info = inspect_bootcode(bootcode);
-    if is_protective && bc_info.nonzero > 0 {
+    if bc_info.nonzero > 0 {
         let severity = if (bc_info.flags
             & (RAWSCAN_FLAG_NOP_SLED | RAWSCAN_FLAG_HIGH_ENTROPY | RAWSCAN_FLAG_X86_BOOT_OP))
             != 0
@@ -290,7 +290,7 @@ pub fn scan_gpt_disk(ctx: &mut ScanContext, reader: &RawImageReader, sector_size
         };
         let mut ev = Map::new();
         ev.insert("lba".to_string(), Value::from(0u64));
-        ev.insert("protective_mbr".to_string(), Value::from(true));
+        ev.insert("protective_mbr".to_string(), Value::from(is_protective));
         ev.insert("nonzero_bytes".to_string(), Value::from(bc_info.nonzero as u64));
         ev.insert("entropy".to_string(), Value::from(bc_info.entropy));
         ev.insert("max_nop_run".to_string(), Value::from(bc_info.max_nop_run as u64));

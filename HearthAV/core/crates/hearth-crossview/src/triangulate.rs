@@ -1209,10 +1209,7 @@ pub fn triangulate_crossview(
         // --- Branch B: Present in BOTH V_off and V_live ---
         if let Some(live_rec) = live_e {
             let size_diff = off_e.size != live_rec.size;
-            let hash_diff = match (&off_e.sha256, &live_rec.sha256) {
-                (Some(a), Some(b)) => !a.eq_ignore_ascii_case(b),
-                _ => false,
-            };
+            let hash_diff = match (&off_e.sha256, &live_rec.sha256) { (Some(a), Some(b)) => !a.eq_ignore_ascii_case(b), (Some(_), None) => true, _ => false };
             let same_meta_spoof =
                 off_e.ino != 0 && off_e.ino == live_rec.ino && off_e.mtime_ns == live_rec.mtime_ns;
 
@@ -1409,10 +1406,7 @@ pub fn triangulate_crossview(
             let changed_vs_prev = match prev_e {
                 None => true,
                 Some(pe) => {
-                    let sha_diff = match (&off_e.sha256, &pe.sha256) {
-                        (Some(a), Some(b)) => !a.eq_ignore_ascii_case(b),
-                        _ => false,
-                    };
+                    let sha_diff = match (&off_e.sha256, &pe.sha256) { (Some(a), Some(b)) => !a.eq_ignore_ascii_case(b), (Some(_), None) => true, _ => false };
                     sha_diff || (off_e.size != pe.size) || xattr_changed_prev
                 }
             };

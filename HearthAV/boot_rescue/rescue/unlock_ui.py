@@ -423,6 +423,8 @@ def main(argv):
     if parsed is None:
         return 2
     cryptsetup_bin, device, mapper_name, display_name, status_file = parsed
+    if cryptsetup_bin not in ("/usr/sbin/cryptsetup", "/sbin/cryptsetup"):
+        return 2
     if not DEVICE_RE.fullmatch(device) or not MAPPER_RE.fullmatch(mapper_name):
         return 2
     dialog = UnlockDialog(cryptsetup_bin, device, mapper_name, display_name)

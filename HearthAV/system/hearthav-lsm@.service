@@ -2,6 +2,7 @@
 Description=HearthAV Downloads file-open policy for %i
 After=local-fs.target
 Before=systemd-user-sessions.service hearthav-monitor@%i.service
+Conflicts=hearthd.service hearthav-protect@%i.service
 StartLimitIntervalSec=180
 StartLimitBurst=4
 
@@ -18,6 +19,8 @@ TimeoutStartSec=10s
 TimeoutStopSec=3s
 Restart=on-failure
 RestartSec=2s
+KillMode=control-group
+OOMPolicy=kill
 # Used only to load and attach the embedded program. The loader clears
 # inheritable, effective, permitted and ambient sets before READY.
 CapabilityBoundingSet=CAP_BPF CAP_PERFMON
@@ -31,15 +34,24 @@ TasksMax=1
 ProtectHome=read-only
 ProtectSystem=strict
 ProtectControlGroups=yes
+ProtectProc=invisible
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectClock=yes
+ProtectHostname=yes
+PrivateNetwork=yes
+PrivateTmp=yes
 PrivateDevices=yes
 LockPersonality=yes
 MemoryDenyWriteExecute=yes
 RestrictNamespaces=yes
 RestrictRealtime=yes
+RestrictSUIDSGID=yes
 RestrictAddressFamilies=AF_UNIX
 IPAddressDeny=any
 SystemCallArchitectures=native
-SystemCallFilter=~@mount @module @swap @reboot @raw-io @debug @obsolete @resources @keyring io_uring_setup io_uring_enter io_uring_register
+SystemCallFilter=~@mount @module @swap @reboot @raw-io @debug @obsolete @resources @keyring @clock @cpu-emulation io_uring_setup io_uring_enter io_uring_register pidfd_getfd ptrace process_vm_readv process_vm_writev userfaultfd
 SystemCallErrorNumber=EPERM
 SyslogIdentifier=hearthav-lsm
 

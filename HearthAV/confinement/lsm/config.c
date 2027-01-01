@@ -83,6 +83,7 @@ static int readers(struct policy *p) {
     return 0;
 }
 
+static int walk(const char *path, int image);
 static int legacy(const char *user, struct policy *p) {
     if (!*user || strlen(user) > 31 || strspn(user,"abcdefghijklmnopqrstuvwxyz0123456789_-") != strlen(user)
         || !strchr("abcdefghijklmnopqrstuvwxyz_",user[0])) return -1;
@@ -97,10 +98,13 @@ static int legacy(const char *user, struct policy *p) {
     if (n < 1 || n >= (int)sizeof(p->home)) return -1;
     p->home_len = n;
     struct stat hst;
-    if (!stat(home, &hst) && S_ISDIR(hst.st_mode) && hst.st_uid == entry->pw_uid) {
-        p->home_ino = hst.st_ino;
-        p->home_dev = (major(hst.st_dev) << 20) | minor(hst.st_dev);
-    }
+    int hfd = walk(home, 0);
+    if (hfd < 0) return -1;
+    int ok = !fstat(hfd, &hst) && S_ISDIR(hst.st_mode) && hst.st_uid == entry->pw_uid;
+    close(hfd);
+    if (!ok) return -1;
+    p->home_ino = hst.st_ino;
+    p->home_dev = (major(hst.st_dev) << 20) | minor(hst.st_dev);
     return readers(p);
 }
 

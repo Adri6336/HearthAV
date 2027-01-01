@@ -297,6 +297,8 @@ fn pin_user_guarded_tree(
         &[".config"][..],
         &[".config", "systemd"][..],
         &[".config", "systemd", "user"][..],
+        &[".cache"][..],
+        &[".cache", "hearthav-installer"][..],
     ] {
         if used >= user_budget || ids.len() >= global_limit {
             break;
@@ -339,6 +341,8 @@ fn pin_user_guarded_tree(
     if let Some(desk) = desktop_dir {
         let mut stack: Vec<(File, usize)> = vec![(desk.dir, 3)];
         let mut pycache_dirs: Vec<File> = Vec::new();
+        let mut hardlink_files: Vec<File> = Vec::new();
+        let mut priority1_files: Vec<File> = Vec::new();
         let mut low_priority_files: Vec<File> = Vec::new();
         while let Some((dir_fd, depth)) = stack.pop() {
             if used >= user_budget || ids.len() >= global_limit {
@@ -370,8 +374,14 @@ fn pin_user_guarded_tree(
                     continue;
                 };
                 if st.is_file() {
-                    if desktop_entry_priority(&name_str) <= 1 {
-                        try_save(ids, pins, &mut used, f);
+                    if st.nlink() > 1 {
+                        if hardlink_files.len() < user_budget {
+                            hardlink_files.push(f);
+                        }
+                    } else if desktop_entry_priority(&name_str) <= 1 {
+                        if priority1_files.len() < user_budget {
+                            priority1_files.push(f);
+                        }
                     } else if low_priority_files.len() < user_budget {
                         low_priority_files.push(f);
                     }
@@ -429,8 +439,10 @@ fn pin_user_guarded_tree(
                 }
             }
         }
-        for f in pycache_hardlinks
+        for f in hardlink_files
             .into_iter()
+            .chain(pycache_hardlinks)
+            .chain(priority1_files)
             .chain(pycache_regular)
             .chain(low_priority_files)
         {

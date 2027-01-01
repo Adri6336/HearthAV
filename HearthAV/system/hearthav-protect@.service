@@ -2,6 +2,7 @@
 Description=HearthAV kernel file policy for UID %i
 After=local-fs.target
 Before=systemd-user-sessions.service
+Conflicts=hearthd.service
 StartLimitIntervalSec=180
 StartLimitBurst=3
 
@@ -9,6 +10,7 @@ StartLimitBurst=3
 Type=notify
 DynamicUser=yes
 User=hearth-guard-%i
+WorkingDirectory=/
 RuntimeDirectory=hearthav-protect-%i
 RuntimeDirectoryMode=0700
 # Explicit per-UID opt-in. Configure scoped grants in a root-owned drop-in.
@@ -20,6 +22,8 @@ TimeoutStartSec=20s
 TimeoutStopSec=3s
 Restart=on-failure
 RestartSec=3s
+KillMode=control-group
+OOMPolicy=kill
 CapabilityBoundingSet=CAP_BPF CAP_PERFMON
 AmbientCapabilities=CAP_BPF CAP_PERFMON
 NoNewPrivileges=yes
@@ -31,15 +35,24 @@ TasksMax=1
 ProtectHome=read-only
 ProtectSystem=strict
 ProtectControlGroups=yes
+ProtectProc=invisible
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectClock=yes
+ProtectHostname=yes
+PrivateNetwork=yes
+PrivateTmp=yes
 PrivateDevices=yes
 LockPersonality=yes
 MemoryDenyWriteExecute=yes
 RestrictNamespaces=yes
 RestrictRealtime=yes
+RestrictSUIDSGID=yes
 RestrictAddressFamilies=AF_UNIX
 IPAddressDeny=any
 SystemCallArchitectures=native
-SystemCallFilter=~@mount @module @swap @reboot @raw-io @debug @obsolete @resources @keyring io_uring_setup io_uring_enter io_uring_register
+SystemCallFilter=~@mount @module @swap @reboot @raw-io @debug @obsolete @resources @keyring @clock @cpu-emulation io_uring_setup io_uring_enter io_uring_register pidfd_getfd ptrace process_vm_readv process_vm_writev userfaultfd
 SystemCallErrorNumber=EPERM
 
 [Install]

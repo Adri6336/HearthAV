@@ -666,7 +666,7 @@ fn has_valid_baseline_live_claim(claims: Option<&Value>) -> bool {
         }
     }
     if let Some(bo) = obj.get("efi_boot_order").and_then(Value::as_array) {
-        if bo.iter().all(|v| v.as_str().is_some()) {
+        if !bo.is_empty() && bo.iter().all(|v| v.as_str().is_some()) {
             return true;
         }
     }

@@ -237,7 +237,7 @@ pub fn execute_stage2(
                     if let Some(cfg_bytes) = fat.read_file_bytes(&f.path, 256 * 1024) {
                         for ref_p in extract_initrd_references(&cfg_bytes) {
                             let norm = normalize_posix_path(&ref_p);
-                            if norm.to_ascii_lowercase().starts_with("/boot/") {
+                            if norm.len() > 1 && norm.starts_with('/') {
                                 ext4_extra_initrd_paths.insert(norm);
                             }
                         }
@@ -364,7 +364,7 @@ pub fn execute_stage2(
         ..Stage2Stats::default()
     };
 
-    let mut pillar_c_scanned_inodes: HashSet<(&'static str, u32)> = HashSet::new();
+    let mut pillar_c_scanned_inodes: HashSet<(&'static str, String, u32)> = HashSet::new();
     let mut scanned_initrd_paths: BTreeSet<String> = BTreeSet::new();
 
     run_pillar_c_on_volume(
@@ -511,7 +511,7 @@ pub fn execute_stage2(
         // Also check embedded EM_BPF on any unpackaged/tampered ELF outside standard prefixes
         if blob.len() >= 20
             && blob.starts_with(ELF_MAGIC)
-            && !pillar_c_scanned_inodes.contains(&("ebpf_carve", ino))
+            && !pillar_c_scanned_inodes.contains(&("ebpf_carve", root_ext.label.clone(), ino))
         {
             let ei_class = blob.get(4).copied().unwrap_or(0);
             let ei_data = blob.get(5).copied().unwrap_or(0);
@@ -520,7 +520,7 @@ pub fn execute_stage2(
                 let e_type = read_u16_le_or_be(blob, 16, is_le).unwrap_or(0);
                 let e_machine = read_u16_le_or_be(blob, 18, is_le).unwrap_or(0);
                 if (e_type == ET_EXEC || e_type == ET_DYN) && e_machine != EM_BPF {
-                    pillar_c_scanned_inodes.insert(("ebpf_carve", ino));
+                    pillar_c_scanned_inodes.insert(("ebpf_carve", root_ext.label.clone(), ino));
                     stats.pillar_c_ebpf_carve_scanned += 1;
                     let carve_rep = carve_embedded_ebpf_bytes(blob, rel_path);
                     if !carve_rep.findings.is_empty() || !carve_rep.gaps.is_empty() {
@@ -661,7 +661,7 @@ pub fn execute_stage2(
     }
 
     // 9. Build bounded in-memory file map for Stage 4 (`hearth-crossview::scan_persistence_memory_with_options`)
-    let mem_files = build_persistence_mem_files(&root_ext, &persistence_refs);
+    let mem_files = build_persistence_mem_files(&root_ext, &persistence_refs, queue);
 
     let summary = Stage2Summary {
         status: "COMPLETED".to_string(),
@@ -1021,7 +1021,7 @@ fn run_pillar_c_on_volume(
     inferred_rel: Option<&str>,
     extra_initrds: &BTreeSet<String>,
     persistence_refs: &BTreeMap<String, Vec<PersistenceTargetRef>>,
-    scanned_inodes: &mut HashSet<(&'static str, u32)>,
+    scanned_inodes: &mut HashSet<(&'static str, String, u32)>,
     scanned_initrd_paths: &mut BTreeSet<String>,
     stats: &mut Stage2Stats,
     queue: &mut PrioritizedFindingQueue,
@@ -1055,7 +1055,7 @@ fn run_pillar_c_on_volume(
                 || base_low.ends_with(".sha256")))
             || is_boot_ref
         {
-            if scanned_inodes.insert(("initramfs", ino)) {
+            if scanned_inodes.insert(("initramfs", ext.label.clone(), ino)) {
                 scanned_initrd_paths.insert(display_p.clone());
                 stats.pillar_c_initramfs_scanned += 1;
                 let init_rep = analyze_initramfs_bytes(
@@ -1072,7 +1072,7 @@ fn run_pillar_c_on_volume(
 
         // 2. Kernel modules (.ko, .ko.zst, .ko.xz, .ko.gz, .ko.bz2, .ko.lz4)
         if is_ko_extension(&low) {
-            if scanned_inodes.insert(("lkm", ino)) {
+            if scanned_inodes.insert(("lkm", ext.label.clone(), ino)) {
                 stats.pillar_c_lkms_scanned += 1;
                 let rel = display_p.trim_start_matches('/');
                 let lkm_rep = analyze_lkm_bytes(blob, rel, inferred_rel, true);
@@ -1092,7 +1092,7 @@ fn run_pillar_c_on_volume(
                 let rel = display_p.trim_start_matches('/');
 
                 if e_machine == EM_BPF {
-                    if scanned_inodes.insert(("ebpf", ino)) {
+                    if scanned_inodes.insert(("ebpf", ext.label.clone(), ino)) {
                         stats.pillar_c_ebpf_standalone_scanned += 1;
                         let bpf_rep = analyze_ebpf_bytes(blob, rel, false, true);
                         route_kf_report(&bpf_rep, &display_p, queue, target_findings_by_path);
@@ -1101,7 +1101,7 @@ fn run_pillar_c_on_volume(
                     && low.ends_with(".o")
                     && blob.windows(8).any(|w| w == b".modinfo")
                 {
-                    if scanned_inodes.insert(("lkm_o", ino)) {
+                    if scanned_inodes.insert(("lkm_o", ext.label.clone(), ino)) {
                         stats.pillar_c_lkms_scanned += 1;
                         let lkm_rep = analyze_lkm_bytes(blob, rel, inferred_rel, true);
                         route_kf_report(&lkm_rep, &display_p, queue, target_findings_by_path);
@@ -1111,7 +1111,7 @@ fn run_pillar_c_on_volume(
                         .iter()
                         .any(|pref| display_p.starts_with(pref))
                         || persistence_refs.contains_key(&display_p);
-                    if in_carve_dir && scanned_inodes.insert(("ebpf_carve", ino)) {
+                    if in_carve_dir && scanned_inodes.insert(("ebpf_carve", ext.label.clone(), ino)) {
                         stats.pillar_c_ebpf_carve_scanned += 1;
                         let carve_rep = carve_embedded_ebpf_bytes(blob, rel);
                         if !carve_rep.findings.is_empty() || !carve_rep.gaps.is_empty() {
@@ -1613,9 +1613,11 @@ fn extract_persistence_referenced_paths(
 fn build_persistence_mem_files(
     root_ext: &ExtractedExt4,
     persistence_refs: &BTreeMap<String, Vec<PersistenceTargetRef>>,
+    queue: &mut PrioritizedFindingQueue,
 ) -> BTreeMap<String, Vec<u8>> {
     let mut mem_files = BTreeMap::new();
     let mut total_bytes = 0usize;
+    let mut skipped_cap = 0usize;
 
     for (full_path, &ino) in &root_ext.path_to_ino {
         let low = full_path.to_ascii_lowercase();
@@ -1647,12 +1649,18 @@ fn build_persistence_mem_files(
         if b_arc.len() > MAX_PERSISTENCE_MEM_FILE_BYTES
             || total_bytes.saturating_add(b_arc.len()) > MAX_PERSISTENCE_MEM_TOTAL_BYTES
         {
+            skipped_cap += 1;
             continue;
         }
         total_bytes = total_bytes.saturating_add(b_arc.len());
         mem_files.insert(full_path.clone(), b_arc.as_ref().clone());
     }
-
+    if skipped_cap > 0 {
+        let mut ev = Map::new();
+        ev.insert("skipped_files".to_string(), json!(skipped_cap));
+        queue.add("RESILIENCE_PERSISTENCE_MEM_CAP", SeverityTier::GapIncomplete, "persistence", "/",
+            format!("Skipped {skipped_cap} persistence files exceeding {MAX_PERSISTENCE_MEM_TOTAL_BYTES} B memory budget"), ev, &[], None);
+    }
     mem_files
 }
 

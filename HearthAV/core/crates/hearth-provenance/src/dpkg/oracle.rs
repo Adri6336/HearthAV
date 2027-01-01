@@ -2,6 +2,30 @@
 //! `DpkgOracle` rootfs/in-memory loaders, hash verification, and ELF provenance checks.
 
 use super::*;
+use std::os::unix::fs::OpenOptionsExt;
+
+#[cfg(any(target_arch = "aarch64", target_arch = "arm"))]
+const O_NOFOLLOW_NONBLOCK: i32 = 0x100000 | 0x800;
+#[cfg(not(any(target_arch = "aarch64", target_arch = "arm")))]
+const O_NOFOLLOW_NONBLOCK: i32 = 0x20000 | 0x800;
+
+fn open_reg_nofollow(path: &Path, max_bytes: u64) -> Option<std::io::Take<File>> {
+    let file = fs::OpenOptions::new().read(true).custom_flags(O_NOFOLLOW_NONBLOCK).open(path).ok()?;
+    if !file.metadata().is_ok_and(|m| m.file_type().is_file() && m.len() <= max_bytes) { return None; }
+    Some(file.take(max_bytes + 1))
+}
+
+fn read_reg_nofollow(path: &Path, max_bytes: usize) -> std::io::Result<Vec<u8>> {
+    let f = fs::OpenOptions::new().read(true).custom_flags(O_NOFOLLOW_NONBLOCK).open(path)?;
+    let meta = f.metadata()?;
+    if !meta.file_type().is_file() || meta.len() > max_bytes as u64 {
+        return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "non-regular or oversized file"));
+    }
+    let mut out = Vec::new();
+    f.take(max_bytes as u64 + 1).read_to_end(&mut out)?;
+    if out.len() > max_bytes { return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "file exceeds bound")); }
+    Ok(out)
+}
 
 impl DpkgOracle {
     /// Loads the offline `dpkg` database from a rootfs directory (e.g. `"/"` or a mounted image).
@@ -38,11 +62,11 @@ impl DpkgOracle {
                 out
             });
 
-            let diversions = fs::read(&div_path)
+            let diversions = read_reg_nofollow(&div_path, 16 * 1024 * 1024)
                 .map(|b| parse_diversions(&b, usrmerge))
                 .unwrap_or_default();
 
-            let status_res = fs::read(&status_path)
+            let status_res = read_reg_nofollow(&status_path, 128 * 1024 * 1024)
                 .map_err(|source| ProvenanceError::Io {
                     path: status_path.clone(),
                     source,
@@ -176,9 +200,7 @@ impl DpkgOracle {
                     let mut scratch = [0u8; 32_768];
                     for job in chunk {
                         let start = buf.len();
-                        let Ok(mut file) = File::open(&job.path) else {
-                            continue;
-                        };
+                        let Some(mut file) = open_reg_nofollow(&job.path, 16 * 1024 * 1024) else { continue; };
                         let mut ok = true;
                         loop {
                             match file.read(&mut scratch) {

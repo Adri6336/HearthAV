@@ -766,9 +766,11 @@ impl<'a> BtrfsVolume<'a> {
                     num_bytes,
                     compression,
                 } => {
-                    if *compression != 0 || *disk_bytenr == 0 {
-                        // Sparse hole (disk_bytenr == 0) remains zero-filled; compressed extent skipped.
-                        continue;
+                    if *disk_bytenr == 0 {
+                        continue; // Sparse hole
+                    }
+                    if *compression != 0 {
+                        return None; // Do not silently zero-fill unsupported compressed extent
                     }
                     let start = usize::try_from(*file_offset).unwrap_or(usize::MAX);
                     if start >= target_len {
@@ -923,7 +925,8 @@ impl<'a> BtrfsVolume<'a> {
                 xattrs,
             }) = self.collect_fs_tree(bytenr)
             else {
-                break;
+                ctx.add_gap("RESILIENCE_BTRFS_SUBVOL_UNREADABLE", format!("Btrfs subvolume root {root_oid} unreadable on {label}"), Map::new(), &[], None);
+                continue;
             };
             let mut visited_dirs = VisitedBitSet::with_capacity_bits(0);
             let mut stack: Vec<(u64, String, usize)> = vec![(root_dirid, String::new(), 0)];
@@ -944,6 +947,7 @@ impl<'a> BtrfsVolume<'a> {
 
                 for de in sorted_entries.values() {
                     if total_entries >= MAX_ENTRIES_PER_VOL {
+                        ctx.add_gap("RESILIENCE_ENTRY_CAP_EXCEEDED", format!("Btrfs entry cap ({MAX_ENTRIES_PER_VOL}) reached on {label}"), Map::new(), &[], Some("btrfs_cap"));
                         break;
                     }
                     total_entries = total_entries.saturating_add(1);

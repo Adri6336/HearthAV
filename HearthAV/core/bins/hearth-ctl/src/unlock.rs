@@ -58,20 +58,56 @@ fn proc_start_ticks(pid: u32) -> crate::Result<u64> {
     Ok(field.parse::<u64>()?)
 }
 
+fn local_session_verified(uid: u32) -> bool {
+    if uid == 0 || uid == u32::MAX {
+        return false;
+    }
+    let check_file = |path: &Path| -> bool {
+        let Ok(raw) = fs::read_to_string(path) else {
+            return false;
+        };
+        let (mut has_uid, mut active, mut remote) = (false, false, true);
+        for line in raw.lines() {
+            if let Some(v) = line.strip_prefix("UID=") {
+                has_uid = v.trim().parse::<u32>().ok() == Some(uid);
+            } else if let Some(v) = line.strip_prefix("ACTIVE=") {
+                active |= v.trim() == "1" || v.trim() == "yes";
+            } else if let Some(v) = line.strip_prefix("STATE=") {
+                active |= v.trim() == "active";
+            } else if let Some(v) = line.strip_prefix("REMOTE=") {
+                remote = v.trim() != "0" && v.trim() != "no";
+            }
+        }
+        has_uid && active && !remote
+    };
+    if let Ok(sid) = std::env::var("XDG_SESSION_ID") {
+        let sid = sid.trim();
+        if !sid.is_empty()
+            && sid.len() <= 64
+            && sid.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+        {
+            return check_file(&Path::new("/run/systemd/sessions").join(sid));
+        }
+    }
+    fs::read_dir("/run/systemd/sessions").ok().is_some_and(|rd| {
+        rd.flatten().any(|e| {
+            let p = e.path();
+            p.is_file() && check_file(&p)
+        })
+    })
+}
+
 fn verify_local_console_polkit(uid: u32) -> crate::Result<()> {
+    if uid == 0 || uid == u32::MAX {
+        return Err("non-root interactive console user required for Polkit unlock fallback".into());
+    }
     for remote_var in ["SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY"] {
         if std::env::var_os(remote_var).is_some() {
             return Err("Polkit unlock fallback is disabled for remote SSH sessions".into());
         }
     }
-    let has_local_ui = std::env::var_os("WAYLAND_DISPLAY").is_some()
-        || std::env::var_os("DISPLAY").is_some()
-        || std::env::var_os("XDG_SESSION_ID").is_some()
-        || std::env::var("XDG_SEAT")
-            .ok()
-            .is_some_and(|s| s.starts_with("seat"));
-    if !has_local_ui {
-        return Err("local interactive console session required for Polkit fallback".into());
+    if !local_session_verified(uid) {
+        return Err("active local non-remote systemd session required for Polkit fallback".into());
     }
     let pk_meta = fs::metadata(PKCHECK_BIN)?;
     if !pk_meta.is_file() || pk_meta.uid() != 0 || (pk_meta.mode() & 0o022) != 0 {
@@ -252,15 +288,24 @@ pub(crate) fn run(reason_raw: &str, signed_source: Option<&str>) -> crate::Resul
     ensure_polkit_fallback_allowed(Path::new(AUTHORITY_KEY), Path::new(UPGRADE_KEY))?;
 
     // Interactive local-console Polkit fallback (allow_any=no, allow_inactive=no, auth_admin).
-    let caller_uid = std::env::var("SUDO_UID")
+    let login_uid = fs::read_to_string("/proc/self/loginuid")
         .ok()
-        .and_then(|v| v.parse::<u32>().ok())
+        .and_then(|v| v.trim().parse::<u32>().ok())
+        .filter(|&u| u != 0 && u != u32::MAX);
+    let caller_uid = login_uid
+        .or_else(|| {
+            std::env::var("SUDO_UID")
+                .ok()
+                .and_then(|v| v.parse::<u32>().ok())
+                .filter(|&u| u != 0 && u != u32::MAX)
+        })
         .or_else(|| {
             std::env::var("PKEXEC_UID")
                 .ok()
                 .and_then(|v| v.parse::<u32>().ok())
+                .filter(|&u| u != 0 && u != u32::MAX)
         })
-        .unwrap_or(0);
+        .ok_or("non-root interactive login UID required for Polkit fallback")?;
     verify_local_console_polkit(caller_uid)?;
     let start = seconds()?;
     let end = start.checked_add(120).ok_or("invalid clock")?;

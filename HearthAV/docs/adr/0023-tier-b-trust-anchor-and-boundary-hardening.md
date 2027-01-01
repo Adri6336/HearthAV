@@ -1,4 +1,4 @@
-# ADR-0022: Tier B Trust-Anchor & Adversarial Input Boundary Hardening
+# ADR-0023: Tier B Trust-Anchor & Adversarial Input Boundary Hardening
 
 - **Status:** Accepted
 - **Date:** 2027-01-01

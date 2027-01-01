@@ -152,7 +152,11 @@ fn apply_mesh_cues(
                 dispatched += 1;
             }
             CueKind::WallWatchIoc => {
-                wall.apply_mesh_watch_ioc(cue.target_peer, cue_ts);
+                if let Some(id) = uid {
+                    wall.apply_mesh_watch_ioc_for_uid(id, cue.target_peer, cue_ts);
+                } else {
+                    wall.apply_mesh_watch_ioc(cue.target_peer, cue_ts);
+                }
                 dispatched += 1;
             }
             CueKind::FreezeLearners => {

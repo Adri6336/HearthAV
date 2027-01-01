@@ -745,8 +745,7 @@ pub fn carve_embedded_ebpf_bytes(data: &[u8], display_name: &str) -> ForensicRep
                 };
                 let hit = cpos + rel;
                 attempts += 1;
-                let abs_off = reg_off + hit;
-                cpos = hit.saturating_add(magic.len());
+                let abs_off = reg_off + hit; cpos = hit.saturating_add(magic.len());
 
                 let win_len = blob.len().saturating_sub(hit).min(1024 * 1024);
                 let Some(win) = blob.get(hit..hit + win_len) else {
@@ -827,6 +826,7 @@ pub fn carve_embedded_ebpf_bytes(data: &[u8], display_name: &str) -> ForensicRep
                     }
                 }
             }
+            if attempts >= 24 && blob.get(cpos..).and_then(|s| memmem::find(s, magic)).is_some() { rep.add_gap("RESILIENCE_EBPF_CARVE_CAP", format!("Embedded {comp_name} carve cap (24) reached in {reg_name}"), json!({ "section": reg_name, "compression": comp_name }), &[], None); }
         }
 
         // Pass C: Single-byte XOR obfuscated embedded EM_BPF in .rodata / .data (BYP4-03A)

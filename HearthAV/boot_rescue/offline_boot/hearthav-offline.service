@@ -8,7 +8,7 @@ Before=display-manager.service
 [Service]
 Type=oneshot
 ExecStart=/usr/bin/python3 -IBS /usr/lib/hearthav-offline/host.py collect
-CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER
+CapabilityBoundingSet=CAP_CHOWN
 NoNewPrivileges=yes
 PrivateDevices=yes
 PrivateNetwork=yes

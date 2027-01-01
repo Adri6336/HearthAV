@@ -5,7 +5,7 @@ abi <abi/3.0>,
 profile hearthav-session-alex flags=(mediate_deleted) {
     # Keep existing program-specific profile transitions when present.
     / r,
-    /** pix,
+    /** Pix,
     /** rwklm,
     deny /home/alex/Downloads/** mx,
 

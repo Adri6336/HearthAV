@@ -382,26 +382,13 @@ pub fn is_esp_random_seed_path(path: &str) -> bool {
 /// Normalize a target rootfs path into canonical leading-slash POSIX form.
 #[must_use]
 pub fn canonicalize_path(path: &str, usrmerge: bool) -> String {
-    let sanitized = sanitize_str_rfc8259(path).replace('\\', "/");
-    let mut collapsed = String::with_capacity(sanitized.len().saturating_add(1));
-    let mut prev_slash = false;
-    for ch in sanitized.chars() {
-        if ch == '/' {
-            if !prev_slash {
-                collapsed.push('/');
-            }
-            prev_slash = true;
-        } else {
-            collapsed.push(ch);
-            prev_slash = false;
-        }
+    let raw = sanitize_str_rfc8259(&path.replace('\\', "/"));
+    let mut parts: Vec<&str> = Vec::new();
+    for seg in raw.split('/') {
+        if seg.is_empty() || seg == "." { continue; }
+        if seg == ".." { let _ = parts.pop(); } else { parts.push(seg); }
     }
-    if !collapsed.starts_with('/') {
-        collapsed.insert(0, '/');
-    }
-    while collapsed.len() > 1 && collapsed.ends_with('/') {
-        collapsed.pop();
-    }
+    let collapsed = if parts.is_empty() { "/".to_string() } else { format!("/{}", parts.join("/")) };
     if usrmerge {
         const MAP: [(&str, &str); 6] = [
             ("/bin/", "/usr/bin/"),
@@ -430,7 +417,7 @@ pub fn is_tier_a_path(path: &str) -> bool {
     if TIER_B_VOLATILE_PREFIXES.iter().any(|vp| p.starts_with(vp)) {
         return false;
     }
-    if p.contains("/.cache/") {
+    if p.starts_with("/home/") && p.contains("/.cache/") {
         return false;
     }
     if TIER_A_EXACT_PATHS.contains(&p.as_str()) {

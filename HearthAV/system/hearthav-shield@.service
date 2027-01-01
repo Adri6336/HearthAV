@@ -2,6 +2,7 @@
 Description=HearthAV optional direct execution barrier for %i and protected system change sensor
 After=local-fs.target
 RequiresMountsFor=/home/%i
+Conflicts=hearthd.service hearth-gate.service
 StartLimitIntervalSec=180
 StartLimitBurst=4
 
@@ -20,6 +21,8 @@ TimeoutStartSec=10s
 TimeoutStopSec=3s
 Restart=on-failure
 RestartSec=10s
+KillMode=control-group
+OOMPolicy=kill
 # Setup only. One child switches effective UID for directory registration.
 # Both processes clear all capability sets except the bounding set before READY.
 CapabilityBoundingSet=CAP_SYS_ADMIN CAP_DAC_READ_SEARCH CAP_SETUID
@@ -32,6 +35,8 @@ LimitCORE=0
 ProtectSystem=strict
 ProtectHome=read-only
 PrivateDevices=yes
+DevicePolicy=closed
+PrivateNetwork=yes
 PrivateTmp=yes
 ProtectProc=invisible
 ProtectHostname=yes
@@ -48,7 +53,7 @@ RestrictRealtime=yes
 RestrictAddressFamilies=AF_UNIX
 IPAddressDeny=any
 SystemCallArchitectures=native
-SystemCallFilter=~@mount @module @swap @reboot @raw-io @debug @obsolete @resources @keyring bpf io_uring_setup io_uring_enter io_uring_register
+SystemCallFilter=~@mount @module @swap @reboot @raw-io @debug @obsolete @resources @keyring @clock @cpu-emulation bpf io_uring_setup io_uring_enter io_uring_register pidfd_getfd ptrace process_vm_writev userfaultfd
 SystemCallErrorNumber=EPERM
 SyslogIdentifier=hearthav-shield
 

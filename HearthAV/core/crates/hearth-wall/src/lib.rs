@@ -247,6 +247,7 @@ struct CueEntry {
 
 #[derive(Clone, Copy, Default)]
 struct IocEntry {
+    uid: u32,
     peer_hash: u64,
     until_ns: u64,
 }
@@ -522,26 +523,40 @@ impl Engine {
     /// Register a temporary watch-only peer/IOC hash with an explicit bounded TTL (`1..=600 s`),
     /// refusing eviction of unexpired IOCs when the 64-slot table is saturated.
     pub fn apply_mesh_watch_ioc_ttl(&mut self, peer_hash: u64, now_ns: u64, ttl_ns: u64) {
+        self.apply_mesh_watch_ioc_for_uid(0, peer_hash, now_ns, ttl_ns);
+    }
+
+    /// Register a per-UID (`uid != 0`) or host-global (`uid == 0`) watch-only IOC hash.
+    /// Enforces `MESH_CUE_PER_UID_CAP` for non-zero UIDs and refuses eviction of unexpired entries.
+    pub fn apply_mesh_watch_ioc_for_uid(&mut self, uid: u32, peer_hash: u64, now_ns: u64, ttl_ns: u64) {
         if peer_hash == 0 {
             return;
         }
         let clamped_ttl = ttl_ns.clamp(SECOND, MESH_CUE_MAX_TTL_NS);
         let until_ns = now_ns.saturating_add(clamped_ttl);
         let mut free_idx: Option<usize> = None;
+        let mut uid_used = 0usize;
         for (idx, entry) in self.watch_iocs.iter_mut().enumerate() {
             if entry.peer_hash != 0 && now_ns > entry.until_ns {
                 *entry = IocEntry::default();
             }
-            if entry.peer_hash == peer_hash {
+            if entry.peer_hash == peer_hash && entry.uid == uid {
                 entry.until_ns = entry.until_ns.max(until_ns);
                 return;
+            }
+            if uid != 0 && entry.peer_hash != 0 && entry.uid == uid {
+                uid_used = uid_used.saturating_add(1);
             }
             if entry.peer_hash == 0 && free_idx.is_none() {
                 free_idx = Some(idx);
             }
         }
+        if uid != 0 && uid_used >= MESH_CUE_PER_UID_CAP {
+            return;
+        }
         if let Some(slot) = free_idx.and_then(|i| self.watch_iocs.get_mut(i)) {
             *slot = IocEntry {
+                uid,
                 peer_hash,
                 until_ns,
             };
@@ -648,6 +663,7 @@ impl Engine {
             let ep_key = watch_ioc_key(ip, e.port);
             if self.watch_iocs.iter().any(|entry| {
                 entry.peer_hash != 0
+                    && (entry.uid == 0 || entry.uid == a.task.uid)
                     && e.ts <= entry.until_ns
                     && (entry.peer_hash == ip_key || entry.peer_hash == ep_key)
             }) {
@@ -736,6 +752,7 @@ impl Engine {
         let ep_key = watch_ioc_key(s.remote, s.port);
         if self.watch_iocs.iter().any(|entry| {
             entry.peer_hash != 0
+                && (entry.uid == 0 || entry.uid == a.task.uid)
                 && s.ts <= entry.until_ns
                 && (entry.peer_hash == ip_key || entry.peer_hash == ep_key)
         }) {

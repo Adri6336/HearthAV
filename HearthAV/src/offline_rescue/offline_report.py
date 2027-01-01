@@ -39,10 +39,15 @@ _BIDI_CONTROLS = frozenset("\u00ad\u034f\u061c\u180e\u200b\u200c\u200d\u200e\u20
 _WHITESPACE_CTRLS = frozenset("\n\r\t\x0b\x0c\u0085\u2028\u2029")
 _XML_ESCAPE_TABLE = str.maketrans({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;"})
 _ANSI_C1_RE = re.compile(
-    r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)?|[PX^_][^\x1b]*(?:\x1b\\)?|[@-Z\\-_]?)"
+    r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]{0,256}(?:\x07|\x1b\\)|[PX^_][^\x1b]{0,256}\x1b\\|[@-Z\\-_])"
     r"|\x9b[0-?]*[ -/]*[@-~]?"
-    r"|\x9d[^\x07\x9c\x1b\x90\x98\x9b\x9d\x9e\x9f]*(?:\x07|\x9c)?"
-    r"|[\x90\x98\x9e\x9f][^\x9c\x1b\x90\x98\x9b\x9d\x9e\x9f]*\x9c?"
+    r"|\x9d[^\x07\x9c\x1b\x90\x98\x9b\x9d\x9e\x9f]{0,256}(?:\x07|\x9c)"
+    r"|[\x90\x98\x9e\x9f][^\x9c\x1b\x90\x98\x9b\x9d\x9e\x9f]{0,256}\x9c"
+    r"|[\x1b\x90\x98\x9d\x9e\x9f]"
+)
+_CONFUSABLE_MAP = str.maketrans(
+    "АВЕКМНОРСТХаеорсухіІЈЅΑΒΕΖΗΙΚΜΝΟΡΤΥΧαο",
+    "ABEKMHOPCTXaeopcyxiIJSABEZHIKMNOPTYXao",
 )
 _ZALGO_RUN_RE = re.compile(
     r"([\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f]{2})"
@@ -71,7 +76,7 @@ def defang_spoof_claims(value):
     """Defang spoofed status/verdict claims in O(n) time, including NFKC & combining-mark evasion."""
     if value.isascii():
         return _SPOOF_VERDICT_RE.sub("[untrusted-claim]", value)
-    folded = unicodedata.normalize("NFKC", value)
+    folded = unicodedata.normalize("NFKC", value).translate(_CONFUSABLE_MAP)
     if _SPOOF_VERDICT_RE.search(folded) is not None:
         return _SPOOF_VERDICT_RE.sub("[untrusted-claim]", folded)
     stripped = "".join(ch for ch in unicodedata.normalize("NFD", folded) if unicodedata.category(ch) != "Mn")
@@ -82,8 +87,20 @@ _CTRL_STRIP_TABLE = {
     **{cp: None for cp in range(0x00, 0x20)},
     0x7F: None,
     **{cp: None for cp in range(0x80, 0xA0)},
+    **{cp: None for cp in range(0x0600, 0x0606)},
+    0x06DD: None,
+    0x070F: None,
+    **{cp: None for cp in range(0x0890, 0x0892)},
+    0x08E2: None,
     **{ord(ch): None for ch in _BIDI_CONTROLS},
+    **{cp: None for cp in range(0x206A, 0x2070)},
     **{cp: None for cp in range(0xD800, 0xE000)},
+    **{cp: None for cp in range(0xFFF9, 0xFFFC)},
+    0x110BD: None,
+    0x110CD: None,
+    **{cp: None for cp in range(0x13430, 0x13440)},
+    **{cp: None for cp in range(0x1BCA0, 0x1BCA4)},
+    **{cp: None for cp in range(0x1D173, 0x1D17B)},
     **{cp: None for cp in range(0xE0000, 0xE0080)},
     **{ord(ch): " " for ch in _WHITESPACE_CTRLS},
 }
@@ -115,8 +132,15 @@ def read(path, limit, owner):
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
     with os.fdopen(fd, "rb") as src:
         st = os.fstat(fd)
-        if (not stat.S_ISREG(st.st_mode) or st.st_nlink != 1 or st.st_uid != owner
-                or st.st_mode & 0o077 or st.st_size > limit):
+        mode_ok = (
+            (st.st_uid == 0 and not (st.st_mode & 0o027))
+            if owner == 0
+            else (
+                (st.st_uid == 0 and not (st.st_mode & 0o027))
+                or (st.st_uid == owner and not (st.st_mode & 0o077))
+            )
+        )
+        if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1 or not mode_ok or st.st_size > limit:
             raise ValueError("Unsafe or oversized offline record")
         data = src.read(limit + 1)
         try:
@@ -125,7 +149,7 @@ def read(path, limit, owner):
             raise ReportChanged("Offline record disappeared during reading") from exc
         if (len(data) != st.st_size or not os.path.samestat(st, named)
                 or named.st_size != st.st_size or named.st_ctime_ns != st.st_ctime_ns
-                or named.st_mtime_ns != st.st_mtime_ns or named.st_uid != owner
+                or named.st_mtime_ns != st.st_mtime_ns or named.st_uid != st.st_uid
                 or named.st_mode != st.st_mode or named.st_nlink != 1):
             raise ReportChanged("Offline record changed during reading")
         return data
@@ -336,6 +360,7 @@ def sanitize_untrusted_text(value, limit=256, *, escape_markup=True, _control_ch
         cleaned = cleaned.translate(_CTRL_STRIP_TABLE)
     if not cleaned.isascii():
         cleaned = _ZALGO_RUN_RE.sub(r"\1", cleaned)
+    cleaned = cleaned[:max(limit * 8, 4096)]
     cleaned = defang_spoof_claims(cleaned)
     out = []
     out_len = 0

@@ -235,8 +235,9 @@ def _rescue_unlock_graphical(cryptsetup_path, args, display_name=None):
             cookie = secrets.token_hex(16)
             fd = os.open(auth_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
             os.close(fd)
-            subprocess.run([str(xauth), "-f", str(auth_file), "add", ":1", ".", cookie],
-                           env=ENV, cwd="/", stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+            subprocess.run([str(xauth), "-f", str(auth_file), "source", "-"],
+                           input=f"add :1 . {cookie}\n".encode("ascii"),
+                           env=ENV, cwd="/", stdout=subprocess.DEVNULL,
                            stderr=subprocess.DEVNULL, check=True, timeout=10)
             with contextlib.suppress(OSError, ValueError, subprocess.SubprocessError):
                 subprocess.run([tool("chvt"), "2"], env=ENV, cwd="/", stdin=subprocess.DEVNULL,
@@ -610,7 +611,7 @@ def mount(scope, key, path, dev, folder, *, fs_type=None):
     else:
         fs = fs_type or "ext4"
         require(fs in ("ext4", "btrfs", "xfs"), f"Unsupported recovery filesystem: {fs}")
-        ro_opt = "noload" if fs == "ext4" else "norecovery"
+        ro_opt = "noload" if fs == "ext4" else "rescue=nologreplay" if fs == "btrfs" else "norecovery"
         options = f"ro,{ro_opt},nosuid,nodev,noexec"
     try:
         run("mount", "--internal-only", "--no-mtab", "-t", fs, "-o", options, path, str(target))
@@ -624,7 +625,13 @@ def mount(scope, key, path, dev, folder, *, fs_type=None):
     scope.callback(os.close, root)
     st = os.fstat(root)
     magic = _fstatfs_magic(root)
-    require(st.st_dev == dev and _verify_mount_root(st, fs, magic) and
+    dev_ok = (st.st_dev == dev)
+    if not dev_ok and fs == "btrfs" and os.major(st.st_dev) == 0:
+        dev_ok = any(
+            f" {target} " in line and f" - btrfs {path} " in line
+            for line in Path("/proc/self/mountinfo").read_text(encoding="utf-8", errors="replace").splitlines()
+        )
+    require(dev_ok and _verify_mount_root(st, fs, magic) and
             os.fstatvfs(root).f_flag & REQUIRED == REQUIRED, "Unsafe recovery mount")
     return root
 

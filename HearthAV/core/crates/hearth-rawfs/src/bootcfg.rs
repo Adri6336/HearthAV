@@ -101,13 +101,16 @@ fn is_var_char(b: u8) -> bool {
     b.is_ascii_alphanumeric() || b == b'_'
 }
 
+const MAX_GRUB_EXPANDED_BYTES: usize = 65_536;
+const MAX_GRUB_VAR_BYTES: usize = 4_096;
+
 fn expand_grub_vars_once(input: &str, vars: &HashMap<String, String>) -> String {
     let bytes = input.as_bytes();
     let n = bytes.len();
-    let mut out = String::with_capacity(n);
+    let mut out = String::with_capacity(n.min(MAX_GRUB_EXPANDED_BYTES));
     let mut i = 0usize;
 
-    while i < n {
+    while i < n && out.len() < MAX_GRUB_EXPANDED_BYTES {
         let Some(&b) = bytes.get(i) else {
             break;
         };
@@ -121,11 +124,10 @@ fn expand_grub_vars_once(input: &str, vars: &HashMap<String, String>) -> String 
                     }
                     if bytes.get(j) == Some(&b'}') {
                         if let Some(vname) = input.get(name_start..j) {
-                            if let Some(val) = vars.get(vname) {
-                                out.push_str(val);
-                            } else if let Some(orig) = input.get(i..j.saturating_add(1)) {
-                                out.push_str(orig);
-                            }
+                            let s = vars.get(vname).map(String::as_str).or_else(|| input.get(i..j.saturating_add(1))).unwrap_or("");
+                            let rem = MAX_GRUB_EXPANDED_BYTES.saturating_sub(out.len());
+                            let end = s.floor_char_boundary(rem.min(s.len()));
+                            out.push_str(s.get(..end).unwrap_or(""));
                             i = j.saturating_add(1);
                             continue;
                         }
@@ -138,11 +140,10 @@ fn expand_grub_vars_once(input: &str, vars: &HashMap<String, String>) -> String 
                     j = j.saturating_add(1);
                 }
                 if let Some(vname) = input.get(name_start..j) {
-                    if let Some(val) = vars.get(vname) {
-                        out.push_str(val);
-                    } else if let Some(orig) = input.get(i..j) {
-                        out.push_str(orig);
-                    }
+                    let s = vars.get(vname).map(String::as_str).or_else(|| input.get(i..j)).unwrap_or("");
+                    let rem = MAX_GRUB_EXPANDED_BYTES.saturating_sub(out.len());
+                    let end = s.floor_char_boundary(rem.min(s.len()));
+                    out.push_str(s.get(..end).unwrap_or(""));
                     i = j;
                     continue;
                 }
@@ -313,8 +314,13 @@ pub fn audit_grub_cfg(ctx: &mut ScanContext, data: &[u8], file_path: &str) {
         }
 
         if let Some((vname, raw_val)) = parse_grub_assignment(&line) {
-            let norm_val = normalize_grub_cmdline(raw_val, &grub_vars);
-            grub_vars.insert(vname.to_string(), norm_val);
+            if grub_vars.len() < 256 {
+                let mut norm_val = normalize_grub_cmdline(raw_val, &grub_vars);
+                if norm_val.len() > MAX_GRUB_VAR_BYTES {
+                    norm_val.truncate(norm_val.floor_char_boundary(MAX_GRUB_VAR_BYTES));
+                }
+                grub_vars.insert(vname.to_string(), norm_val);
+            }
             continue;
         }
 

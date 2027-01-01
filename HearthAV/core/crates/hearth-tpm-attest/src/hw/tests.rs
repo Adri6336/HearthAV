@@ -461,8 +461,13 @@ impl MockWireTpm {
 
         let sealed_canary = seal_personal_canary(&self.proof_seed, "cedar-quartz-beacon").unwrap();
 
+        let srk_pub_area = match &self.srk {
+            MockSrkKey::Rsa2048 { pub_area, .. } | MockSrkKey::EccP256 { pub_area, .. } => pub_area,
+        };
+        let srk_pub = Some(parse_tpmt_public(srk_pub_area).unwrap().key);
         let policy = HardwareEnrollmentPolicy {
             ak_pub: self.ak_public_key(),
+            srk_pub,
             policy_authority_pub_area: auth_pub_area,
             policy_ref: POLICY_REF_DEFAULT.to_vec(),
             uki_svn,

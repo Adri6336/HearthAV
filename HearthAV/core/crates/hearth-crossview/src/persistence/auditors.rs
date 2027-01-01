@@ -297,7 +297,7 @@ pub(super) fn audit_sudoers(
                     .split_once(char::is_whitespace)
                     .map(|(_, rest)| rest.trim())
                     .unwrap_or("");
-                if !inc_target.starts_with("/etc/sudoers.d") {
+                if !inc_target.starts_with("/etc/sudoers.d") || inc_target.split('/').any(|c| c == "..") {
                     let mut details = Map::new();
                     details.insert("directive".to_string(), Value::String(s.to_string()));
                     push_node(nodes, total_seen, "sudoers", &spath, details);
@@ -790,38 +790,28 @@ pub(super) fn audit_systemd(
         let upath = it.path;
         let read_target = match it.kind {
             FsEntryKind::Lnk => {
-                if upath.contains(".d/") {
-                    if let Some(ref tgt) = it.symlink_target {
-                        let untrusted = UNTRUSTED_EXEC_PREFIXES
-                            .iter()
-                            .any(|p| tgt.starts_with(p))
-                            || tgt.contains("/.");
-                        if untrusted {
-                            let mut details = Map::new();
-                            details.insert("symlink_target".to_string(), Value::String(tgt.clone()));
-                            push_node(nodes, total_seen, "systemd_dropin", &upath, details);
-                            let mut ev = Map::new();
-                            ev.insert("symlink_target".to_string(), Value::String(tgt.clone()));
-                            queue.add(
-                                "PERSIST_SYSTEMD_DROPIN",
-                                SeverityTier::CriticalCompromise,
-                                "persistence",
-                                &upath,
-                                format!("Systemd drop-in {upath} is a symlink redirecting to untrusted path '{tgt}'"),
-                                ev,
-                                &["PERSISTENCE_SYSTEMD_DROPIN"],
-                                None,
-                            );
-                        }
+                if let Some(ref tgt) = it.symlink_target {
+                    let untrusted = UNTRUSTED_EXEC_PREFIXES.iter().any(|p| tgt.starts_with(p)) || tgt.contains("/.");
+                    if untrusted {
+                        let mut details = Map::new();
+                        details.insert("symlink_target".to_string(), Value::String(tgt.clone()));
+                        let is_d = upath.contains(".d/");
+                        push_node(nodes, total_seen, if is_d { "systemd_dropin" } else { "systemd_unit" }, &upath, details);
+                        let mut ev = Map::new();
+                        ev.insert("symlink_target".to_string(), Value::String(tgt.clone()));
+                        queue.add(if is_d { "PERSIST_SYSTEMD_DROPIN" } else { "PERSIST_SYSTEMD_UNIT" }, SeverityTier::CriticalCompromise, "persistence", &upath,
+                            format!("Systemd {} {upath} is a symlink redirecting to untrusted path '{tgt}'", if is_d { "drop-in" } else { "unit" }),
+                            ev, &[if is_d { "PERSISTENCE_SYSTEMD_DROPIN" } else { "PERSISTENCE_SYSTEMD_UNIT" }], None);
                     }
-                    let (resolved, _) = fs.resolve_symlink_pinned(&upath, 8, queue);
-                    let Some(rt) = resolved else {
-                        continue;
-                    };
-                    rt
-                } else {
+                }
+                if !upath.contains(".d/") {
                     continue;
                 }
+                let (resolved, _) = fs.resolve_symlink_pinned(&upath, 8, queue);
+                let Some(rt) = resolved else {
+                    continue;
+                };
+                rt
             }
             FsEntryKind::Reg => upath.clone(),
             _ => continue,
@@ -1325,7 +1315,12 @@ pub(super) fn audit_apt_hooks(
             let hook_type = caps.get(1).map_or("", |m| m.as_str());
             let cmd = caps.get(2).map_or("", |m| m.as_str()).trim();
             let hits = match_suspicious_commands(cmd);
-            let is_standard = STANDARD_APT_HOOK_ALLOWLIST.iter().any(|tok| cmd.contains(tok));
+            let has_shell_meta = cmd.contains(';') || cmd.contains('|') || cmd.contains("&&") || cmd.contains("||") || cmd.contains('`') || cmd.contains("$(");
+            let first_tok = cmd.split_whitespace().next().unwrap_or("");
+            let first_base = posix_basename(first_tok.trim_matches(|c| c == '"' || c == '\''));
+            let is_standard = !has_shell_meta && STANDARD_APT_HOOK_ALLOWLIST.iter().any(|&tok| {
+                if tok.contains(' ') { cmd.starts_with(tok) } else { first_base == tok }
+            });
             if !hits.is_empty() || !is_standard {
                 let mut details = Map::new();
                 details.insert("hook".to_string(), Value::String(hook_type.to_string()));
@@ -1588,7 +1583,8 @@ pub(super) fn audit_python_persistence(
                         None,
                     );
                 }
-            } else if base.ends_with(".pth") && !BENIGN_PTH_NAMES.contains(&base) {
+            } else if base.ends_with(".pth") {
+                let is_benign_name = BENIGN_PTH_NAMES.contains(&base);
                 let Some(raw) = fs.read_file(&it.path, DEFAULT_READ_LIMIT, queue) else {
                     continue;
                 };
@@ -1600,7 +1596,7 @@ pub(super) fn audit_python_persistence(
                     }
                     if s.starts_with("import ") || s.starts_with("import\t") {
                         let is_susp = py_re.is_match(s);
-                        let is_benign_ns = s.contains("sys.modules")
+                        let is_benign_ns = is_benign_name || s.contains("sys.modules")
                             || s.contains("types.ModuleType")
                             || s.contains("_editable");
                         if is_susp || !is_benign_ns {

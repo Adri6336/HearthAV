@@ -6,9 +6,10 @@ use hearth_ipc as ipc;
 use hearth_policy::MAX_FEED_BYTES;
 use std::{
     fs,
-    os::unix::fs::MetadataExt,
+    io::Read,
+    os::unix::fs::{MetadataExt, OpenOptionsExt},
     path::Path,
-    time::{SystemTime, UNIX_EPOCH},
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -17,11 +18,19 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 fn work(roots: ureq::tls::RootCerts) -> Result<()> {
     let file = Path::new("/etc/hearthd/feed");
     ipc::check_dir(Path::new("/etc/hearthd"), 0)?;
-    let m = file.symlink_metadata()?;
-    if !m.is_file() || m.uid() != 0 || m.mode() & 0o022 != 0 || m.len() > 2048 {
+    let fh = fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_CLOEXEC)
+        .open(file)?;
+    let m = fh.metadata()?;
+    if !m.is_file() || m.uid() != 0 || m.mode() & 0o022 != 0 || m.nlink() != 1 || m.len() > 2048 {
         return Err("unsafe feed configuration".into());
     }
-    let conf = fs::read_to_string(file)?;
+    let mut conf = String::new();
+    fh.take(2049).read_to_string(&mut conf)?;
+    if conf.len() > 2048 {
+        return Err("unsafe feed configuration".into());
+    }
     let mirror = Mirror::parse(&conf)?;
     let owner = ipc::account("hearthd")?;
     let agent: ureq::Agent = ureq::Agent::config_builder()
@@ -29,6 +38,8 @@ fn work(roots: ureq::tls::RootCerts) -> Result<()> {
         .proxy(None)
         .https_only(true)
         .max_redirects(0)
+        .timeout_connect(Some(Duration::from_secs(10)))
+        .timeout_global(Some(Duration::from_secs(30)))
         .build()
         .into();
     ipc::confine(true)?;

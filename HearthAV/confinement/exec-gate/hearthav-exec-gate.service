@@ -2,6 +2,7 @@
 Description=HearthAV optional direct execution checks on the mount containing /home
 After=local-fs.target
 RequiresMountsFor=/home
+Conflicts=hearthd.service hearth-gate.service
 StartLimitIntervalSec=180
 StartLimitBurst=3
 
@@ -34,6 +35,11 @@ TasksMax=1
 PrivateNetwork=yes
 IPAddressDeny=any
 DevicePolicy=closed
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
 ProtectClock=yes
 ProtectHostname=yes
 ProtectKernelLogs=yes

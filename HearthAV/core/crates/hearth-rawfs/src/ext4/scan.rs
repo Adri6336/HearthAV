@@ -217,7 +217,8 @@ impl<'a> Ext4Volume<'a> {
                                         &[],
                                         None,
                                     );
-                                    return;
+                                    queue.clear();
+                                    break;
                                 }
 
                                 let safe_name = ctx.check_name_hygiene(
@@ -304,60 +305,36 @@ impl<'a> Ext4Volume<'a> {
                                                 has_crtime: child_inode.has_crtime,
                                                 has_extra_ts: child_inode.has_extra_ts,
                                             });
-                                            if scanned_file_inodes.insert(u64::from(e_ino)) {
-                                                ctx.stats.files_inspected =
-                                                    ctx.stats.files_inspected.saturating_add(1);
-                                                self.inspect_xattrs(ctx, &child_inode, &full_path);
-                                                let (f_exts, _) = self.get_extents_or_blocks(
-                                                    ctx,
-                                                    &child_inode,
-                                                    &full_path,
-                                                );
-                                                self.inspect_file_tail_slack(
-                                                    ctx,
-                                                    &child_inode,
-                                                    &f_exts,
-                                                    &full_path,
-                                                );
-
-                                                let low_p = full_path.to_ascii_lowercase();
-                                                if low_p.ends_with(".efi")
-                                                    || low_p.ends_with("/grub.cfg")
-                                                    || low_p.ends_with("/grubenv")
-                                                    || low_p.ends_with("/loader/loader.conf")
-                                                    || (low_p.contains("/loader/entries/")
-                                                        && low_p.ends_with(".conf"))
-                                                {
-                                                    let fdata = self.read_inode_data(
-                                                        &child_inode,
-                                                        &f_exts,
-                                                        MAX_FILE_READ_BYTES,
-                                                    );
+                                            let low_p = full_path.to_ascii_lowercase();
+                                            let is_boot_art = low_p.ends_with(".efi")
+                                                || low_p.ends_with("/grub.cfg")
+                                                || low_p.ends_with("/grubenv")
+                                                || low_p.ends_with("/loader/loader.conf")
+                                                || (low_p.contains("/loader/entries/")
+                                                    && low_p.ends_with(".conf"));
+                                            let is_preload = low_p == "/etc/ld.so.preload" && child_inode.size > 0;
+                                            let first_visit = scanned_file_inodes.insert(u64::from(e_ino));
+                                            if first_visit || is_boot_art || is_preload {
+                                                let (f_exts, _) = self.get_extents_or_blocks(ctx, &child_inode, &full_path);
+                                                if first_visit {
+                                                    ctx.stats.files_inspected = ctx.stats.files_inspected.saturating_add(1);
+                                                    self.inspect_xattrs(ctx, &child_inode, &full_path);
+                                                    self.inspect_file_tail_slack(ctx, &child_inode, &f_exts, &full_path);
+                                                }
+                                                if is_boot_art {
+                                                    let fdata = self.read_inode_data(&child_inode, &f_exts, MAX_FILE_READ_BYTES);
                                                     if !fdata.is_empty() {
                                                         dispatch_boot_artifact(ctx, &full_path, &fdata);
                                                     }
-                                                } else if low_p == "/etc/ld.so.preload"
-                                                    && child_inode.size > 0
-                                                {
-                                                    let fdata =
-                                                        self.read_inode_data(&child_inode, &f_exts, 65_536);
+                                                } else if is_preload {
+                                                    let fdata = self.read_inode_data(&child_inode, &f_exts, 65_536);
                                                     if fdata.iter().any(|b| !b.is_ascii_whitespace()) {
                                                         let mut ev = Map::new();
                                                         ev.insert("partition".to_string(), Value::from(self.label.clone()));
                                                         ev.insert("inode".to_string(), Value::from(e_ino));
-                                                        ev.insert(
-                                                            "content".to_string(),
-                                                            Value::from(sanitize_text_preview(&fdata, 256)),
-                                                        );
-                                                        ctx.add_finding(
-                                                            "PERSISTENCE_LD_SO_PRELOAD",
-                                                            Severity::Critical,
-                                                            "ext4",
-                                                            format!("Non-empty /etc/ld.so.preload detected on {}", self.label),
-                                                            ev,
-                                                            &[],
-                                                            None,
-                                                        );
+                                                        ev.insert("content".to_string(), Value::from(sanitize_text_preview(&fdata, 256)));
+                                                        ctx.add_finding("PERSISTENCE_LD_SO_PRELOAD", Severity::Critical, "ext4",
+                                                            format!("Non-empty /etc/ld.so.preload detected on {}", self.label), ev, &[], None);
                                                     }
                                                 }
                                             }
@@ -483,7 +460,9 @@ impl<'a> Ext4Volume<'a> {
             } else {
                 let bmp_blk = self.groups.get(g_idx).map_or(0, |g| g.inode_bitmap);
                 let loaded = self.read_block(bmp_blk).unwrap_or_default();
-                self.inode_bitmaps.insert(g_idx, loaded.clone());
+                if self.inode_bitmaps.len() < 256 {
+                    self.inode_bitmaps.insert(g_idx, loaded.clone());
+                }
                 loaded
             };
             if bmap.is_empty() {
@@ -703,6 +682,8 @@ impl<'a> Ext4Volume<'a> {
                             if raw_name != b"." && raw_name != b".." {
                                 total_entries = total_entries.saturating_add(1);
                                 if total_entries > MAX_ENTRIES_PER_VOL {
+                                    ctx.add_gap("RESILIENCE_ENTRY_CAP_EXCEEDED", format!("Ext4 snapshot entry cap ({MAX_ENTRIES_PER_VOL}) reached on {}", self.label), Map::new(), &[], Some("ext4_snap_cap"));
+                                    queue.clear();
                                     break;
                                 }
                                 let safe_name = sanitize_bytes_name(raw_name).text;

@@ -74,27 +74,48 @@ static int safe_dir(int parent, const char *name, dev_t dev) {
 }
 
 // Pin first so an arbitrary object supplied by an untrusted disk is never activated.
-static void prepare(int dir, const char *leaf, const char *prefix, dev_t dev) {
+static bool prepare(int dir, const char *leaf, const char *prefix, dev_t dev, bool fatal) {
     int pin = pin_at(dir, leaf, O_PATH, BELOW);
-    if (pin < 0 && errno == ENOENT) return;  // The caller reports missing coverage.
-    if (pin < 0 || count == MAX_FILES) fail("unsafe path or file count");
+    if (pin < 0 && errno == ENOENT) return true;  // The caller reports missing coverage.
+    if (pin < 0 || count == MAX_FILES) {
+        if (fatal) fail("unsafe path or file count");
+        fprintf(stderr, "HearthAV offline reader skipped unsafe entry %s%s.\n", prefix, leaf);
+        return false;
+    }
     struct file *item = &files[count];
     struct stat *s = &item->before;
     if (fstat(pin, s) || s->st_dev != dev || !S_ISREG(s->st_mode) || s->st_uid ||
         s->st_nlink != 1 || (s->st_mode & 0022) || s->st_size <= 0 ||
         s->st_size > (strcmp(prefix, "boot/") == 0 ? 512*MIB : 4*MIB) ||
-        s->st_size > capacity) fail("invalid file type, owner, links, permissions or size");
+        s->st_size > capacity) {
+        close(pin);
+        if (fatal) fail("invalid file type, owner, links, permissions or size");
+        fprintf(stderr, "HearthAV offline reader skipped anomalous entry %s%s.\n", prefix, leaf);
+        return false;
+    }
     capacity -= s->st_size;
     char proc[64];
     snprintf(proc, sizeof proc, "/proc/self/fd/%d", pin);
     item->fd = open(proc, O_RDONLY | O_NONBLOCK | O_NOCTTY | O_CLOEXEC);
     struct stat current;
-    if (item->fd < 0 || fstat(item->fd, &current) || !same_file(s, &current))
-        fail("unstable descriptor");
+    if (item->fd < 0 || fstat(item->fd, &current) || !same_file(s, &current)) {
+        if (item->fd >= 0) close(item->fd);
+        close(pin);
+        capacity += s->st_size;
+        if (fatal) fail("unstable descriptor");
+        fprintf(stderr, "HearthAV offline reader skipped unstable entry %s%s.\n", prefix, leaf);
+        return false;
+    }
     close(pin);
     int n = snprintf(item->name, sizeof item->name, "%s%s", prefix, leaf);
-    if (n < 0 || (size_t)n >= sizeof item->name) fail("file name too long");
+    if (n < 0 || (size_t)n >= sizeof item->name) {
+        close(item->fd);
+        capacity += s->st_size;
+        if (fatal) fail("file name too long");
+        return false;
+    }
     count++;
+    return true;
 }
 
 static void drop_privileges(void) {
@@ -130,7 +151,9 @@ static void inspect(const struct file *item) {
         if (n <= 0 || !EVP_DigestUpdate(ctx, buf, (size_t)n)) fail("incomplete read");
         left -= n;
     }
-    if (read(item->fd, buf, 1) != 0 || !EVP_DigestFinal_ex(ctx, digest, NULL))
+    ssize_t tail;
+    do { tail = read(item->fd, buf, 1); } while (tail < 0 && errno == EINTR);
+    if (tail != 0 || !EVP_DigestFinal_ex(ctx, digest, NULL))
         fail("size or hash mismatch");
     EVP_MD_CTX_free(ctx);
     ssize_t ncaps = fgetxattr(item->fd, "security.capability", buf, sizeof buf);
@@ -177,8 +200,8 @@ int main(int argc, char **argv) {
     int root = volume(argv[1], &target);
     int etc = safe_dir(root, "etc", target.st_dev);
     int sub = safe_dir(etc, "sudoers.d", target.st_dev);
-    prepare(etc, "sudoers", "etc/", target.st_dev);
-    prepare(sub, "README", "etc/sudoers.d/", target.st_dev);
+    prepare(etc, "sudoers", "etc/", target.st_dev, true);
+    prepare(sub, "README", "etc/sudoers.d/", target.st_dev, true);
     close(sub);
     close(etc);
     int boot;
@@ -191,6 +214,7 @@ int main(int argc, char **argv) {
     }
     DIR *directory = fdopendir(boot);
     if (!directory) fail("boot directory");
+    unsigned skipped = 0;
     for (unsigned i = 0; ; i++) {
         errno = 0;
         struct dirent *entry = readdir(directory);
@@ -199,7 +223,8 @@ int main(int argc, char **argv) {
             break;
         }
         if (i >= MAX_NAMES) fail("directory size");
-        if (versioned(entry->d_name)) prepare(boot, entry->d_name, "boot/", bootstat.st_dev);
+        if (versioned(entry->d_name) && !prepare(boot, entry->d_name, "boot/", bootstat.st_dev, false))
+            skipped++;
     }
     closedir(directory);
     close(root);
@@ -208,6 +233,7 @@ int main(int argc, char **argv) {
     if (argc == 3) printf("BOOT %ju %ju\n", (uintmax_t)bootstat.st_dev, (uintmax_t)bootstat.st_ino);
     printf("HAVR1 %ju %ju %u %u\n", (uintmax_t)target.st_dev, (uintmax_t)target.st_ino,
            (unsigned)geteuid(), count);
+    if (skipped) fprintf(stderr, "HearthAV offline reader skipped %u anomalous /boot entries.\n", skipped);
     for (unsigned i = 0; i < count; ++i) inspect(&files[i]);
     return fflush(stdout) || ferror(stdout) ? 2 : 0;
 }

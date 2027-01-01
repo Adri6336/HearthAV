@@ -346,8 +346,10 @@ def load_lsk_key(key_file: Union[str, Path]) -> bytes:
     fd = os.open(path, PIN_OPEN_FLAGS)
     try:
         st = os.fstat(fd)
-        if not stat.S_ISREG(st.st_mode) or st.st_size == 0 or st.st_size > 4096:
-            raise ValueError(f"Invalid LSK key file type or size: {path}")
+        bad_mode = (st.st_mode & 0o077) if os.geteuid() == 0 else (st.st_mode & 0o022)
+        if (not stat.S_ISREG(st.st_mode) or st.st_nlink != 1 or bad_mode
+                or (os.geteuid() == 0 and st.st_uid != 0) or st.st_size == 0 or st.st_size > 4096):
+            raise ValueError(f"Invalid LSK key file type, owner, mode, or size: {path}")
         with open(f"/proc/self/fd/{fd}", "rb") as stream:
             raw = stream.read(4097)
     finally:
@@ -862,26 +864,19 @@ class _LiveTierACollector:
             finally:
                 os.close(cur_fd)
 
+    def _is_usrmerge_dir_symlink(self, clean_dir: str) -> bool:
+        if clean_dir not in USRMERGE_TOP_DIRS:
+            return False
+        name = clean_dir.lstrip("/")
+        try:
+            return os.readlink(name, dir_fd=self.root_fd) in (f"usr/{name}", f"/usr/{name}")
+        except OSError:
+            return False
+
     def collect(self) -> Tuple[List[Dict[str, Any]], List[str], List[str]]:
         if not self.tier_a_only:
             self._walk_dir(os.dup(self.root_fd), "", 0)
         else:
-            prefixes = _minimal_prefix_roots(list(TIER_A_PREFIXES) + list(self.extra_prefixes))
-            for pref in prefixes:
-                clean_dir = pref.rstrip("/")
-                parts = [p for p in clean_dir.strip("/").split("/") if p]
-                if not parts:
-                    continue
-                dir_fd, err = _open_subpath_nofollow(self.root_fd, parts)
-                if dir_fd >= 0:
-                    self._walk_dir(dir_fd, clean_dir, len(parts))
-                elif err and err != "missing":
-                    # Standard usrmerge symlinks (/bin -> usr/bin, etc.) are benign and
-                    # already covered by /usr/bin, /usr/sbin, /usr/lib, /usr/lib64.
-                    if clean_dir in USRMERGE_TOP_DIRS:
-                        continue
-                    self.gaps.add(err)
-
             exact_paths = sorted(set(TIER_A_EXACT_PATHS) | set(self.extra_exact_paths))
             for exact in exact_paths:
                 parts = [p for p in exact.strip("/").split("/") if p]
@@ -896,6 +891,18 @@ class _LiveTierACollector:
                     self._inspect_entry(parent_fd, parts[-1], "/" + "/".join(parts))
                 finally:
                     os.close(parent_fd)
+
+            prefixes = _minimal_prefix_roots(list(TIER_A_PREFIXES) + list(self.extra_prefixes))
+            for pref in prefixes:
+                clean_dir = pref.rstrip("/")
+                parts = [p for p in clean_dir.strip("/").split("/") if p]
+                if not parts:
+                    continue
+                dir_fd, err = _open_subpath_nofollow(self.root_fd, parts)
+                if dir_fd >= 0:
+                    self._walk_dir(dir_fd, clean_dir, len(parts))
+                elif err and err != "missing" and not self._is_usrmerge_dir_symlink(clean_dir):
+                    self.gaps.add(err)
 
         inventory = sorted(self.entries_by_path.values(), key=lambda e: (e["vol"], e["path"]))
         return inventory, sorted(self.gaps), sorted(self.bidi_detections)
@@ -986,7 +993,7 @@ def _has_valid_baseline_live_claim(claims: Any) -> bool:
         if isinstance(val, str) and bool(val.strip()):
             return True
     bo = claims.get("efi_boot_order")
-    if isinstance(bo, list) and all(isinstance(x, str) for x in bo):
+    if isinstance(bo, list) and len(bo) > 0 and all(isinstance(x, str) for x in bo):
         return True
     return False
 
@@ -1550,7 +1557,19 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     if args.verify:
         prev_meta = load_previous_snapshot_meta(args.prev, verify_key=key_bytes) if args.prev else None
-        raw = Path(args.verify).read_bytes()
+        vfd = os.open(args.verify, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+        try:
+            vst = os.fstat(vfd)
+            if not stat.S_ISREG(vst.st_mode) or vst.st_size > 32 * 1024**2:
+                raise ValueError("Invalid or oversized snapshot file")
+            with os.fdopen(vfd, "rb") as vf:
+                vfd = -1
+                raw = vf.read(32 * 1024**2 + 1)
+            if len(raw) > 32 * 1024**2:
+                raise ValueError("Snapshot exceeds 32 MiB limit")
+        finally:
+            if vfd >= 0:
+                os.close(vfd)
         result = verify_live_snapshot(raw, verify_key=key_bytes, prev_snapshot_meta=prev_meta)
         summary = {
             "valid": result["valid"],

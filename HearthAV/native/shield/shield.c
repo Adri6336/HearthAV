@@ -223,7 +223,7 @@ static void mark_tree(int fd, int depth, const char *relative) {
     if (fd<0) { gaps++; return; }
     int wd;
     // Scope only private, local, ordinary directories belonging to the enrolled user.
-    if (fstat(fd,&st) || st.st_uid!=owner || (st.st_mode&0022) ||
+    if (fstat(fd,&st) || st.st_uid!=owner ||
         depth>MAX_DEPTH ||
         (wd=watch_directory(fd,BRANCH_EVENTS))<0) {
         gaps++; close(fd); return;
@@ -453,9 +453,9 @@ static void drop(void) {
 // programs or open files. The parent alone can consume permission requests.
 #if defined(__x86_64__) && !defined(__ILP32__)
 #define NATIVE_ABI AUDIT_ARCH_X86_64
-#elif defined(__aarch64__)
+#elif defined(__aarch64__) && (__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__)
 #define NATIVE_ABI AUDIT_ARCH_AARCH64
-#elif defined(__riscv) && __riscv_xlen == 64
+#elif defined(__riscv) && __riscv_xlen == 64 && (__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__)
 #define NATIVE_ABI AUDIT_ARCH_RISCV64
 #elif defined(__powerpc64__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
 #define NATIVE_ABI AUDIT_ARCH_PPC64LE
@@ -616,13 +616,15 @@ static int input_root(int *base, const char *id) {
 static int input_interpreter(char *exe) {
     static const char *const names[]={
         "sh","bash","dash","zsh","ksh","ksh93","mksh","fish","yash","csh","tcsh",
-        "node","nodejs","deno","bun","perl","ruby","php","lua","luajit","tclsh","pwsh"
+        "node","nodejs","deno","bun","perl","ruby","php","lua","luajit","tclsh","pwsh",
+        "busybox","awk","gawk","mawk"
     };
     char *name=strrchr(exe,'/');
     if(!name) return 0;
     name++;
     size_t n=strlen(name);
     if(n>10 && !strcmp(name+n-10," (deleted)")) name[n-10]=0;
+    if(!strncmp(name,"ld-linux",8)) return 1;
     for(size_t i=0;i<sizeof(names)/sizeof(names[0]);i++)
         if(!strcmp(name,names[i])) return 1;
     static const char *const versioned[]={"perl","ruby","php","lua","tclsh","zsh"};
@@ -643,7 +645,7 @@ static int input_deny(int proc, int pid) {
     }
     // Deny EACCES for a live process of this UID without wedging other users.
     gaps++;
-    if(n>=0 || errno!=EACCES) return 0;
+    if(n<0 && (errno==ENOENT || errno==ESRCH)) return 0;
     struct statx info;
     snprintf(link,sizeof(link),"%d",pid);
     if(statx(proc,link,AT_SYMLINK_NOFOLLOW|AT_NO_AUTOMOUNT,STATX_UID,&info))
@@ -728,6 +730,7 @@ static int input_gate(gid_t group) {
 }
 
 int main(int argc, char **argv) {
+    if(prctl(PR_SET_DUMPABLE,0,0,0,0)) fail("dumpable");
     int inputs=argc==4 && !strcmp(argv[1],"--inputs") && !strcmp(argv[3],"--manager-root");
     if(inputs) { argc-=2; argv++; }
     if(argc!=2 || geteuid()==0 || geteuid()!=getuid() || !argv[1][0] || strlen(argv[1])>31 ||

@@ -115,6 +115,10 @@ int main(int argc, char **argv) {
     int has_file_truncate = 0, has_move_mount = 0;
     if (p.core && (file_truncate || move_mount)) {
         struct btf *vmlinux = btf__load_vmlinux_btf();
+        if (!vmlinux || libbpf_get_error(vmlinux)) {
+            fputs("Cannot load vmlinux BTF required for core file_truncate/move_mount hooks.\n", stderr);
+            return 1;
+        }
         if (vmlinux && !libbpf_get_error(vmlinux)) {
             if (file_truncate &&
                 btf__find_by_name_kind(vmlinux, "bpf_lsm_file_truncate", BTF_KIND_FUNC) > 0) {

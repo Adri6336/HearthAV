@@ -1632,6 +1632,24 @@ pub fn verify_signed_v_pkg_manifest(
     Ok((fp, out))
 }
 
+fn read_anchor_nofollow(path: &Path, max_bytes: usize) -> std::io::Result<Vec<u8>> {
+    use std::io::Read;
+    use std::os::unix::fs::OpenOptionsExt;
+    #[cfg(any(target_arch = "aarch64", target_arch = "arm"))]
+    const FLAGS: i32 = 0x100000 | 0x800;
+    #[cfg(not(any(target_arch = "aarch64", target_arch = "arm")))]
+    const FLAGS: i32 = 0x20000 | 0x800;
+    let f = std::fs::OpenOptions::new().read(true).custom_flags(FLAGS).open(path)?;
+    let meta = f.metadata()?;
+    if !meta.file_type().is_file() || meta.len() > max_bytes as u64 {
+        return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "unsafe or oversized anchor file"));
+    }
+    let mut out = Vec::new();
+    f.take(max_bytes as u64 + 1).read_to_end(&mut out)?;
+    if out.len() > max_bytes { return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "anchor file exceeds bound")); }
+    Ok(out)
+}
+
 fn safe_anchor_join(anchor_dir: &Path, rel: &str) -> Result<std::path::PathBuf, AptAnchorError> {
     let rel_p = Path::new(rel);
     if rel_p.is_absolute()
@@ -1684,8 +1702,8 @@ pub fn verify_apt_anchor_dir(
             .ok_or_else(|| {
                 AptAnchorError::SignatureInvalid("v_pkg.json present without detached signature".into())
             })?;
-        let mbytes = std::fs::read(&vpkg_json)?;
-        let sbytes = std::fs::read(&sig_path)?;
+        let mbytes = read_anchor_nofollow(&vpkg_json, 64 * 1024 * 1024)?;
+        let sbytes = read_anchor_nofollow(&sig_path, 1024 * 1024)?;
         let (fp, map) = verify_signed_v_pkg_manifest(&mbytes, &sbytes, &keyring)?;
         signing_fp = Some(fp);
         files.extend(map);
@@ -1697,7 +1715,8 @@ pub fn verify_apt_anchor_dir(
     let release_gpg_path = anchor_dir.join("Release.gpg");
 
     let release_text_opt = if inrelease_path.is_file() {
-        let text = std::fs::read_to_string(&inrelease_path)?;
+        let text = String::from_utf8(read_anchor_nofollow(&inrelease_path, 16 * 1024 * 1024)?)
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
         let (clean, fp) = verify_cleartext_signed_message(&text, &keyring)?;
         signing_fp = Some(fp);
         Some(clean)
@@ -1707,8 +1726,8 @@ pub fn verify_apt_anchor_dir(
                 "Release present without Release.gpg".into(),
             ));
         }
-        let rbytes = std::fs::read(&release_path)?;
-        let sbytes = std::fs::read(&release_gpg_path)?;
+        let rbytes = read_anchor_nofollow(&release_path, 16 * 1024 * 1024)?;
+        let sbytes = read_anchor_nofollow(&release_gpg_path, 1024 * 1024)?;
         let fp = verify_detached_signature(&rbytes, &sbytes, &keyring)?;
         signing_fp = Some(fp);
         Some(String::from_utf8_lossy(&rbytes).into_owned())
@@ -1724,7 +1743,7 @@ pub fn verify_apt_anchor_dir(
         for (rel_path, entry) in &rel_hashes {
             let candidate = safe_anchor_join(anchor_dir, rel_path)?;
             if candidate.is_file() {
-                let raw = std::fs::read(&candidate)?;
+                let raw = read_anchor_nofollow(&candidate, 128 * 1024 * 1024)?;
                 let actual_sha = hex::encode(Sha256::digest(&raw));
                 if !actual_sha.eq_ignore_ascii_case(&entry.sha256) || (raw.len() as u64) != entry.size
                 {
@@ -1755,7 +1774,7 @@ pub fn verify_apt_anchor_dir(
                     for st in stanzas {
                         let deb_path = safe_anchor_join(anchor_dir, &st.filename)?;
                         if deb_path.is_file() {
-                            let deb_bytes = std::fs::read(&deb_path)?;
+                            let deb_bytes = read_anchor_nofollow(&deb_path, 256 * 1024 * 1024)?;
                             match extract_deb_md5sums(&deb_bytes, Some(&st.sha256)) {
                                 Ok(md5s) => {
                                     debs_verified = debs_verified.saturating_add(1);

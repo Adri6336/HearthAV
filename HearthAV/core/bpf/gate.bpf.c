@@ -399,8 +399,12 @@ static __noinline int resolve_home_alias(const struct policy *rule, struct dentr
     struct dentry *cur = NULL;
     struct dentry *d_ptr = d;
     if (bpf_probe_read_kernel(&cur, sizeof(cur), &d_ptr) || !cur) return ALIAS_UNRESOLVED;
+    unsigned long magic = BPF_CORE_READ(cur, d_inode, i_sb, s_magic);
+    if (magic == OVERLAYFS_SUPER_MAGIC || magic == FUSE_SUPER_MAGIC) return ALIAS_UNRESOLVED;
 #else
     struct dentry *cur = d;
+    unsigned long magic = (cur->d_inode && cur->d_inode->i_sb) ? cur->d_inode->i_sb->s_magic : 0;
+    if (magic == OVERLAYFS_SUPER_MAGIC || magic == FUSE_SUPER_MAGIC) return ALIAS_UNRESOLVED;
 #endif
     struct home_alias_ctx st = {
         .rule = rule,
@@ -960,8 +964,8 @@ int BPF_PROG(hearth_ptrace, struct task_struct *target, unsigned int mode, int r
     if (ret || !(mode & PTRACE_MODE_ATTACH)) return ret;
     __u32 key = target->real_cred->uid.val;
     const struct policy *rule = bpf_map_lookup_elem(&rules, &key);
-    if (rule && rule->core && rule->grants[0].ino && rule->uid == target->real_cred->uid.val &&
-        image_rights(rule, target)) return deny(GATE_PTRACE);
+    if (rule && rule->core && (rule->grants[0].ino || rule->restorer.ino) &&
+        rule->uid == target->real_cred->uid.val && image_rights(rule, target)) return deny(GATE_PTRACE);
     return 0;
 }
 
@@ -1037,10 +1041,14 @@ reclassify_mut:;
     }
     if (op >= MUT_RENAME_SRC && managed) {
         // Block enrolled interpreters from smuggling scripts/data out of
-        // held directories (Downloads, Desktop, removable media) via rename.
-        if (gate_classify_scratch(uid, 0, 0, 1) == DOWNLOADS &&
-            check_interpreter(rule, buf))
-            return deny(DOWNLOADS);
+        // held directories (Downloads, Desktop, removable media) via rename,
+        // including renaming the Downloads/Desktop root directories themselves.
+        int held = gate_classify_scratch(uid, 0, 0, 1) == DOWNLOADS;
+        if (!held && home_prefix_match(rule, buf->bytes, rule->home_len)) {
+            const char *rel = buf->bytes + rule->home_len;
+            held = EXACT(rel, "Downloads") || EXACT(rel, "Desktop");
+        }
+        if (held && check_interpreter(rule, buf)) return deny(DOWNLOADS);
     }
     return 0;
 }
@@ -1185,5 +1193,24 @@ int BPF_PROG(hearth_move_mount, const struct path *from_path,
         return deny(alias == ALIAS_DOWNLOADS ? DOWNLOADS : UNRESOLVED);
     if (alias > 0 && gate_mount_source_protected(uid, (__u32)alias))
         return deny(UNRESOLVED);
+    return 0;
+}
+
+SEC("?lsm/path_symlink")
+int BPF_PROG(hearth_symlink, const struct path *dir, struct dentry *dentry,
+             const char *old_name, int ret) {
+    (void)ctx; (void)dentry; (void)old_name;
+    if (ret) return ret;
+    if (isolated()) return refuse(WRITE, ISOLATION);
+    __u32 uid = bpf_get_current_uid_gid();
+    const struct policy *rule = bpf_map_lookup_elem(&rules, &uid);
+    if (!rule || !rule->core) return 0;
+    struct task_struct *task = bpf_get_current_task_btf();
+    if (!task->fs) return deny(UNRESOLVED);
+    int scope = (task->fs->root.mnt == dir->mnt)
+        ? ancestry(dir->dentry, WRITE_OPEN, managed_readers(rule))
+        : ancestry_cross_mount(dir->dentry, dir->mnt, WRITE_OPEN, managed_readers(rule));
+    if (scope == UNRESOLVED) return deny(UNRESOLVED);
+    if (scope != OTHER) return deny_if_nonzero(enforce_scope(rule, scope));
     return 0;
 }

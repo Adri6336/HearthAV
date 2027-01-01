@@ -96,8 +96,15 @@ def store(path, data, uid=0):
         try:
             f.write(data)
             f.flush()
-            os.fchmod(f.fileno(), 0o400 if uid else 0o600)
-            os.fchown(f.fileno(), uid, -1)
+            if uid:
+                os.fchmod(f.fileno(), 0o440)
+                if os.geteuid() == 0:
+                    os.fchown(f.fileno(), 0, pwd.getpwuid(uid).pw_gid)
+                else:
+                    os.fchown(f.fileno(), -1, -1)
+            else:
+                os.fchmod(f.fileno(), 0o600)
+                os.fchown(f.fileno(), 0, -1)
             os.fsync(f.fileno())
             os.replace(tmp, path)
         finally:
@@ -503,7 +510,8 @@ def already_saved(path, data):
     # The private copy may veto overwriting it with a synthetic skipped result.
     # Never use its contents to populate the system receipt or guide cleanup.
     try:
-        raw = reports.read(path, reports.MAX_REPORT, data["uid"])
+        owner = 0 if os.geteuid() == 0 else data["uid"]
+        raw = reports.read(path, reports.MAX_REPORT, owner)
         report = reports.decode(raw, data["request"])
     except reports.ReportChanged:
         raise
@@ -591,7 +599,8 @@ def main(args):
     os.chdir("/")
     os.umask(0o077)
     directory(STATE, create=True)
-    with (STATE / "lock").open("a") as lock:
+    lock_fd = os.open(STATE / "lock", os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+    with os.fdopen(lock_fd, "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         if args == ["collect"] and not caller:
             if PENDING.exists():

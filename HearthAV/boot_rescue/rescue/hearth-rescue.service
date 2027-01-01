@@ -17,6 +17,8 @@ TTYVTDisallocate=yes
 LimitCORE=0
 UMask=0077
 PrivateNetwork=yes
+ProtectProc=invisible
+LockPersonality=yes
 
 [Install]
 WantedBy=multi-user.target

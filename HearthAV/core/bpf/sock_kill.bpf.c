@@ -78,7 +78,7 @@ static __always_inline int terminate(struct bpf_iter_meta *meta,struct sock_comm
     if (!sk || !bpf_ksym_exists(bpf_sock_destroy)) return 0;
     // TCP_ESTABLISHED (also used by connected UDP). No listen, time-wait or
     // request sockets. Unconnected UDP remains covered by sendmsg policy.
-    if (sk->skc_state != 1 || !sk->skc_dport) return 0;
+    if ((sk->skc_state != 1 && sk->skc_state != 2 && sk->skc_state != 8) || !sk->skc_dport) return 0;
     struct dns_key key = {.family=sk->skc_family};
     if (key.family == 2) {
         __be32 addr = sk->skc_daddr;

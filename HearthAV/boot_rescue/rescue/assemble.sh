@@ -64,13 +64,18 @@ else
 fi
 marker=$(sha256sum "$dest/initrd.img" | cut -d' ' -f1)
 touch "$marker"
+cmdline=$(tr -d '\r\n' </input/cmdline)
+if [ "$(wc -l </input/cmdline)" -gt 1 ] || ! printf '%s' "$cmdline" | grep -Eq '^[A-Za-z0-9._:/=,+ -]+$'; then
+    echo "Refusing unsafe kernel command line in /input/cmdline" >&2
+    exit 1
+fi
 cat >grub.cfg <<EOF
 set timeout=5
 set default=0
 menuentry 'HearthAV Rescue  /  Debian Live' {
     echo 'Loading HearthAV Rescue into memory ...'
     search --no-floppy --file --set=root /live/$marker
-    linux /live/vmlinuz $(cat /input/cmdline)
+    linux /live/vmlinuz $cmdline
     initrd /live/initrd.img
 }
 menuentry 'Power off' { halt }
