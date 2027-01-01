@@ -1,8 +1,11 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Strict bounded .deb archive verification and offline/Rescue package staging helpers."""
 from contextlib import suppress
+import bz2
+import gzip
 import hashlib
 import io
+import lzma
 import os
 from pathlib import Path
 import re
@@ -89,6 +92,8 @@ _ALLOWED_DEB_SPECS = {
     },
 }
 _ALLOWED_CONTROL_FILES = frozenset({"control", "md5sums"})
+_DISALLOWED_CONTROL_FIELDS = frozenset({"pre-depends", "conflicts", "breaks", "replaces", "provides"})
+_MAX_DATA_TAR_ENTRIES = 16384
 _TAR_MODES = {"": "r:", ".gz": "r:gz", ".xz": "r:xz", ".bz2": "r:bz2"}
 _MAX_CONTROL_TAR_BYTES = 4 * 1024 * 1024
 _MAX_DATA_TAR_DECOMPRESSED_BYTES = 2 * 1024 * 1024 * 1024  # 2 GiB cap against .zst/.tar bombs
@@ -107,7 +112,10 @@ def _parse_ar_members(stream, total_size):
             raise ValueError("malformed AR member header")
         try:
             name = header[:16].decode("ascii").strip().rstrip("/")
-            size = int(header[48:58].decode("ascii").strip())
+            size_text = header[48:58].decode("ascii").strip()
+            if not re.fullmatch(r"[0-9]+", size_text):
+                raise ValueError("non-digit AR size field")
+            size = int(size_text, 10)
         except (UnicodeDecodeError, ValueError) as exc:
             raise ValueError("invalid AR member metadata") from exc
         data_offset = pos + 60
@@ -136,8 +144,10 @@ def _parse_control_fields(blob):
         key, sep, val = line.partition(":")
         if not sep:
             continue
-        k = key.strip()
-        if k in ("Package", "Architecture"):
+        k = key.strip().lower()
+        if k in _DISALLOWED_CONTROL_FIELDS and val.strip():
+            raise ValueError(f"disallowed {k} field in DEBIAN/control")
+        if k in ("package", "architecture"):
             if k in fields:
                 raise ValueError(f"duplicate {k} field in DEBIAN/control")
             fields[k] = val.strip()
@@ -175,9 +185,9 @@ def _validate_control_tar(tar_stream, expected_pkg):
     if control_blob is None:
         raise ValueError("missing DEBIAN/control")
     fields = _parse_control_fields(control_blob)
-    if fields.get("Package") != expected_pkg or fields.get("Architecture") != "amd64":
+    if fields.get("package") != expected_pkg or fields.get("architecture") != "amd64":
         raise ValueError(
-            f"expected {expected_pkg}/amd64, got {fields.get('Package')!r}/{fields.get('Architecture')!r}"
+            f"expected {expected_pkg}/amd64, got {fields.get('package')!r}/{fields.get('architecture')!r}"
         )
 
 
@@ -208,8 +218,13 @@ def _normalize_deb_data_path(raw):
 def _validate_data_tar(tar_stream, expected_pkg):
     spec = _ALLOWED_DEB_SPECS[expected_pkg]
     seen_files = set()
+    seen_paths = set()
     total_entry_bytes = 0
+    entry_count = 0
     for entry in tar_stream:
+        entry_count += 1
+        if entry_count > _MAX_DATA_TAR_ENTRIES:
+            raise ValueError(f"too many entries in {expected_pkg}")
         raw = entry.name
         if "\x00" in raw:
             raise ValueError("NUL byte in data archive path")
@@ -217,7 +232,12 @@ def _validate_data_tar(tar_stream, expected_pkg):
             raise ValueError(f"disallowed special file in data archive: {raw!r}")
         if entry.mode & 0o6000:
             raise ValueError(f"disallowed setuid/setgid mode in data archive: {raw!r}")
+        if not entry.issym() and (entry.mode & 0o002):
+            raise ValueError(f"disallowed world-writable mode in data archive: {raw!r}")
         norm = _normalize_deb_data_path(raw)
+        if norm != "/" and norm in seen_paths:
+            raise ValueError(f"duplicate path in data archive: {norm}")
+        seen_paths.add(norm)
         if entry.isdir():
             if norm in spec["dirs"] or any(norm.startswith(p) for p in spec["dir_prefixes"]):
                 continue
@@ -228,7 +248,9 @@ def _validate_data_tar(tar_stream, expected_pkg):
                 continue
             raise ValueError(f"disallowed symlink in {expected_pkg}: {norm} -> {entry.linkname}")
         if entry.isreg():
-            total_entry_bytes += max(0, entry.size)
+            if entry.size < 0:
+                raise ValueError(f"negative entry size in {expected_pkg}: {norm}")
+            total_entry_bytes += entry.size
             if total_entry_bytes > _MAX_DATA_TAR_DECOMPRESSED_BYTES:
                 raise ValueError(f"decompressed payload exceeds size limit in {expected_pkg}")
             if norm in spec["exact_files"] or any(norm.startswith(p) for p in spec["file_prefixes"]):
@@ -264,11 +286,36 @@ class _BoundedReader:
         return chunk
 
 
+def _open_decompressed_stream(raw_reader, suffix):
+    if suffix == "":
+        return raw_reader
+    if suffix == ".gz":
+        return gzip.GzipFile(fileobj=raw_reader, mode="rb")
+    if suffix == ".xz":
+        return lzma.LZMAFile(raw_reader, format=lzma.FORMAT_XZ, mode="rb")
+    if suffix == ".bz2":
+        return bz2.BZ2File(raw_reader, mode="rb")
+    raise ValueError(f"unsupported tar compression suffix {suffix!r}")
+
+
 def _inspect_tar_member(stream, offset, size, suffix, validator, *, max_decompressed=None, max_data_bytes=None):
+    default_cap = _MAX_DATA_TAR_DECOMPRESSED_BYTES if max_data_bytes is None else max_data_bytes
+    cap = default_cap if max_decompressed is None else max_decompressed
     if suffix in _TAR_MODES:
         reader = io.BufferedReader(_SliceReader(stream, offset, size))
-        with tarfile.open(fileobj=reader, mode=_TAR_MODES[suffix]) as tf:
-            validator(tf)
+        decomp = _open_decompressed_stream(reader, suffix)
+        try:
+            bounded = _BoundedReader(decomp, cap)
+            with tarfile.open(fileobj=bounded, mode="r|") as tf:
+                validator(tf)
+            # Drain to EOF under byte cap so .gz/.xz/.bz2 trailers and CRCs are always verified.
+            while bounded.read(256 * 1024):
+                pass
+        except (lzma.LZMAError, OSError, EOFError) as exc:
+            raise ValueError(f"compressed tar trailer/stream error ({suffix}): {exc}") from exc
+        finally:
+            if decomp is not reader:
+                decomp.close()
         return
     if suffix == ".zst":
         default_cap = _MAX_DATA_TAR_DECOMPRESSED_BYTES if max_data_bytes is None else max_data_bytes
@@ -408,7 +455,7 @@ def _verified_deb(path, expected_pkg, *, pin=(), guide=None, log_fn=None, execut
                     return path
                 try:
                     fields = subprocess.check_output(
-                        ["/usr/bin/dpkg-deb", "--showformat=${Package}\t${Architecture}\n", "--show", str(path)],
+                        ["/usr/bin/dpkg-deb", "--showformat=${Package}\t${Architecture}\n", "--show", "--", str(path)],
                         env={"PATH": PATH, "LC_ALL": "C"}, cwd="/", timeout=15, text=True, stderr=subprocess.DEVNULL,
                     ).strip()
                 except (OSError, subprocess.SubprocessError) as exc:
@@ -448,7 +495,7 @@ def _rescue_digest(path):
     """Older Rescue packages have no ISO layout. Reject them before invoking APT."""
     try:
         digest = subprocess.check_output(
-            ["/usr/bin/dpkg-deb", "-f", str(path), "HearthAV-ISO-SHA256"],
+            ["/usr/bin/dpkg-deb", "-f", "--", str(path), "HearthAV-ISO-SHA256"],
             env={"PATH": PATH, "LC_ALL": "C"}, cwd="/", timeout=15, text=True, stderr=subprocess.DEVNULL,
         ).strip()
     except (OSError, subprocess.SubprocessError):
@@ -468,16 +515,27 @@ def _extract_embedded_rescue(guide, dest, *, rescue_pin=(), log_fn=None, verify_
     h = hashlib.sha256()
     written = 0
     last_pct = -1
-    with zipfile.ZipFile(archive_path) as zf, zf.open("rescue.deb", "r") as src, dest.open("wb") as out:
-        while chunk := src.read(1024 * 1024):
-            out.write(chunk)
-            h.update(chunk)
-            written += len(chunk)
-            pct = int(written * 100 / max(1, expected_size))
-            if pct >= last_pct + 20 or written == expected_size:
-                last_pct = pct
-                _log(guide, f"  Extracted {written / (1024 * 1024):.1f} / {expected_size / (1024 * 1024):.1f} MiB ({pct}%)")
-    dest.chmod(0o644)
+    fd = os.open(dest, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+    try:
+        with zipfile.ZipFile(archive_path) as zf, zf.open("rescue.deb", "r") as src, os.fdopen(fd, "wb") as out:
+            fd = -1
+            while chunk := src.read(1024 * 1024):
+                written += len(chunk)
+                if written > expected_size:
+                    raise ValueError("Embedded HearthAV Rescue image exceeds pinned size.")
+                out.write(chunk)
+                h.update(chunk)
+                pct = int(written * 100 / max(1, expected_size))
+                if pct >= last_pct + 20 or written == expected_size:
+                    last_pct = pct
+                    _log(guide, f"  Extracted {written / (1024 * 1024):.1f} / {expected_size / (1024 * 1024):.1f} MiB ({pct}%)")
+            os.fchmod(out.fileno(), 0o644)
+    except BaseException:
+        if fd >= 0:
+            os.close(fd)
+        with suppress(OSError):
+            dest.unlink(missing_ok=True)
+        raise
     if written != expected_size or h.hexdigest() != expected_sha:
         dest.unlink(missing_ok=True)
         raise ValueError("Embedded HearthAV Rescue image failed SHA-256 verification.")

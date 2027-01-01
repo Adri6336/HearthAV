@@ -13,6 +13,22 @@ import subprocess
 import sys
 from typing import Any
 
+def trusted_system_python() -> str:
+    """Return a root-owned, non-writable system python3 path for privileged helpers."""
+    for cand in ("/usr/bin/python3", "/bin/python3"):
+        try:
+            st = os.lstat(cand)
+            if stat.S_ISREG(st.st_mode) and st.st_uid == 0 and (st.st_mode & 0o022) == 0 and os.access(cand, os.X_OK):
+                return cand
+            if stat.S_ISLNK(st.st_mode):
+                rst = os.stat(cand)
+                if stat.S_ISREG(rst.st_mode) and rst.st_uid == 0 and (rst.st_mode & 0o022) == 0 and os.access(cand, os.X_OK):
+                    return cand
+        except OSError:
+            continue
+    return "/usr/bin/python3"
+
+
 _SAFE_TOKEN_RE = re.compile(r"^[a-z0-9._+-]{1,48}$")
 _ATOMIC_VARIANTS = frozenset({
     "silverblue", "kinoite", "sericea", "onyx", "sway-atomic", "budgie-atomic",

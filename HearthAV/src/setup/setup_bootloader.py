@@ -129,10 +129,12 @@ def _parse_grub_assignment(line):
         if "$(" in val or "`" in val:
             raise ValueError(f"Unsupported shell expansion in {key}")
         return indent, key, quote, val, suffix, eol
-    if any(ch in rhs for ch in ('"', "'", "$", "`", ";")) or rhs.rstrip().endswith("\\"):
+    if any(ch in rhs for ch in ('"', "'", "$", "`", ";", "&", "|", "<", ">", "(", ")")) or rhs.rstrip().endswith("\\"):
         raise ValueError(f"Unsupported unquoted syntax in {key}")
     raw_val, hash_ch, comment = rhs.partition("#")
     val = raw_val.strip()
+    if any(ch in val for ch in (" ", "\t")):
+        raise ValueError(f"Unsupported unquoted whitespace in {key}")
     if hash_ch:
         lead = raw_val[len(raw_val.rstrip(" \t")):] or " "
         suffix = f"{lead}#{comment}"
@@ -257,6 +259,8 @@ def _grub_effective_assigns(lines):
     for idx, line in enumerate(lines):
         if line.lstrip(" \t").startswith("#") or not line.strip():
             continue
+        if re.match(r"^[ \t]*(?:export[ \t]+)?GRUB_CMDLINE_LINUX(?:_DEFAULT)?\+=", line):
+            raise ValueError("Unsupported GRUB_CMDLINE_LINUX += append assignment")
         parsed = _parse_grub_assignment(line)
         if parsed is None:
             continue

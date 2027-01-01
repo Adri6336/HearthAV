@@ -463,8 +463,11 @@ def exec_verified_activator(
             written += os.write(mfd, view[written:])
         os.lseek(mfd, 0, os.SEEK_SET)
         os.set_inheritable(mfd, True)
-        clean_env = sanitize_environment(dict(os.environ))
-        os.execve("/bin/bash", ["/bin/bash", f"/proc/self/fd/{mfd}"], clean_env)
+        clean_env = {
+            k: v for k, v in sanitize_environment(dict(os.environ)).items()
+            if not k.startswith(("HEARTHAV_BUNDLE_", "HEARTH_"))
+        }
+        os.execve("/bin/bash", ["/bin/bash", "-p", f"/proc/self/fd/{mfd}"], clean_env)
     except BaseException:
         os.close(mfd)
         raise
@@ -616,6 +619,28 @@ def generate_ephemeral_challenge() -> str:
     return f"HEARTH-{code}"
 
 
+def _verify_owner_auth_token(raw_tok: str, expected_token_sha256: str) -> LifecycleAuthDecision:
+    if not (16 <= len(raw_tok) <= 256) or not isinstance(expected_token_sha256, str):
+        return LifecycleAuthDecision(False, "token", "Invalid or unconfigured HEARTH_OWNER_AUTH_TOKEN.")
+    try:
+        tok_bytes = raw_tok.encode("utf-8", errors="strict")
+    except UnicodeEncodeError:
+        return LifecycleAuthDecision(False, "token", "Invalid non-UTF-8 HEARTH_OWNER_AUTH_TOKEN.")
+    if expected_token_sha256.startswith("scrypt$"):
+        parts = expected_token_sha256.split("$")
+        if len(parts) != 3 or not re.fullmatch(r"[0-9a-f]{32}", parts[1]) or not _SHA256_RE.fullmatch(parts[2]):
+            return LifecycleAuthDecision(False, "token", "Invalid scrypt owner token verifier.")
+        derived = hashlib.scrypt(tok_bytes, salt=bytes.fromhex(parts[1]), n=16384, r=8, p=1, dklen=32).hex()
+        if _const_eq_str(derived, parts[2]):
+            return LifecycleAuthDecision(True, "owner-token", "Authorized via verified out-of-band owner token.")
+        return LifecycleAuthDecision(False, "token", "HEARTH_OWNER_AUTH_TOKEN digest mismatch.")
+    if not _SHA256_RE.fullmatch(expected_token_sha256):
+        return LifecycleAuthDecision(False, "token", "Invalid or unconfigured HEARTH_OWNER_AUTH_TOKEN.")
+    if _const_eq_str(hashlib.sha256(tok_bytes).hexdigest(), expected_token_sha256):
+        return LifecycleAuthDecision(True, "owner-token", "Authorized via verified out-of-band owner token.")
+    return LifecycleAuthDecision(False, "token", "HEARTH_OWNER_AUTH_TOKEN digest mismatch.")
+
+
 def authorize_destructive_lifecycle(
     *,
     action: str,
@@ -637,16 +662,7 @@ def authorize_destructive_lifecycle(
     # Path 1: Out-of-band headless owner token (never stored plaintext on disk; verified via SHA-256).
     raw_tok = env.get("HEARTH_OWNER_AUTH_TOKEN", "") if isinstance(env, dict) else ""
     if isinstance(raw_tok, str) and raw_tok:
-        if not (16 <= len(raw_tok) <= 256) or not isinstance(expected_token_sha256, str) or not _SHA256_RE.fullmatch(expected_token_sha256):
-            return LifecycleAuthDecision(False, "token", "Invalid or unconfigured HEARTH_OWNER_AUTH_TOKEN.")
-        try:
-            tok_bytes = raw_tok.encode("utf-8", errors="strict")
-        except UnicodeEncodeError:
-            return LifecycleAuthDecision(False, "token", "Invalid non-UTF-8 HEARTH_OWNER_AUTH_TOKEN.")
-        actual = hashlib.sha256(tok_bytes).hexdigest()
-        if _const_eq_str(actual, expected_token_sha256):
-            return LifecycleAuthDecision(True, "owner-token", "Authorized via verified out-of-band owner token.")
-        return LifecycleAuthDecision(False, "token", "HEARTH_OWNER_AUTH_TOKEN digest mismatch.")
+        return _verify_owner_auth_token(raw_tok, expected_token_sha256)
 
     # Path 2: Non-interactive -y is DENIED for purge on ANY sealed/installed tier (>= P1)
     # and for uninstall whenever >= P2 is armed (blocks AI-APT silent disarm!).
@@ -1304,6 +1320,19 @@ def emit_integrity_tamper_signal(
     }
 
 
+def _collect_manifest_files(app: Path) -> list[Path]:
+    collected: list[Path] = []
+    for dirpath, dirnames, filenames in os.walk(app, topdown=True, followlinks=False):
+        dirnames[:] = sorted(d for d in dirnames if d != "__pycache__")
+        for fname in sorted(filenames):
+            if fname.endswith((".pyc", ".pyo")):
+                continue
+            fp = Path(dirpath) / fname
+            if not fp.is_symlink() and fp.is_file():
+                collected.append(fp)
+    return collected
+
+
 def _main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="HearthSetup self-protection CLI helper.")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -1400,13 +1429,7 @@ def _main(argv: list[str] | None = None) -> int:
             return 11
     if args.cmd == "build-manifest":
         app = args.app_dir.resolve()
-        collected: list[Path] = []
-        for dirpath, dirnames, filenames in os.walk(app, topdown=True, followlinks=False):
-            dirnames[:] = sorted(d for d in dirnames if d != "__pycache__")
-            for fname in sorted(filenames):
-                fp = Path(dirpath) / fname
-                if not fp.is_symlink() and fp.is_file():
-                    collected.append(fp)
+        collected = _collect_manifest_files(app)
         manifest = build_protected_runtime_manifest(app, collected)
         atomic_write_durable(args.out, (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode("utf-8"), mode=0o600)
         print(manifest["manifest_sha256"])

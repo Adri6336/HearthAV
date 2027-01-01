@@ -641,7 +641,8 @@ class TestRVA07DeceptionFlatpakBwrapAndWrapper(unittest.TestCase):
             (good_proc / "root").mkdir(parents=True)
             (good_proc / "root" / ".flatpak-info").write_text("[Application]\nname=md.obsidian.Obsidian\n", encoding="utf-8")
             (good_proc / "mountinfo").write_text(
-                "100 99 8:1 /var/lib/flatpak/app/md.obsidian.Obsidian/x86_64/stable/active/files /app ro,nosuid - ext4 /dev/sda1 ro\n",
+                "100 99 8:1 /var/lib/flatpak/app/md.obsidian.Obsidian/x86_64/stable/active/files /app ro,nosuid - ext4 /dev/sda1 ro\n"
+                "101 99 0:42 / /.flatpak-info ro,nosuid - tmpfs tmpfs ro\n",
                 encoding="utf-8",
             )
             (good_proc / "cgroup").write_text(

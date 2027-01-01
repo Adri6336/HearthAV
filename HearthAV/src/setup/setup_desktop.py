@@ -798,7 +798,7 @@ def install_offline_companions(guide, work, options, info):
                              "Run ./install-hearthav.sh --rebuild to update it.")
         debs.append(str(rescue_staged))
         guide.step("Installing HearthAV Debian Live Offline Recovery…", 91)
-        install = [*_authorization(guide), *setup_apt.command(), "-y", "--no-remove", "--reinstall", "install"]
+        install = [*_authorization(guide), *setup_apt.command(), "-y", "--no-remove", "--reinstall", "install", "--"]
         changes = getattr(options, "_companion_changes", None)
         if changes is not None:
             changes.prepare(debs)
@@ -1532,12 +1532,13 @@ def _remove_offline_companions(guide):
         return
     auth = _authorization(guide)
     cleanup_cmd = (
+        "export PATH=/usr/sbin:/usr/bin:/sbin:/bin; "
         f"{shlex.quote(PYTHON)} -IBS -c {shlex.quote(_CLEANUP_ESP_PY)}; "
-        "systemctl disable --now hearthav-offline.service 2>/dev/null || true; "
+        "/usr/bin/systemctl disable --now hearthav-offline.service 2>/dev/null || true; "
     )
     if pkgs and executable("/usr/bin/apt-get"):
-        cleanup_cmd += "DEBIAN_FRONTEND=noninteractive /usr/bin/apt-get purge -y " + " ".join(pkgs) + " || true; "
-    cleanup_cmd += "systemctl daemon-reload 2>/dev/null || true"
+        cleanup_cmd += "DEBIAN_FRONTEND=noninteractive /usr/bin/apt-get purge -y -- " + " ".join(pkgs) + " || true; "
+    cleanup_cmd += "/usr/bin/systemctl daemon-reload 2>/dev/null || true"
     with suppress(OSError, ValueError, subprocess.SubprocessError):
         run(auth + ["/bin/sh", "-c", cleanup_cmd],
             "Couldn’t remove Offline Boot Scanner or Rescue companion packages.", guide=guide)

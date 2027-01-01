@@ -36,8 +36,7 @@ MENU_CHALLENGE_VERIFIED=0
 
 detect_armed_protection_tier() {
     local tier=0
-    if [[ -n ${SEAL_FILE:-} && -f "$SEAL_FILE" && ! -L "$SEAL_FILE" ]] ||
-       [[ -n ${XDG_CONFIG_SAFE:-} && -f "$XDG_CONFIG_SAFE/systemd/user/hearthav-desktop.service" && ! -L "$XDG_CONFIG_SAFE/systemd/user/hearthav-desktop.service" ]]; then
+    if [[ -n ${SEAL_FILE:-} && -f "$SEAL_FILE" && ! -L "$SEAL_FILE" ]] || [[ -n ${XDG_CONFIG_SAFE:-} && -f "$XDG_CONFIG_SAFE/systemd/user/hearthav-desktop.service" && ! -L "$XDG_CONFIG_SAFE/systemd/user/hearthav-desktop.service" ]] || [[ -n ${HOME:-} && -f "$HOME/.config/systemd/user/hearthav-desktop.service" && ! -L "$HOME/.config/systemd/user/hearthav-desktop.service" ]] || [[ -n ${APP_DIR:-} && -f "$APP_DIR/.desktop-install" && ! -L "$APP_DIR/.desktop-install" ]] || [[ -n ${HOME:-} && -d "$HOME/.local/state/hearthav-desktop" && ! -L "$HOME/.local/state/hearthav-desktop" ]]; then
         tier=2
     fi
     if [[ ( -f /etc/hearthd/desktop.json && ! -L /etc/hearthd/desktop.json ) ||

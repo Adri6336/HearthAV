@@ -122,6 +122,9 @@ ensure_rust_toolchain() {
                 hearth_dir="$3"
                 CURL_HOME=/nonexistent curl -q --proto "=https" --tlsv1.3 -fsSL -o "$out" https://sh.rustup.rs || \
                     CURL_HOME=/nonexistent curl -q --proto "=https" --tlsv1.2 -fsSL -o "$out" https://sh.rustup.rs
+                if [[ -n ${HEARTH_TRUSTED_RUSTUP_SHA256:-} ]]; then
+                    printf '%s  %s\n' "$HEARTH_TRUSTED_RUSTUP_SHA256" "$out" | /usr/bin/sha256sum -c - >/dev/null || exit 1
+                fi
                 "$py_bin" -IB "$hearth_dir/src/setup/setup_selfprotect.py" verify-bootstrap --script "$out"
                 /bin/sh "$out" -y --profile minimal --default-toolchain stable --no-modify-path
             ' _ "$RUSTUP_INIT_SH" "$PY_BIN" "$HEARTH_DIR"
@@ -353,52 +356,11 @@ finalize_post_install() {
         post_install_warning "Could not cache the verified setup bundle."
     fi
     seal_desktop_generation >>"$LOG_FILE" 2>&1 || post_install_warning "Could not seal desktop runtime manifest and generation receipt."
-    if [[ $CORE_BUILT -eq 1 && $WANT_SYSCTL -eq 1 && -f "$HEARTH_DIR/system/90-hearthav-quiet-shield.conf" && -d /etc/sysctl.d ]]; then
-        if [[ ! -e /etc/sysctl.d/90-hearthav-quiet-shield.conf ]] || (
-            [[ -f /etc/sysctl.d/90-hearthav-quiet-shield.conf && ! -L /etc/sysctl.d/90-hearthav-quiet-shield.conf ]] &&
-            grep -qE '^# (Managed by HearthAV Quiet Shield|HearthAV Quiet Shield \(Phase 1\))' /etc/sysctl.d/90-hearthav-quiet-shield.conf 2>/dev/null
-        ); then
-            run_as_root /bin/bash -c '
-                export PATH=/usr/sbin:/usr/bin:/sbin:/bin
-                src=$1 dst=/etc/sysctl.d/90-hearthav-quiet-shield.conf
-                [ -f "$src" ] && [ ! -L "$src" ] && [ -d /etc/sysctl.d ] && [ ! -L /etc/sysctl.d ] || exit 1
-                [ ! -L "$dst" ] || exit 1
-                if [ -e "$dst" ]; then
-                    [ -f "$dst" ] && grep -qE "^# (Managed by HearthAV Quiet Shield|HearthAV Quiet Shield \(Phase 1\))" "$dst" 2>/dev/null || exit 1
-                fi
-                if [ -f "$dst" ] && cmp -s -- "$src" "$dst"; then exit 0; fi
-                install -o 0 -g 0 -m 0644 -- "$src" "$dst" || exit 1
-                if command -v sysctl >/dev/null 2>&1; then
-                    sysctl -p "$dst" >/dev/null 2>&1 || true
-                fi
-            ' _ "$HEARTH_DIR/system/90-hearthav-quiet-shield.conf" >>"$LOG_FILE" 2>&1 ||
-                post_install_warning "Could not install Quiet Shield sysctl drop-in (/etc/sysctl.d/90-hearthav-quiet-shield.conf)."
-        fi
-    elif [[ $CORE_BUILT -eq 1 && $WANT_SYSCTL -eq 0 && -f /etc/sysctl.d/90-hearthav-quiet-shield.conf && ! -L /etc/sysctl.d/90-hearthav-quiet-shield.conf ]] &&
+    # Sysctl and Polkit policies are installed canonically from embedded constants by setup_core.py
+    # under root; never install unpinned files directly from user-writable $HEARTH_DIR/system/.
+    if [[ $CORE_BUILT -eq 1 && $WANT_SYSCTL -eq 0 && -f /etc/sysctl.d/90-hearthav-quiet-shield.conf && ! -L /etc/sysctl.d/90-hearthav-quiet-shield.conf ]] &&
         grep -qE '^# (Managed by HearthAV Quiet Shield|HearthAV Quiet Shield \(Phase 1\))' /etc/sysctl.d/90-hearthav-quiet-shield.conf 2>/dev/null; then
         run_as_root rm -f -- /etc/sysctl.d/90-hearthav-quiet-shield.conf >>"$LOG_FILE" 2>&1 || true
-    fi
-    if [[ -f "$HEARTH_DIR/system/org.hearthav.authority.policy" && ! -L "$HEARTH_DIR/system/org.hearthav.authority.policy" && -d /usr/share/polkit-1/actions ]]; then
-        run_as_root /bin/bash -c '
-            export PATH=/usr/sbin:/usr/bin:/sbin:/bin
-            src=$1 dst=/usr/share/polkit-1/actions/org.hearthav.authority.policy
-            [ -f "$src" ] && [ ! -L "$src" ] && [ -d /usr/share/polkit-1/actions ] && [ ! -L /usr/share/polkit-1/actions ] || exit 1
-            [ ! -L "$dst" ] || exit 1
-            if [ -f "$dst" ] && cmp -s -- "$src" "$dst"; then exit 0; fi
-            install -o 0 -g 0 -m 0644 -- "$src" "$dst" || exit 1
-        ' _ "$HEARTH_DIR/system/org.hearthav.authority.policy" >>"$LOG_FILE" 2>&1 ||
-            post_install_warning "Could not install Silent Silicon Polkit authority policy (/usr/share/polkit-1/actions/org.hearthav.authority.policy)."
-    fi
-    if [[ $CORE_BUILT -eq 1 && -f "$HEARTH_DIR/system/org.hearthav.control.policy" && ! -L "$HEARTH_DIR/system/org.hearthav.control.policy" && -d /usr/share/polkit-1/actions ]]; then
-        run_as_root /bin/bash -c '
-            export PATH=/usr/sbin:/usr/bin:/sbin:/bin
-            src=$1 dst=/usr/share/polkit-1/actions/org.hearthav.control.policy
-            [ -f "$src" ] && [ ! -L "$src" ] && [ -d /usr/share/polkit-1/actions ] && [ ! -L /usr/share/polkit-1/actions ] || exit 1
-            [ ! -L "$dst" ] || exit 1
-            if [ -f "$dst" ] && cmp -s -- "$src" "$dst"; then exit 0; fi
-            install -o 0 -g 0 -m 0644 -- "$src" "$dst" || exit 1
-        ' _ "$HEARTH_DIR/system/org.hearthav.control.policy" >>"$LOG_FILE" 2>&1 ||
-            post_install_warning "Could not install HearthAV Polkit control policy (/usr/share/polkit-1/actions/org.hearthav.control.policy)."
     fi
     clear_post_reboot_helper || post_install_warning "Could not remove the earlier activation helper."
     if [[ $WILL_ACTIVATE_BPF_LSM -eq 1 && $CORE_BUILT -eq 1 ]]; then

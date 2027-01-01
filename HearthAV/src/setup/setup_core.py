@@ -618,14 +618,35 @@ def _fsync_dir(folder):
         os.close(dfd)
 
 
+def _read_regular_nofollow(path, max_bytes=32768):
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1 or st.st_size > max_bytes:
+            raise ValueError("Unsafe destination file")
+        data = b""
+        while len(data) <= max_bytes:
+            chunk = os.read(fd, max_bytes + 1 - len(data))
+            if not chunk:
+                break
+            data += chunk
+        if len(data) > max_bytes:
+            raise ValueError("Oversized destination file")
+        return data
+    finally:
+        os.close(fd)
+
+
 def quiet_shield_sysctl_bytes():
-    """Return canonical bytes for 90-hearthav-quiet-shield.conf (source file or embedded fallback)."""
+    """Return canonical bytes for 90-hearthav-quiet-shield.conf (embedded constant when root)."""
+    if os.geteuid() == 0:
+        return _QUIET_SHIELD_SYSCTL_DEFAULT
     file_path = globals().get("__file__")
     if file_path:
         with suppress(OSError, IndexError):
             src = Path(file_path).resolve().parents[2] / "system" / "90-hearthav-quiet-shield.conf"
             if src.is_file() and not src.is_symlink():
-                data = src.read_bytes()
+                data = _read_regular_nofollow(src, 8192)
                 if 0 < len(data) <= 8192:
                     return data
     return _QUIET_SHIELD_SYSCTL_DEFAULT
@@ -664,7 +685,7 @@ def install_quiet_shield_sysctl(*, target=None, apply=True):
         dinfo = dest.lstat()
         if not stat.S_ISREG(dinfo.st_mode) or dinfo.st_nlink != 1:
             raise ValueError("Unsafe existing Quiet Shield sysctl file")
-        previous = dest.read_bytes()
+        previous = _read_regular_nofollow(dest, 8192)
         if not _is_managed_quiet_shield_sysctl(previous):
             # Preserve administrator-customized non-managed drop-ins (RC-18).
             return previous
@@ -699,7 +720,11 @@ def remove_quiet_shield_sysctl(*, target=None):
     dinfo = dest.lstat()
     if not stat.S_ISREG(dinfo.st_mode) or dinfo.st_nlink != 1:
         return False
-    if not _is_managed_quiet_shield_sysctl(dest.read_bytes()):
+    try:
+        raw = _read_regular_nofollow(dest, 8192)
+    except (OSError, ValueError):
+        return False
+    if not _is_managed_quiet_shield_sysctl(raw):
         return False
     dest.unlink()
     _fsync_dir(dest.parent)
@@ -707,7 +732,9 @@ def remove_quiet_shield_sysctl(*, target=None):
 
 
 def _polkit_policy_bytes(filename, marker, default_bytes):
-    """Return canonical bytes for a HearthAV Polkit policy (source file or embedded fallback)."""
+    """Return canonical bytes for a HearthAV Polkit policy (embedded constant when root)."""
+    if os.geteuid() == 0:
+        return default_bytes
     file_path = globals().get("__file__")
     if file_path:
         with suppress(OSError, IndexError):
@@ -720,7 +747,7 @@ def _polkit_policy_bytes(filename, marker, default_bytes):
                 candidates.insert(0, resolved.parents[2] / "system" / filename)
             for candidate in candidates:
                 if candidate.is_file() and not candidate.is_symlink():
-                    data = candidate.read_bytes()
+                    data = _read_regular_nofollow(candidate, 32768)
                     if 0 < len(data) <= 32768 and marker in data:
                         return data
     return default_bytes
@@ -774,7 +801,11 @@ def _remove_polkit_policy(default_dest, marker, *, target=None):
     dinfo = dest.lstat()
     if not stat.S_ISREG(dinfo.st_mode) or dinfo.st_nlink != 1:
         return False
-    if marker not in dest.read_bytes():
+    try:
+        raw = _read_regular_nofollow(dest, 32768)
+    except (OSError, ValueError):
+        return False
+    if marker not in raw:
         return False
     dest.unlink()
     _fsync_dir(dest.parent)

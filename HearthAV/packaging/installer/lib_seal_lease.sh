@@ -111,7 +111,7 @@ seal_file = pathlib.Path(sys.argv[2])
 kind = sys.argv[3]
 digest = sys.argv[4]
 
-if os.geteuid() != 0 or kind not in ("setup_bundle", "rescue_deb", "activator_script", "desktop_manifest", "generation_receipt", "owner_auth_token") or not re.fullmatch(r"[0-9a-f]{64}", digest):
+if os.geteuid() != 0 or kind not in ("setup_bundle", "rescue_deb", "activator_script", "desktop_manifest", "generation_receipt") or not re.fullmatch(r"[0-9a-f]{64}", digest):
     raise SystemExit(1)
 
 parent_st = os.lstat(seal_dir.parent)
@@ -136,7 +136,7 @@ try:
             with os.fdopen(fd_old, "rb") as f:
                 for line in f.read(4096).decode("ascii", errors="strict").splitlines():
                     parts = line.strip().split()
-                    if len(parts) == 2 and parts[0] in ("setup_bundle", "rescue_deb", "activator_script", "desktop_manifest", "generation_receipt", "owner_auth_token") and re.fullmatch(r"[0-9a-f]{64}", parts[1]):
+                    if len(parts) == 2 and parts[0] in ("setup_bundle", "rescue_deb", "activator_script", "desktop_manifest", "generation_receipt") and re.fullmatch(r"[0-9a-f]{64}", parts[1]):
                         entries[parts[0]] = parts[1]
         else:
             os.close(fd_old)

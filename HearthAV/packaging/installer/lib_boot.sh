@@ -456,15 +456,14 @@ import os, pathlib, stat, sys
 target = pathlib.Path(sys.argv[1])
 uid = int(sys.argv[2])
 try:
-    pst = os.lstat(target.parent)
-    if not stat.S_ISDIR(pst.st_mode) or pst.st_uid != uid or (pst.st_mode & 0o022) != 0:
-        raise SystemExit(1)
-    st = os.lstat(target)
-    if not stat.S_ISREG(st.st_mode) or st.st_uid != uid or st.st_nlink != 1:
-        raise SystemExit(1)
-    os.unlink(target)
-except FileNotFoundError:
-    pass
+    dfd = os.open(target.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    try:
+        pst, st = os.fstat(dfd), os.stat(target.name, dir_fd=dfd, follow_symlinks=False)
+        if not stat.S_ISDIR(pst.st_mode) or pst.st_uid != uid or (pst.st_mode & 0o022): raise SystemExit(1)
+        if not stat.S_ISREG(st.st_mode) or st.st_uid != uid or st.st_nlink != 1: raise SystemExit(1)
+        os.unlink(target.name, dir_fd=dfd)
+    finally: os.close(dfd)
+except FileNotFoundError: pass
 ' "$AUTOSTART_SCRIPT" "$(id -u)" || return 1
             else
                 return 1

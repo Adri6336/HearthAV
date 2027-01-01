@@ -41,6 +41,7 @@ def _undo(authorization, command, warn):
     # Rollback must still run after the interactive guide has been cancelled.
     try:
         subprocess.run([*authorization, *command], cwd="/", stdin=subprocess.DEVNULL,
+                       env={"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C"},
                        timeout=90, check=True)
     except (OSError, subprocess.SubprocessError) as exc:
         warn(f"Rollback failed for {' '.join(command)} ({exc}).")
@@ -90,7 +91,7 @@ class Companions:
 
     def prepare(self, debs):
         for deb in debs:
-            result = _query(["/usr/bin/dpkg-deb", "--showformat=${Package}\t${Version}", "--show", str(deb)])
+            result = _query(["/usr/bin/dpkg-deb", "--showformat=${Package}\t${Version}", "--show", "--", str(deb)])
             name, _, version = result.stdout.partition("\t")
             if result.returncode or name not in _COMPANIONS or not version:
                 raise ValueError(f"Could not determine the companion package version in {deb}.")
@@ -120,6 +121,17 @@ class Companions:
                 _undo(authorization, ["/usr/bin/dpkg", "--remove", name], warn)
 
 
+def _select_priv_cmd():
+    for path, args in (
+        ("/usr/bin/sudo", ["/usr/bin/sudo", "-n", "--"]),
+        ("/usr/bin/doas", ["/usr/bin/doas", "-n", "--"]),
+        ("/usr/bin/pkexec", ["/usr/bin/pkexec", "--"]),
+    ):
+        if os.path.isfile(path) and os.access(path, os.X_OK):
+            return args
+    return ["/usr/bin/sudo", "-n", "--"]
+
+
 if __name__ == "__main__":
     if os.geteuid() == 0:
         sys.exit("Run the installer as your regular user.")
@@ -128,7 +140,7 @@ if __name__ == "__main__":
             print(json.dumps(services("--docker" in sys.argv)))
         elif sys.argv[1:] == ["restore"]:
             warnings = []
-            restore_services(json.load(sys.stdin), ["/usr/bin/sudo", "-n", "--"], warnings.append)
+            restore_services(json.load(sys.stdin), _select_priv_cmd(), warnings.append)
             if warnings:
                 sys.exit("\n".join(warnings))
         else:

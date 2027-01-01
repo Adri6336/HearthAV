@@ -424,11 +424,15 @@ refresh_priv_ticket --soft
         step2 = uninst[step2_pos:step3_pos]
         self.assertIn("Managed by HearthAV Quiet Shield", step2)
 
-        # Step 6 install must re-verify managed header inside run_as_root.
+        # Step 6 delegates sysctl/Polkit installation canonically to setup_core.py under root;
+        # lib_flows.sh must never install unpinned files from user-writable $HEARTH_DIR/system/.
         flows = _paths.read_installer_lib("lib_flows.sh", REPO_ROOT)
         fin = _extract_bash_func(flows, "finalize_post_install")
-        self.assertIn("export PATH=/usr/sbin:/usr/bin:/sbin:/bin", fin)
-        self.assertIn('grep -qE "^# (Managed by HearthAV Quiet Shield|HearthAV Quiet Shield \\(Phase 1\\))" "$dst"', fin)
+        fin_code = "\n".join(ln for ln in fin.splitlines() if not ln.lstrip().startswith("#"))
+        self.assertNotIn('$HEARTH_DIR/system/', fin_code)
+        core_py = (_paths.HEARTH_ROOT / "src" / "setup" / "setup_core.py").read_text(encoding="utf-8")
+        self.assertIn("if os.geteuid() == 0:\n        return _QUIET_SHIELD_SYSCTL_DEFAULT", core_py)
+        self.assertIn("_is_managed_quiet_shield_sysctl", core_py)
 
     def test_12_fix_j_xdg_abs_dir_and_fix_k_monotonic_wait(self) -> None:
         xdg_src = _extract_bash_func(self.entry_text, "_xdg_abs_dir")
@@ -525,7 +529,9 @@ issue_installer_maintenance_lease "purge" "{out_lease}"
         self.assertIn("org.hearthav.control.policy", uninst[uninst.index("# Step 5"):])
 
         flows = _paths.read_installer_lib("lib_flows.sh", REPO_ROOT)
-        self.assertIn("/usr/share/polkit-1/actions/org.hearthav.control.policy", flows)
+        self.assertNotIn("$HEARTH_DIR/system/org.hearthav.control.policy", flows)
+        core_py = (_paths.HEARTH_ROOT / "src" / "setup" / "setup_core.py").read_text(encoding="utf-8")
+        self.assertIn("install_control_polkit_policy()", core_py)
 
 
 if __name__ == "__main__":
