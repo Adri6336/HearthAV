@@ -415,12 +415,16 @@ impl<'a> Ext4Volume<'a> {
         let Some(&grp) = self.groups.get(g) else {
             return false;
         };
-        if !self.inode_bitmaps.contains_key(&g) {
-            let bmap = self.read_block(grp.inode_bitmap).unwrap_or_default();
-            self.inode_bitmaps.insert(g, bmap);
-        }
-        let Some(bmap) = self.inode_bitmaps.get(&g) else {
-            return false;
+        let loaded;
+        let bmap = if let Some(cached) = self.inode_bitmaps.get(&g) {
+            cached
+        } else {
+            loaded = self.read_block(grp.inode_bitmap).unwrap_or_default();
+            if self.inode_bitmaps.len() < 256 {
+                self.inode_bitmaps.entry(g).or_insert_with(|| loaded.clone())
+            } else {
+                &loaded
+            }
         };
         let byte_idx = idx / 8;
         let bit_idx = idx % 8;

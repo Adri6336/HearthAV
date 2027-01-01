@@ -608,6 +608,7 @@ struct CpioMemberRecord {
     codec: &'static str,
     raw_name: Vec<u8>,
     mode: u32,
+    filesize: usize,
     sha256: String,
     content: Option<Vec<u8>>,
     sniff: Vec<u8>,
@@ -849,13 +850,14 @@ impl StreamingCpioParser {
                             break;
                         }
                     }
-                    let mode = self.cur_hdr.as_ref().map(|h| h.mode).unwrap_or(0);
+                    let (mode, filesize) = self.cur_hdr.as_ref().map(|h| (h.mode, h.filesize)).unwrap_or((0, 0));
                     let digest = hex::encode(self.cur_hasher.finalize_reset());
                     let rec = CpioMemberRecord {
                         segment_index: self.segment_index,
                         codec: self.codec,
                         raw_name: std::mem::take(&mut self.cur_raw_name),
                         mode,
+                        filesize,
                         sha256: digest,
                         content: self.cur_buf.take(),
                         sniff: std::mem::take(&mut self.cur_sniff),
@@ -1101,14 +1103,9 @@ pub fn analyze_initramfs_bytes(
         if codec == StreamCodec::ZstdSkippable {
             match parse_zstd_frame_boundary(data, pos) {
                 Ok((seg_end, _, _)) => {
-                    segments_meta.push(json!({
-                        "segment_index": seg_idx,
-                        "codec": codec.as_str(),
-                        "offset": seg_start,
-                        "compressed_size": seg_end.saturating_sub(seg_start),
-                        "decompressed_size": 0,
-                        "member_count": 0,
-                    }));
+                    let sz = seg_end.saturating_sub(seg_start);
+                    rep.add_gap("INITRAMFS_ZSTD_SKIPPABLE_FRAME", format!("Zstd skippable frame ({sz} B) at offset {seg_start} skipped by kernel decompression"), json!({ "offset": seg_start, "compressed_size": sz }), &[], None);
+                    segments_meta.push(json!({ "segment_index": seg_idx, "codec": codec.as_str(), "offset": seg_start, "compressed_size": sz, "decompressed_size": 0, "member_count": 0 }));
                     pos = seg_end;
                     seg_idx += 1;
                     continue;
@@ -1134,6 +1131,7 @@ pub fn analyze_initramfs_bytes(
 
         let mut handle_member = |rec: CpioMemberRecord| {
             total_members += 1;
+            if is_reg_mode(rec.mode) && rec.filesize > MAX_MEMBER_BUFFER_BYTES { let p = String::from_utf8_lossy(&rec.raw_name).into_owned(); rep.add_gap("RESILIENCE_INITRAMFS_MEMBER_OVERSIZE", format!("Initramfs member {p} ({} B) exceeds buffer cap", rec.filesize), json!({ "path": p, "size": rec.filesize }), &[], None); }
             process_cpio_member(rec, &mut rep, &mut virtual_root, &mut virtual_symlinks);
         };
 
@@ -1267,6 +1265,9 @@ pub fn analyze_initramfs_bytes(
                 break;
             }
 
+            if !cpio_parser.trailer_seen {
+                rep.add_gap("RESILIENCE_CPIO_MISSING_TRAILER", format!("Missing TRAILER!!! in {} segment #{seg_idx}", codec.as_str()), json!({ "segment_index": seg_idx, "codec": codec.as_str() }), &[], None);
+            }
             if cpio_parser.trailing_nonzero_bytes > 0 {
                 let sample = &cpio_parser.trailing_sample;
                 let h32 = sample.get(..sample.len().min(32)).unwrap_or(&[]);

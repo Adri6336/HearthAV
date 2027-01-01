@@ -1129,11 +1129,10 @@ pub fn analyze_lkm_bytes_with_trust(
         let strtab = data
             .get(str_sec.offset..str_sec.offset.saturating_add(str_sec.size))
             .unwrap_or(&[]);
-        if !strtab.is_empty() && strtab.last().copied() != Some(0) {
-            elf_warnings.push("strtab_not_null_terminated".to_string());
-        }
+        if !strtab.is_empty() && strtab.last().copied() != Some(0) { elf_warnings.push("strtab_not_null_terminated".to_string()); }
 
-        let count = (sec.size / entsize).min(MAX_ELF_SYMBOLS);
+        let (raw_count, count) = (sec.size / entsize, (sec.size / entsize).min(MAX_ELF_SYMBOLS));
+        if raw_count > MAX_ELF_SYMBOLS { elf_warnings.push("symtab_truncated_at_cap".to_string()); }
         let mut names_list = Vec::with_capacity(count.min(4096));
         for i in 0..count {
             let pos = sec.offset.saturating_add(i.saturating_mul(entsize));
@@ -1161,10 +1160,7 @@ pub fn analyze_lkm_bytes_with_trust(
         sym_names_by_sec.insert(sec.index, names_list);
     }
 
-    if !elf_warnings.is_empty() {
-        rep.metadata
-            .insert("elf_warnings".to_string(), json!(elf_warnings));
-    }
+    if !elf_warnings.is_empty() { rep.metadata.insert("elf_warnings".to_string(), json!(elf_warnings)); }
 
     let mut reloc_syms: HashSet<String> = HashSet::new();
     for sec in &elf.sections {
@@ -1188,7 +1184,8 @@ pub fn analyze_lkm_bytes_with_trust(
         if entsize < default_ent {
             continue;
         }
-        let count = (sec.size / entsize).min(MAX_ELF_SYMBOLS);
+        let (raw_count, count) = (sec.size / entsize, (sec.size / entsize).min(MAX_ELF_SYMBOLS));
+        if raw_count > MAX_ELF_SYMBOLS { rep.add_gap("RESILIENCE_RELOC_TRUNCATED", format!("Relocation table truncated at {MAX_ELF_SYMBOLS}"), json!({ "count": raw_count }), &[], None); }
         for i in 0..count {
             let pos = sec.offset.saturating_add(i.saturating_mul(entsize));
             let sym_idx = if elf.is64 {
@@ -1213,6 +1210,7 @@ pub fn analyze_lkm_bytes_with_trust(
     let mut rodata_hits: HashSet<String> = HashSet::new();
     for sec in &elf.sections {
         if sec.name.starts_with(".rodata") && sec.sh_type != SHT_NOBITS && sec.size > 0 {
+            if sec.size > 4 * 1024 * 1024 { rep.add_gap("RESILIENCE_RODATA_TRUNCATED", format!(".rodata section {} truncated at 4 MiB", sec.name), json!({ "size": sec.size }), &[], None); }
             let capped = sec.size.min(4 * 1024 * 1024);
             let blob = data.get(sec.offset..sec.offset.saturating_add(capped)).unwrap_or(&[]);
             for &s in &watched {

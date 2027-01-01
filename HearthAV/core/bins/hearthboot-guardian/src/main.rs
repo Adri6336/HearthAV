@@ -26,11 +26,19 @@ use std::process::ExitCode;
 
 const MAX_VERIFY_KEY_FILE_BYTES: u64 = 4096;
 
+#[cfg(any(target_arch = "aarch64", target_arch = "arm"))]
+const O_NOFOLLOW_NONBLOCK: i32 = 0x100000 | 0x800;
+#[cfg(not(any(target_arch = "aarch64", target_arch = "arm")))]
+const O_NOFOLLOW_NONBLOCK: i32 = 0x20000 | 0x800;
+
+fn write_nofollow(path: &Path, content: &str) -> std::io::Result<()> {
+    let mut f = OpenOptions::new().write(true).create(true).truncate(true).custom_flags(O_NOFOLLOW_NONBLOCK).open(path)?;
+    f.write_all(content.as_bytes())
+}
+
 fn read_verify_key_file(path: &Path) -> Result<Vec<u8>, String> {
     let mut opts = OpenOptions::new();
-    opts.read(true);
-    // Reject symlinks when opening secret key material.
-    opts.custom_flags(0x20000); // libc::O_NOFOLLOW on Linux
+    opts.read(true).custom_flags(O_NOFOLLOW_NONBLOCK);
     let file = opts
         .open(path)
         .map_err(|e| format!("failed to open --live-verify-key-file '{}': {e}", path.display()))?;
@@ -281,7 +289,7 @@ fn main() -> ExitCode {
     if let (Some(voff_path), Some(voff)) = (&parsed.export_v_off_path, &output.v_off_export) {
         match render_canonical_rfc8259_json(voff, parsed.compact) {
             Ok(rendered) => {
-                if let Err(err) = std::fs::write(voff_path, format!("{rendered}\n")) {
+                if let Err(err) = write_nofollow(voff_path, &format!("{rendered}\n")) {
                     let _ = writeln!(
                         std::io::stderr(),
                         "error writing --export-v-off '{}': {err}",
@@ -306,7 +314,7 @@ fn main() -> ExitCode {
     };
 
     if let Some(out_path) = &parsed.json_out {
-        if let Err(err) = std::fs::write(out_path, format!("{rendered}\n")) {
+        if let Err(err) = write_nofollow(out_path, &format!("{rendered}\n")) {
             let _ = writeln!(
                 std::io::stderr(),
                 "error writing --json-out '{}': {err}",

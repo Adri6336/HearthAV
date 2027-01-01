@@ -324,20 +324,10 @@ fn stream_decompress_gzip(
         }
     }
 
-    if !stream_end && out_bytes == 0 {
-        return Err(CodecError::Corrupt {
-            codec: "gzip".to_string(),
-            reason: "truncated gzip stream".to_string(),
-        });
+    if !stream_end || in_pos.saturating_add(8) > data.len() {
+        return Err(CodecError::Corrupt { codec: "gzip".to_string(), reason: "truncated gzip stream".to_string() });
     }
-
-    // Consume 8-byte RFC 1952 trailer (CRC32 + ISIZE) if stream reached StreamEnd
-    let exact_end = if stream_end {
-        in_pos.saturating_add(8).min(data.len())
-    } else {
-        in_pos
-    };
-    Ok((exact_end, out_bytes))
+    Ok((in_pos.saturating_add(8), out_bytes))
 }
 
 /// Bounded zlib (RFC 1950) single-stream decompressor for embedded eBPF carving.

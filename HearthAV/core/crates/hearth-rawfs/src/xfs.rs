@@ -880,6 +880,7 @@ impl<'a> XfsVolume<'a> {
 
             for (raw_name, child_ino) in sorted {
                 if total_entries >= MAX_ENTRIES_PER_VOL {
+                    ctx.add_gap("RESILIENCE_ENTRY_CAP_EXCEEDED", format!("XFS entry cap ({MAX_ENTRIES_PER_VOL}) reached on {label}"), Map::new(), &[], Some("xfs_cap"));
                     break;
                 }
                 total_entries = total_entries.saturating_add(1);

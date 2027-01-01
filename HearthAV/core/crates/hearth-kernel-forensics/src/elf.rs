@@ -279,11 +279,15 @@ pub fn parse_elf_structure(data: &[u8]) -> Result<ParsedElf, ElfParseError> {
             });
         }
 
-        if e_shstrndx != 0 && e_shstrndx != 0xFFFF {
-            let shstr_idx = e_shstrndx as usize;
+        let shstr_idx = if e_shstrndx == 0xFFFF {
+            sections.first().map_or(0, |s| s.link as usize)
+        } else {
+            e_shstrndx as usize
+        };
+        if shstr_idx != 0 {
             let Some(shstr_sec) = sections.get(shstr_idx) else {
                 return Err(ElfParseError(format!(
-                    "e_shstrndx={e_shstrndx} >= e_shnum={}",
+                    "e_shstrndx={shstr_idx} >= e_shnum={}",
                     sections.len()
                 )));
             };

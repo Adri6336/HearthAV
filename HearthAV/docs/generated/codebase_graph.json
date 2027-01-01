@@ -4228,7 +4228,7 @@
     "advisory_count": 214,
     "counts": {
       "c_files_gt_2500": 2,
-      "c_total_loc": 24296,
+      "c_total_loc": 24322,
       "largest_sh_loc": 719,
       "py_deep_nest_fns_ge_6": 169,
       "py_high_cog_fns_gt_50": 274,
@@ -4450,10 +4450,10 @@
           "total_loc": 2880
         },
         "privileged-kernel": {
-          "c_loc": 10233,
+          "c_loc": 10259,
           "py_loc": 9764,
-          "rust_loc": 127397,
-          "total_loc": 147394
+          "rust_loc": 127433,
+          "total_loc": 147456
         },
         "service-sandboxed": {
           "c_loc": 4791,
@@ -4468,10 +4468,10 @@
           "total_loc": 118853
         }
       },
-      "privileged_kernel_c_loc": 10233,
+      "privileged_kernel_c_loc": 10259,
       "privileged_kernel_py_loc": 9764,
-      "privileged_kernel_rust_loc": 127397,
-      "privileged_kernel_total_loc": 147394
+      "privileged_kernel_rust_loc": 127433,
+      "privileged_kernel_total_loc": 147456
     }
   },
   "audit_flows": {
@@ -5297,7 +5297,7 @@
       "pub_doc": 1331,
       "pub_total": 2364,
       "rs_files": 224,
-      "rs_loc": 161449,
+      "rs_loc": 161485,
       "rs_mod_doc": 204
     },
     "rust_members": 24,
@@ -31855,7 +31855,7 @@
         },
         {
           "forbid_unsafe": false,
-          "loc": 1748,
+          "loc": 1744,
           "path": "HearthAV/core/crates/hearth-crossview/src/persistence/auditors.rs",
           "unsafe_tokens": 0,
           "unwrap_tokens": 0
@@ -31869,7 +31869,7 @@
         },
         {
           "forbid_unsafe": false,
-          "loc": 675,
+          "loc": 682,
           "path": "HearthAV/core/crates/hearth-crossview/src/persistence/offline_fs.rs",
           "unsafe_tokens": 0,
           "unwrap_tokens": 0
@@ -31883,7 +31883,7 @@
         },
         {
           "forbid_unsafe": false,
-          "loc": 440,
+          "loc": 427,
           "path": "HearthAV/core/crates/hearth-crossview/src/sanitize.rs",
           "unsafe_tokens": 0,
           "unwrap_tokens": 0
@@ -31897,7 +31897,7 @@
         },
         {
           "forbid_unsafe": false,
-          "loc": 1790,
+          "loc": 1784,
           "path": "HearthAV/core/crates/hearth-crossview/src/triangulate.rs",
           "unsafe_tokens": 0,
           "unwrap_tokens": 0
@@ -31912,13 +31912,13 @@
       ],
       "forbid_unsafe": true,
       "kind": "crate",
-      "loc": 9047,
+      "loc": 9031,
       "long_functions": [
         {
-          "end_line": 1705,
+          "end_line": 1699,
           "file": "HearthAV/core/crates/hearth-crossview/src/triangulate.rs",
           "line": 829,
-          "loc": 877,
+          "loc": 871,
           "name": "triangulate_crossview"
         },
         {
@@ -32401,7 +32401,7 @@
         },
         {
           "forbid_unsafe": false,
-          "loc": 832,
+          "loc": 822,
           "path": "HearthAV/core/crates/hearth-kernel-forensics/src/codecs/mod.rs",
           "unsafe_tokens": 0,
           "unwrap_tokens": 0
@@ -32429,14 +32429,14 @@
         },
         {
           "forbid_unsafe": false,
-          "loc": 464,
+          "loc": 468,
           "path": "HearthAV/core/crates/hearth-kernel-forensics/src/elf.rs",
           "unsafe_tokens": 0,
           "unwrap_tokens": 0
         },
         {
           "forbid_unsafe": false,
-          "loc": 2267,
+          "loc": 2268,
           "path": "HearthAV/core/crates/hearth-kernel-forensics/src/initramfs.rs",
           "unsafe_tokens": 0,
           "unwrap_tokens": 0
@@ -32450,7 +32450,7 @@
         },
         {
           "forbid_unsafe": false,
-          "loc": 1568,
+          "loc": 1566,
           "path": "HearthAV/core/crates/hearth-kernel-forensics/src/lkm.rs",
           "unsafe_tokens": 0,
           "unwrap_tokens": 0
@@ -32465,28 +32465,21 @@
       ],
       "forbid_unsafe": true,
       "kind": "crate",
-      "loc": 10317,
+      "loc": 10310,
       "long_functions": [
         {
-          "end_line": 1531,
+          "end_line": 1529,
           "file": "HearthAV/core/crates/hearth-kernel-forensics/src/lkm.rs",
           "line": 663,
-          "loc": 869,
+          "loc": 867,
           "name": "analyze_lkm_bytes_with_trust"
         },
         {
-          "end_line": 2217,
+          "end_line": 2218,
           "file": "HearthAV/core/crates/hearth-kernel-forensics/src/initramfs.rs",
-          "line": 1567,
+          "line": 1568,
           "loc": 651,
           "name": "audit_virtual_root"
-        },
-        {
-          "end_line": 1346,
-          "file": "HearthAV/core/crates/hearth-kernel-forensics/src/initramfs.rs",
-          "line": 1003,
-          "loc": 344,
-          "name": "analyze_initramfs_bytes"
         },
         {
           "end_line": 1012,
@@ -32494,6 +32487,13 @@
           "line": 670,
           "loc": 343,
           "name": "zstd_decode_compressed_block"
+        },
+        {
+          "end_line": 1347,
+          "file": "HearthAV/core/crates/hearth-kernel-forensics/src/initramfs.rs",
+          "line": 1005,
+          "loc": 343,
+          "name": "analyze_initramfs_bytes"
         },
         {
           "end_line": 935,
@@ -33006,21 +33006,21 @@
       "files": [
         {
           "forbid_unsafe": true,
-          "loc": 2442,
+          "loc": 2461,
           "path": "HearthAV/core/crates/hearth-provenance/src/apt_anchor.rs",
           "unsafe_tokens": 0,
           "unwrap_tokens": 0
         },
         {
           "forbid_unsafe": false,
-          "loc": 1270,
+          "loc": 1268,
           "path": "HearthAV/core/crates/hearth-provenance/src/dpkg/mod.rs",
           "unsafe_tokens": 0,
           "unwrap_tokens": 0
         },
         {
           "forbid_unsafe": false,
-          "loc": 828,
+          "loc": 850,
           "path": "HearthAV/core/crates/hearth-provenance/src/dpkg/oracle.rs",
           "unsafe_tokens": 0,
           "unwrap_tokens": 0
@@ -33034,7 +33034,7 @@
         },
         {
           "forbid_unsafe": false,
-          "loc": 1273,
+          "loc": 1281,
           "path": "HearthAV/core/crates/hearth-provenance/src/elf.rs",
           "unsafe_tokens": 0,
           "unwrap_tokens": 0
@@ -33056,19 +33056,19 @@
       ],
       "forbid_unsafe": true,
       "kind": "crate",
-      "loc": 6798,
+      "loc": 6845,
       "long_functions": [
         {
-          "end_line": 395,
+          "end_line": 417,
           "file": "HearthAV/core/crates/hearth-provenance/src/dpkg/oracle.rs",
-          "line": 8,
-          "loc": 388,
+          "line": 32,
+          "loc": 386,
           "name": "from_rootfs"
         },
         {
-          "end_line": 885,
+          "end_line": 893,
           "file": "HearthAV/core/crates/hearth-provenance/src/elf.rs",
-          "line": 575,
+          "line": 583,
           "loc": 311,
           "name": "inspect_elf_provenance"
         }
@@ -33095,14 +33095,14 @@
         },
         {
           "forbid_unsafe": false,
-          "loc": 769,
+          "loc": 775,
           "path": "HearthAV/core/crates/hearth-rawfs/src/bootcfg.rs",
           "unsafe_tokens": 0,
           "unwrap_tokens": 0
         },
         {
           "forbid_unsafe": true,
-          "loc": 1484,
+          "loc": 1488,
           "path": "HearthAV/core/crates/hearth-rawfs/src/btrfs.rs",
           "unsafe_tokens": 0,
           "unwrap_tokens": 0
@@ -33116,14 +33116,14 @@
         },
         {
           "forbid_unsafe": false,
-          "loc": 1131,
+          "loc": 1135,
           "path": "HearthAV/core/crates/hearth-rawfs/src/ext4/mod.rs",
           "unsafe_tokens": 0,
           "unwrap_tokens": 0
         },
         {
           "forbid_unsafe": false,
-          "loc": 886,
+          "loc": 867,
           "path": "HearthAV/core/crates/hearth-rawfs/src/ext4/scan.rs",
           "unsafe_tokens": 0,
           "unwrap_tokens": 0
@@ -33186,7 +33186,7 @@
         },
         {
           "forbid_unsafe": true,
-          "loc": 1283,
+          "loc": 1284,
           "path": "HearthAV/core/crates/hearth-rawfs/src/xfs.rs",
           "unsafe_tokens": 0,
           "unwrap_tokens": 0
@@ -33201,7 +33201,7 @@
       ],
       "forbid_unsafe": true,
       "kind": "crate",
-      "loc": 14869,
+      "loc": 14865,
       "long_functions": [
         {
           "end_line": 1299,
@@ -33218,10 +33218,10 @@
           "name": "scan_gpt_disk"
         },
         {
-          "end_line": 627,
+          "end_line": 606,
           "file": "HearthAV/core/crates/hearth-rawfs/src/ext4/scan.rs",
           "line": 8,
-          "loc": 620,
+          "loc": 599,
           "name": "scan"
         },
         {
@@ -33232,9 +33232,9 @@
           "name": "scan"
         },
         {
-          "end_line": 998,
+          "end_line": 1002,
           "file": "HearthAV/core/crates/hearth-rawfs/src/ext4/mod.rs",
-          "line": 559,
+          "line": 563,
           "loc": 440,
           "name": "get_extents_or_blocks"
         },
@@ -33694,7 +33694,7 @@
         },
         {
           "forbid_unsafe": true,
-          "loc": 364,
+          "loc": 372,
           "path": "HearthAV/core/bins/hearthboot-guardian/src/main.rs",
           "unsafe_tokens": 0,
           "unwrap_tokens": 0
@@ -33715,7 +33715,7 @@
         },
         {
           "forbid_unsafe": false,
-          "loc": 1687,
+          "loc": 1695,
           "path": "HearthAV/core/bins/hearthboot-guardian/src/stage2.rs",
           "unsafe_tokens": 0,
           "unwrap_tokens": 0
@@ -33744,7 +33744,7 @@
       ],
       "forbid_unsafe": true,
       "kind": "bin",
-      "loc": 5998,
+      "loc": 6014,
       "long_functions": [
         {
           "end_line": 685,

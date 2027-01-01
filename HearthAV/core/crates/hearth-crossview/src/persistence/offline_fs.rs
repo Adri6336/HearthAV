@@ -287,6 +287,13 @@ impl OfflineFs for SafeDirFs {
                     continue;
                 }
 
+                if hygiene.control_escaped || std::str::from_utf8(&raw_name).is_err() {
+                    let mut ev = Map::new();
+                    ev.insert("raw_hex".to_string(), Value::String(hygiene.raw_hex.clone()));
+                    ev.insert("sanitized".to_string(), Value::String(child_canon.clone()));
+                    queue.add("FILENAME_CONTROL_OR_NONUTF8_DETECTED", SeverityTier::HighRisk, "filename_hygiene", &child_canon,
+                        format!("Control character or non-UTF-8 byte in filename under {cur_canon}"), ev, &[], None);
+                }
                 if hygiene.bidi_detected {
                     let mut ev = Map::new();
                     ev.insert("raw_hex".to_string(), Value::String(hygiene.raw_hex));

@@ -59,10 +59,8 @@ const CRITICAL_CONFFILE_PREFIXES: [&str; 10] = [
     "etc/modules-load.d/",
 ];
 
-const GENERATED_SYS_ALLOW: [&str; 5] = [
+const GENERATED_SYS_ALLOW: [&str; 3] = [
     "etc/ld.so.cache",
-    "usr/lib/modules/",
-    "lib/modules/",
     "etc/alternatives/",
     "etc/ssl/certs/",
 ];

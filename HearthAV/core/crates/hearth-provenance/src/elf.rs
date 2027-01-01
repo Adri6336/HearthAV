@@ -396,11 +396,16 @@ fn parse_note_stream(
 
 fn is_suspicious_path_component(comp: &str) -> bool {
     let c = comp.trim();
-    if c.is_empty() || c == "." || c == ".." || c.starts_with("./") || c.starts_with("../") {
+    let is_origin = c.starts_with("$ORIGIN") || c.starts_with("${ORIGIN}");
+    if c.is_empty() || c == "." || c == ".." || c.starts_with("./") || c.starts_with("../")
+        || (!is_origin && c.split('/').any(|s| s == ".."))
+    {
         return true;
     }
-    if c.starts_with("$ORIGIN") || c.starts_with("${ORIGIN}") {
-        return SUSPICIOUS_PATH_PREFIXES.iter().any(|p| c.contains(p));
+    if is_origin {
+        let bad_rel = c.split('/').filter(|&s| s == "..").count() > 1
+            || c.split_once("/../").is_some_and(|(_, r)| r != "lib" && r != "lib64" && !r.starts_with("lib/") && !r.starts_with("lib64/"));
+        return bad_rel || SUSPICIOUS_PATH_PREFIXES.iter().any(|p| c.contains(p));
     }
     for prefix in SUSPICIOUS_PATH_PREFIXES {
         if c == prefix {
@@ -459,6 +464,9 @@ fn parse_dynamic_section(
     }
 
     let ent_sz: usize = if is64 { 16 } else { 8 };
+    if dyn_sz / ent_sz > MAX_DYN_ENTRIES {
+        out.push_anomaly("ELF_DYNAMIC_TABLE_TRUNCATED");
+    }
     let count = (dyn_sz / ent_sz).min(MAX_DYN_ENTRIES);
 
     let mut strtab_va: Option<u64> = None;
@@ -720,8 +728,8 @@ pub fn inspect_elf_provenance(bytes: &[u8]) -> ElfProvenance {
                             if s > 0 {
                                 if let Some(interp) = read_cstr(bytes, o, s.min(256)) {
                                     if !interp.is_empty()
-                                        && !interp.starts_with("/lib")
-                                        && !interp.starts_with("/usr/lib")
+                                        && ((!interp.starts_with("/lib/") && !interp.starts_with("/lib64/") && !interp.starts_with("/usr/lib/") && !interp.starts_with("/usr/lib64/"))
+                                            || interp.split('/').any(|c| c == ".." || c == "."))
                                     {
                                         out.push_anomaly(ANOMALY_ELF_UNEXPECTED_INTERP);
                                     }
