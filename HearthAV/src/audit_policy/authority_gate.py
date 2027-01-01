@@ -651,23 +651,39 @@ def _proc_start_ticks(pid: int) -> int | None:
 _SESSION_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 
 
-def _verify_systemd_session(sid: str, sessions_dir: Path | None = None) -> tuple[bool, str]:
+def _verify_systemd_session(
+    sid: str,
+    sessions_dir: Path | None = None,
+    *,
+    target_uid: int | None = None,
+) -> tuple[bool, str]:
     base = _SYSTEMD_SESSIONS_DIR if sessions_dir is None else sessions_dir
     if not _SESSION_ID_RE.fullmatch(sid) or sid in (".", ".."):
         return False, "remote_session_denied"
     try:
         fd = os.open(str(base / sid), os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK)
-        with os.fdopen(fd, "r", encoding="utf-8", errors="replace") as fh:
-            raw = fh.read(16385)
-    except OSError:
+        try:
+            st = os.fstat(fd)
+            if not stat.S_ISREG(st.st_mode) or (base == _SYSTEMD_SESSIONS_DIR and st.st_uid != 0):
+                return False, "unverified_systemd_session"
+            if st.st_size > 16384:
+                return False, "unverified_systemd_session"
+            raw_bytes = _read_bounded_fd(fd, 16384)
+        finally:
+            os.close(fd)
+    except (OSError, ValueError):
         return False, "unverified_systemd_session"
-    if len(raw) > 16384:
-        return False, "unverified_systemd_session"
+    raw = raw_bytes.decode("utf-8", errors="replace")
     meta = dict(line.split("=", 1) for line in raw.splitlines() if "=" in line and not line.startswith("#"))
     if meta.get("REMOTE", "").strip() != "no":
         return False, "remote_session_denied"
     if meta.get("STATE", "").strip() != "active":
         return False, "inactive_session_denied"
+    expected_uid = os.getuid() if target_uid is None else int(target_uid)
+    if "UID" in meta and meta["UID"].strip() != str(expected_uid):
+        return False, "session_uid_mismatch"
+    if "CLASS" in meta and meta["CLASS"].strip() != "user":
+        return False, "non_user_session_denied"
     return True, "ok"
 
 
@@ -675,21 +691,31 @@ def _has_local_console_session(
     env: Mapping[str, str],
     *,
     _sessions_dir: Path | None = None,
+    target_pid: int | None = None,
+    target_uid: int | None = None,
 ) -> tuple[bool, str]:
     for key in _REMOTE_SESSION_ENVS:
         if env.get(key):
             return False, "remote_session_denied"
     sdir = _SYSTEMD_SESSIONS_DIR if _sessions_dir is None else _sessions_dir
-    sid = env.get("XDG_SESSION_ID", "")
-    if sid:
-        return _verify_systemd_session(sid, sdir)
+    env_sid = env.get("XDG_SESSION_ID", "")
     if sdir.is_dir():
+        pid_key = "self" if target_pid is None else str(int(target_pid))
         proc_sid = ""
         with suppress(OSError):
-            proc_sid = Path("/proc/self/sessionid").read_text(encoding="ascii").strip()
-        if proc_sid.isdecimal() and proc_sid != "4294967295" and (sdir / proc_sid).exists():
-            return _verify_systemd_session(proc_sid, sdir)
+            proc_sid = Path(f"/proc/{pid_key}/sessionid").read_text(encoding="ascii").strip()
+        if proc_sid.isdecimal() and proc_sid != "4294967295":
+            if env_sid and env_sid != proc_sid:
+                return False, "remote_session_denied"
+            if (sdir / proc_sid).exists() or _sessions_dir is None:
+                return _verify_systemd_session(proc_sid, sdir, target_uid=target_uid)
+        if _sessions_dir is None:
+            return False, "unverified_systemd_session"
+        if env_sid:
+            return _verify_systemd_session(env_sid, sdir, target_uid=target_uid)
         return False, "unverified_systemd_session"
+    if env_sid:
+        return _verify_systemd_session(env_sid, sdir, target_uid=target_uid)
     has_display = bool(env.get("WAYLAND_DISPLAY") or env.get("DISPLAY"))
     if has_display or env.get("XDG_SEAT", "").startswith("seat"):
         return True, "ok"
@@ -747,12 +773,14 @@ def verify_polkit_local_console(
     if action_id not in POLKIT_ACTIONS.values():
         return GateResult(False, "polkit", "invalid_action_id", domain, action)
     cur_env = os.environ if env is None else env
-    local_ok, local_reason = _has_local_console_session(cur_env)
+    target_pid = os.getpid() if pid is None else int(pid)
+    target_uid = os.getuid() if uid is None else int(uid)
+    local_ok, local_reason = _has_local_console_session(
+        cur_env, target_pid=target_pid, target_uid=target_uid
+    )
     if not local_ok:
         return GateResult(False, "polkit", local_reason, domain, action)
 
-    target_pid = os.getpid() if pid is None else int(pid)
-    target_uid = os.getuid() if uid is None else int(uid)
     ticks = _proc_start_ticks(target_pid) if start_ticks is None else int(start_ticks)
     if target_pid <= 0 or ticks is None or ticks < 0 or target_uid < 0:
         return GateResult(False, "polkit", "process_identity_unavailable", domain, action)
@@ -769,6 +797,11 @@ def verify_polkit_local_console(
         "--allow-user-interaction",
     ]
     exec_fn = subprocess.run if runner is None else runner
+    extra_kw: dict[str, Any] = (
+        {"env": {"PATH": "/usr/bin:/bin", "LANG": "C", "LC_ALL": "C"}, "cwd": "/"}
+        if runner is None
+        else {}
+    )
     try:
         proc = exec_fn(
             cmd,
@@ -777,6 +810,7 @@ def verify_polkit_local_console(
             text=True,
             timeout=60,
             check=False,
+            **extra_kw,
         )
     except (OSError, subprocess.SubprocessError):
         return GateResult(False, "polkit", "pkcheck_failed", domain, action)
@@ -788,6 +822,21 @@ def verify_polkit_local_console(
 # ---------------------------------------------------------------------------
 # Private Atomic State Helpers & AuthorityGate
 # ---------------------------------------------------------------------------
+def _read_bounded_fd(fd: int, limit: int) -> bytes:
+    """Read up to *limit* bytes in a loop, raising ValueError if exceeded."""
+    chunks: list[bytes] = []
+    total = 0
+    while True:
+        chunk = os.read(fd, min(65536, limit + 1 - total))
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > limit:
+            raise ValueError("Authority file exceeds size limit")
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
 def _ensure_private_dir(path: Path) -> Path:
     path = Path(path)
     path.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -812,9 +861,7 @@ def _read_private_json(path: Path) -> dict[str, Any] | None:
             or st.st_size > MAX_STATE_BYTES
         ):
             raise ValueError("Unsafe authority state file permissions or link count")
-        raw = os.read(fd, MAX_STATE_BYTES + 1)
-        if len(raw) > MAX_STATE_BYTES:
-            raise ValueError("Authority state file exceeds size limit")
+        raw = _read_bounded_fd(fd, MAX_STATE_BYTES)
     finally:
         os.close(fd)
     data = json.loads(raw.decode("ascii"))
@@ -828,7 +875,6 @@ def _write_private_json(path: Path, data: dict[str, Any]) -> None:
     encoded = json.dumps(data, ensure_ascii=True, sort_keys=True, separators=(",", ":")).encode("ascii")
     if len(encoded) > MAX_STATE_BYTES:
         raise ValueError("Authority state exceeds size limit")
-    old_umask = os.umask(0o077)
     tmp_path: Path | None = None
     try:
         with tempfile.NamedTemporaryFile(dir=parent, prefix=f"{path.name}.tmp-", delete=False) as tmp:
@@ -845,7 +891,6 @@ def _write_private_json(path: Path, data: dict[str, Any]) -> None:
         finally:
             os.close(dir_fd)
     finally:
-        os.umask(old_umask)
         if tmp_path is not None:
             with suppress(OSError):
                 tmp_path.unlink()
@@ -866,9 +911,7 @@ def _read_root_anchor_key(anchor_path: Path | None) -> SkPublicKey | None:
             or st.st_size > MAX_STATE_BYTES
         ):
             raise ValueError("Unsafe root authority anchor file")
-        raw = os.read(fd, MAX_STATE_BYTES + 1)
-        if len(raw) > MAX_STATE_BYTES:
-            raise ValueError("Root authority anchor exceeds size limit")
+        raw = _read_bounded_fd(fd, MAX_STATE_BYTES)
     finally:
         os.close(fd)
     for line in raw.decode("ascii").splitlines():
@@ -959,6 +1002,9 @@ class AuthorityGate:
         _ensure_private_dir(self.state_dir)
         fd = os.open(self.lock_path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
         try:
+            st = os.fstat(fd)
+            if not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid() or st.st_nlink != 1:
+                raise ValueError("Unsafe authority lock file")
             os.fchmod(fd, 0o600)
             fcntl.flock(fd, fcntl.LOCK_EX)
             yield
@@ -1028,21 +1074,18 @@ class AuthorityGate:
             last_counter = initial_counter
             consumed_nonces: dict[str, int] = {}
             existing = _read_private_json(self.state_path)
-            if (
-                isinstance(existing, dict)
-                and existing.get("pubkey_sha256") == parsed.sha256_hex
-                and existing.get("boot_id") == bid
-            ):
+            if isinstance(existing, dict) and existing.get("pubkey_sha256") == parsed.sha256_hex:
                 ex_ctr = existing.get("last_counter")
                 if type(ex_ctr) is int and ex_ctr >= 0:
                     last_counter = max(ex_ctr, initial_counter)
-                ex_nonces = existing.get("consumed_nonces")
-                if isinstance(ex_nonces, dict):
-                    consumed_nonces = {
-                        str(k): int(v)
-                        for k, v in ex_nonces.items()
-                        if isinstance(k, str) and type(v) is int and v > now_ns
-                    }
+                if existing.get("boot_id") == bid:
+                    ex_nonces = existing.get("consumed_nonces")
+                    if isinstance(ex_nonces, dict):
+                        consumed_nonces = {
+                            str(k): int(v)
+                            for k, v in ex_nonces.items()
+                            if isinstance(k, str) and type(v) is int and v > now_ns
+                        }
             state = {
                 "v": 1,
                 "boot_id": bid,

@@ -231,9 +231,24 @@ class TestAuditPolicyRegressions(unittest.TestCase):
         def short_write(fd: int, buf) -> int:
             return real_write(fd, bytes(buf[:5]))
 
-        with patch.object(ssh_sk_migrate.os, "read", side_effect=short_read), \
-             patch.object(ssh_sk_migrate.os, "write", side_effect=short_write):
-            mode = ssh_sk_migrate._copy_fsync_preserving_mode(src, dst)
+        src_st = os.stat(src)
+        src_dfd = os.open(src.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+        dst_dfd = os.open(dst.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+        try:
+            with patch.object(ssh_sk_migrate.os, "read", side_effect=short_read), \
+                 patch.object(ssh_sk_migrate.os, "write", side_effect=short_write):
+                mode = ssh_sk_migrate._copy_fsync_preserving_mode(
+                    src_dfd,
+                    src.name,
+                    dst_dfd,
+                    dst.name,
+                    expected_id=(src_st.st_dev, src_st.st_ino),
+                    src_path=src,
+                    decoy_records={},
+                )
+        finally:
+            os.close(src_dfd)
+            os.close(dst_dfd)
         self.assertEqual(mode, 0o600)
         self.assertEqual(dst.read_bytes(), payload)
 
@@ -323,12 +338,28 @@ class TestAuditPolicyRegressions(unittest.TestCase):
         (sdir / "10").write_text("REMOTE=yes\nSTATE=active\n", encoding="utf-8")
         (sdir / "11").write_text("REMOTE=no\nSTATE=closing\n", encoding="utf-8")
         (sdir / "12").write_text("REMOTE=no\nSTATE=active\n", encoding="utf-8")
-        with patch.object(ag, "_SYSTEMD_SESSIONS_DIR", sdir):
-            self.assertEqual(ag._has_local_console_session({"XDG_SESSION_ID": "10", "DISPLAY": ":0"}), (False, "remote_session_denied"))
-            self.assertEqual(ag._has_local_console_session({"XDG_SESSION_ID": "11"}), (False, "inactive_session_denied"))
-            self.assertEqual(ag._has_local_console_session({"XDG_SESSION_ID": "12"}), (True, "ok"))
-            self.assertEqual(ag._has_local_console_session({"XDG_SESSION_ID": "999"}), (False, "unverified_systemd_session"))
-            self.assertEqual(ag._has_local_console_session({"XDG_SESSION_ID": "../12"}), (False, "remote_session_denied"))
+        real_read_text = Path.read_text
+
+        def with_proc_sid(sid_text: str):
+            def _reader(path_self: Path, *args, **kwargs):
+                if str(path_self) == "/proc/self/sessionid":
+                    return f"{sid_text}\n"
+                return real_read_text(path_self, *args, **kwargs)
+            return patch.object(Path, "read_text", _reader)
+
+        with with_proc_sid("10"):
+            self.assertEqual(ag._has_local_console_session({"XDG_SESSION_ID": "10", "DISPLAY": ":0"}, _sessions_dir=sdir), (False, "remote_session_denied"))
+        with with_proc_sid("11"):
+            self.assertEqual(ag._has_local_console_session({"XDG_SESSION_ID": "11"}, _sessions_dir=sdir), (False, "inactive_session_denied"))
+        with with_proc_sid("12"):
+            self.assertEqual(ag._has_local_console_session({"XDG_SESSION_ID": "12"}, _sessions_dir=sdir), (True, "ok"))
+        with with_proc_sid("999"):
+            self.assertEqual(ag._has_local_console_session({"XDG_SESSION_ID": "999"}, _sessions_dir=sdir), (False, "unverified_systemd_session"))
+        with with_proc_sid("12"):
+            self.assertEqual(ag._has_local_console_session({"XDG_SESSION_ID": "../12"}, _sessions_dir=sdir), (False, "remote_session_denied"))
+        # Non-root-owned file in production _SYSTEMD_SESSIONS_DIR path must fail closed.
+        with patch.object(ag, "_SYSTEMD_SESSIONS_DIR", sdir), with_proc_sid("12"):
+            self.assertEqual(ag._has_local_console_session({"XDG_SESSION_ID": "12"}), (False, "unverified_systemd_session"))
 
     def test_w1b_systemd_host_fails_closed_against_env_var_spoofing(self) -> None:
         sdir = self.root / "systemd_sessions"
@@ -370,7 +401,10 @@ class TestAuditPolicyRegressions(unittest.TestCase):
 
         with patch.object(Path, "read_text", fake_valid_sessionid):
             self.assertEqual(ag._has_local_console_session(spoofed_env, _sessions_dir=sdir), (True, "ok"))
-        self.assertEqual(ag._has_local_console_session({"XDG_SESSION_ID": "42"}, _sessions_dir=sdir), (True, "ok"))
+            self.assertEqual(ag._has_local_console_session({"XDG_SESSION_ID": "42"}, _sessions_dir=sdir), (True, "ok"))
+            self.assertEqual(ag._has_local_console_session({"XDG_SESSION_ID": "99"}, _sessions_dir=sdir), (False, "remote_session_denied"))
+        with patch.object(Path, "read_text", fake_sessionid):
+            self.assertEqual(ag._has_local_console_session({"XDG_SESSION_ID": "42"}, _sessions_dir=sdir), (True, "ok"))
 
     def test_w1a_mcp_advisories_narrowed_and_touch_proof_in_specs(self) -> None:
         import decisions
@@ -442,6 +476,140 @@ class TestAuditPolicyRegressions(unittest.TestCase):
             with patch.object(events.time, "time", return_value=t0 + 61):
                 log.emit("review", "/usr/bin/bash", "Remote shell activity (PID 101)", "")
             self.assertEqual(log.db.execute("SELECT COUNT(*) FROM events").fetchone()[0], 3)
+
+    def test_tier_b4_pkcheck_and_ssh_env_sanitized(self) -> None:
+        from types import SimpleNamespace
+        import subprocess as _sp
+
+        captured: list[dict] = []
+
+        def fake_run(cmd, **kw):
+            captured.append(kw)
+            return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+        with patch.dict(os.environ, {
+            "DBUS_SYSTEM_BUS_ADDRESS": "unix:path=/tmp/evil-bus",
+            "LD_PRELOAD": "/tmp/evil.so",
+            "GIO_EXTRA_MODULES": "/tmp/evil-gio",
+            "WAYLAND_DISPLAY": "wayland-0",
+        }, clear=True), \
+                patch.object(ag, "_is_verified_system_binary", return_value=True), \
+                patch.object(ag, "_has_local_console_session", return_value=(True, "ok")), \
+                patch.object(_sp, "run", side_effect=fake_run):
+            res = ag.verify_polkit_local_console("org.hearthav.authority.decision")
+        self.assertTrue(res.ok)
+        self.assertEqual(len(captured), 1)
+        env = captured[0].get("env", {})
+        self.assertNotIn("DBUS_SYSTEM_BUS_ADDRESS", env)
+        self.assertNotIn("LD_PRELOAD", env)
+        self.assertNotIn("GIO_EXTRA_MODULES", env)
+        self.assertEqual(captured[0].get("cwd"), "/")
+
+        # B4-07: SSH_SK_PROVIDER & LD_PRELOAD stripped for ssh-keygen/ssh.
+        with patch.dict(os.environ, {
+            "SSH_SK_PROVIDER": "/tmp/fake_sk.so",
+            "LD_PRELOAD": "/tmp/evil.so",
+            "HOME": str(self.root),
+        }, clear=True):
+            ssh_env = ssh_sk_migrate._clean_ssh_env()
+        self.assertNotIn("SSH_SK_PROVIDER", ssh_env)
+        self.assertNotIn("LD_PRELOAD", ssh_env)
+        self.assertEqual(ssh_env["PATH"], "/usr/bin:/bin")
+
+    def test_tier_b4_session_id_and_cgroup_unit_binding(self) -> None:
+        # B4-04: XDG_SESSION_ID cannot override kernel /proc/<pid>/sessionid or spoof UID/CLASS.
+        sdir = self.root / "sessions"
+        sdir.mkdir()
+        (sdir / "10").write_text(f"UID={os.getuid()}\nREMOTE=no\nSTATE=active\nCLASS=user\n", encoding="ascii")
+        (sdir / "20").write_text(f"UID={os.getuid()}\nREMOTE=yes\nSTATE=active\nCLASS=user\n", encoding="ascii")
+        (sdir / "30").write_text(f"UID={os.getuid() + 1}\nREMOTE=no\nSTATE=active\nCLASS=user\n", encoding="ascii")
+        (sdir / "40").write_text(f"UID={os.getuid()}\nREMOTE=no\nSTATE=active\nCLASS=greeter\n", encoding="ascii")
+        real_read_text = Path.read_text
+
+        def fake_sid(self, *a, **kw):
+            if str(self).endswith("/sessionid"):
+                return "20\n"
+            return real_read_text(self, *a, **kw)
+
+        with patch.object(Path, "read_text", fake_sid):
+            ok, reason = ag._has_local_console_session(
+                {"XDG_SESSION_ID": "10"}, _sessions_dir=sdir, target_pid=os.getpid(), target_uid=os.getuid()
+            )
+        self.assertFalse(ok)
+        self.assertEqual(reason, "remote_session_denied")
+        self.assertEqual(ag._verify_systemd_session("30", sdir, target_uid=os.getuid())[1], "session_uid_mismatch")
+        self.assertEqual(ag._verify_systemd_session("40", sdir, target_uid=os.getuid())[1], "non_user_session_denied")
+
+        # B4-03: user-slice unit denied for scan leases and mismatched scripts/UIDs.
+        pdir = self.root / "proc" / "9002"
+        pdir.mkdir(parents=True)
+        (pdir / "cgroup").write_text(
+            "0::/user.slice/user-1000.slice/user@1000.service/app.slice/hearthav-desktop.service\n",
+            encoding="utf-8",
+        )
+        self.assertFalse(self_identity._in_verified_hearthav_cgroup(pdir, uid=1000, script_name="hearthav", allow_user_units=False))
+        self.assertFalse(self_identity._in_verified_hearthav_cgroup(pdir, uid=1000, script_name="hearthav", allow_user_units=True))
+        self.assertFalse(self_identity._in_verified_hearthav_cgroup(pdir, uid=1001, script_name="desktop.py", allow_user_units=True))
+        self.assertTrue(self_identity._in_verified_hearthav_cgroup(pdir, uid=1000, script_name="desktop.py", allow_user_units=True))
+
+    def test_tier_b4_counter_preserved_across_reboot_and_guard_hardening(self) -> None:
+        import guard
+        import hearth_mesh_rules
+        import state_fs
+
+        # B4-08: last_counter survives reboot when re-enrolling same key.
+        cur_boot = ["boot-1"]
+        gate = ag.AuthorityGate(
+            self.root / "auth_rb",
+            boot_id_provider=lambda: cur_boot[0],
+            clock_ns_provider=lambda: 1000,
+        )
+        pub_a = _make_sk_pub(b"\x56" * 32)
+        cfg = gate.enroll_fido2(pub_a, initial_counter=1)
+        ag._write_private_json(gate.state_path, {
+            "v": 1, "boot_id": "boot-1", "pubkey_sha256": cfg["pubkey_sha256"],
+            "last_counter": 77, "consumed_nonces": {"old-n": 9999},
+        })
+        cur_boot[0] = "boot-2"
+        gate.enroll_fido2(pub_a, initial_counter=0)
+        st = ag._read_private_json(gate.state_path)
+        self.assertEqual(st["last_counter"], 77)
+        self.assertEqual(st["consumed_nonces"], {})
+
+        # B4-06 & B4-11: guard.kernel_view catches ValueError; _checkpoint rejects missing checksum.
+        fake_root = self.root / "sysroot_b4"
+        (fake_root / "etc").mkdir(parents=True)
+        (fake_root / "etc" / "passwd").symlink_to("/nonexistent")
+        _v, missing, _f, _d = guard.kernel_view(fake_root)
+        self.assertIn("uid_zero_accounts", missing)
+
+        cp = self.root / "cp.json"
+        cp.write_text(json.dumps({
+            "version": guard.RELEASE, "snapshot": {"entries": {}, "gaps": [], "roots": []}, "problems": [],
+        }), encoding="ascii")
+        os.chmod(cp, 0o600)
+        with self.assertRaises(ValueError):
+            guard._checkpoint(cp)
+
+        # B4-05: mount/user namespace mismatch rejects read_verified_proc_exe.
+        with patch.object(hearth_mesh_rules.os, "readlink", side_effect=lambda p: "ns-other" if "1234/ns/" in p else "ns-host"):
+            self.assertEqual(hearth_mesh_rules.read_verified_proc_exe(1234), "")
+
+        # B4-09: state_fs.ensure_state_dir refuses to traverse symlinks before mkdir.
+        home = self.root / "home_sym"
+        target = self.root / "sym_target"
+        (home / ".local").mkdir(parents=True)
+        target.mkdir()
+        (home / ".local" / "state").symlink_to(target)
+        with self.assertRaises(RuntimeError):
+            state_fs.ensure_state_dir(home / ".local" / "state" / "hearthav", home=home)
+        self.assertFalse((target / "hearthav").exists())
+
+        # B4-14: audit.check_args rejects malformed touch_proof.
+        with self.assertRaises(audit.AuditError):
+            audit.check_args("hearthav_mark_safe", {
+                "id": 1, "review_token": "a" * 64, "touch_proof": {"challenge": "c", "signature": ""},
+            })
 
 
 if __name__ == "__main__":

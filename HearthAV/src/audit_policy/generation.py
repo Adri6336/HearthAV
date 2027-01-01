@@ -195,6 +195,8 @@ def stage(source, store, keys, now):
 
 def checkpoint():
     try:
+        if STATE.is_absolute():
+            guard.trusted_parent(Path("/"), str(STATE/"checkpoint")[1:], 0)
         raw = guard.read_file(STATE/"checkpoint", 1024, 0, 0o600)
     except FileNotFoundError:
         return None
@@ -252,7 +254,7 @@ def sign(folder, key, serial, lifetime):
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         for package in ("desktop.deb", "core.deb"):
-            subprocess.run(["/usr/bin/dpkg-deb", "-x", folder/package, root], env=ENV, check=True, timeout=60)
+            subprocess.run(["/usr/bin/dpkg-deb", "-x", "--", folder/package, root], env=ENV, check=True, timeout=60)
         desk, core = guard.verify(root, os.getuid()), guard.verify_core(root, os.getuid())
         require(desk["ok"] and core.get("unified") and not core["failures"], "Rebuild both package inventories")
     data = dict(format="hearth-managed-v1", serial=serial, issued=issued, expires=issued+lifetime*86400,

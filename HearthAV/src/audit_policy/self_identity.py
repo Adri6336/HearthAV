@@ -144,8 +144,19 @@ _HEARTHAV_SYSTEMD_UNIT_RE = re.compile(
 )
 _SYSTEM_SLICE_UNIT_RE = re.compile(r"^/system\.slice/([^/]+)$")
 _USER_SLICE_UNIT_RE = re.compile(
-    r"^/user\.slice/user-\d+\.slice/user@\d+\.service/(?:[^/]+/)*([^/]+)$"
+    r"^/user\.slice/user-(\d+)\.slice/user@(\d+)\.service/(?:[^/]+/)*([^/]+)$"
 )
+_USER_UNIT_SCRIPTS: dict[str, frozenset[str]] = {
+    "hearthav-notify.service": frozenset({"notify.py"}),
+    "hearthav-bash-inspector.service": frozenset({"bash_inspector.py"}),
+    "hearthav-desktop.service": frozenset({"desktop.py"}),
+}
+_SYSTEM_UNIT_SCRIPTS: dict[str, frozenset[str]] = {
+    "hearthav-guard.service": frozenset({"guard.py"}),
+    "hearthav-offline.service": frozenset({"host.py", "offline.py"}),
+    "hearthav-monitor@": frozenset({"monitor.py", "hearthav"}),
+    "hearthav-verify@": frozenset({"response.py", "hearthav"}),
+}
 
 # Deterministic managed decoy path patterns (must match deception.provision()).
 _SSH_DECOY_RE = re.compile(r"^id_ed25519_[0-9a-f]{6,16}$")
@@ -577,7 +588,23 @@ def _valid_python_script_args(script_name: str, script_args: list[bytes]) -> boo
     return True
 
 
-def _in_verified_hearthav_cgroup(proc_dir: Path) -> bool:
+def _system_unit_allows_script(unit: str, script_name: str) -> bool:
+    allowed = _SYSTEM_UNIT_SCRIPTS.get(unit)
+    if allowed is not None:
+        return script_name in allowed
+    for prefix, scripts in _SYSTEM_UNIT_SCRIPTS.items():
+        if prefix.endswith("@") and unit.startswith(prefix):
+            return script_name in scripts
+    return False
+
+
+def _in_verified_hearthav_cgroup(
+    proc_dir: Path,
+    *,
+    uid: int | None = None,
+    script_name: str | None = None,
+    allow_user_units: bool = True,
+) -> bool:
     """Return True iff /proc/<pid>/cgroup places the process inside a verified HearthAV systemd unit."""
     try:
         raw = (proc_dir / "cgroup").read_text(encoding="utf-8", errors="replace")
@@ -598,10 +625,15 @@ def _in_verified_hearthav_cgroup(proc_dir: Path) -> bool:
             continue
         m_sys = _SYSTEM_SLICE_UNIT_RE.fullmatch(norm)
         if m_sys and _HEARTHAV_SYSTEM_UNIT_RE.fullmatch(m_sys.group(1)):
-            return True
-        m_usr = _USER_SLICE_UNIT_RE.fullmatch(norm)
-        if m_usr and _HEARTHAV_USER_UNIT_RE.fullmatch(m_usr.group(1)):
-            return True
+            if script_name is None or _system_unit_allows_script(m_sys.group(1), script_name):
+                return True
+        if allow_user_units:
+            m_usr = _USER_SLICE_UNIT_RE.fullmatch(norm)
+            if m_usr and _HEARTHAV_USER_UNIT_RE.fullmatch(m_usr.group(3)):
+                if uid is not None and (m_usr.group(1) != str(uid) or m_usr.group(2) != str(uid)):
+                    continue
+                if script_name is None or script_name in _USER_UNIT_SCRIPTS.get(m_usr.group(3), ()):
+                    return True
     return False
 
 
@@ -657,7 +689,15 @@ def _verify_python_proc(
     # Never trust /proc/<pid>/cmdline alone for live non-self, non-tracked-child Python processes:
     # require verified HearthAV systemd service cgroup (or tracked child registered by HearthAV).
     if is_real_proc or (proc_dir / "cgroup").exists():
-        if not (_in_verified_hearthav_cgroup(proc_dir) or (pid > 0 and is_tracked_child(pid))):
+        if not (
+            _in_verified_hearthav_cgroup(
+                proc_dir,
+                uid=proc_uid,
+                script_name=script.name,
+                allow_user_units=not require_scan,
+            )
+            or (pid > 0 and is_tracked_child(pid))
+        ):
             return False
     try:
         resolved = script.resolve(strict=True)
