@@ -5292,7 +5292,7 @@
       "pub_fn_total": 2331
     },
     "python_modules": 182,
-    "python_tests": 192,
+    "python_tests": 195,
     "rust_docstrings": {
       "pub_doc": 1331,
       "pub_total": 2364,
@@ -6531,6 +6531,7 @@
         "tests/offline_rescue/test_crossview_snap.py",
         "tests/offline_rescue/test_offline_rescue_audit_regressions.py",
         "tests/offline_rescue/test_rescue_pipeline.py",
+        "tests/offline_rescue/test_tier_a_offline_regressions.py",
         "tests/offline_rescue/test_tpm2_lsk.py"
       ],
       "total_cc": 414,
@@ -15454,7 +15455,8 @@
         "tests/offline_rescue/test_offline_safety.py",
         "tests/offline_rescue/test_recovery_partial.py",
         "tests/offline_rescue/test_rescue.py",
-        "tests/offline_rescue/test_rescue_v2_integration.py"
+        "tests/offline_rescue/test_rescue_v2_integration.py",
+        "tests/offline_rescue/test_tier_a_offline_regressions.py"
       ],
       "total_cc": 210,
       "total_cog_c": 271,
@@ -16328,7 +16330,8 @@
       "so_targets": [],
       "summary": "Tamper-resistant multi-distro package provenance oracle for HearthRescue v2.",
       "tests": [
-        "tests/offline_rescue/test_rescue_provenance.py"
+        "tests/offline_rescue/test_rescue_provenance.py",
+        "tests/offline_rescue/test_tier_a_offline_regressions.py"
       ],
       "total_cc": 410,
       "total_cog_c": 530,
@@ -24728,6 +24731,11 @@
       ],
       "role": "test"
     },
+    "tests/confinement/test_tier_a_confinement_regressions.py": {
+      "owner": null,
+      "references": [],
+      "role": "test"
+    },
     "tests/desktop_ui/__init__.py": {
       "owner": null,
       "references": [],
@@ -28111,6 +28119,27 @@
       ],
       "role": "test"
     },
+    "tests/offline_rescue/test_tier_a_offline_regressions.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 17,
+          "target": "src/offline_rescue/crossview_snap.py"
+        },
+        {
+          "kind": "module",
+          "line": 18,
+          "target": "src/offline_rescue/offline_report.py"
+        },
+        {
+          "kind": "loader",
+          "line": 77,
+          "target": "src/offline_rescue/rescue_provenance.py"
+        }
+      ],
+      "role": "test"
+    },
     "tests/offline_rescue/test_tpm2_lsk.py": {
       "owner": null,
       "references": [
@@ -30080,6 +30109,11 @@
           "target": "src/unified_core/managed.py"
         }
       ],
+      "role": "test"
+    },
+    "tests/unified_core/test_tier_a_audit_regressions.py": {
+      "owner": null,
+      "references": [],
       "role": "test"
     },
     "tests/unified_core/test_unified.py": {

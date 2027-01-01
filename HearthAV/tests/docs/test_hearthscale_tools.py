@@ -156,7 +156,7 @@ class HearthScaleToolsTests(unittest.TestCase):
         self.assertEqual(audit["upward_stratum_edges"], 0)
         self.assertLessEqual(audit["pc_sub_pct"], 37.5)
         self.assertTrue(audit["tcb"]["within_freeze"])
-        self.assertEqual(audit["abi"]["active_core_covered"], 32)
+        self.assertEqual(audit["abi"]["active_core_covered"], 33)
 
         bt_proc = _run_cli("backtest", "--json")
         self.assertEqual(bt_proc.returncode, 0, bt_proc.stderr)
