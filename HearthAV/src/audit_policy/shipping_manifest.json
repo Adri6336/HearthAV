@@ -31,15 +31,19 @@
     "desktop_status.py",
     "desktop_themes.py",
     "desktop_widgets.py",
+    "document_changes.py",
     "events.py",
     "firewall_adaptive.py",
     "generation.py",
     "guard.py",
     "hearth_immune.py",
+    "hearth_immune_inventory.py",
     "hearth_immune_ipc.py",
+    "hearth_immune_ledger.py",
     "hearth_immune_ml.py",
     "hearth_immune_persist.py",
     "hearth_immune_reflex.py",
+    "hearth_immune_restore.py",
     "hearth_immune_shadow.py",
     "hearth_immune_verify.py",
     "hearth_mesh.py",
@@ -115,6 +119,7 @@
     "mem_inspector.py",
     "mem_inspector_rules.py",
     "monitor.py",
+    "monitor_cache.py",
     "mountpolicy.py",
     "notify.py",
     "offline_report.py",
@@ -570,10 +575,20 @@
       "portable": "hearth_immune.py",
       "setup": "hearth_immune.py"
     },
+    "src/immune/hearth_immune_inventory.py": {
+      "desktop": "/usr/lib/hearthav/hearth_immune_inventory.py",
+      "portable": "hearth_immune_inventory.py",
+      "setup": "hearth_immune_inventory.py"
+    },
     "src/immune/hearth_immune_ipc.py": {
       "desktop": "/usr/lib/hearthav/hearth_immune_ipc.py",
       "portable": "hearth_immune_ipc.py",
       "setup": "hearth_immune_ipc.py"
+    },
+    "src/immune/hearth_immune_ledger.py": {
+      "desktop": "/usr/lib/hearthav/hearth_immune_ledger.py",
+      "portable": "hearth_immune_ledger.py",
+      "setup": "hearth_immune_ledger.py"
     },
     "src/immune/hearth_immune_ml.py": {
       "desktop": "/usr/lib/hearthav/hearth_immune_ml.py",
@@ -589,6 +604,11 @@
       "desktop": "/usr/lib/hearthav/hearth_immune_reflex.py",
       "portable": "hearth_immune_reflex.py",
       "setup": "hearth_immune_reflex.py"
+    },
+    "src/immune/hearth_immune_restore.py": {
+      "desktop": "/usr/lib/hearthav/hearth_immune_restore.py",
+      "portable": "hearth_immune_restore.py",
+      "setup": "hearth_immune_restore.py"
     },
     "src/immune/hearth_immune_shadow.py": {
       "desktop": "/usr/lib/hearthav/hearth_immune_shadow.py",
@@ -640,6 +660,11 @@
       "portable": "deception_evidence.py",
       "setup": "deception_evidence.py"
     },
+    "src/monitoring/document_changes.py": {
+      "desktop": "/usr/lib/hearthav/document_changes.py",
+      "portable": "document_changes.py",
+      "setup": "document_changes.py"
+    },
     "src/monitoring/hearth_mesh.py": {
       "desktop": "/usr/lib/hearthav/hearth_mesh.py",
       "portable": "hearth_mesh.py",
@@ -679,6 +704,11 @@
       "desktop": "/usr/lib/hearthav/monitor.py",
       "portable": "monitor.py",
       "setup": "monitor.py"
+    },
+    "src/monitoring/monitor_cache.py": {
+      "desktop": "/usr/lib/hearthav/monitor_cache.py",
+      "portable": "monitor_cache.py",
+      "setup": "monitor_cache.py"
     },
     "src/monitoring/mountpolicy.py": {
       "desktop": "/usr/lib/hearthav/mountpolicy.py",
@@ -1006,7 +1036,10 @@
     "hearth_immune_shadow",
     "hearth_immune_persist",
     "hearth_immune_verify",
-    "hearth_immune"
+    "hearth_immune",
+    "hearth_immune_inventory",
+    "hearth_immune_ledger",
+    "hearth_immune_restore"
   ],
   "offline_build_files": [
     "build-offline.py",
@@ -1090,15 +1123,19 @@
     "desktop_status.py",
     "desktop_themes.py",
     "desktop_widgets.py",
+    "document_changes.py",
     "events.py",
     "firewall_adaptive.py",
     "generation.py",
     "guard.py",
     "hearth_immune.py",
+    "hearth_immune_inventory.py",
     "hearth_immune_ipc.py",
+    "hearth_immune_ledger.py",
     "hearth_immune_ml.py",
     "hearth_immune_persist.py",
     "hearth_immune_reflex.py",
+    "hearth_immune_restore.py",
     "hearth_immune_shadow.py",
     "hearth_immune_verify.py",
     "hearth_mesh.py",
@@ -1174,6 +1211,7 @@
     "mem_inspector.py",
     "mem_inspector_rules.py",
     "monitor.py",
+    "monitor_cache.py",
     "mountpolicy.py",
     "notify.py",
     "offline_report.py",
@@ -1263,7 +1301,7 @@
     "setup_ui.py",
     "steam.py"
   ],
-  "sha256": "6ace432c028f89c688763fb71a6d53c721ec0d34b9d50e9260b15a1968a973ee",
+  "sha256": "fc7c81783297ca6e8ed9fec868a7f9ac10dc97bb7ef3a0728591664e7c5f686d",
   "shell_modules": [
     "bash_inspector",
     "bash_drawer",

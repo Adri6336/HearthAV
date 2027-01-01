@@ -273,6 +273,27 @@ print(get("two")); getattr(builtins, "__import__")("three")
                     check()
                 self.assertEqual(checker.check_all.call_count, 2)
 
+    def test_research_rows_and_errors_are_independent_of_directory_order(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            root = repo / "HearthAV"
+            folders = []
+            for name in ("z", "a"):
+                folder = root / name
+                folder.mkdir(parents=True)
+                (folder / "example.py").write_text("# research" + "/two\n# research" + "/one\n")
+                folders.append((folder, ("example.py",)))
+            results = []
+            for order in (folders, folders[::-1]):
+                with patch.object(fitness_gates, "source_directories", return_value=order):
+                    results.append(fitness_gates.audit_research_boundary({"subsystems": []}, root, repo))
+            self.assertEqual(*results)
+            rows, errors = results[0]
+            self.assertEqual(len(errors), 4)
+            self.assertEqual([(r["source"], r["target"]) for r in rows],
+                             [(f"HearthAV/{d}/example.py", "research" + "/" + label)
+                              for d in ("a", "z") for label in ("one", "two")])
+
     def test_extensionless_scripts_need_owners_and_research_review(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "HearthAV"

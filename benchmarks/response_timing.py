@@ -41,7 +41,7 @@ def measure(folder, headers, *, warm=False):
     def _src(name):
         for rel in (name, f"packaging/{name}", f"native/scanner/{name}",
                     f"native/shield/{name}", f"native/immune/{name}",
-                    f"native/hearthshell/{name}", f"prebuilt/{name}"):
+                    f"native/hearthshell/{name}", f"prebuilt/{name}", f"src/audit_policy/{name}"):
             cand = SOURCE / rel
             if cand.is_file():
                 return cand
@@ -58,10 +58,12 @@ def measure(folder, headers, *, warm=False):
     for path in to_copy:
         if path.is_file():
             shutil.copy(path, work / path.name)
+    # The flat runtime guard verifies the same generated manifest as an install.
+    shutil.copy(_src("shipping_manifest.json"), work / "shipping_manifest.json")
     subprocess.run(["/bin/sh", "./build.sh", *headers], cwd=work, check=True)
     sys.path.insert(0, str(work))
     if warm:
-        for name in ("build-shield.sh", "shield.c", "hearthav", "LICENSE"):
+        for name in ("build-shield.sh", "shield.c", "manager_root.h", "hearthav", "LICENSE"):
             shutil.copy(_src(name), work / name)
         shutil.copytree(SOURCE / "system", work / "system")
         subprocess.run(["/bin/sh", "./build-shield.sh"], cwd=work, check=True)

@@ -24,25 +24,25 @@ When orienting in this repository, follow this strict authority order:
 | Metric | Measured Value |
 | :--- | :--- |
 | Classified Subsystems | **12** (0 unclassified files) |
-| Root Python Modules (non-test / test) | **175** (151,647 LOC) / **174** test suites |
-| Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (157,382 LOC across 222 `.rs` files) |
+| Root Python Modules (non-test / test) | **180** (153,223 LOC) / **186** test suites |
+| Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (157,378 LOC across 222 `.rs` files) |
 | Systemd Units / Privileged-Cap Units | **27** total / **12** holding Linux capabilities |
 | eBPF Kernel Hooks / C `_Static_assert` Contracts | **116** `SEC(...)` hooks / **464** ABI static asserts |
 | Python `ctypes` FFI Bridges | **15** modules |
-| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **175/175** (100%) / **42.5%** / **56.3%** |
+| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **180/180** (100%) / **43.7%** / **56.3%** |
 
 ### Architecture Health (HearthScale v1)
 
 | Indicator | Value |
 | :--- | :--- |
-| Composite AHI (`DL_DRH` / `DL_undir`) | **66.07** / **56.37** (0–100) |
-| Python Root DSM (`PC` / `DL_DRH` / `DL_undir`) | **9.22%** / **0.6231** / **0.1348** |
-| Subsystem Python DSM (`PC` / max SCC / `Q` / upward edges) | **37.50%** / **1** / **0.4287** / **0** |
+| Composite AHI (`DL_DRH` / `DL_undir`) | **66.34** / **56.55** (0–100) |
+| Python Root DSM (`PC` / `DL_DRH` / `DL_undir`) | **8.81%** / **0.6156** / **0.1318** |
+| Subsystem Python DSM (`PC` / max SCC / `Q` / upward edges) | **37.50%** / **1** / **0.4422** / **0** |
 | Rust Workspace DSM (`PC` / `DL_DRH` / `DL_undir`) | **11.98%** / **0.3438** / **0.5035** |
-| Python Complexity (`CogC > 50` / nest `>= 6` / params `> 7` / orphans) | **286** / **175** / **112** / **1** |
-| Rust Hygiene (`fn >= 300` / `unsafe` tokens / non-test `.unwrap(`) | **42** / **165** / **280** |
+| Python Complexity (`CogC > 50` / nest `>= 6` / params `> 7` / orphans) | **276** / **170** / **113** / **1** |
+| Rust Hygiene (`fn >= 300` / `unsafe` tokens / non-test `.unwrap(`) | **41** / **165** / **280** |
 | C11/eBPF & Shell LOC (`C/H` total / `> 2500` / `.sh` total / largest `.sh`) | **24,046** / **2** / **6,631** / **719** |
-| Privileged-Kernel TCB LOC (Py / Rust / C / Total) | **9,792** / **127,656** / **10,012** / **147,460** |
+| Privileged-Kernel TCB LOC (Py / Rust / C / Total) | **9,792** / **127,652** / **10,012** / **147,456** |
 
 ## 3. Subsystem Context Graph
 
@@ -86,7 +86,7 @@ flowchart LR
     legacy_kernel_confinement -->|2 py imports| scanning_engines
     monitoring_response -->|14 py imports| audit_policy_orch
     monitoring_response -->|5 py imports| bash_inspector
-    monitoring_response -->|2 py imports| hearth_immune
+    monitoring_response -->|1 py imports| hearth_immune
     monitoring_response -->|19 py imports| integrity_substrate
     monitoring_response -->|20 py imports| scanning_engines
     monitoring_response -->|2 py imports| ui_primitives
@@ -128,6 +128,10 @@ Production code in `HearthAV/` must remain self-contained. Any reference to top-
 
 | Source | Research Target | Status | Justification |
 | :--- | :--- | :--- | :--- |
+| `HearthAV/core/tests/worker_controls.py` | `research/old/core_hearthprobe/benchmarks` | `allowlisted` | Integration test harness reads benchmark fixtures from research/old/core_hearthprobe/benchmarks. |
+| `HearthAV/packaging/check-source.py` | `research/offline_rescue_v2/corpus/rescue_v2_corpus.json` | `allowlisted` | After package creation, the offline scanner tests need a copy of the exact public JSON fixture in their disposable checkout. |
+| `HearthAV/packaging/check-source.py` | `research/old/offline_boot/blue/hearthboot_crossview.py` | `allowlisted` | Cross-view interoperability test suite imports the reference snapshot reader during offline verification. |
+| `HearthAV/src/offline_rescue/crossview_snap.py` | `research/old/offline_boot/blue/hearthboot_crossview.py` | `allowlisted` | Module docstring cites the cross-view reference verifier specification (not imported at runtime). |
 | `HearthAV/tests/offline_rescue/test_crossview_snap.py` | `research/old/offline_boot/blue` | `allowlisted` | Unit test validates live-to-offline snapshot compatibility against the reference reader. |
 | `HearthAV/tests/offline_rescue/test_rescue_pipeline.py` | `research/offline_rescue_v2` | `allowlisted` | Unit test evaluates 8-stage Forensic-First pipeline against Session 12 corpus fixtures. |
 | `HearthAV/tests/offline_rescue/test_rescue_power_therm.py` | `research/offline_rescue_v2` | `allowlisted` | Unit test evaluates HearthThermPower H10b governor against Session 12 telemetry fuzz and thermal profile fixtures. |
@@ -154,10 +158,6 @@ Production code in `HearthAV/` must remain self-contained. Any reference to top-
 | `HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py` | `research/quiet_shield_v1` | `allowlisted` | Reusable KVM VM lab packs Session 9 Quiet Shield v1 (Phase 1 Zero-Friction Asymmetric AI-APT Closure) corpus & benchmarks into ephemeral read-only guest workspaces. |
 | `HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py` | `research/scanner_v5` | `allowlisted` | Reusable KVM VM lab packs Session 3 Custom Scanner v5 adversarial corpus & benchmarks into ephemeral read-only guest workspaces. |
 | `HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py` | `research/silent_silicon_v1` | `allowlisted` | Reusable KVM VM lab packs Session 10 Silent Silicon v1 (Phase 2 Silent Silicon & Surgical Isolation) corpus & benchmarks into ephemeral read-only guest workspaces. |
-| `HearthAV/packaging/check-source.py` | `research/offline_rescue_v2/corpus/rescue_v2_corpus.json` | `allowlisted` | After package creation, the offline scanner tests need a copy of the exact public JSON fixture in their disposable checkout. |
-| `HearthAV/packaging/check-source.py` | `research/old/offline_boot/blue/hearthboot_crossview.py` | `allowlisted` | Cross-view interoperability test suite imports the reference snapshot reader during offline verification. |
-| `HearthAV/src/offline_rescue/crossview_snap.py` | `research/old/offline_boot/blue/hearthboot_crossview.py` | `allowlisted` | Module docstring cites the cross-view reference verifier specification (not imported at runtime). |
-| `HearthAV/core/tests/worker_controls.py` | `research/old/core_hearthprobe/benchmarks` | `allowlisted` | Integration test harness reads benchmark fixtures from research/old/core_hearthprobe/benchmarks. |
 
 ## 6. Enforced Isolation Boundaries & Modularity Budgets
 
@@ -168,24 +168,24 @@ Static drift gates in [`python_graph.py`](../../tools/python_graph.py) and [`gen
 - **Shipment closure:** Every shipped Python module's imports are statically verified across `desktop`, `portable`, `setup`, `offline`, and `rescue` editions.
 - **Modularity & size ratchets (`size_budgets` in [`subsystems.json`](../subsystems.json)):**
   - Python runtime modules: `<= 2,000` LOC (**0** over budget; largest: `1,994` LOC)
-  - Python functions/methods: `< 300` LOC (**6** grandfathered legacy caps; strictly non-growing ratchet)
+  - Python functions/methods: `< 300` LOC (**3** grandfathered legacy caps; strictly non-growing ratchet)
   - Rust workspace `.rs` files: `<= 2,500` LOC (**0** over budget; largest: `2,468` LOC)
-  - Python module docstrings: **100% required** (`175/175`)
+  - Python module docstrings: **100% required** (`180/180`)
 
 ### Largest Python Modules & Grandfathered Functions (>= 300 LOC)
 
 | Module | LOC | Subsystem | Longest Functions (>= 300 LOC) |
 | :--- | :---: | :--- | :--- |
 | [`guard.py`](../../src/audit_policy/guard.py) | **1,994** | `integrity_substrate` | — |
-| [`monitor.py`](../../src/monitoring/monitor.py) | **1,990** | `monitoring_response` | — |
-| [`hearth_immune.py`](../../src/immune/hearth_immune.py) | **1,986** | `hearth_immune` | [`handle_signal`](../../src/immune/hearth_immune.py#L999-L1345) (347) |
 | [`setup_desktop.py`](../../src/setup/setup_desktop.py) | **1,981** | `desktop_ux` | — |
+| [`monitor.py`](../../src/monitoring/monitor.py) | **1,978** | `monitoring_response` | — |
 | [`hearthshell_translate_commands.py`](../../src/hearthshell/hearthshell_translate_commands.py) | **1,962** | `bash_inspector` | — |
 | [`hearthprobe_binary_elf.py`](../../src/scanning/hearthprobe_binary_elf.py) | **1,951** | `scanning_engines` | — |
-| [`hearth_immune_persist.py`](../../src/immune/hearth_immune_persist.py) | **1,929** | `hearth_immune` | [`heal`](../../src/immune/hearth_immune_persist.py#L1567-L1870) (304) |
 | [`hearthprobe_binary_cpu.py`](../../src/scanning/hearthprobe_binary_cpu.py) | **1,916** | `scanning_engines` | — |
 | [`scanner.py`](../../src/scanning/scanner.py) | **1,914** | `scanning_engines` | — |
-| [`hearth_mesh.py`](../../src/monitoring/hearth_mesh.py) | **1,897** | `monitoring_response` | — |
+| [`hearth_mesh.py`](../../src/monitoring/hearth_mesh.py) | **1,898** | `monitoring_response` | — |
+| [`behavior.py`](../../src/monitoring/behavior.py) | **1,889** | `monitoring_response` | — |
+| [`installer_tui.py`](../../src/desktop_ui/installer_tui.py) | **1,886** | `desktop_ux` | — |
 
 ### Largest Rust Source Files (`HearthAV/core`)
 
@@ -198,7 +198,7 @@ Static drift gates in [`python_graph.py`](../../tools/python_graph.py) and [`gen
 | [`crates/hearth-probe/src/lib.rs`](../../core/crates/hearth-probe/src/lib.rs) | **2,280** | `hearth-probe` | `scanning_engines` |
 | [`crates/hearth-kernel-forensics/src/initramfs.rs`](../../core/crates/hearth-kernel-forensics/src/initramfs.rs) | **2,267** | `hearth-kernel-forensics` | `offline_boot_rescue` |
 | [`crates/hearth-netlink/src/tests.rs`](../../core/crates/hearth-netlink/src/tests.rs) | **2,205** | `hearth-netlink` | `unified_core_bpf` |
-| [`crates/hearth-fusion/src/mesh/mod.rs`](../../core/crates/hearth-fusion/src/mesh/mod.rs) | **2,193** | `hearth-fusion` | `unified_core_bpf` |
+| [`crates/hearth-fusion/src/mesh/mod.rs`](../../core/crates/hearth-fusion/src/mesh/mod.rs) | **2,190** | `hearth-fusion` | `unified_core_bpf` |
 | [`crates/hearth-probe/src/stage3/slicers.rs`](../../core/crates/hearth-probe/src/stage3/slicers.rs) | **2,179** | `hearth-probe` | `scanning_engines` |
 | [`bins/hearthd/src/wall.rs`](../../core/bins/hearthd/src/wall.rs) | **2,003** | `hearthd` | `unified_core_bpf` |
 

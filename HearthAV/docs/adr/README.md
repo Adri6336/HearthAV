@@ -22,6 +22,8 @@ This directory stores concise, immutable Architecture Decision Records (ADRs) do
 | [0013](0013-adjacent-single-quotes.md) | Preserve separate nodes for adjacent empty quoted parts | Accepted | CIRS T3 / bash_inspector | 2026-12-31 |
 | [0014](0014-source-discovery.md) | Share source discovery during one documentation check | Accepted | CIRS T3 / build_release_qa | 2026-12-31 |
 | [0015](0015-optional-edition-bytecode.md) | Bound the optional bytecode inventory | Accepted | CIRS T3 / integrity_substrate | 2026-12-31 |
+| [0016](0016-evidence-for-live-response-and-recovery.md) | Require separate evidence for process control and file recovery | Proposed | CIRS T3 / monitoring_response / hearth_immune | 2027-01-01 |
+| [0017](0017-desktop-observation-wire-contract.md) | Limit desktop Mesh observations to evidence about opaque tokens | Proposed | CIRS T3 / IPC / unified_core_bpf / monitoring_response | 2027-01-01 |
 
 ## Mandatory ADR Triggers (Pillar `O2`)
 

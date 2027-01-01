@@ -77,6 +77,15 @@ def check_response(pid, argv, *, warm):
             "Unexpected responder launcher, mode or account")
 
 
+def check_full_engine(argv, *, live_channel):
+    """The primary may serve a second queue. Both engines must load full definitions."""
+    require(len(argv) == (4 if live_channel else 2) and argv[0] == os.fsencode(LIB/"hearth-engine")
+            and argv[1].startswith(b"/tmp/hearthav-"), "Expected unfiltered full engine")
+    if live_channel:
+        require(argv[2] == b"--monitor" and argv[3].isdigit() and len(argv[3]) <= 10
+                and 2 < int(argv[3]) < 1 << 31, "Invalid primary monitor channel")
+
+
 def downloads():
     import audit
     import scanner
@@ -381,9 +390,7 @@ def main():
             require(len(primary) == len(secondary) == 1 and primary.isdisjoint(secondary),
                     "Expected two distinct native engines")
             for pid in primary | secondary:
-                argv = command(pid)
-                require(len(argv) == 2 and argv[0] == os.fsencode(LIB/"hearth-engine") and
-                        argv[1].startswith(b"/"), "Expected unfiltered full engine")
+                check_full_engine(command(pid), live_channel=pid in primary and monitor.get("live_channel") is True)
             if strict:
                 sys.path.insert(0, "/")
                 from cold import watching
@@ -391,7 +398,8 @@ def main():
                     require(relay.poll() is None and monotonic()-start < 120, "Relay watch missing")
                     sleep(.01)
             output("ready", relay_start_ms=round((monotonic() - start) * 1000, 2),
-                   primary=sorted(primary), independent=sorted(secondary), full_only=strict, rule=rule)
+                   primary=sorted(primary), independent=sorted(secondary), full_only=strict, rule=rule,
+                   live_channel=monitor.get("live_channel") is True)
             samples = []
             for index in range(SAMPLES + 1):
                 shared = index == SAMPLES

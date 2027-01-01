@@ -68,7 +68,7 @@ import monitor
 class FixtureEngine:
     db = ()
     info = dict(engine="fixture", signatures=1, database=10, db_time=int(time.time()))
-    def __init__(self, *, startup_check):
+    def __init__(self, *, startup_check, live=False):
         startup_check()
     def __enter__(self):
         return self
@@ -76,7 +76,9 @@ class FixtureEngine:
         pass
     def scan(self, fd):
         return None
-def snapshot(uid):
+    def cancel(self):
+        pass
+def snapshot(uid, cursor=(0, 0)):
     assert uid == 1000
     gap = Path("/run/loss").exists()
     return [1, "lsm", "strict", False, gap, True, [], 0, None, False, not gap]
@@ -147,6 +149,19 @@ expect(["managed_verifier_unconfirmed", "monitor_status_missing"])
 '''
 
 
+def stage_modules(lib):
+    """Flatten the installed desktop modules, leaving the fixture launcher to stage()."""
+    shipments = runpy.run_path(str(ROOT/"tools/shipments.py"))
+    for source, editions in shipments["python_shipments"](ROOT).items():
+        if "desktop" not in editions or source == "hearthav":
+            continue
+        name = Path(source).name
+        if editions["desktop"] != f"/usr/lib/hearthav/{name}":
+            raise ValueError(f"Unexpected desktop path for {source}")
+        shutil.copyfile(ROOT/source, lib/name)
+    shutil.copyfile(ROOT/shipments["MANIFEST_REL"], lib/"shipping_manifest.json")
+
+
 def stage(base, guest):
     runpy.run_path(str(HERE/"check-shield.py"))["stage"](base, guest)
     deps = runpy.run_path(str(HERE/"check-managed.py"))["copy_deps"]
@@ -155,9 +170,7 @@ def stage(base, guest):
     reader.parent.mkdir()
     subprocess.run([ROOT/"confinement/lsm/build-desk.sh", "--unified", reader], check=True)
     deps(reader, guest)
-    for file in ROOT.glob("*.py"):
-        if not file.name.startswith("test"):
-            shutil.copyfile(file, lib/file.name)
+    stage_modules(lib)
     units = guest/"usr/lib/systemd/system"
     for role in ("monitor", "verify"):
         name = f"hearthav-{role}@.service"

@@ -84,14 +84,14 @@
     {
       "id": "benchmarks",
       "description": "Existing deterministic replay, rapid process, EICAR response timing, and rollout gate unit tests.",
-      "prerequisites": ["Python 3.10+"],
+      "prerequisites": ["Python 3.10+", "C toolchain", "libclamav-dev", "local ClamAV definitions"],
       "default_enabled": true,
       "estimated_runtime": "15-60 s",
       "metrics_covered": ["AM-04", "AM-25", "AM-27", "AM-51", "AM-65"],
       "commands": [
         "python3 -IBS benchmarks/core_replay.py",
-        "python3 -IB benchmarks/rapid_process.py",
-        "python3 -IB benchmarks/response_timing.py",
+        "python3 -IB benchmarks/rapid_process.py --run",
+        "python3 -IB benchmarks/response_timing.py --run",
         "python3 -IBS benchmarks/test_rollout.py -v"
       ]
     },

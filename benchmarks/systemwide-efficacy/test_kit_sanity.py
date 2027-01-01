@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import subprocess
 import sys
 import tempfile
@@ -86,9 +87,38 @@ class TestSystemwideEfficacyKitSanity(unittest.TestCase):
         self.assertFalse(dry_obj["executed"])
         self.assertEqual(dry_obj["mode"], "dry-run")
         self.assertEqual(len(dry_obj["stages"]), 11)
+        bench = next(st for st in dry_obj["stages"] if st["id"] == "benchmarks")
+        cmds = {c["name"]: c["argv"] for c in bench["commands"]}
+        for name in ("rapid_process", "response_timing"):
+            self.assertEqual(cmds[name][-1], "--run")
 
         self.assertEqual(sorted(p.name for p in (KIT_DIR / "results").iterdir()), [".gitkeep"])
         self.assertEqual(sorted(p.name for p in (KIT_DIR / "ledger").iterdir()), [".gitkeep"])
+
+    def test_successful_help_screen_is_not_a_measurement(self) -> None:
+        run = runpy.run_path(str(KIT_DIR / "run_systemwide_efficacy.py"))["_execute_command"]
+        with tempfile.TemporaryDirectory() as directory:
+            for name in ("rapid_process", "response_timing"):
+                argv = [sys.executable, "-IB", str(REPO_ROOT / "benchmarks" / f"{name}.py")]
+                result = run({"name": name, "argv": argv}, Path(directory), 15)
+                self.assertEqual(result["returncode"], 0)
+                self.assertFalse(result["ok"])
+                self.assertIn("evidence_error", result)
+
+    def test_timing_reports_require_measurements(self) -> None:
+        parse = runpy.run_path(str(KIT_DIR / "run_systemwide_efficacy.py"))["_timing_result"]
+        zero = {"trials": 10, "probed": 0}
+        self.assertEqual(parse("rapid_process", json.dumps(zero)), zero)
+        measured = {"trials": 10, "probed": 9, "probe_median_ms": 2.5}
+        self.assertEqual(parse("rapid_process", json.dumps(measured)), measured)
+        timing = {"verified": True, "elapsed_ms": {"response_to_completion": 71.3}}
+        self.assertEqual(parse("response_timing", json.dumps(timing))["response_to_completion_ms"], 71.3)
+        for name in ("rapid_process", "response_timing"):
+            for bad in (None, {}, {"trials": 2, "probed": 3}, {"trials": 10, "probed": 9},
+                        dict(timing, verified=False), dict(timing, elapsed_ms={"response_to_completion": True}),
+                        dict(measured, probe_median_ms=-1), dict(measured, probe_median_ms=float("inf"))):
+                with self.subTest(name=name, bad=bad), self.assertRaises(ValueError):
+                    parse(name, json.dumps(bad))
 
     def test_hearthaudit_entry_help(self) -> None:
         proc = _run_py(KIT_DIR / "hearthaudit_entry.py", "--help")

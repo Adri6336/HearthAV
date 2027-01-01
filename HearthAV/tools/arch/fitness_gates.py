@@ -153,6 +153,10 @@ def audit_research_boundary(
 
     if cache:
         cache.prune_prefix("rref:", active_keys)
+    # Source directories arrive in filesystem order. Both the Markdown ledger
+    # and codebase_graph.json must reproduce across checkouts and filesystems.
+    found.sort(key=lambda row: (row["source"], row["target"]))
+    violations.sort()
     violations.extend(f"Stale allowlisted_research_refs entry in subsystems.json: {s} -> {t}" for s, t in sorted(set(allow) - used_allow))
     return found, violations
 

@@ -355,8 +355,10 @@ class TestStaticCensus(unittest.TestCase):
         )
 
     def test_static_census_reports_known_divergences_list(self) -> None:
-        self.assertIsInstance(self.census["known_open_divergences"], list)
-        self.assertGreaterEqual(len(self.census["known_open_divergences"]), 1)
+        spec = json.loads((HEARTH_ROOT / "contracts/ipc_protocols.json").read_text(encoding="utf-8"))
+        self.assertEqual(self.census["known_open_divergences"], spec["known_divergences"])
+        self.assertNotIn("A3-DIV-001", {d["id"] for d in spec["known_divergences"]})
+        self.assertIn("A3-DIV-001", {d["id"] for d in spec["resolved_divergences"]})
 
     def test_static_census_architecture_health_vetoes_pass(self) -> None:
         ah = self.census["architecture_health"]

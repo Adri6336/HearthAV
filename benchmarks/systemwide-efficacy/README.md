@@ -40,7 +40,15 @@ python3 -IB benchmarks/systemwide-efficacy/run_systemwide_efficacy.py --plan
 python3 -IB benchmarks/systemwide-efficacy/run_systemwide_efficacy.py --dry-run --stage all
 ```
 
-### 2. Run Automated Offline Suite (Host, No KVM/Cargo Required)
+### 2. Run the automated offline suite in a disposable guest
+
+The `benchmarks` stage starts ten short-lived children, builds a temporary
+scanner and measures quarantine of an inert EICAR test file with a simulated
+guard. Provide a C toolchain, ClamAV development headers and current local
+definitions. For the Python audit alone omit `benchmarks`. The two timing
+commands must return measurements. A help screen or malformed output fails
+the stage. Check the counts and times in `run_summary.json`. A successful
+run confirms execution and can include missed probes.
 
 ```sh
 python3 -IB benchmarks/systemwide-efficacy/run_systemwide_efficacy.py \

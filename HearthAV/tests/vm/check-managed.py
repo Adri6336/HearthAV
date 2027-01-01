@@ -343,6 +343,27 @@ journalctl --no-pager -u hearthav-guard -u hearthav-monitor@alex -u clamav-fresh
 READY = r"""
 as_user /usr/bin/python3 -IBS /ready.py
 """
+# setpriv alone leaves the workload in the protected hearth-check.service
+# cgroup. Give these benign workers their own unprivileged user service.
+DESKTOP_UNIT = """[Unit]
+DefaultDependencies=no
+After=hearthav-monitor@alex.service
+[Service]
+Type=oneshot
+User=alex
+Group=alex
+Slice=user-1000.slice
+WorkingDirectory=/home/alex
+Environment=HOME=/home/alex PATH=/usr/bin:/bin
+ExecStart=/usr/bin/python3 -IBS /monitored_desktop.py
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+UMask=0077
+TimeoutStartSec=200
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/ttyS0
+"""
 CHECK_READY = r'''import sys, time, json
 from pathlib import Path
 sys.path.insert(0, "/usr/lib/hearthav")
@@ -548,9 +569,15 @@ echo INPUT_RECOVERY_PASS
 """
     else:
         check += SERVICES
-        if args.calibrate:
+        if args.calibrate or args.desktop_workload:
             (guest/"ready.py").write_text(CHECK_READY)
             check += READY
+            if args.desktop_workload:
+                (guest/"home/alex/Documents").mkdir(mode=0o700)
+                shutil.copy(ROOT.parent/"benchmarks/monitoring-evidence/desktop_load.py", guest/"desktop_load.py")
+                shutil.copy(HERE/"monitored_desktop.py", guest/"monitored_desktop.py")
+                (units/"desktop-fixture.service").write_text(DESKTOP_UNIT)
+                check += "systemctl start desktop-fixture.service\n"
         else:
             shutil.copy(HERE/"quarantine.py", guest/"quarantine.py")
             if args.cold:
@@ -647,9 +674,13 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--race-only", action="store_true")
     mode.add_argument("--calibrate", action="store_true")
+    mode.add_argument("--desktop-workload", action="store_true",
+                      help="check real opt-in, concurrent saves and backups, verification and opt-out")
     mode.add_argument("--cold", action="store_true", help="start a new independent engine for each trial")
     mode.add_argument("--full-only", action="store_true", help="ready full workers with no narrow rule, plus archive controls")
     args = parser.parse_args()
+    if args.desktop_workload and (args.system_gate or args.session or args.plain or args.inputs or args.require_subsecond):
+        parser.error("--desktop-workload uses the standard managed services without quarantine timing")
     if args.python_site and not args.system_gate:
         parser.error("--python-site requires --system-gate")
     if args.system_gate and (args.session or args.plain or args.bind or args.inputs):
@@ -703,11 +734,14 @@ def main():
             timer.start()
             try:
                 marks, timing, closed = set(), None, None
+                desktop_ok = False
                 for line in process.stdout:
                     value = line.decode(errors="replace").rstrip()
                     print(value, flush=True)
                     if value in ("MANAGED-VM-EXIT 0", "MANAGED-VM-PASS"):
                         marks.add(value)
+                    if value.startswith("DESKTOP PASS {"):
+                        desktop_ok = True
                     if args.cold and value.startswith("COLD_RESULT {"):
                         result = json.loads(value.split(" ", 1)[1])
                         timing = result["upper_ms"]
@@ -719,7 +753,7 @@ def main():
                             closed = report["slowest_close_ms"]
             finally:
                 timer.cancel()
-            if process.wait() or len(marks) != 2:
+            if process.wait() or len(marks) != 2 or (args.desktop_workload and not desktop_ok):
                 raise SystemExit("Guest verification failed.")
             if (args.require_subsecond or args.require_close) and not (timing is not None and 0 < timing < 1000):
                 raise SystemExit("Subsecond timing goal not met.")

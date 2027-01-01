@@ -40,3 +40,9 @@ quarantine/
 # Local all-in-one installer with embedded Debian Live Rescue (>100 MiB GitHub limit)
 /dist-all-in-one/
 HearthAV/tools/.arch_cache.json
+# Air-gapped ISO corpus lab ephemeral artifacts and external dataset export clone
+/research/iso_corpus_lab/runs/
+/research/iso_corpus_lab/export_repo/
+/research/iso_corpus_lab/build_artifacts/
+# Air-gapped ambient runtime telemetry lab ephemeral runs
+/research/ambient_runtime_lab/runs/

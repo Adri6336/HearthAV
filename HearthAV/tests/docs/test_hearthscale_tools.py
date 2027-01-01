@@ -135,7 +135,8 @@ class HearthScaleToolsTests(unittest.TestCase):
         self.assertTrue(res["all_required_enforced"])
         self.assertEqual(res["counts"]["failed"], 0)
         by_id = {r["id"]: r for r in res["rules"]}
-        self.assertEqual(by_id["RC-HS1-07"]["status"], "open-documented")
+        self.assertEqual(by_id["RC-HS1-07"]["status"], "enforced")
+        self.assertEqual(by_id["RC-HS1-07"]["enforcement"], "blocking")
         self.assertEqual(by_id["RC-HS1-01"]["status"], "enforced")
 
     def test_hygiene_is_strictly_read_only(self) -> None:

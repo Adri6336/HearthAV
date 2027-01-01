@@ -16,7 +16,8 @@ Complete every applicable item **before** running `run_systemwide_efficacy.py --
 
 | Stage / Protocol | Required Tools & Hardware | Notes |
 | :--- | :--- | :--- |
-| `preflight`, `governance`, `audit_s0`, `audit_s1`, `benchmarks`, `redteam_meta`, `report` | Python 3.10+ (stdlib only), `git`, optional `cc` for `--verify-c` | Works completely offline as an ordinary user. |
+| `preflight`, `governance`, `audit_s0`, `audit_s1`, `redteam_meta`, `report` | Python 3.10+ (stdlib only), `git`, `cc` for `--verify-c` | Works completely offline as an ordinary user. |
+| `benchmarks` | C toolchain, `libclamav-dev`, local ClamAV definitions, Linux procfs | Use a disposable offline VM. The response timing builds a temporary package and quarantines the EICAR test file in a private home. |
 | `unit_tests` (`--allow-check-source`) | `build-essential`, `libclamav-dev` (`/usr/include/clamav.h`), `dpkg-dev`, `libssl-dev` | Without `libclamav-dev`, omit `--allow-check-source`. |
 | `rust_workspace` (`--allow-rust`) | Rust toolchain (`cargo`, `rustc`) + locked offline Cargo cache | Runs `cargo test --workspace --locked --offline` and strict `rustdoc`. |
 | `kvm_lab` (`--allow-kvm`) | `/dev/kvm`, `docker`, prebuilt `hearthav-kvm-testvm:v1` image | Zero external network (`-nic none`), ephemeral overlayfs. |

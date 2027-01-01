@@ -251,8 +251,8 @@ def _build_stage_commands(
     if stage_id == "benchmarks":
         return "exec", [
             {"name": "core_replay", "argv": [py, "-IBS", str(_REPO_ROOT / "benchmarks/core_replay.py")]},
-            {"name": "rapid_process", "argv": [py, "-IB", str(_REPO_ROOT / "benchmarks/rapid_process.py")]},
-            {"name": "response_timing", "argv": [py, "-IB", str(_REPO_ROOT / "benchmarks/response_timing.py")]},
+            {"name": "rapid_process", "argv": [py, "-IB", str(_REPO_ROOT / "benchmarks/rapid_process.py"), "--run"]},
+            {"name": "response_timing", "argv": [py, "-IB", str(_REPO_ROOT / "benchmarks/response_timing.py"), "--run"]},
             {"name": "test_rollout", "argv": [py, "-IBS", str(_REPO_ROOT / "benchmarks/test_rollout.py"), "-v"]},
         ], "Deterministic synthetic replay, rapid-process, EICAR timing, and rollout tests."
     if stage_id == "kvm_lab":
@@ -361,6 +361,35 @@ def _run_preflight() -> dict[str, Any]:
     }
 
 
+def _timing_result(name: str, text: str) -> dict[str, Any]:
+    """Require a measured result. Both timing tools also exit zero after printing help."""
+    if len(text) > 65536:
+        raise ValueError("Oversized timing result")
+    report = schema.parse_bounded_json_text(text, max_depth=8)
+    if not isinstance(report, dict):
+        raise ValueError("Expected a timing report")
+    if name == "rapid_process":
+        trials, probed = report.get("trials"), report.get("probed")
+        if type(trials) is not int or trials <= 0 or type(probed) is not int or not 0 <= probed <= trials:
+            raise ValueError("Invalid process probe counts")
+        # Zero probes is useful negative evidence. Do not invent a latency.
+        if not probed:
+            return {"trials": trials, "probed": 0}
+        duration = report.get("probe_median_ms")
+        result = {"trials": trials, "probed": probed, "probe_median_ms": duration}
+    elif name == "response_timing":
+        elapsed = report.get("elapsed_ms")
+        if report.get("verified") is not True or not isinstance(elapsed, dict):
+            raise ValueError("Expected a verified quarantine timing")
+        duration = elapsed.get("response_to_completion")
+        result = {"response_to_completion_ms": duration, "verified": True}
+    else:
+        raise ValueError("Unknown timing tool")
+    if type(duration) not in (int, float) or duration < 0:
+        raise ValueError("Missing or invalid duration")
+    return result
+
+
 def _execute_command(spec: Mapping[str, Any], log_dir: Path, timeout_s: int) -> dict[str, Any]:
     log_dir.mkdir(parents=True, exist_ok=True)
     name = str(spec["name"])
@@ -372,7 +401,7 @@ def _execute_command(spec: Mapping[str, Any], log_dir: Path, timeout_s: int) -> 
     proc = subprocess.run(argv, cwd=cwd, env=env, capture_output=True, text=True, timeout=timeout_s, check=False)
     _atomic_write_text(log_dir / f"{name}.stdout.txt", proc.stdout)
     _atomic_write_text(log_dir / f"{name}.stderr.txt", proc.stderr)
-    return {
+    result = {
         "name": name,
         "argv": argv,
         "returncode": proc.returncode,
@@ -380,6 +409,12 @@ def _execute_command(spec: Mapping[str, Any], log_dir: Path, timeout_s: int) -> 
         "stdout_log": f"logs/{name}.stdout.txt",
         "stderr_log": f"logs/{name}.stderr.txt",
     }
+    if result["ok"] and name in {"rapid_process", "response_timing"}:
+        try:
+            result["measurement"] = _timing_result(name, proc.stdout)
+        except ValueError:
+            result.update(ok=False, evidence_error="Missing or invalid benchmark output")
+    return result
 
 
 def _choose_best_bundle(run_dir: Path) -> Path | None:
