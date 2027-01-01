@@ -934,7 +934,8 @@ def dual_scope_aggregate(
     auto_u_vals: list[float] = []
     auto_high_u_vetos: list[str] = []
     auto_target_misses: list[str] = []
-    ext_unmeasured_present = False
+    present_ids = {str(item["id"]) for item in metric_results}
+    ext_unmeasured_present = not ext_ids.issubset(present_ids)
 
     for item in metric_results:
         mid = str(item["id"])

@@ -318,13 +318,11 @@ def extract_c_and_bash_metrics(
                 c_active.add(key)
                 if cache:
                     row, size, digest = cache.lookup_file(key, p)
-                    if row is None:
+                    if row is None or row.get("sha256") != digest:
                         raw, size, digest = cache.read_and_hash(p)
                         row = analyze_c_source(raw.decode("utf-8", errors="replace"), rel)
                         row["sha256"] = digest
                         cache.put(key, size, digest, row)
-                    elif "sha256" not in row:
-                        row = {**row, "sha256": digest}
                 else:
                     raw, size, digest = read_and_hash(p)
                     row = analyze_c_source(raw.decode("utf-8", errors="replace"), rel)

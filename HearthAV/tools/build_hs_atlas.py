@@ -226,10 +226,21 @@ def main() -> int:
     parser.add_argument("-o", "--output", type=Path, default=default_out)
     args = parser.parse_args()
     data, stats = build_atlas_bytes()
-    tmp = args.output.with_suffix(".bin.tmp")
-    tmp.write_bytes(data)
-    tmp.chmod(0o644)
-    tmp.replace(args.output)
+    import os
+    import tempfile
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=".hs_atlas.", suffix=".tmp", dir=str(args.output.parent))
+    tmp = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+            fh.flush()
+            os.fchmod(fh.fileno(), 0o644)
+            os.fsync(fh.fileno())
+        tmp.replace(args.output)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
     print(
         f"Built {args.output.name}: {stats['commands']} commands, "
         f"{stats['flags']} flags/subcommands, {stats['capabilities']} binary capabilities "

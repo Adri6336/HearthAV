@@ -726,7 +726,7 @@ def _extract_session_rc_and_pairs(session_dir: Path) -> tuple[Counter[str], list
     rc_counts: Counter[str] = Counter()
     pairs: list[dict[str, Any]] = []
     warns: list[str] = []
-    if not rt_dir.is_dir():
+    if session_dir.is_symlink() or rt_dir.is_symlink() or not rt_dir.is_dir():
         return rc_counts, pairs, warns
     for entry in sorted(rt_dir.iterdir()):
         if entry.suffix not in (".md", ".json"):

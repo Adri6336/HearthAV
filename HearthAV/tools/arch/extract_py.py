@@ -447,8 +447,13 @@ def _discover_python_lists(hearth_root: Path) -> tuple[list[str], list[str]]:
             py_non_test.append(p.relative_to(hearth_root).as_posix())
     src_dir = hearth_root / "src"
     if src_dir.is_dir():
-        for p in sorted(src_dir.glob("*/*.py")):
-            py_non_test.append(p.relative_to(hearth_root).as_posix())
+        for p in sorted(src_dir.rglob("*.py")):
+            if "__pycache__" in p.parts:
+                continue
+            rel = p.relative_to(hearth_root)
+            if len(rel.parts) > 3:
+                raise ValueError(f"Nested Python module forbidden under flat src/<domain>/ layout: {rel.as_posix()}")
+            py_non_test.append(rel.as_posix())
     tests_dir = hearth_root / "tests"
     if tests_dir.is_dir():
         for p in sorted(tests_dir.rglob("*.py")):

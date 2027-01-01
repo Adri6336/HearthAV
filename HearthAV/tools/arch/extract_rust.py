@@ -242,7 +242,8 @@ def _has_gated_mod_tests_decl(rs_path: Path) -> bool:
             txt = cand.read_text(encoding="utf-8", errors="replace")
         except OSError:
             continue
-        if _MOD_TESTS_GATED_RE.search(txt):
+        stripped, _err = _strip_rust_with_status(txt)
+        if _MOD_TESTS_GATED_RE.search(stripped):
             return True
     return False
 

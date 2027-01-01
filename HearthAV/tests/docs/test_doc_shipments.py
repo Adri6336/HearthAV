@@ -78,7 +78,7 @@ class PythonShipments(unittest.TestCase):
             if command[0] == "sh":
                 Path(command[1]).with_name("hearth-engine").write_bytes(b"fixture")
             else:
-                self.assertEqual(command[0], "dpkg-deb")
+                self.assertEqual(command[0], "/usr/bin/dpkg-deb")
                 self.check_stage(Path(command[-2]), "offline", "/")
 
         with tempfile.TemporaryDirectory() as tmp, patch.object(sys, "path", sys.path.copy()), \

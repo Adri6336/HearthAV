@@ -140,9 +140,13 @@ def verify_tools(prefix, lock):
         if not binary.is_file() or binary.is_symlink():
             raise Unavailable(f"missing or linked toolchain file: {name}")
         h = hashlib.sha256()
-        with binary.open("rb") as inp:
-            for block in iter(lambda: inp.read(1024 * 1024), b""):
-                h.update(block)
+        fd = os.open(binary, os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0))
+        try:
+            with os.fdopen(fd, "rb") as inp:
+                for block in iter(lambda: inp.read(1024 * 1024), b""):
+                    h.update(block)
+        except OSError as exc:
+            raise Unavailable(f"unreadable toolchain file: {name}") from exc
         if h.hexdigest() != expected:
             raise Unavailable(f"toolchain digest mismatch: {name}")
 

@@ -454,6 +454,13 @@ def _validate_single_entry(
             errors.append(
                 f"{mid}: is_veto flag ({entry['is_veto']}) contradicts catalog ({cat_metric.get('is_veto')})"
             )
+        cat_boundary = cat_metric.get("oracle_trust_boundary")
+        ent_boundary = entry.get("oracle_trust_boundary")
+        if (
+            isinstance(cat_boundary, str) and cat_boundary == "same_process_self_report"
+            and isinstance(ent_boundary, str) and ent_boundary != cat_boundary
+        ):
+            errors.append(f"{mid}: cannot weaken oracle_trust_boundary from '{cat_boundary}' to '{ent_boundary}'")
 
     raw_n = entry.get("sample_size")
     if isinstance(raw_n, bool) or not isinstance(raw_n, int) or raw_n < 0:

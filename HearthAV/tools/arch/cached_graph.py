@@ -230,7 +230,7 @@ def cached_shipments(hearth_root: Path, python_shipments_fn: Any, cache: CacheSt
     """Cache ``python_shipments`` keyed by SHA-256 of its 7 inventory source files."""
     if not cache.enabled:
         return python_shipments_fn(hearth_root)
-    names = ("guard.py", "portable.py", "build-setup.py", "recovery.py", "build-offline.py", "build-rescue.py")
+    names = ("guard.py", "portable.py", "build-setup.py", "recovery.py", "build-offline.py", "build-rescue.py", "shipping_manifest.json")
     hasher = hashlib.sha256()
     for name in names:
         _, dig = cache.hash_file(_resolve_py(hearth_root, name))

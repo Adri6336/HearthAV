@@ -31,8 +31,8 @@ _GIT_TIMEOUT_S = 10
 def _atomic_write_text(target: Path, text: str) -> None:
     """Atomically write UTF-8 text to target, refusing symlinks."""
     dest = Path(target)
-    if dest.is_symlink():
-        raise ValueError(f"Refusing to write to symlink: {dest}")
+    if dest.is_symlink() or dest.parent.is_symlink():
+        raise ValueError(f"Refusing to write through symlink: {dest}")
     if dest.exists() and not dest.is_file():
         raise ValueError(f"Refusing to write to non-regular path: {dest}")
     dest.parent.mkdir(parents=True, exist_ok=True)
@@ -189,6 +189,9 @@ def _cmd_verify_bundle(args: argparse.Namespace) -> int:
     agg: dict[str, Any] = {}
     if not errs and entries:
         agg = stats.dual_scope_aggregate(entries)
+        for vkey in ("global_72_verdict", "automated_scope_verdict"):
+            if vkey in bundle and bundle[vkey] != agg.get(vkey):
+                errs.append(f"Top-level {vkey} ({bundle[vkey]!r}) disagrees with recomputed ({agg.get(vkey)!r})")
     falsified = (
         agg.get("global_72_verdict") == "FALSIFIED"
         or agg.get("automated_scope_verdict") == "FALSIFIED"
@@ -236,7 +239,10 @@ def _cmd_meta_audit(args: argparse.Namespace) -> int:
             veto_pass = False
 
     if args.sessions_root:
-        report["sessions"] = meta_audit.scan_research_sessions(Path(args.sessions_root))
+        sess = meta_audit.scan_research_sessions(Path(args.sessions_root))
+        report["sessions"] = sess
+        if sess.get("veto_pass") is False:
+            veto_pass = False
 
     report["veto_pass"] = veto_pass
     if args.json:
@@ -305,6 +311,14 @@ def _cmd_elder_report(args: argparse.Namespace) -> int:
         bundle = schema.read_bounded_json(Path(args.bundle), max_bytes=16 * 1024 * 1024, max_depth=32)
         if not isinstance(bundle, Mapping):
             raise ValueError("Bundle JSON root must be an object")
+        catalog = schema.load_catalog()
+        errs = schema.validate_evidence_bundle(bundle, catalog, strict_external=True)
+        if errs:
+            raise ValueError(f"Bundle failed schema validation: {'; '.join(errs[:3])}")
+        entries = bundle.get("metrics") if isinstance(bundle.get("metrics"), list) else []
+        if entries:
+            agg = stats.dual_scope_aggregate(entries)
+            bundle = {**bundle, "global_72_verdict": agg["global_72_verdict"], "automated_scope_verdict": agg["automated_scope_verdict"]}
     else:
         bundle = runner.run_audit(Path(args.repo_root).resolve(), tier=args.tier)
     md = runner.render_elder_report(bundle)

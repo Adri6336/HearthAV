@@ -1152,12 +1152,12 @@ def check_bpf_hook_coverage(repo_root: Path, bpf_spec: dict[str, Any]) -> None:
     """Verify every live ``SEC("...")`` hook in ``HearthAV/core/bpf/`` is registered in ``bpf_abi.json``."""
     registered = set(bpf_spec.get("registered_bpf_hooks", []))
     if not registered:
-        return
+        raise ContractError("registered_bpf_hooks must be non-empty")
     base = repo_root / "HearthAV" / "core" / "bpf"
     if not base.is_dir():
-        return
+        raise ContractError(f"Missing active-core BPF directory: {base}")
     live: set[str] = set()
-    sec_re = re.compile(r'\bSEC\s*\(\s*"([^"]+)"\s*\)')
+    sec_re = re.compile(r'\b(?:SEC|HOOK)\s*\(\s*"([^"]+)"\s*\)')
     for cpath in sorted(base.rglob("*.bpf.c")):
         if not cpath.is_file():
             continue
@@ -1250,11 +1250,34 @@ def verify_c_compile(repo_root: Path) -> None:
             "-o",
             str(obj),
         ]
-        res = subprocess.run(cmd, capture_output=True, text=True, check=False)
+        res = subprocess.run(cmd, capture_output=True, text=True, timeout=30, check=False)
         if res.returncode != 0:
             raise ContractError(
                 f"C11 ABI compilation failed:\n{res.stdout}\n{res.stderr}".strip()
             )
+
+
+def _verify_live_c_struct_fields(repo_root: Path, spec: dict[str, Any]) -> None:
+    """Verify every registered contract struct and field identifier appears in its live C header."""
+    header_cache: dict[str, str] = {}
+    for st in spec.get("structs", []):
+        hdr = st.get("header")
+        if not isinstance(hdr, str) or not hdr:
+            continue
+        if hdr not in header_cache:
+            hpath = repo_root / hdr
+            if not hpath.is_file():
+                raise ContractError(f"Missing live C header '{hdr}' for struct '{st.get('name')}'")
+            header_cache[hdr] = _strip_c_comments_keep_strings(hpath.read_text(encoding="utf-8", errors="replace"))
+        body = header_cache[hdr]
+        c_type = str(st.get("c_type", "")).strip()
+        tok = c_type.split()[-1] if c_type else str(st.get("name", ""))
+        if tok and not re.search(rf"\b{re.escape(tok)}\b", body):
+            raise ContractError(f"Contract struct '{c_type or tok}' not declared in live header '{hdr}'")
+        for fld in st.get("fields", []):
+            fname = fld.get("name", "")
+            if fname and not re.search(rf"\b{re.escape(fname)}\b", body):
+                raise ContractError(f"Contract field '{tok}.{fname}' missing in live header '{hdr}'")
 
 
 def check_all(repo_root: Path | None = None, *, verify_c: bool = False) -> dict[str, Any]:
@@ -1263,6 +1286,8 @@ def check_all(repo_root: Path | None = None, *, verify_c: bool = False) -> dict[
     bpf_spec, native_spec, ipc_spec = load_specs(root)
     compute_layouts(bpf_spec)
     compute_layouts(native_spec)
+    _verify_live_c_struct_fields(root, bpf_spec)
+    _verify_live_c_struct_fields(root, native_spec)
     check_generated_parity(root)
     py_bindings_checked = check_python_ffi(root, native_spec)
     check_ipc_protocols(root, ipc_spec)

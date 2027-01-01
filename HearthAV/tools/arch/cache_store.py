@@ -27,9 +27,28 @@ _READ_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | getattr(os, "O_CLOEX
 
 
 def _json_depth_exceeds(raw: bytes, max_depth: int = MAX_CACHE_JSON_DEPTH) -> bool:
-    """Fast-reject contiguous or whitespace-spaced JSON nesting bombs in C before json.loads."""
-    compact = raw.translate(None, b" \t\r\n")
-    return b"[" * (max_depth + 1) in compact or b"{" * (max_depth + 1) in compact
+    """Reject JSON nesting bombs accurately (string-aware) before json.loads."""
+    depth = 0
+    in_str = False
+    esc = False
+    for b in raw:
+        if in_str:
+            if esc:
+                esc = False
+            elif b == 92:
+                esc = True
+            elif b == 34:
+                in_str = False
+            continue
+        if b == 34:
+            in_str = True
+        elif b in (91, 123):
+            depth += 1
+            if depth > max_depth:
+                return True
+        elif b in (93, 125) and depth > 0:
+            depth -= 1
+    return False
 
 
 def default_cache_path(hearth_root: Path) -> Path:

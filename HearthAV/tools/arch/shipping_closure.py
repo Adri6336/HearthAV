@@ -310,6 +310,8 @@ def _iter_unconditional_stmts(stmts: list[ast.stmt]) -> list[ast.stmt]:
             continue
         if isinstance(stmt, _NON_UNCONDITIONAL_STMTS):
             continue
+        if isinstance(stmt, (ast.Return, ast.Raise)):
+            break
         out.append(stmt)
     return out
 

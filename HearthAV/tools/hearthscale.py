@@ -33,19 +33,28 @@ def _load_graph() -> dict[str, Any]:
 
 
 def _resolve_diff_files(diff_rev: str | None, explicit_files: list[str] | None) -> list[str]:
-    """Resolve input files from ``--files`` or ``git diff --name-only <rev>``."""
+    """Resolve input files from ``--files`` or ``git diff --name-only <rev>`` safely."""
     if explicit_files:
         return list(explicit_files)
     if diff_rev:
+        if diff_rev.startswith("-") or "\x00" in diff_rev:
+            raise ValueError(f"Unsafe git diff revision: {diff_rev!r}")
         try:
+            chk = subprocess.run(
+                ["git", "-C", str(REPO_ROOT), "rev-parse", "--verify", "--end-of-options", f"{diff_rev}^{{commit}}"],
+                capture_output=True, text=True, errors="replace", timeout=10, check=False,
+            )
+            if chk.returncode != 0:
+                raise ValueError(f"Invalid git diff revision: {diff_rev!r}")
             proc = subprocess.run(
-                ["git", "-C", str(REPO_ROOT), "diff", "--name-only", diff_rev],
+                ["git", "-C", str(REPO_ROOT), "diff", "--name-only", diff_rev, "--"],
                 capture_output=True, text=True, errors="replace", timeout=15, check=False,
             )
-            if proc.returncode == 0:
-                return [ln.strip() for ln in proc.stdout.splitlines() if ln.strip()]
-        except (OSError, subprocess.SubprocessError):
-            return []
+            if proc.returncode != 0:
+                raise ValueError(f"git diff failed for {diff_rev!r}")
+            return [ln.strip() for ln in proc.stdout.splitlines() if ln.strip()]
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise ValueError(f"git diff execution failed: {exc}") from exc
     return []
 
 
@@ -241,6 +250,7 @@ def _build_audit_report(graph: dict[str, Any], manifest: dict[str, Any]) -> dict
     dl_undir = float(py_root.get("decoupling_level_undir", 0.0))
 
     vetoes = {
+        "graph_populated": bool(sub) and bool(tcb) and ("propagation_cost_pct" in sub) and ("privileged_kernel_total_loc" in tcb),
         "pc_sub_le_cap": pc_sub <= pc_cap,
         "max_scc_eq_1": max_scc <= int(ab.get("max_subsystem_scc", 1)),
         "zero_upward_edges": upward == 0,

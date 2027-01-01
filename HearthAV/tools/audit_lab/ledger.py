@@ -12,6 +12,7 @@ Pure Python 3 standard library — zero external dependencies.
 from __future__ import annotations
 
 import datetime as _dt
+import fcntl
 import hashlib
 import json
 import math
@@ -452,12 +453,26 @@ def _validate_bundle_for_append(bundle: Mapping[str, Any]) -> tuple[str, str, di
             raise ValueError(f"Bundle failed schema validation: {'; '.join(errs[:5])}")
         return str(bundle_id), str(raw_tier), snapshot
 
+    seen_ids: set[str] = set()
     for entry in entries:
         mid = entry.get("id")
+        if not isinstance(mid, str) or mid in seen_ids:
+            raise ValueError(f"duplicate or invalid metric ID in bundle: {mid!r}")
+        seen_ids.add(mid)
         cat_metric = cat_map.get(mid)
         if cat_metric is None:
             raise ValueError(f"unknown metric ID not in catalog: {mid!r}")
         _validate_partial_metric_entry(entry, cat_metric)
+        u_val = float(entry["epistemic_u"])
+        if entry.get("oracle_trust_boundary") == "same_process_self_report" and u_val < 0.50:
+            raise ValueError(f"{mid}: same_process_self_report oracle must carry epistemic_u >= 0.50")
+        if entry.get("is_veto") is True and entry.get("veto_pass") is False and u_val >= 1.0:
+            raise ValueError(f"{mid}: cannot hide veto_pass=False failure behind epistemic_u=1.0")
+        if mid in schema.EXTERNAL_REQUIRED_METRICS and u_val < 0.50 and not schema._has_valid_external_attestation(entry):
+            raise ValueError(f"{mid}: external-required metric cannot claim epistemic_u < 0.50 without attestation")
+        min_u = schema.PARTIAL_EXTERNAL_MIN_U.get(mid)
+        if min_u is not None and u_val < min_u and not schema._has_valid_external_attestation(entry):
+            raise ValueError(f"{mid}: partial-external metric cannot claim epistemic_u < {min_u} without attestation")
     return str(bundle_id), str(raw_tier), snapshot
 
 
@@ -494,41 +509,51 @@ def append_entry(
     prev_hash = GENESIS_HASH
     seq = 0
 
-    if os.path.lexists(path):
-        records, errs, _, last_hash = _load_and_verify_lines(
-            path, max_bytes=16 * 1024 * 1024, max_lines=50000
-        )
-        if errs:
-            raise ValueError(f"Cannot append to invalid ledger: {'; '.join(errs[:3])}")
-        last_ts = _parse_utc_ts(records[-1]["ts_utc"]) if records else None
-        if last_ts is not None and now_ts is not None and now_ts < last_ts:
-            raise ValueError(
-                f"Cannot append: existing ledger last ts_utc ({records[-1]['ts_utc']}) is in the future relative to {ts_str}"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    lock_path = path.parent / f".{path.name}.lock"
+    lock_fd = os.open(lock_path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0), 0o600)
+    try:
+        fcntl.flock(lock_fd, fcntl.LOCK_EX)
+        if os.path.lexists(path):
+            existing_bytes = _read_ledger_bytes(path, 16 * 1024 * 1024)
+            records, errs, _, last_hash = _load_and_verify_lines(
+                path, max_bytes=16 * 1024 * 1024, max_lines=50000
             )
-        existing_bytes = _read_ledger_bytes(path, 16 * 1024 * 1024)
-        if existing_bytes and not existing_bytes.endswith(b"\n"):
-            existing_bytes += b"\n"
-        existing_leaves = [r["entry_hash"] for r in records]
-        prev_hash = last_hash
-        seq = len(records)
+            if errs:
+                raise ValueError(f"Cannot append to invalid ledger: {'; '.join(errs[:3])}")
+            last_ts = _parse_utc_ts(records[-1]["ts_utc"]) if records else None
+            if last_ts is not None and now_ts is not None and now_ts < last_ts:
+                raise ValueError(
+                    f"Cannot append: existing ledger last ts_utc ({records[-1]['ts_utc']}) is in the future relative to {ts_str}"
+                )
+            if existing_bytes and not existing_bytes.endswith(b"\n"):
+                existing_bytes += b"\n"
+            existing_leaves = [r["entry_hash"] for r in records]
+            prev_hash = last_hash
+            seq = len(records)
 
-    entry: dict[str, Any] = {
-        "seq": seq,
-        "ts_utc": ts_str,
-        "git_sha": str(git_sha),
-        "bundle_id": bundle_id,
-        "bundle_sha256": bundle_sha,
-        "tier": tier,
-        "metrics_snapshot": snapshot,
-        "prev_hash": prev_hash,
-    }
-    entry_hash = _entry_digest(entry)
-    entry["entry_hash"] = entry_hash
-    entry["merkle_root"] = compute_merkle_root(existing_leaves + [entry_hash])
+        entry: dict[str, Any] = {
+            "seq": seq,
+            "ts_utc": ts_str,
+            "git_sha": str(git_sha),
+            "bundle_id": bundle_id,
+            "bundle_sha256": bundle_sha,
+            "tier": tier,
+            "metrics_snapshot": snapshot,
+            "prev_hash": prev_hash,
+        }
+        entry_hash = _entry_digest(entry)
+        entry["entry_hash"] = entry_hash
+        entry["merkle_root"] = compute_merkle_root(existing_leaves + [entry_hash])
 
-    line_bytes = (_canonical_json(entry) + "\n").encode("utf-8")
-    _atomic_write_bytes(path, existing_bytes + line_bytes)
-    return entry
+        line_bytes = (_canonical_json(entry) + "\n").encode("utf-8")
+        _atomic_write_bytes(path, existing_bytes + line_bytes)
+        return entry
+    finally:
+        try:
+            fcntl.flock(lock_fd, fcntl.LOCK_UN)
+        finally:
+            os.close(lock_fd)
 
 
 def sav_audit_status(
