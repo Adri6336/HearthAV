@@ -110,43 +110,44 @@ fn is_hearthav_cgroup(raw: &str) -> bool {
         let mut parts = line.splitn(3, ':');
         let _ = parts.next();
         let _ = parts.next();
-        let Some(cg_path) = parts.next() else {
+        let Some(cg_path) = parts.next().map(str::trim) else {
             continue;
         };
-        for seg in cg_path.trim().split('/') {
-            if matches!(
-                seg,
-                "hearthav-desktop.service"
-                    | "hearthav-notify.service"
-                    | "hearthav-bash-inspector.service"
-                    | "hearthav-offline.service"
-                    | "hearthav-guard.service"
-                    | "hearthav-managed.service"
-                    | "hearthav-managed-early.service"
-            ) {
-                return true;
-            }
-            for prefix in [
-                "hearthav-monitor@",
-                "hearthav-verify@",
-                "hearthav-job@",
-                "hearthav-input@",
-                "hearthav-protect@",
-                "hearthav-sensor@",
-                "hearthav-shield@",
-            ] {
-                if let Some(rest) = seg
-                    .strip_prefix(prefix)
-                    .and_then(|s| s.strip_suffix(".service"))
+        if !cg_path.starts_with("/system.slice/") {
+            continue;
+        }
+        let Some(seg) = cg_path.rsplit('/').next() else {
+            continue;
+        };
+        if matches!(
+            seg,
+            "hearthav-offline.service"
+                | "hearthav-guard.service"
+                | "hearthav-managed.service"
+                | "hearthav-managed-early.service"
+        ) {
+            return true;
+        }
+        for prefix in [
+            "hearthav-monitor@",
+            "hearthav-verify@",
+            "hearthav-job@",
+            "hearthav-input@",
+            "hearthav-protect@",
+            "hearthav-sensor@",
+            "hearthav-shield@",
+        ] {
+            if let Some(rest) = seg
+                .strip_prefix(prefix)
+                .and_then(|s| s.strip_suffix(".service"))
+            {
+                if !rest.is_empty()
+                    && rest.bytes().all(|b| {
+                        b.is_ascii_alphanumeric()
+                            || matches!(b, b'.' | b'_' | b':' | b'\\' | b'-')
+                    })
                 {
-                    if !rest.is_empty()
-                        && rest.bytes().all(|b| {
-                            b.is_ascii_alphanumeric()
-                                || matches!(b, b'.' | b'_' | b':' | b'\\' | b'-')
-                        })
-                    {
-                        return true;
-                    }
+                    return true;
                 }
             }
         }
@@ -420,7 +421,7 @@ fn maps_has_untrusted_exec_for(
             continue;
         }
         let Some(path) = maybe_path else {
-            continue;
+            return true;
         };
         if path.starts_with('[') && path.ends_with(']') && !path.contains(char::is_whitespace) {
             continue;
@@ -487,6 +488,21 @@ pub(super) fn is_verified_wall_cues_peer(pid: u32, uid: u32) -> bool {
     verify_peer_impl(pid, uid, false)
 }
 
+fn status_matches_uid(raw: &[u8], expected: u32) -> bool {
+    let Ok(text) = std::str::from_utf8(raw) else {
+        return false;
+    };
+    text.lines().find_map(|l| l.strip_prefix("Uid:")).is_some_and(|rest| {
+        let mut it = rest.split_whitespace();
+        let (Some(r), Some(e), Some(s)) = (it.next(), it.next(), it.next()) else {
+            return false;
+        };
+        r.parse::<u32>().ok() == Some(expected)
+            && e.parse::<u32>().ok() == Some(expected)
+            && s.parse::<u32>().ok() == Some(expected)
+    })
+}
+
 fn verify_peer_impl(pid: u32, uid: u32, allow_native: bool) -> bool {
     use std::os::unix::fs::OpenOptionsExt;
     if uid == 0 {
@@ -522,12 +538,18 @@ fn verify_peer_impl(pid: u32, uid: u32, allow_native: bool) -> bool {
     let Some(status) = read_proc_bounded(&format!("/proc/{pid}/status"), 16384) else {
         return false;
     };
-    if status_is_traced(&status) {
+    if status_is_traced(&status) || !status_matches_uid(&status, uid) {
         return false;
     }
     let Some(maps) = read_proc_bounded(&format!("/proc/{pid}/maps"), 524_288) else {
         return false;
     };
+    let Some(status_after) = read_proc_bounded(&format!("/proc/{pid}/status"), 16384) else {
+        return false;
+    };
+    if status_is_traced(&status_after) || !status_matches_uid(&status_after, uid) {
+        return false;
+    }
     let Ok(proc_exe) = fs::OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_PATH)
@@ -898,7 +920,7 @@ mod tests {
         assert!(is_hearthav_cgroup(
             "0::/system.slice/system-hearthav\\x2dmonitor.slice/hearthav-monitor@alice.service\n"
         ));
-        assert!(is_hearthav_cgroup(
+        assert!(!is_hearthav_cgroup(
             "0::/user.slice/user-1000.slice/user@1000.service/app.slice/hearthav-desktop.service\n"
         ));
         assert!(!is_hearthav_cgroup(

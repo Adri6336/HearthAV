@@ -473,8 +473,12 @@ impl Wall {
     }
 
     pub(super) fn apply_mesh_watch_ioc(&mut self, peer_hash: u64, now_ns: u64) {
+        self.apply_mesh_watch_ioc_for_uid(0, peer_hash, now_ns);
+    }
+
+    pub(super) fn apply_mesh_watch_ioc_for_uid(&mut self, uid: u32, peer_hash: u64, now_ns: u64) {
         if let Some(engine) = &mut self.engine {
-            engine.apply_mesh_watch_ioc(peer_hash, now_ns);
+            engine.apply_mesh_watch_ioc_for_uid(uid, peer_hash, now_ns, hearth_wall::WATCH_IOC_TTL_NS);
         }
     }
 
@@ -633,19 +637,22 @@ impl Wall {
                 let mut applied = false;
                 if !ioc.is_empty() {
                     if let Ok(sa) = ioc.parse::<std::net::SocketAddr>() {
-                        engine.apply_mesh_watch_ioc_ttl(
+                        engine.apply_mesh_watch_ioc_for_uid(
+                            uid,
                             hearth_wall::watch_ioc_key(sa.ip(), sa.port()),
                             now_ns,
                             ttl,
                         );
-                        engine.apply_mesh_watch_ioc_ttl(
+                        engine.apply_mesh_watch_ioc_for_uid(
+                            uid,
                             hearth_wall::watch_ioc_ip_key(sa.ip()),
                             now_ns,
                             ttl,
                         );
                         applied = true;
                     } else if let Ok(ip) = ioc.parse::<std::net::IpAddr>() {
-                        engine.apply_mesh_watch_ioc_ttl(
+                        engine.apply_mesh_watch_ioc_for_uid(
+                            uid,
                             hearth_wall::watch_ioc_ip_key(ip),
                             now_ns,
                             ttl,
@@ -656,26 +663,26 @@ impl Wall {
                     {
                         if let Ok(val) = u64::from_str_radix(hex, 16) {
                             if val != 0 {
-                                engine.apply_mesh_watch_ioc_ttl(val, now_ns, ttl);
+                                engine.apply_mesh_watch_ioc_for_uid(uid, val, now_ns, ttl);
                                 applied = true;
                             }
                         }
                     } else if let Ok(val) = ioc.parse::<u64>() {
                         if val != 0 {
-                            engine.apply_mesh_watch_ioc_ttl(val, now_ns, ttl);
+                            engine.apply_mesh_watch_ioc_for_uid(uid, val, now_ns, ttl);
                             applied = true;
                         }
                     }
                     if !applied {
                         let key = hearth_wall::watch_ioc_str_key(ioc);
                         if key != 0 {
-                            engine.apply_mesh_watch_ioc_ttl(key, now_ns, ttl);
+                            engine.apply_mesh_watch_ioc_for_uid(uid, key, now_ns, ttl);
                             applied = true;
                         }
                     }
                 }
                 if frame.peer_hash != 0 {
-                    engine.apply_mesh_watch_ioc_ttl(frame.peer_hash, now_ns, ttl);
+                    engine.apply_mesh_watch_ioc_for_uid(uid, frame.peer_hash, now_ns, ttl);
                     applied = true;
                 }
                 applied

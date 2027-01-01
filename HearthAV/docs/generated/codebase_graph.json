@@ -1267,12 +1267,12 @@
         },
         {
           "file": "HearthAV/core/bins/hearth-ctl/src/unlock.rs",
-          "line": 145,
+          "line": 181,
           "name": "control"
         },
         {
           "file": "HearthAV/core/bins/hearth-feedd/src/main.rs",
-          "line": 49,
+          "line": 60,
           "name": "feed"
         },
         {
@@ -1331,7 +1331,7 @@
         },
         {
           "file": "HearthAV/core/bins/hearth-ctl/src/unlock.rs",
-          "line": 145,
+          "line": 181,
           "name": "control"
         }
       ],
@@ -1350,32 +1350,32 @@
         },
         {
           "file": "HearthAV/core/bins/hearthd/src/service.rs",
-          "line": 1356,
+          "line": 1360,
           "name": "alerts-v2"
         },
         {
           "file": "HearthAV/core/bins/hearthd/src/service.rs",
-          "line": 1357,
+          "line": 1361,
           "name": "alerts-v3"
         },
         {
           "file": "HearthAV/core/bins/hearthd/src/service.rs",
-          "line": 1358,
+          "line": 1362,
           "name": "wall-cues"
         },
         {
           "file": "HearthAV/core/bins/hearthd/src/service.rs",
-          "line": 1360,
+          "line": 1364,
           "name": "apps"
         },
         {
           "file": "HearthAV/core/bins/hearthd/src/service.rs",
-          "line": 1561,
+          "line": 1565,
           "name": "control"
         },
         {
           "file": "HearthAV/core/bins/hearthd/src/service.rs",
-          "line": 1570,
+          "line": 1574,
           "name": "feed"
         },
         {
@@ -4452,8 +4452,8 @@
         "privileged-kernel": {
           "c_loc": 10230,
           "py_loc": 9790,
-          "rust_loc": 127242,
-          "total_loc": 147262
+          "rust_loc": 127358,
+          "total_loc": 147378
         },
         "service-sandboxed": {
           "c_loc": 4791,
@@ -4470,8 +4470,8 @@
       },
       "privileged_kernel_c_loc": 10230,
       "privileged_kernel_py_loc": 9790,
-      "privileged_kernel_rust_loc": 127242,
-      "privileged_kernel_total_loc": 147262
+      "privileged_kernel_rust_loc": 127358,
+      "privileged_kernel_total_loc": 147378
     }
   },
   "audit_flows": {
@@ -5294,10 +5294,10 @@
     "python_modules": 182,
     "python_tests": 192,
     "rust_docstrings": {
-      "pub_doc": 1330,
-      "pub_total": 2362,
+      "pub_doc": 1331,
+      "pub_total": 2364,
       "rs_files": 224,
-      "rs_loc": 161294,
+      "rs_loc": 161410,
       "rs_mod_doc": 204
     },
     "rust_members": 24,
@@ -31969,7 +31969,7 @@
         },
         {
           "forbid_unsafe": true,
-          "loc": 345,
+          "loc": 390,
           "path": "HearthAV/core/bins/hearth-ctl/src/unlock.rs",
           "unsafe_tokens": 0,
           "unwrap_tokens": 0
@@ -31984,7 +31984,7 @@
       ],
       "forbid_unsafe": true,
       "kind": "bin",
-      "loc": 1554,
+      "loc": 1599,
       "long_functions": [],
       "name": "hearth-ctl",
       "path": "HearthAV/core/bins/hearth-ctl",
@@ -32084,7 +32084,7 @@
         },
         {
           "forbid_unsafe": false,
-          "loc": 64,
+          "loc": 75,
           "path": "HearthAV/core/bins/hearth-feedd/src/main.rs",
           "unsafe_tokens": 0,
           "unwrap_tokens": 0
@@ -32092,7 +32092,7 @@
       ],
       "forbid_unsafe": false,
       "kind": "bin",
-      "loc": 173,
+      "loc": 184,
       "long_functions": [],
       "name": "hearth-feedd",
       "path": "HearthAV/core/bins/hearth-feedd",
@@ -33580,7 +33580,7 @@
         },
         {
           "forbid_unsafe": true,
-          "loc": 803,
+          "loc": 820,
           "path": "HearthAV/core/crates/hearth-wall/src/lib.rs",
           "unsafe_tokens": 0,
           "unwrap_tokens": 0
@@ -33658,7 +33658,7 @@
       ],
       "forbid_unsafe": true,
       "kind": "crate",
-      "loc": 12498,
+      "loc": 12515,
       "long_functions": [
         {
           "end_line": 1288,
@@ -33814,7 +33814,7 @@
         },
         {
           "forbid_unsafe": false,
-          "loc": 1012,
+          "loc": 1034,
           "path": "HearthAV/core/bins/hearthd/src/defenses.rs",
           "unsafe_tokens": 0,
           "unwrap_tokens": 0
@@ -33835,7 +33835,7 @@
         },
         {
           "forbid_unsafe": false,
-          "loc": 1080,
+          "loc": 1090,
           "path": "HearthAV/core/bins/hearthd/src/gate/scope.rs",
           "unsafe_tokens": 27,
           "unwrap_tokens": 0
@@ -33884,7 +33884,7 @@
         },
         {
           "forbid_unsafe": false,
-          "loc": 2461,
+          "loc": 2465,
           "path": "HearthAV/core/bins/hearthd/src/service.rs",
           "unsafe_tokens": 3,
           "unwrap_tokens": 0
@@ -33912,7 +33912,7 @@
         },
         {
           "forbid_unsafe": true,
-          "loc": 2017,
+          "loc": 2024,
           "path": "HearthAV/core/bins/hearthd/src/wall.rs",
           "unsafe_tokens": 0,
           "unwrap_tokens": 0
@@ -33934,12 +33934,12 @@
       ],
       "forbid_unsafe": true,
       "kind": "bin",
-      "loc": 13685,
+      "loc": 13728,
       "long_functions": [
         {
-          "end_line": 2110,
+          "end_line": 2114,
           "file": "HearthAV/core/bins/hearthd/src/service.rs",
-          "line": 1333,
+          "line": 1337,
           "loc": 778,
           "name": "run"
         }

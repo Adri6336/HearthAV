@@ -564,10 +564,12 @@ fn verify_target(target: &WatchTarget) -> bool {
         return false;
     }
     if let Some(path) = &target.path {
-        let Ok(named) = fs::symlink_metadata(path) else {
+        let Ok(linked) = fs::read_link(format!("/proc/self/fd/{}", target.dir.as_raw_fd())) else {
             return false;
         };
-        if (pinned.dev(), pinned.ino()) != (named.dev(), named.ino()) {
+        if linked.as_os_str().to_string_lossy().ends_with(" (deleted)")
+            || linked != *path
+        {
             return false;
         }
     }
@@ -787,6 +789,11 @@ impl Request {
                 if path_under_roots(&path, roots) {
                     return Ok(true);
                 }
+                if path.is_absolute()
+                    && !path.as_os_str().to_string_lossy().ends_with(" (deleted)")
+                {
+                    return Ok(false);
+                }
                 let foreign = foreign_mount_ns(self.tid);
                 if !foreign {
                     return Ok(false);
@@ -866,16 +873,19 @@ impl Group {
         }
         // SAFETY: the entire record was initialized by read.
         let m = unsafe { header.assume_init() };
+        let event_file = (m.fd >= 0).then(|| owned(m.fd)).transpose()?;
         if m.vers != libc::FANOTIFY_METADATA_VERSION
             || m.event_len as usize != size
             || m.metadata_len as usize != size
             || m.mask != libc::FAN_OPEN_EXEC_PERM
-            || m.fd < 0
         {
             return Err("unexpected fanotify event or queue overflow".into());
         }
+        let Some(file_fd) = event_file else {
+            return Err("unexpected fanotify event or queue overflow".into());
+        };
         Ok(Some(Request {
-            file: File::from(owned(m.fd)?),
+            file: File::from(file_fd),
             opened,
             tid: m.pid,
         }))

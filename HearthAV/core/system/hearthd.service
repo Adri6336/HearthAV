@@ -76,7 +76,7 @@ RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_INET AF_INET6
 # is absent). Deny multicast while allowing unicast upstream DNS egress.
 IPAddressDeny=multicast
 SystemCallArchitectures=native
-SystemCallFilter=~@mount @module @swap @reboot @raw-io @obsolete ptrace process_vm_readv process_vm_writev
+SystemCallFilter=~@mount @module @swap @reboot @raw-io @obsolete ptrace process_vm_readv process_vm_writev pidfd_getfd io_uring_setup io_uring_enter io_uring_register
 SystemCallErrorNumber=EPERM
 
 [Install]

@@ -121,7 +121,7 @@ def publish(server, uid, history, generation):
         client, _ = server.accept()
         with client:
             client.setblocking(False)
-            _, peer, _ = struct.unpack("3i", client.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
+            _, peer, _ = struct.unpack("iII", client.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
             if peer == uid:
                 client.send(json.dumps([generation, list(history)]).encode("ascii"))
     except (BlockingIOError, ConnectionError):
