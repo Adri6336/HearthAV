@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -73,7 +74,10 @@ def _staging_parent():
     base = Path(cache_home) if cache_home and Path(cache_home).is_absolute() else Path.home() / ".cache"
     parent = base / "hearthav-rescue-build"
     try:
-        parent.mkdir(parents=True, exist_ok=True)
+        parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        st = parent.lstat()
+        if not stat.S_ISDIR(st.st_mode) or st.st_uid != os.getuid() or (st.st_mode & 0o002):
+            return None
         return parent
     except OSError:
         return None

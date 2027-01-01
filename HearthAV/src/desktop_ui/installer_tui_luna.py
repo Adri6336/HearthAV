@@ -269,7 +269,7 @@ def render_bliss_canvas(
     dither_256: bool = False,
 ) -> list[tuple[int, int]]:
     """Render cached flat row-major `(top_rgb, bot_rgb)` Bliss meadow canvas (`rows * cols`)."""
-    c, r = max(0, int(cols)), max(0, int(rows))
+    c, r = max(0, min(512, int(cols))), max(0, min(256, int(rows)))
     if c == 0 or r == 0:
         return []
     key = (c, r, int(seed), bool(dither_256))

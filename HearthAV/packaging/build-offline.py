@@ -98,9 +98,9 @@ def tools_iso(dest, scanner):
         # Use the same epoch for the volume, directory records and Rock Ridge
         # timestamps. SOURCE_DATE_EPOCH alone still preserves source mtimes.
         stamp = time.strftime("%Y%m%d%H%M%S00", time.gmtime(EPOCH))
-        subprocess.run(["xorriso", "-no_rc", "-as", "mkisofs", "-quiet", "-r",
+        subprocess.run(["/usr/bin/xorriso", "-no_rc", "-as", "mkisofs", "-quiet", "-r",
                         "--set_all_file_dates", stamp, "-V", "HEARTHAV", "-o", dest, folder],
-                       check=True, env={**os.environ, "SOURCE_DATE_EPOCH": str(EPOCH), "TZ": "UTC"})
+                       check=True, env={**os.environ, "PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "SOURCE_DATE_EPOCH": str(EPOCH), "TZ": "UTC"})
 
 
 def build(dest, headers=None, core=None, iso=None):
@@ -108,7 +108,8 @@ def build(dest, headers=None, core=None, iso=None):
         raise ValueError("Build as an ordinary user.")
     if os.path.lexists(dest) or (iso and (os.path.lexists(iso) or iso.resolve() == dest.resolve())):
         raise ValueError("Choose a new output file.")
-    arch = subprocess.check_output(["dpkg", "--print-architecture"], text=True).strip()
+    arch = subprocess.check_output(["/usr/bin/dpkg", "--print-architecture"], text=True,
+                                   env={"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C"}).strip()
     if arch != "amd64":
         raise ValueError("The offline companion currently supports Debian-family x86-64 systems.")
     with tempfile.TemporaryDirectory() as work:
@@ -154,6 +155,12 @@ Description: HearthAV Debian Live Rescue host companion for systemd-boot
  Stages the HearthAV Debian Live Rescue image as a temporary one-time
  UEFI boot entry and collects encrypted offline scan reports on return.
 """)
+        md5_lines = []
+        for path in sorted(stage.rglob("*")):
+            if not path.is_symlink() and path.is_file() and not path.is_relative_to(stage / "DEBIAN"):
+                rel = path.relative_to(stage).as_posix()
+                md5_lines.append(f"{hashlib.md5(path.read_bytes()).hexdigest()}  {rel}\n")
+        (stage / "DEBIAN/md5sums").write_text("".join(md5_lines), encoding="ascii")
         # rglob skips the package root, which dpkg also stores in data.tar.
         stage.chmod(0o755)
         for path in stage.rglob("*"):
@@ -161,8 +168,8 @@ Description: HearthAV Debian Live Rescue host companion for systemd-boot
                 path.chmod(0o755 if path.is_dir() or path.name == "hearth-engine" else 0o644)
         if iso:
             tools_iso(iso, scanner)
-        subprocess.run(["dpkg-deb", "--root-owner-group", "-Zxz", "--build", str(stage), str(dest)],
-                       check=True, env={**os.environ, "SOURCE_DATE_EPOCH": str(EPOCH)})
+        subprocess.run(["/usr/bin/dpkg-deb", "--root-owner-group", "-Zxz", "--build", str(stage), str(dest)],
+                       check=True, env={**os.environ, "PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "SOURCE_DATE_EPOCH": str(EPOCH)})
 
 
 if __name__ == "__main__":

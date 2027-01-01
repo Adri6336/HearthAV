@@ -667,9 +667,9 @@ def _full_term_size():
     if _interactive():
         with suppress(OSError):
             c, r = os.get_terminal_size(sys.stdout.fileno())
-            return max(1, c or 102), max(1, r or 36)
+            return max(1, min(512, c or 102)), max(1, min(256, r or 36))
     sz = shutil.get_terminal_size(fallback=(102, 36))
-    return max(1, sz.columns), max(1, sz.lines)
+    return max(1, min(512, sz.columns)), max(1, min(256, sz.lines))
 
 
 def _paint_and_write_luna(view, caps, *, front=None, rect=None, modal=None, focused=True,
@@ -1346,7 +1346,8 @@ def _prompt_line(prompt, redraw):
                 dirty = True
     finally:
         if saved is not None:
-            termios.tcsetattr(tty_in.fileno(), termios.TCSANOW, saved)
+            with suppress(OSError, termios.error):
+                termios.tcsetattr(tty_in.fileno(), termios.TCSANOW, saved)
         if tty_in is not sys.stdin:
             tty_in.close()
 

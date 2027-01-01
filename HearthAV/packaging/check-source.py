@@ -31,7 +31,7 @@ def _verify_and_stage_tools(work: Path, env: dict[str, str], *, audit_s1: bool =
     gen_docs = ROOT / "tools" / "gen_docs.py"
     if not gen_docs.is_file():
         return
-    subprocess.run([sys.executable, "-IB", str(gen_docs), "--check"], cwd=ROOT.parent, env=env, check=True)
+    subprocess.run([sys.executable, "-IB", str(gen_docs), "--check", "--no-cache"], cwd=ROOT.parent, env=env, check=True)
     hearth_contracts = ROOT / "tools" / "hearth_contracts.py"
     if hearth_contracts.is_file():
         subprocess.run([sys.executable, "-IB", str(hearth_contracts), "--check", "--verify-c"], cwd=ROOT.parent, env=env, check=True)

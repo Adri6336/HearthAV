@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """SteamOS desktop launcher. Only the separate updater runs with networking."""
 from contextlib import contextmanager, suppress
+import html
 import os
 from pathlib import Path
 import re
@@ -14,6 +15,19 @@ PODMAN = "/usr/bin/podman"
 APP = "/opt/hearthav"
 DATABASE = Path.home() / ".local/share/hearthav-definitions"
 IMAGE = "docker.io/library/debian:trixie-slim"
+
+
+def _verified_xauthority(home):
+    raw_auth = os.environ.get("XAUTHORITY", str(home / ".Xauthority"))
+    if not raw_auth or ":" in raw_auth or "," in raw_auth or "\x00" in raw_auth:
+        return None
+    auth = Path(raw_auth)
+    if not auth.is_absolute() or auth.is_symlink():
+        return None
+    with suppress(OSError):
+        if stat.S_ISREG(auth.lstat().st_mode):
+            return auth
+    return None
 
 
 def run(image, *command, app=None, database=None, display=False):
@@ -36,9 +50,11 @@ def run(image, *command, app=None, database=None, display=False):
                      "-e", "XDG_RUNTIME_DIR=/tmp", "-e", "WAYLAND_DISPLAY", "-e", "GDK_BACKEND=wayland"]
         elif re.fullmatch(r":[0-9]+(?:\.[0-9]+)?", x11):
             sock = "/tmp/.X11-unix/X" + x11[1:].split(".")[0]
+            if not Path(sock).is_socket():
+                raise ValueError("Switch to Desktop Mode before opening HearthAV.")
             args += ["-v", f"{sock}:{sock}:ro", "-e", "DISPLAY", "-e", "GDK_BACKEND=x11"]
-            auth = Path(os.environ.get("XAUTHORITY", home / ".Xauthority"))
-            if auth.is_absolute() and auth.is_file():
+            auth = _verified_xauthority(home)
+            if auth is not None:
                 args += ["-v", f"{auth}:/tmp/hearth-auth:ro", "-e", "XAUTHORITY=/tmp/hearth-auth"]
             args += ["--hostname", os.uname().nodename]
         else:
@@ -52,8 +68,8 @@ def updater(image):
 
 def notify(text, error=False):
     # A passive progress popup must not hold up a refresh. Errors await dismissal.
-    dialogs = (["/usr/bin/kdialog", "--title", "HearthAV", "--error" if error else "--passivepopup", text],
-               ["/usr/bin/zenity", "--title=HearthAV", "--error" if error else "--notification", "--text", text])
+    dialogs = (["/usr/bin/kdialog", "--title", "HearthAV", "--error" if error else "--passivepopup", html.escape(str(text))],
+               ["/usr/bin/zenity", "--title=HearthAV", "--no-markup", "--error" if error else "--notification", "--text", "--", str(text)])
     for command in dialogs:
         try:
             if not Path(command[0]).is_file():
@@ -149,10 +165,19 @@ def refresh(image):
 
 
 def launch():
+    if os.geteuid() == 0:
+        raise ValueError("Run HearthAV as a regular user, not root.")
     here = Path(__file__).resolve().parent
     app = here.parents[1] if here.parent.name == "src" and (here.parents[1] / "hearthav").is_file() else here
     try:
-        image = (app / "image.id").read_text(encoding="ascii").strip()
+        fd = os.open(app / "image.id", os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0))
+        try:
+            st = os.fstat(fd)
+            if not stat.S_ISREG(st.st_mode) or st.st_size > 256:
+                raise ValueError("HearthAV needs repair. Run setup again.")
+            image = os.read(fd, 256).decode("ascii").strip()
+        finally:
+            os.close(fd)
     except (OSError, UnicodeError) as exc:
         raise ValueError("HearthAV needs repair. Run setup again.") from exc
     if DATABASE.is_symlink() or not DATABASE.is_dir():

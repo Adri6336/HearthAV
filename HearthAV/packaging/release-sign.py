@@ -6,8 +6,10 @@ import hashlib
 import os
 from pathlib import Path
 import re
+import stat
 import subprocess
 import sys
+import tempfile
 
 _HERE = Path(__file__).resolve().parent
 ROOT = _HERE.parents[1] if _HERE.name == "packaging" else _HERE.parent
@@ -17,23 +19,67 @@ SIG = ROOT/"SHA256SUMS.sig"
 SUMS = ROOT/"SHA256SUMS"
 
 
+def _read_regular_nofollow(path, max_bytes=2 * 1024 * 1024 * 1024):
+    flags = os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_CLOEXEC", 0)
+    fd = os.open(path, flags)
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1 or st.st_size > max_bytes:
+            raise ValueError(f"Untrusted release artifact path: {path}")
+        chunks = []
+        total = 0
+        while True:
+            chunk = os.read(fd, 1024 * 1024)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > max_bytes:
+                raise ValueError(f"Release artifact exceeds size bound: {path}")
+            chunks.append(chunk)
+        return b"".join(chunks)
+    finally:
+        os.close(fd)
+
+
+def _atomic_write_bytes(path, data, mode=0o644):
+    if path.is_symlink() or (path.exists() and path.lstat().st_nlink != 1):
+        raise ValueError(f"Untrusted output path: {path}")
+    fd, tmp_name = tempfile.mkstemp(dir=str(path.parent), prefix=f".{path.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+            fh.flush()
+            os.fchmod(fh.fileno(), mode)
+            os.fsync(fh.fileno())
+        os.replace(tmp_name, path)
+    except BaseException:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
+
+
 def inventory():
     # Read the package version without executing any unverified application code.
     guard_path = ROOT / "HearthAV/src/audit_policy/guard.py"
     if not guard_path.is_file():
         guard_path = ROOT / "HearthAV/guard.py"
     versions = re.findall(rb'^RELEASE = "([0-9][0-9a-z.+~-]*)"$',
-                          guard_path.read_bytes(), re.M)
+                          _read_regular_nofollow(guard_path, 1024 * 1024), re.M)
     if len(versions) != 1:
         raise ValueError("Expected one desktop release version in guard.py")
     return ("HearthAV-Setup.run", "HearthAV-linux-x86_64.tar.gz",
             f"HearthAV/prebuilt/hearthav_{versions[0].decode('ascii')}_amd64.deb",
             "HearthAV-Offline-amd64.deb", "HearthAV-offline-tools-x86_64.iso",
             "HearthAV/install.sh", "HearthAV/packaging/installer.py", "HearthAV/packaging/package.py",
+            "HearthAV/packaging/build-setup.py", "HearthAV/packaging/portable.py",
             "HearthAV/packaging/release-sign.py", "HearthAV/src/setup/setup_desktop.py", "HearthAV/src/setup/setup_apt.py", "HearthAV/src/setup/setup_rollback.py",
             "HearthAV/src/setup/setup_bootloader.py", "HearthAV/src/setup/setup_deb.py", "HearthAV/src/setup/setup_plan.py",
             "HearthAV/src/setup/setup_platform.py", "HearthAV/src/setup/setup_selfprotect.py",
-            "HearthAV/src/setup/setup_stage.py",
+            "HearthAV/src/setup/setup_stage.py", "HearthAV/src/setup/setup_ui.py",
+            "HearthAV/src/desktop_ui/voices.py", "HearthAV/src/desktop_ui/desktop_choices.py",
+            "HearthAV/src/desktop_ui/steam.py",
             "HearthAV/src/desktop_ui/installer_tui_term.py",
             "HearthAV/src/desktop_ui/installer_tui_luna.py",
             "HearthAV/src/desktop_ui/installer_tui_compositor.py",
@@ -56,16 +102,18 @@ def inventory():
             "HearthAV/src/offline_rescue/rescue_provenance.py", "HearthAV/src/offline_rescue/rescue_pipeline.py",
             "HearthAV/src/scanning/scanner.py", "HearthAV/src/scanning/inspection.py",
             "HearthAV/src/scanning/scan_files.py", "HearthAV/src/scanning/scan_preflight.py",
+            "HearthAV/src/scanning/freshclam_status.py",
             "HearthAV/src/scanning/hearthprobe_deep_rules.py",
             "HearthAV/src/scanning/hearthprobe_deep_stream.py",
             "HearthAV/src/scanning/hearthprobe_deep.py",
+            "HearthAV/src/monitoring/deception.py",
             "HearthAV/src/monitoring/hearth_mesh_rules.py",
             "HearthAV/src/monitoring/hearth_mesh_bridge.py",
             "HearthAV/src/monitoring/hearth_mesh.py")
 
 
 def checksums():
-    return "".join(f"{sha((ROOT/name).read_bytes())}  {name}\n" for name in inventory()).encode()
+    return "".join(f"{sha(_read_regular_nofollow(ROOT/name))}  {name}\n" for name in inventory()).encode()
 
 
 def openssl(*args, payload=None):
@@ -78,11 +126,22 @@ def sha(data):
 
 
 def verify(pin):
-    if not re.fullmatch("[0-9a-f]{64}", pin) or sha(PUB.read_bytes()) != pin:
+    if not re.fullmatch("[0-9a-f]{64}", pin):
         raise ValueError("Incorrect independent public-key fingerprint")
-    openssl("pkeyutl", "-verify", "-rawin", "-pubin", "-inkey", str(PUB),
-            "-in", str(SUMS), "-sigfile", str(SIG))
-    if checksums() != SUMS.read_bytes():
+    pub_bytes = _read_regular_nofollow(PUB, 65536)
+    if sha(pub_bytes) != pin:
+        raise ValueError("Incorrect independent public-key fingerprint")
+    sums_bytes = _read_regular_nofollow(SUMS, 4 * 1024 * 1024)
+    sig_bytes = _read_regular_nofollow(SIG, 65536)
+    with tempfile.TemporaryDirectory(prefix="hearthav-verify-") as tmp:
+        td = Path(tmp)
+        tp, ts, tg = td / "pub.pem", td / "SHA256SUMS", td / "SHA256SUMS.sig"
+        tp.write_bytes(pub_bytes)
+        ts.write_bytes(sums_bytes)
+        tg.write_bytes(sig_bytes)
+        openssl("pkeyutl", "-verify", "-rawin", "-pubin", "-inkey", str(tp),
+                "-in", str(ts), "-sigfile", str(tg))
+    if checksums() != sums_bytes:
         raise ValueError("Artifact or inventory mismatch")
     print("Signature and all listed files verified")
 
@@ -90,7 +149,7 @@ def verify(pin):
 def sign(source):
     # Only for the release manager in a trusted build tree. Never persist ephemeral secrets.
     for path in (PUB,SIG,SUMS):
-        if path.is_symlink() or (path.exists() and path.stat().st_nlink != 1):
+        if path.is_symlink() or (path.exists() and path.lstat().st_nlink != 1):
             raise ValueError("Untrusted output path")
     if source == "ephemeral":
         payload = openssl("genpkey","-algorithm","ED25519")
@@ -101,10 +160,14 @@ def sign(source):
             raise ValueError("Keep the signing key outside the checkout")
         payload = None
     pub = openssl("pkey","-in",str(key),"-pubout",payload=payload)
-    SUMS.write_bytes(checksums())
-    signature = openssl("pkeyutl","-sign","-rawin","-inkey",str(key),"-in",str(SUMS),payload=payload)
-    PUB.write_bytes(pub)
-    SIG.write_bytes(signature)
+    sums_bytes = checksums()
+    with tempfile.TemporaryDirectory(prefix="hearthav-sign-") as tmp:
+        ts = Path(tmp) / "SHA256SUMS"
+        ts.write_bytes(sums_bytes)
+        signature = openssl("pkeyutl","-sign","-rawin","-inkey",str(key),"-in",str(ts),payload=payload)
+    _atomic_write_bytes(SUMS, sums_bytes)
+    _atomic_write_bytes(PUB, pub)
+    _atomic_write_bytes(SIG, signature)
     verify(sha(pub))
     print("Public key PEM SHA-256",sha(pub))
 

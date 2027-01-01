@@ -28,17 +28,26 @@ _STR_UPDATE_FIELDS = ("headline", "status", "detail", "elapsed", "activity", "ca
 def _verify_peer_cred(conn: Any) -> bool:
     """Verify Unix socket peer UID matches our own non-root UID before parsing bytes."""
     try:
-        cred = conn.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i"))
-        _pid, peer_uid, _gid = struct.unpack("3i", cred)
-        return peer_uid == os.getuid() and peer_uid != 0
+        cred = conn.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("iII"))
+        peer_pid, peer_uid, _gid = struct.unpack("iII", cred)
+        return peer_pid > 0 and peer_uid == os.getuid() and peer_uid not in (0, 0xFFFFFFFF)
     except (OSError, struct.error, AttributeError):
         return False
 
 
 def _validate_session_sock_path(sock_path: str | Path) -> Path:
-    """Reject symlinked/insecure parent directories, symlink targets, and non-socket files."""
+    """Reject symlinked/insecure ancestor and parent directories, symlink targets, and non-socket files."""
     p = Path(sock_path)
     parent = p.parent
+    cur = Path("/")
+    if parent.is_absolute():
+        for part in parent.parts[1:-1]:
+            cur = cur / part
+            st_anc = os.lstat(cur)
+            if stat.S_ISLNK(st_anc.st_mode) or not stat.S_ISDIR(st_anc.st_mode):
+                raise PermissionError(f"Unsafe session socket ancestor: {cur}")
+            if (st_anc.st_mode & 0o002) and not (st_anc.st_mode & stat.S_ISVTX):
+                raise PermissionError(f"World-writable session socket ancestor: {cur}")
     st_dir = os.lstat(parent)
     if (stat.S_ISLNK(st_dir.st_mode) or not stat.S_ISDIR(st_dir.st_mode)
             or st_dir.st_uid != os.getuid() or (st_dir.st_mode & 0o077) != 0):

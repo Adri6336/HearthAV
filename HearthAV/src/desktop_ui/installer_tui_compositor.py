@@ -67,19 +67,25 @@ def _format_elapsed(started_at: float | None, now: float | None = None) -> str:
     return f"{secs // 60:02d}:{secs % 60:02d}"
 
 
+MAX_GRID_COLS = 512
+MAX_GRID_ROWS = 256
+
+
 class CellGrid:
     """Retained flat cell buffer preserving wide-char (CJK/fullwidth) trailing spacer integrity."""
     __slots__ = ("cols", "rows", "cells")
 
     def __init__(self, cols: int, rows: int) -> None:
-        self.cols, self.rows = max(0, int(cols)), max(0, int(rows))
+        self.cols = max(0, min(MAX_GRID_COLS, int(cols)))
+        self.rows = max(0, min(MAX_GRID_ROWS, int(rows)))
         self.cells: list[tuple[str, int, int, int]] = [_EMPTY_CELL] * (self.cols * self.rows)
 
     def clear(self, glyph: str = " ", fg: int = _DEFAULT_COLOR, bg: int = _DEFAULT_COLOR, attrs: int = 0) -> None:
         self.cells = [(glyph or " ", int(fg), int(bg), int(attrs) & ~ATTR_WIDE_TRAIL)] * (self.cols * self.rows)
 
     def resize(self, cols: int, rows: int) -> None:
-        self.cols, self.rows = max(0, int(cols)), max(0, int(rows))
+        self.cols = max(0, min(MAX_GRID_COLS, int(cols)))
+        self.rows = max(0, min(MAX_GRID_ROWS, int(rows)))
         self.cells = [_EMPTY_CELL] * (self.cols * self.rows)
 
     def copy_from(self, other: "CellGrid") -> None:

@@ -251,7 +251,7 @@ def files():
                         if _sub.is_dir() and cand.is_file():
                             candidate = cand
                             break
-            data[path] = candidate.read_bytes()
+            data[path] = guard.read_file(candidate, MAX_PACKAGE_BYTES)
     # Check the exact payload, including the extensionless launcher, before any sudo step.
     for path, contents in data.items():
         if path.endswith(".py") or path in (guard.LIB+"/hearthav", guard.SESSION_COMMAND):
@@ -366,9 +366,21 @@ def build(destination=PACKAGE):
         blob = guard.read_file(out, MAX_PACKAGE_BYTES)
         validate(blob)
         with tempfile.NamedTemporaryFile(dir=destination.parent, delete=False) as temp_file:
-            temp_file.write(blob)
-            os.fchmod(temp_file.fileno(), 0o644)
-        os.replace(temp_file.name, destination)
+            tmp_path = temp_file.name
+            try:
+                temp_file.write(blob)
+                temp_file.flush()
+                os.fchmod(temp_file.fileno(), 0o644)
+                os.fsync(temp_file.fileno())
+            except BaseException:
+                os.unlink(tmp_path)
+                raise
+        try:
+            os.replace(tmp_path, destination)
+        except BaseException:
+            if os.path.lexists(tmp_path):
+                os.unlink(tmp_path)
+            raise
         print(guard.sha(blob), destination.name)
 
 

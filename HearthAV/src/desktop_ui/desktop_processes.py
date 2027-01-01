@@ -145,21 +145,21 @@ def _show_deep_probe_dialog(parent: Any, target: Path, verdict: Any, error: str 
     if isinstance(raw_q, dict):
         for k, v in list(raw_q.items())[:6]:
             q_lines.append(
-                f"{sanitize_single_line(str(k), max_len=64)}: {sanitize_single_line(str(v), max_len=240)}"
+                f"{sanitize_single_line(str(k), escape_pango_xml=False, max_len=64)}: {sanitize_single_line(str(v), escape_pango_xml=False, max_len=240)}"
             )
     elif isinstance(raw_q, (list, tuple)):
         for item in list(raw_q)[:6]:
             if isinstance(item, dict):
-                q = sanitize_single_line(str(item.get("question", "")), max_len=64)
-                a = sanitize_single_line(str(item.get("answer", "")), max_len=240)
+                q = sanitize_single_line(str(item.get("question", "")), escape_pango_xml=False, max_len=64)
+                a = sanitize_single_line(str(item.get("answer", "")), escape_pango_xml=False, max_len=240)
                 q_lines.append(f"{q}: {a}" if q else a)
             elif isinstance(item, (list, tuple)) and len(item) >= 2:
                 q_lines.append(
-                    f"{sanitize_single_line(str(item[0]), max_len=64)}: "
-                    f"{sanitize_single_line(str(item[1]), max_len=240)}"
+                    f"{sanitize_single_line(str(item[0]), escape_pango_xml=False, max_len=64)}: "
+                    f"{sanitize_single_line(str(item[1]), escape_pango_xml=False, max_len=240)}"
                 )
             else:
-                q_lines.append(sanitize_single_line(str(item), max_len=240))
+                q_lines.append(sanitize_single_line(str(item), escape_pango_xml=False, max_len=240))
     if not q_lines:
         q_lines.append(f"Coverage checked {cov_pct:.1f}% of the file locally with zero execution.")
     for line in q_lines:
@@ -174,12 +174,13 @@ def _show_deep_probe_dialog(parent: Any, target: Path, verdict: Any, error: str 
     f_lines = [
         sanitize_single_line(
             str(f.get("code") or f.get("detail") or f) if isinstance(f, dict) else str(f),
+            escape_pango_xml=False,
             max_len=160,
         )
         for f in list(raw_findings)[:20]
     ]
     z2_text = (
-        f"Path: {sanitize_single_line(str(target), max_len=200)}\n"
+        f"Path: {sanitize_single_line(str(target), escape_pango_xml=False, max_len=200)}\n"
         f"e_deep: {ed_f:.2f} (capped at 2.15)  ·  Dissonance: {diss_f:.2f}\n"
         + ("Findings:\n  - " + "\n  - ".join(f_lines) if f_lines else "Findings: none")
     )

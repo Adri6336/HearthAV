@@ -40,7 +40,10 @@ class Launcher(unittest.TestCase):
             item.write_bytes(b"x")
         enter(patch.multiple(steam, __file__=str(self.app / "steam.py"), DATABASE=self.db))
         enter(patch.object(os, "uname", return_value=SimpleNamespace(nodename="fixture")))
-        self.socket = enter(patch.object(Path, "is_socket", return_value=False))
+        self.socket = enter(patch.object(
+            Path, "is_socket", autospec=True,
+            side_effect=lambda p: str(p) == "/tmp/.X11-unix/X2",
+        ))
         self.dialogs = {KDE, ZEN}
         original = Path.is_file
 
@@ -128,7 +131,10 @@ class Launcher(unittest.TestCase):
         for wayland in (True, False):
             with self.subTest(wayland=wayland), patch.dict(os.environ, WAYLAND_DISPLAY="wayland-3"):
                 self.run.reset_mock()
-                self.socket.return_value = wayland
+                self.socket.side_effect = (
+                    (lambda p: p.name == "wayland-3")
+                    if wayland else (lambda p: str(p) == "/tmp/.X11-unix/X2")
+                )
                 self.image.write_text("sha256:" + IMAGE + "\n")
                 steam.launch()
                 self.run.assert_called_once()

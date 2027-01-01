@@ -704,7 +704,7 @@ def sanitize_terminal_text(value: object, *, unicode_ok: bool = True, max_len: i
             out.append(" ")
             combining_run = 0
             continue
-        if cp in _FORBIDDEN_CODEPOINTS or (0xE0000 <= cp <= 0xE007F):
+        if cp in _FORBIDDEN_CODEPOINTS or (0xE0000 <= cp <= 0xE007F) or (0xFE00 <= cp <= 0xFE0F) or (0xE0100 <= cp <= 0xE01EF):
             continue
         cat = unicodedata.category(ch)
         if cat in ("Cc", "Cf", "Cs", "Co", "Cn"):

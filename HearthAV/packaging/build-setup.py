@@ -24,6 +24,27 @@ if (_ROOT / "src").is_dir():
             sys.path.insert(0, str(_sub))
 import portable
 import setup_core as core
+import setup_deb
+
+
+def _replace_pin_once(blob, old, new, label):
+    if blob.count(old) != 1:
+        raise ValueError(f"Expected exactly one {label} placeholder")
+    return blob.replace(old, new, 1)
+
+
+def _verify_embedded_rescue_deb(archive, rpin):
+    import tempfile as _tf
+    with _tf.TemporaryFile() as rtmp:
+        with archive.open("rescue.deb", "r") as rsrc:
+            rsize = 0
+            while rchunk := rsrc.read(1024 * 1024):
+                rsize += len(rchunk)
+                if rsize > rpin[0]:
+                    raise ValueError("rescue.deb exceeds pinned size")
+                rtmp.write(rchunk)
+        rtmp.seek(0)
+        setup_deb._inspect_deb_archive(rtmp, rsize, "hearthav-rescue")
 
 # exec before the binary payload. Keep stdin for terminal prompts and authorization.
 ENTRY = b"""#!/bin/sh
@@ -309,14 +330,15 @@ def check_source(bundle):
                             if opin != _hash_zip_member(archive, "offline.deb"):
                                 raise ValueError("offline.deb pin mismatch in bundle")
                             _verify_offline_deb_contents(archive.read("offline.deb"))
-                            rebuilt = rebuilt.replace(
-                                b"OFFLINE_PIN = ()", b"OFFLINE_PIN = " + repr(opin).encode("ascii"), 1)
+                            rebuilt = _replace_pin_once(
+                                rebuilt, b"OFFLINE_PIN = ()", b"OFFLINE_PIN = " + repr(opin).encode("ascii"), "OFFLINE_PIN")
                         if "rescue.deb" in names:
                             rpin = _extract_pin_literal(actual_body, "RESCUE_PIN")
                             if rpin != _hash_zip_member(archive, "rescue.deb"):
                                 raise ValueError("rescue.deb pin mismatch in bundle")
-                            rebuilt = rebuilt.replace(
-                                b"RESCUE_PIN = ()", b"RESCUE_PIN = " + repr(rpin).encode("ascii"), 1)
+                            _verify_embedded_rescue_deb(archive, rpin)
+                            rebuilt = _replace_pin_once(
+                                rebuilt, b"RESCUE_PIN = ()", b"RESCUE_PIN = " + repr(rpin).encode("ascii"), "RESCUE_PIN")
                         if actual_body != rebuilt:
                             raise ValueError("setup_desktop.py tampered in bundle")
                     else:
@@ -362,19 +384,19 @@ def build(output, stage=None, offline_deb=None, rescue_deb=None):
             raise ValueError("Core binaries must all match a single supported ELF architecture (x86_64 or aarch64)")
         core_arch = arches.pop()
         pins = tuple((len(data), core.digest(data)) for data in pieces)
-        contents["setup_core.py"] = contents["setup_core.py"].replace(
-            b"PINS = ()", b"PINS = " + repr(pins).encode(), 1).replace(
-            b'CORE_ARCH = "x86_64"', f'CORE_ARCH = "{core_arch}"'.encode("ascii"), 1)
+        contents["setup_core.py"] = _replace_pin_once(
+            _replace_pin_once(contents["setup_core.py"], b"PINS = ()", b"PINS = " + repr(pins).encode(), "PINS"),
+            b'CORE_ARCH = "x86_64"', f'CORE_ARCH = "{core_arch}"'.encode("ascii"), "CORE_ARCH")
         contents["core.bin"] = b"".join(pieces)
     if offline_deb:
         pin = _file_pin(offline_deb, 32 * 1024 * 1024)
-        contents["setup_desktop.py"] = contents["setup_desktop.py"].replace(
-            b"OFFLINE_PIN = ()", b"OFFLINE_PIN = " + repr(pin).encode(), 1)
+        contents["setup_desktop.py"] = _replace_pin_once(
+            contents["setup_desktop.py"], b"OFFLINE_PIN = ()", b"OFFLINE_PIN = " + repr(pin).encode(), "OFFLINE_PIN")
         contents["offline.deb"] = offline_deb.read_bytes()
     if rescue_deb:
         rpin = _file_pin(rescue_deb, 1024 * 1024 * 1024)
-        contents["setup_desktop.py"] = contents["setup_desktop.py"].replace(
-            b"RESCUE_PIN = ()", b"RESCUE_PIN = " + repr(rpin).encode(), 1)
+        contents["setup_desktop.py"] = _replace_pin_once(
+            contents["setup_desktop.py"], b"RESCUE_PIN = ()", b"RESCUE_PIN = " + repr(rpin).encode(), "RESCUE_PIN")
     with output.open("xb") as stream:
         try:
             stream.write(ENTRY)
