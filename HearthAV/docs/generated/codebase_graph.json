@@ -1350,32 +1350,32 @@
         },
         {
           "file": "HearthAV/core/bins/hearthd/src/service.rs",
-          "line": 1340,
+          "line": 1314,
           "name": "alerts-v2"
         },
         {
           "file": "HearthAV/core/bins/hearthd/src/service.rs",
-          "line": 1341,
+          "line": 1315,
           "name": "alerts-v3"
         },
         {
           "file": "HearthAV/core/bins/hearthd/src/service.rs",
-          "line": 1342,
+          "line": 1316,
           "name": "wall-cues"
         },
         {
           "file": "HearthAV/core/bins/hearthd/src/service.rs",
-          "line": 1344,
+          "line": 1318,
           "name": "apps"
         },
         {
           "file": "HearthAV/core/bins/hearthd/src/service.rs",
-          "line": 1545,
+          "line": 1516,
           "name": "control"
         },
         {
           "file": "HearthAV/core/bins/hearthd/src/service.rs",
-          "line": 1554,
+          "line": 1525,
           "name": "feed"
         },
         {
@@ -4560,7 +4560,7 @@
       "py_high_total_cog_modules": 102,
       "py_orphan_modules": 0,
       "py_untested_modules": 0,
-      "rust_long_fns_ge_300": 40,
+      "rust_long_fns_ge_300": 39,
       "rust_nontest_unwrap_tokens": 280,
       "rust_unsafe_tokens": 164,
       "sh_total_loc": 6596
@@ -4770,8 +4770,8 @@
         "privileged-kernel": {
           "c_loc": 10259,
           "py_loc": 9742,
-          "rust_loc": 127437,
-          "total_loc": 147438
+          "rust_loc": 125506,
+          "total_loc": 145507
         },
         "service-sandboxed": {
           "c_loc": 4798,
@@ -4788,8 +4788,8 @@
       },
       "privileged_kernel_c_loc": 10259,
       "privileged_kernel_py_loc": 9742,
-      "privileged_kernel_rust_loc": 127437,
-      "privileged_kernel_total_loc": 147438
+      "privileged_kernel_rust_loc": 125506,
+      "privileged_kernel_total_loc": 145507
     }
   },
   "audit_flows": {
@@ -5615,7 +5615,7 @@
       "pub_doc": 1342,
       "pub_total": 2391,
       "rs_files": 227,
-      "rs_loc": 163062,
+      "rs_loc": 161131,
       "rs_mod_doc": 207
     },
     "rust_members": 24,
@@ -34095,7 +34095,7 @@
         },
         {
           "forbid_unsafe": false,
-          "loc": 2205,
+          "loc": 1418,
           "path": "HearthAV/core/crates/hearth-netlink/src/tests.rs",
           "unsafe_tokens": 3,
           "unwrap_tokens": 0
@@ -34124,16 +34124,8 @@
       ],
       "forbid_unsafe": true,
       "kind": "crate",
-      "loc": 6725,
-      "long_functions": [
-        {
-          "end_line": 1311,
-          "file": "HearthAV/core/crates/hearth-netlink/src/tests.rs",
-          "line": 1010,
-          "loc": 302,
-          "name": "openvpn_guest"
-        }
-      ],
+      "loc": 5938,
+      "long_functions": [],
       "name": "hearth-netlink",
       "path": "HearthAV/core/crates/hearth-netlink",
       "summary": "Linux firewall controller. Only an explicitly enabled daemon opens this.",
@@ -34513,7 +34505,7 @@
       "files": [
         {
           "forbid_unsafe": true,
-          "loc": 2430,
+          "loc": 1978,
           "path": "HearthAV/core/crates/hearth-provenance/src/apt_anchor.rs",
           "unsafe_tokens": 0,
           "unwrap_tokens": 0
@@ -34563,7 +34555,7 @@
       ],
       "forbid_unsafe": true,
       "kind": "crate",
-      "loc": 6814,
+      "loc": 6362,
       "long_functions": [
         {
           "end_line": 417,
@@ -34865,7 +34857,7 @@
         },
         {
           "forbid_unsafe": true,
-          "loc": 1520,
+          "loc": 1031,
           "path": "HearthAV/core/crates/hearth-tpm-attest/src/hw/tests.rs",
           "unsafe_tokens": 0,
           "unwrap_tokens": 0
@@ -34922,15 +34914,8 @@
       ],
       "forbid_unsafe": true,
       "kind": "crate",
-      "loc": 11766,
+      "loc": 11277,
       "long_functions": [
-        {
-          "end_line": 1113,
-          "file": "HearthAV/core/crates/hearth-tpm-attest/src/hw/tests.rs",
-          "line": 563,
-          "loc": 551,
-          "name": "write"
-        },
         {
           "end_line": 1343,
           "file": "HearthAV/core/crates/hearth-tpm-attest/src/supervisor/mod.rs",
@@ -34944,6 +34929,13 @@
           "line": 506,
           "loc": 400,
           "name": "eval_generic_tpm_ctx"
+        },
+        {
+          "end_line": 795,
+          "file": "HearthAV/core/crates/hearth-tpm-attest/src/hw/tests.rs",
+          "line": 411,
+          "loc": 385,
+          "name": "write"
         },
         {
           "end_line": 499,
@@ -35391,7 +35383,7 @@
         },
         {
           "forbid_unsafe": false,
-          "loc": 2438,
+          "loc": 2235,
           "path": "HearthAV/core/bins/hearthd/src/service.rs",
           "unsafe_tokens": 3,
           "unwrap_tokens": 0
@@ -35441,13 +35433,13 @@
       ],
       "forbid_unsafe": true,
       "kind": "bin",
-      "loc": 13750,
+      "loc": 13547,
       "long_functions": [
         {
-          "end_line": 2094,
+          "end_line": 1949,
           "file": "HearthAV/core/bins/hearthd/src/service.rs",
-          "line": 1317,
-          "loc": 778,
+          "line": 1291,
+          "loc": 659,
           "name": "run"
         }
       ],

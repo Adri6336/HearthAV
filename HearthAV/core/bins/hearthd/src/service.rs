@@ -127,53 +127,32 @@ fn apply_mesh_cues(
     now_ns: u64,
 ) -> usize {
     use hearth_fusion::mesh::CueKind;
-    let mut dispatched = 0usize;
     if verdict.learning_frozen {
         pipeline.suspend_learning();
     }
     for cue in &verdict.cues {
         let cue_ts = if cue.ts_ns > 0 { cue.ts_ns } else { now_ns };
-        let cue_lineage = if cue.target_lineage != 0 {
-            cue.target_lineage
-        } else {
-            lineage
-        };
+        let cue_lineage = if cue.target_lineage != 0 { cue.target_lineage } else { lineage };
         match cue.kind {
             CueKind::WallEgressScrutiny => {
-                if let Some(id) = uid {
-                    wall.apply_mesh_scrutiny(id, cue.target_pid, cue_lineage, cue_ts);
-                }
-                dispatched += 1;
+                if let Some(id) = uid { wall.apply_mesh_scrutiny(id, cue.target_pid, cue_lineage, cue_ts); }
             }
             CueKind::WallEgressHold => {
-                if let Some(id) = uid {
-                    wall.apply_mesh_egress_hold(id, cue.target_pid, cue_lineage, cue_ts);
-                }
-                dispatched += 1;
+                if let Some(id) = uid { wall.apply_mesh_egress_hold(id, cue.target_pid, cue_lineage, cue_ts); }
             }
-            CueKind::WallWatchIoc => {
-                if let Some(id) = uid {
-                    wall.apply_mesh_watch_ioc_for_uid(id, cue.target_peer, cue_ts);
-                } else {
-                    wall.apply_mesh_watch_ioc(cue.target_peer, cue_ts);
-                }
-                dispatched += 1;
-            }
-            CueKind::FreezeLearners => {
-                pipeline.suspend_learning();
-                dispatched += 1;
-            }
+            CueKind::WallWatchIoc => match uid {
+                Some(id) => wall.apply_mesh_watch_ioc_for_uid(id, cue.target_peer, cue_ts),
+                None => wall.apply_mesh_watch_ioc(cue.target_peer, cue_ts),
+            },
+            CueKind::FreezeLearners => pipeline.suspend_learning(),
             CueKind::MemInspect
             | CueKind::ProbeScan
             | CueKind::DeepProbe
             | CueKind::ImmunePreShadow
-            | CueKind::DeceptionArmLure => {
-                push_desktop(uid, cue.kind.as_str(), cue.target_pid);
-                dispatched += 1;
-            }
+            | CueKind::DeceptionArmLure => push_desktop(uid, cue.kind.as_str(), cue.target_pid),
         }
     }
-    dispatched
+    verdict.cues.len()
 }
 
 fn transition_deadline(start: u64, end: u64, t: u64) -> Result<u64> {
@@ -391,21 +370,22 @@ impl BehaviorTracker {
         map.entry(key).or_default()
     }
 
+    fn record_burst<K: Ord>(
+        map: &mut BTreeMap<K, VecDeque<u64>>,
+        key: K,
+        max: usize,
+        ts: u64,
+        threshold: usize,
+    ) -> bool {
+        let q = Self::bounded_insert(map, key, max);
+        Self::record_timestamp(q, ts, Self::NET_BURST_WINDOW_NS) >= threshold
+    }
+
     fn observe(&mut self, frame: &[u8; 128]) -> (bool, bool) {
         use hearth_abi::{Event, Kind, Reason};
         // Use the same validation as the fusion pipeline before mutating
         // any context shared with subsequent observations.
-        let Ok(Event {
-            ts,
-            start,
-            pstart,
-            pid,
-            ppid,
-            kind,
-            uid,
-            reason,
-            ..
-        }) = Event::decode(frame)
+        let Ok(Event { ts, start, pstart, pid, ppid, kind, uid, reason, .. }) = Event::decode(frame)
         else {
             return (false, false);
         };
@@ -414,52 +394,31 @@ impl BehaviorTracker {
         if matches!(reason, Reason::PacketDenied | Reason::PacketShadow) || ts == 0 || pid == 0 {
             return (false, false);
         }
-
-        let mut ephemeral_exec = false;
-        let mut network_burst = false;
-
+        let (mut ephemeral_exec, mut network_burst) = (false, false);
         match kind {
             Kind::Fork if reason == Reason::None => {
-                *Self::bounded_insert(&mut self.fork_ts, (pid, start), Self::MAX_ACTIVE_EXECS) =
-                    ts;
+                *Self::bounded_insert(&mut self.fork_ts, (pid, start), Self::MAX_ACTIVE_EXECS) = ts;
             }
             Kind::Exec if reason == Reason::None => {
-                let fast_fork_exec = self
-                    .fork_ts
-                    .remove(&(pid, start))
+                let fast_fork_exec = self.fork_ts.remove(&(pid, start))
                     .is_some_and(|ft| ts.saturating_sub(ft) <= Self::FORK_TO_EXEC_NS);
-                *Self::bounded_insert(
-                    &mut self.active_execs,
-                    (pid, start),
-                    Self::MAX_ACTIVE_EXECS,
-                ) = (ppid, pstart, ts);
-
+                *Self::bounded_insert(&mut self.active_execs, (pid, start), Self::MAX_ACTIVE_EXECS) =
+                    (ppid, pstart, ts);
                 if let Some(exits) = self.short_lived_by_parent.get_mut(&(ppid, pstart)) {
                     Self::prune_window(exits, ts, Self::EPHEMERAL_WINDOW_NS);
-                    if exits.len() >= Self::SHORT_CHILDREN_THRESHOLD {
-                        ephemeral_exec = true;
-                    }
+                    ephemeral_exec |= exits.len() >= Self::SHORT_CHILDREN_THRESHOLD;
                 }
-
-                let uid_execs =
-                    Self::bounded_insert(&mut self.execs_by_uid, uid, Self::MAX_TRACKED_UIDS);
+                let uid_execs = Self::bounded_insert(&mut self.execs_by_uid, uid, Self::MAX_TRACKED_UIDS);
                 let count = Self::record_timestamp(uid_execs, ts, Self::RAPID_EXEC_WINDOW_NS);
-                if (count >= Self::RAPID_UID_EXEC_THRESHOLD && fast_fork_exec)
-                    || count >= Self::RAPID_UID_EXEC_THRESHOLD * 2
-                {
-                    ephemeral_exec = true;
-                }
+                ephemeral_exec |= (count >= Self::RAPID_UID_EXEC_THRESHOLD && fast_fork_exec)
+                    || count >= Self::RAPID_UID_EXEC_THRESHOLD * 2;
             }
             Kind::Exit if reason == Reason::None => {
                 self.fork_ts.remove(&(pid, start));
-                if let Some((parent_pid, parent_start, exec_ts)) =
-                    self.active_execs.remove(&(pid, start))
-                {
+                if let Some((parent_pid, parent_start, exec_ts)) = self.active_execs.remove(&(pid, start)) {
                     if ts.saturating_sub(exec_ts) <= Self::SHORT_LIFETIME_NS {
                         let exits = Self::bounded_insert(
-                            &mut self.short_lived_by_parent,
-                            (parent_pid, parent_start),
-                            Self::MAX_TRACKED_PROCS,
+                            &mut self.short_lived_by_parent, (parent_pid, parent_start), Self::MAX_TRACKED_PROCS,
                         );
                         Self::record_timestamp(exits, ts, Self::EPHEMERAL_WINDOW_NS);
                     }
@@ -467,29 +426,17 @@ impl BehaviorTracker {
                 self.net_by_proc.remove(&(pid, start));
             }
             Kind::Connect | Kind::Sendmsg => {
-                let proc_net = Self::bounded_insert(
-                    &mut self.net_by_proc,
-                    (pid, start),
-                    Self::MAX_TRACKED_PROCS,
+                network_burst |= Self::record_burst(
+                    &mut self.net_by_proc, (pid, start), Self::MAX_TRACKED_PROCS, ts, Self::PROC_NET_BURST_THRESHOLD,
                 );
-                if Self::record_timestamp(proc_net, ts, Self::NET_BURST_WINDOW_NS)
-                    >= Self::PROC_NET_BURST_THRESHOLD
-                {
-                    network_burst = true;
-                }
                 if kind == Kind::Connect {
-                    let uid_net =
-                        Self::bounded_insert(&mut self.net_by_uid, uid, Self::MAX_TRACKED_UIDS);
-                    if Self::record_timestamp(uid_net, ts, Self::NET_BURST_WINDOW_NS)
-                        >= Self::UID_NET_BURST_THRESHOLD
-                    {
-                        network_burst = true;
-                    }
+                    network_burst |= Self::record_burst(
+                        &mut self.net_by_uid, uid, Self::MAX_TRACKED_UIDS, ts, Self::UID_NET_BURST_THRESHOLD,
+                    );
                 }
             }
             _ => (),
         }
-
         (ephemeral_exec, network_burst)
     }
 }
@@ -865,6 +812,61 @@ impl Host {
         self.sync_plane()?;
         self.notice("fw.rollback")
     }
+    fn push_uid(&mut self, uid: u32, rule: &str, pid: u32) {
+        if let Some(client) = self.clients.get_mut(&uid) { client.push(rule, pid); }
+    }
+    fn push_all_limited(&mut self, last: &mut Option<Instant>, rule: &str) {
+        if last.is_none_or(|t| t.elapsed() >= Duration::from_secs(60)) {
+            for client in self.clients.values_mut() { client.push(rule, 0); }
+            *last = Some(Instant::now());
+        }
+    }
+    fn require_retained_lsm(&self) -> Result<()> {
+        self.check_admission()?;
+        if !self.retained || self.coverage != "lsm" || self.syncing {
+            return Err("requires retained kernel protection".into());
+        }
+        Ok(())
+    }
+    fn apply_mesh_verdict(
+        &mut self,
+        pipeline: &mut Pipeline,
+        mode: hearth_fusion::mesh::MeshMode,
+        uid: Option<u32>,
+        pid: u32,
+        lineage: u64,
+        verdict: &hearth_fusion::mesh::MeshVerdict,
+        ts_ns: u64,
+    ) {
+        self.dispatch_mesh_cues(pipeline, uid, lineage, verdict, ts_ns);
+        mesh_orch::apply_mesh_cut_the_fuse(
+            mode, self.degraded, uid, pid, lineage, verdict, ts_ns,
+            &mut self.wall, self.plane.as_mut(), &mut self.mesh_quarantines,
+        );
+    }
+    fn ingest_integrity_fault(
+        &mut self,
+        mesh: &mut hearth_fusion::mesh::MeshEngine,
+        pipeline: &mut Pipeline,
+        tactic: hearth_fusion::mesh::Tactic,
+        pid: u32,
+        start_ns: u64,
+        ts_ns: u64,
+    ) {
+        let verdict = mesh.ingest(&hearth_fusion::mesh::MeshObservation {
+            ts_ns,
+            plane: hearth_fusion::mesh::Plane::Integrity,
+            tactic,
+            e_value: 15.0,
+            pid,
+            start_ns,
+            hard_invariant: true,
+            telemetry_loss: true,
+            ..Default::default()
+        });
+        self.dispatch_mesh_cues(pipeline, None, 0, &verdict, ts_ns);
+        pipeline.suspend_learning();
+    }
     fn admin(&mut self, data: &[u8]) -> Result<String> {
         let raw = std::str::from_utf8(data)?;
         if raw == "gate-status" {
@@ -905,44 +907,27 @@ impl Host {
             return Ok(result);
         }
         if let Some(args) = raw.strip_prefix("zone-ready ") {
-            self.check_admission()?;
-            if !self.retained || self.coverage != "lsm" || self.syncing {
-                return Err("requires retained kernel protection".into());
-            }
+            self.require_retained_lsm()?;
             let (zone, inode) = args.split_once(' ').ok_or("expected zone and inode")?;
-            let id = zone.parse::<u32>()?;
-            let cg = inode.parse::<u64>()?;
+            let (id, cg) = (zone.parse::<u32>()?, inode.parse::<u64>()?);
             if id.to_string() != zone || cg.to_string() != inode {
                 return Err("invalid zone or inode".into());
             }
-            self.zones
-                .get(&id)
-                .ok_or("unknown zone")?
+            self.zones.get(&id).ok_or("unknown zone")?
                 .ready_for(self.plane.as_ref().ok_or("no kernel coverage")?, cg)?;
             return Ok("ready".into());
         }
         if let Some(args) = raw.strip_prefix("job-bind ") {
-            self.check_admission()?;
-            if !self.retained || self.coverage != "lsm" || self.syncing {
-                return Err("requires retained kernel protection".into());
-            }
+            self.require_retained_lsm()?;
             let fields = args.split(' ').collect::<Vec<_>>();
             let [uid, inode, pid] = fields.as_slice() else {
                 return Err("invalid admission".into());
             };
             let uid: u32 = uid.parse()?;
-            let (&id, zone) = self
-                .zones
-                .iter_mut()
-                .find(|(_, z)| z.service_for(uid))
+            let (&id, zone) = self.zones.iter_mut().find(|(_, z)| z.service_for(uid))
                 .ok_or("unknown service")?;
-            zone.bind(
-                self.plane.as_mut().ok_or("no kernel coverage")?,
-                inode.parse()?,
-                pid.parse()?,
-            )?;
-            self.ledger
-                .add("agent.bound", json!({"uid":uid,"zone":id}))?;
+            zone.bind(self.plane.as_mut().ok_or("no kernel coverage")?, inode.parse()?, pid.parse()?)?;
+            self.ledger.add("agent.bound", json!({"uid":uid,"zone":id}))?;
             return Ok("bound".into());
         }
         if raw == "settings" {
@@ -1009,14 +994,10 @@ impl Host {
             let paused = group.paused();
             let uid = group.release(self.plane.as_mut().ok_or("no kernel coverage")?)?;
             if paused && !self.zones.values().any(|z| z.uid() == uid && z.paused()) {
-                self.ledger
-                    .add("coverage.zone_ready", json!({"uid":uid,"zone":zone}))?;
-                if let Some(client) = self.clients.get_mut(&uid) {
-                    client.push("coverage.zone_ready", 0);
-                }
+                self.ledger.add("coverage.zone_ready", json!({"uid":uid,"zone":zone}))?;
+                self.push_uid(uid, "coverage.zone_ready", 0);
             }
-            self.ledger
-                .add("agent.released", json!({"uid":uid,"zone":zone}))?;
+            self.ledger.add("agent.released", json!({"uid":uid,"zone":zone}))?;
             return Ok("released".into());
         }
         if raw == "transition" {
@@ -1273,16 +1254,9 @@ impl Host {
             }
         }
         for (uid, obs) in mesh_replies {
-            if !mesh_orch::verify_obs_owner(&obs, uid, &self.wall) {
-                continue;
-            }
+            if !mesh_orch::verify_obs_owner(&obs, uid, &self.wall) { continue; }
             let verdict = mesh.ingest_untrusted_observation(&obs);
-            let lin = obs.lineage_id;
-            self.dispatch_mesh_cues(pipeline, Some(uid), lin, &verdict, obs.ts_ns);
-            mesh_orch::apply_mesh_cut_the_fuse(
-                mesh.mode(), self.degraded, Some(uid), obs.pid, lin, &verdict, obs.ts_ns,
-                &mut self.wall, self.plane.as_mut(), &mut self.mesh_quarantines,
-            );
+            self.apply_mesh_verdict(pipeline, mesh.mode(), Some(uid), obs.pid, obs.lineage_id, &verdict, obs.ts_ns);
         }
         Ok(())
     }
@@ -1532,11 +1506,8 @@ pub(super) fn run() -> Result<()> {
     }
     for (&id, z) in &host.zones {
         if z.paused() {
-            eprintln!(
-                "External zone {id} paused. Drain and verify the empty scope before release."
-            );
-            host.ledger
-                .add("coverage.zone_paused", json!({"uid":z.uid(),"zone":id}))?;
+            eprintln!("External zone {id} paused. Drain and verify the empty scope before release.");
+            host.ledger.add("coverage.zone_paused", json!({"uid":z.uid(),"zone":id}))?;
             if let Some(client) = host.clients.get_mut(&z.uid()) {
                 client.push("coverage.zone_paused", 0);
             }
@@ -1569,13 +1540,7 @@ pub(super) fn run() -> Result<()> {
     let mut verify = Instant::now();
     let mut watch = Instant::now();
     let notify = if let Some(path) = std::env::var_os("NOTIFY_SOCKET") {
-        use std::os::{
-            linux::net::SocketAddrExt,
-            unix::{
-                ffi::OsStrExt,
-                net::{SocketAddr, UnixDatagram},
-            },
-        };
+        use std::os::{linux::net::SocketAddrExt, unix::{ffi::OsStrExt, net::{SocketAddr, UnixDatagram}}};
         let sock = UnixDatagram::unbound()?;
         if let Some(name) = path.as_bytes().strip_prefix(b"@") {
             sock.connect_addr(&SocketAddr::from_abstract_name(name)?)?;
@@ -1728,18 +1693,7 @@ pub(super) fn run() -> Result<()> {
                 );
                 if repeat.is_some_and(|count| count > 0) {
                     let _ = host.notice("coverage.cross_view");
-                    let cross_ts = now();
-                    let mesh_verdict = mesh.ingest(&hearth_fusion::mesh::MeshObservation {
-                        ts_ns: cross_ts,
-                        plane: hearth_fusion::mesh::Plane::Integrity,
-                        tactic: hearth_fusion::mesh::Tactic::DefenseEvasion,
-                        e_value: 15.0,
-                        hard_invariant: true,
-                        telemetry_loss: true,
-                        ..Default::default()
-                    });
-                    host.dispatch_mesh_cues(&mut pipeline, None, 0, &mesh_verdict, cross_ts);
-                    pipeline.suspend_learning();
+                    host.ingest_integrity_fault(&mut mesh, &mut pipeline, hearth_fusion::mesh::Tactic::DefenseEvasion, 0, 0, now());
                 }
             }
             verify = Instant::now()
@@ -1763,17 +1717,9 @@ pub(super) fn run() -> Result<()> {
         let background = analysis
             .until_poll()
             .min(Duration::from_secs(10).saturating_sub(watch.elapsed()))
-            .min(Duration::from_secs(10).saturating_sub(checkpoint.elapsed()));
-        let background = if let Some(wait) = host.apps.until_refresh() {
-            background.min(wait)
-        } else {
-            background
-        };
-        let background = if host.pending.is_none() {
-            background.min(Duration::from_secs(300).saturating_sub(verify.elapsed()))
-        } else {
-            background
-        };
+            .min(Duration::from_secs(10).saturating_sub(checkpoint.elapsed()))
+            .min(host.apps.until_refresh().unwrap_or(Duration::MAX))
+            .min(if host.pending.is_none() { Duration::from_secs(300).saturating_sub(verify.elapsed()) } else { Duration::MAX });
         let timeout = readiness::timeout(
             background,
             active
@@ -1828,33 +1774,11 @@ pub(super) fn run() -> Result<()> {
                     // Host-level requests stay outside every user's model.
                     // Keep attribution in the private ledger only, and freeze
                     // host-side HearthMesh + Pipeline synchronously with desktop R5 (`RC-33`).
-                    dirty |= host.record_ledger(
-                        "protect.rogue_bpf",
-                        json!({
-                            "uid":event.uid, "pid":event.pid, "start":event.start, "ts":event.ts
-                        }),
-                    );
+                    dirty |= host.record_ledger("protect.rogue_bpf", json!({"uid":event.uid,"pid":event.pid,"start":event.start,"ts":event.ts}));
                     host.mark_degraded();
                     let bpf_ts = if event.ts > 0 { event.ts } else { now() };
-                    let mesh_verdict = mesh.ingest(&hearth_fusion::mesh::MeshObservation {
-                        ts_ns: bpf_ts,
-                        plane: hearth_fusion::mesh::Plane::Integrity,
-                        tactic: hearth_fusion::mesh::Tactic::PrivEsc,
-                        e_value: 15.0,
-                        pid: event.pid,
-                        start_ns: event.start,
-                        hard_invariant: true,
-                        telemetry_loss: true,
-                        ..Default::default()
-                    });
-                    host.dispatch_mesh_cues(&mut pipeline, None, 0, &mesh_verdict, bpf_ts);
-                    pipeline.suspend_learning();
-                    if last_host_audit.is_none_or(|t| t.elapsed() >= Duration::from_secs(60)) {
-                        for client in host.clients.values_mut() {
-                            client.push("protect.rogue_bpf", 0);
-                        }
-                        last_host_audit = Some(Instant::now());
-                    }
+                    host.ingest_integrity_fault(&mut mesh, &mut pipeline, hearth_fusion::mesh::Tactic::PrivEsc, event.pid, event.start, bpf_ts);
+                    host.push_all_limited(&mut last_host_audit, "protect.rogue_bpf");
                     continue;
                 }
             }
@@ -1863,20 +1787,10 @@ pub(super) fn run() -> Result<()> {
                 // desktop models. Record details in the private ledger only and
                 // emit a rate-limited, unattributed notice to desktops.
                 dirty |= host.record_ledger_limited(
-                    &mut ledger_limiter,
-                    audit.uid,
-                    "protect.privileged_activity",
-                    json!({
-                        "uid":audit.uid, "pid":audit.pid, "start":audit.start,
-                        "ts":audit.ts, "kind":audit.kind
-                    }),
+                    &mut ledger_limiter, audit.uid, "protect.privileged_activity",
+                    json!({"uid":audit.uid,"pid":audit.pid,"start":audit.start,"ts":audit.ts,"kind":audit.kind}),
                 );
-                if last_priv_audit.is_none_or(|t| t.elapsed() >= Duration::from_secs(60)) {
-                    for client in host.clients.values_mut() {
-                        client.push("protect.privileged_activity", 0);
-                    }
-                    last_priv_audit = Some(Instant::now());
-                }
+                host.push_all_limited(&mut last_priv_audit, "protect.privileged_activity");
                 continue;
             }
             if host.degraded {
@@ -1903,28 +1817,23 @@ pub(super) fn run() -> Result<()> {
                 continue;
             };
             let verified_pkg_path = hearth_abi::Event::decode(&frame).ok().and_then(|ev| {
-                if ev.reason != hearth_abi::Reason::None {
-                    return None;
-                }
-                if ev.kind == hearth_abi::Kind::Exec || ev.kind == hearth_abi::Kind::Execveat {
-                    let path = if ev.ino > 0 {
-                        pipeline.package_path(ev.ts, ev.dev, ev.ino).map(str::to_owned)
-                    } else {
-                        None
-                    };
-                    if let Some(ref p) = path {
-                        if ev.pid != std::process::id() && is_eligible_sibling_exec(ev.uid, p) {
+                match (ev.kind, ev.reason) {
+                    (hearth_abi::Kind::Exec | hearth_abi::Kind::Execveat, hearth_abi::Reason::None) => {
+                        let path = (ev.ino > 0)
+                            .then(|| pipeline.package_path(ev.ts, ev.dev, ev.ino).map(str::to_owned))
+                            .flatten();
+                        if path.as_deref().is_some_and(|p| ev.pid != std::process::id() && is_eligible_sibling_exec(ev.uid, p)) {
                             host.register_sibling_pid(ev.pid, ev.start);
                         }
+                        mesh.register_exec_role(ev.pid, ev.start, path.as_deref().unwrap_or(""));
+                        path
                     }
-                    mesh.register_exec_role(ev.pid, ev.start, path.as_deref().unwrap_or(""));
-                    path
-                } else if ev.kind == hearth_abi::Kind::Exit {
-                    host.unregister_sibling_pid(ev.pid, ev.start);
-                    mesh.unregister_exec_role(ev.pid, ev.start);
-                    None
-                } else {
-                    None
+                    (hearth_abi::Kind::Exit, hearth_abi::Reason::None) => {
+                        host.unregister_sibling_pid(ev.pid, ev.start);
+                        mesh.unregister_exec_role(ev.pid, ev.start);
+                        None
+                    }
+                    _ => None,
                 }
             });
             let frame_ctx = mesh_orch::extract_frame_context(&frame);
@@ -1939,23 +1848,12 @@ pub(super) fn run() -> Result<()> {
                     ts_ns: if fctx.ts > 0 { fctx.ts } else { mesh_orch::mesh_obs_now_ns() },
                     plane: hearth_fusion::mesh::Plane::Kernel,
                     tactic: hearth_fusion::mesh::Tactic::DefenseEvasion,
-                    e_value: 3.8,
-                    pid: fctx.pid,
-                    start_ns: fctx.start,
-                    lineage_id: self_lin,
-                    artifact_ino: fctx.artifact_ino,
-                    cause_key: (fctx.ts / 1_000_000) ^ u64::from(fctx.pid),
-                    edge_kind,
-                    target_lineage: fctx.parent_lineage,
-                    session_key: fctx.session_key,
-                    taint_flags: fctx.taint_flags,
-                    ..Default::default()
+                    e_value: 3.8, pid: fctx.pid, start_ns: fctx.start, lineage_id: self_lin,
+                    artifact_ino: fctx.artifact_ino, cause_key: (fctx.ts / 1_000_000) ^ u64::from(fctx.pid),
+                    edge_kind, target_lineage: fctx.parent_lineage, session_key: fctx.session_key,
+                    taint_flags: fctx.taint_flags, ..Default::default()
                 });
-                host.dispatch_mesh_cues(&mut pipeline, Some(fctx.uid), self_lin, &u_verdict, fctx.ts);
-                mesh_orch::apply_mesh_cut_the_fuse(
-                    mesh.mode(), host.degraded, Some(fctx.uid), fctx.pid, self_lin,
-                    &u_verdict, fctx.ts, &mut host.wall, host.plane.as_mut(), &mut host.mesh_quarantines,
-                );
+                host.apply_mesh_verdict(&mut pipeline, mesh.mode(), Some(fctx.uid), fctx.pid, self_lin, &u_verdict, fctx.ts);
             }
             let has_primary_card = cards
                 .iter()
@@ -1966,74 +1864,31 @@ pub(super) fn run() -> Result<()> {
                 }
                 if c.rule == "protect.self_defense" {
                     pipeline.suspend_learning();
-                    dirty |= host.record_ledger_limited(
-                        &mut ledger_limiter,
-                        c.uid,
-                        "protect.self_tamper",
-                        record(&c),
-                    );
+                    dirty |= host.record_ledger_limited(&mut ledger_limiter, c.uid, "protect.self_tamper", record(&c));
                 }
                 if !(has_primary_card && c.rule == "fusion.major") {
                     let fctx = frame_ctx.unwrap_or_default();
                     let mut mesh_verdict = mesh.ingest_fusion_card_with_context(
-                        &c,
-                        verified_pkg_path.as_deref(),
-                        fctx.artifact_ino,
-                        fctx.parent_lineage,
-                        fctx.session_key,
-                        fctx.taint_flags,
+                        &c, verified_pkg_path.as_deref(), fctx.artifact_ino, fctx.parent_lineage,
+                        fctx.session_key, fctx.taint_flags,
                         matches!(c.rule, "sensor.credential_egress" | "sensor.persistence_write"),
                     );
-                    let cue_lineage = host.wall.remap_fusion_cues_for_wall(
-                        c.uid,
-                        c.pid,
-                        c.start,
-                        c.lineage,
-                        &mut mesh_verdict,
-                    );
+                    let cue_lineage = host.wall.remap_fusion_cues_for_wall(c.uid, c.pid, c.start, c.lineage, &mut mesh_verdict);
                     let cue_ts = if c.ts > 0 { c.ts } else { mesh_orch::mesh_obs_now_ns() };
-                    host.dispatch_mesh_cues(
-                        &mut pipeline,
-                        Some(c.uid),
-                        cue_lineage,
-                        &mesh_verdict,
-                        cue_ts,
-                    );
-                    mesh_orch::apply_mesh_cut_the_fuse(
-                        mesh.mode(), host.degraded, Some(c.uid), c.pid, cue_lineage,
-                        &mesh_verdict, cue_ts, &mut host.wall, host.plane.as_mut(), &mut host.mesh_quarantines,
-                    );
-                    if (mesh_verdict.response_level >= 3
-                        || mesh_verdict.rule_id == "mesh.esys_advisory_only")
+                    host.apply_mesh_verdict(&mut pipeline, mesh.mode(), Some(c.uid), c.pid, cue_lineage, &mesh_verdict, cue_ts);
+                    if (mesh_verdict.response_level >= 3 || mesh_verdict.rule_id == "mesh.esys_advisory_only")
                         && host.clients.contains_key(&c.uid)
                     {
                         dirty |= host.record_ledger_limited(
-                            &mut ledger_limiter,
-                            c.uid,
-                            mesh_verdict.rule_id,
-                            json!({
-                                "uid": c.uid,
-                                "pid": c.pid,
-                                "lineage": c.lineage,
-                                "level": mesh_verdict.response_level,
-                                "planes_mask": mesh_verdict.active_planes_mask,
-                                "tactics": mesh_verdict.tactic_count
-                            }),
+                            &mut ledger_limiter, c.uid, mesh_verdict.rule_id,
+                            json!({"uid":c.uid,"pid":c.pid,"lineage":c.lineage,"level":mesh_verdict.response_level,"planes_mask":mesh_verdict.active_planes_mask,"tactics":mesh_verdict.tactic_count}),
                         );
-                        if let Some(client) = host.clients.get_mut(&c.uid) {
-                            client.push(mesh_verdict.rule_id, c.pid);
-                        }
+                        host.push_uid(c.uid, mesh_verdict.rule_id, c.pid);
                     }
                 }
-                let app_rule = host
-                    .plane
-                    .as_mut()
-                    .and_then(|plane| host.apps.contain(&c, plane));
-                if let Some(rule) = app_rule {
+                if let Some(rule) = host.plane.as_mut().and_then(|plane| host.apps.contain(&c, plane)) {
                     dirty |= host.record_ledger(rule, record(&c));
-                    if let Some(client) = host.clients.get_mut(&c.uid) {
-                        client.push(rule, c.pid);
-                    }
+                    host.push_uid(c.uid, rule, c.pid);
                 }
                 if !host.clients.contains_key(&c.uid) {
                     continue;
@@ -2290,62 +2145,48 @@ fn behavior_tracker_flags_ephemeral_exec_and_network_burst() {
     for i in 0..BehaviorTracker::SHORT_CHILDREN_THRESHOLD as u32 {
         let base = (i as u64 + 1) * 200_000_000;
         let exec = make_test_frame(base, 100 + i as u64, 10, 200 + i, 50, (1, 0), 1000);
-        let exit = make_test_frame(
-            base + 50_000_000,
-            100 + i as u64,
-            10,
-            200 + i,
-            50,
-            (2, 0),
-            1000,
-        );
+        let exit = make_test_frame(base + 50_000_000, 100 + i as u64, 10, 200 + i, 50, (2, 0), 1000);
         assert_eq!(tracker.observe(&exec), (false, false));
         assert_eq!(tracker.observe(&exit), (false, false));
     }
-    let next = make_test_frame(4 * sec, 199, 10, 299, 50, (1, 0), 1000);
-    assert_eq!(tracker.observe(&next), (true, false));
+    assert_eq!(tracker.observe(&make_test_frame(4 * sec, 199, 10, 299, 50, (1, 0), 1000)), (true, false));
 
     let mut burst = false;
     for i in 0..BehaviorTracker::PROC_NET_BURST_THRESHOLD as u64 {
-        let conn = make_test_frame(10 * sec + i * 50_000_000, 999, 10, 300, 50, (5, 5), 1000);
-        let (_, net) = tracker.observe(&conn);
-        burst = net;
+        burst = tracker.observe(&make_test_frame(10 * sec + i * 50_000_000, 999, 10, 300, 50, (5, 5), 1000)).1;
     }
     assert!(burst);
 }
 
 #[test]
 fn trusted_sibling_binary_allowlist_blocks_impostors() {
-    assert!(is_eligible_sibling_exec(0, "/usr/lib/hearthav-core/hearth-scan-worker"));
-    assert!(is_eligible_sibling_exec(0, "/usr/lib/hearthav-core/hearth-feedd"));
-    assert!(is_eligible_sibling_exec(998, "/usr/lib/hearthav-core/hearth-gate"));
-    assert!(is_eligible_sibling_exec(998, "/usr/lib/hearthav-core/hearthd"));
     // Unprivileged UIDs and world-invocable CLI binaries must never fill protected_pids.
-    assert!(!is_eligible_sibling_exec(1000, "/usr/lib/hearthav-core/hearth-scan-worker"));
-    assert!(!is_eligible_sibling_exec(1000, "/usr/lib/hearthav-core/hearthd"));
-    assert!(!is_eligible_sibling_exec(0, "/usr/bin/hearth-ctl"));
-    assert!(!is_eligible_sibling_exec(1000, "/usr/bin/hearth-ctl"));
-    assert!(!is_eligible_sibling_exec(1000, "/usr/bin/hearth-sandbox"));
-    assert!(!is_eligible_sibling_exec(0, "/tmp/hearth-gate"));
-    assert!(!is_eligible_sibling_exec(0, "/home/user/hearth-scan-worker"));
-    assert!(!is_eligible_sibling_exec(0, "/usr/lib/hearthav-core/../tmp/evil"));
-    assert!(!is_eligible_sibling_exec(0, "/usr/bin/python3"));
+    for (uid, path, expected) in [
+        (0, "/usr/lib/hearthav-core/hearth-scan-worker", true),
+        (0, "/usr/lib/hearthav-core/hearth-feedd", true),
+        (998, "/usr/lib/hearthav-core/hearth-gate", true),
+        (998, "/usr/lib/hearthav-core/hearthd", true),
+        (1000, "/usr/lib/hearthav-core/hearth-scan-worker", false),
+        (1000, "/usr/lib/hearthav-core/hearthd", false),
+        (0, "/usr/bin/hearth-ctl", false),
+        (1000, "/usr/bin/hearth-ctl", false),
+        (1000, "/usr/bin/hearth-sandbox", false),
+        (0, "/tmp/hearth-gate", false),
+        (0, "/home/user/hearth-scan-worker", false),
+        (0, "/usr/lib/hearthav-core/../tmp/evil", false),
+        (0, "/usr/bin/python3", false),
+    ] {
+        assert_eq!(is_eligible_sibling_exec(uid, path), expected, "{uid} {path}");
+    }
 }
 
 #[test]
 fn all_eight_mesh_cue_kinds_dispatch_end_to_end() {
     use hearth_fusion::mesh::{CueCommand, CueKind, MeshVerdict, Plane};
     let ts = 10 * hearth_abi::SECOND;
-    let mk_cue = |kind: CueKind, pid: u32, lineage: u64, peer: u64| CueCommand {
-        kind,
-        target_pid: pid,
-        target_lineage: lineage,
-        target_artifact: 0,
-        target_peer: peer,
-        ts_ns: ts,
-        origin_plane: Plane::Kernel,
-        cue_seq: 1,
-        coalesced: false,
+    let mk_cue = |kind, target_pid, target_lineage, target_peer| CueCommand {
+        kind, target_pid, target_lineage, target_artifact: 0, target_peer,
+        ts_ns: ts, origin_plane: Plane::Kernel, cue_seq: 1, coalesced: false,
     };
     let verdict = MeshVerdict {
         cues: vec![
@@ -2360,78 +2201,34 @@ fn all_eight_mesh_cue_kinds_dispatch_end_to_end() {
         ],
         ..Default::default()
     };
-    let mut wall = wall::Wall::for_mesh_test();
-    let mut pipeline = Pipeline::default();
-    let mut pushed: Vec<(Option<u32>, String, u32)> = Vec::new();
-    let count = apply_mesh_cues(
-        &mut wall,
-        &mut pipeline,
-        |uid, rule, pid| pushed.push((uid, rule.to_owned(), pid)),
-        Some(1000),
-        0x9999,
-        &verdict,
-        ts,
-    );
+    let (mut wall, mut pipeline, mut pushed) = (wall::Wall::for_mesh_test(), Pipeline::default(), Vec::new());
+    let count = apply_mesh_cues(&mut wall, &mut pipeline, |uid, rule, pid| pushed.push((uid, rule.to_owned(), pid)), Some(1000), 0x9999, &verdict, ts);
     assert_eq!(count, 8);
     assert!(wall.has_mesh_watch_ioc(0xDEAD_BEEF, ts));
-    assert_eq!(
-        pushed,
-        vec![
-            (Some(1000), "cue.mem_inspect".to_owned(), 43),
-            (Some(1000), "cue.probe_scan".to_owned(), 44),
-            (Some(1000), "cue.immune_pre_shadow".to_owned(), 45),
-            (Some(1000), "cue.deception_arm_lure".to_owned(), 46),
-        ]
-    );
+    assert_eq!(pushed, vec![
+        (Some(1000), "cue.mem_inspect".to_owned(), 43),
+        (Some(1000), "cue.probe_scan".to_owned(), 44),
+        (Some(1000), "cue.immune_pre_shadow".to_owned(), 45),
+        (Some(1000), "cue.deception_arm_lure".to_owned(), 46),
+    ]);
 }
 
 #[test]
 fn telemetry_saturation_frame_decodes_exact_lineage() {
-    let mut f = make_test_frame(
-        5 * hearth_abi::SECOND,
-        777,
-        10,
-        420,
-        1,
-        (hearth_abi::Kind::Loss as u32, 0),
-        60513,
-    );
-    if let Some(ino) = f.get_mut(32..40) {
-        ino.copy_from_slice(&0xCAFE_BABEu64.to_le_bytes());
-    }
-    if let Some(reason) = f.get_mut(124..128) {
-        reason.copy_from_slice(&(hearth_abi::Reason::SelfDefense as u32).to_le_bytes());
-    }
-    let sat = telemetry_saturation_frame(&f);
+    let loss_sat = |ts, start, pid, ino: u64, uid| {
+        let mut f = make_test_frame(ts, start, 10, pid, 1, (hearth_abi::Kind::Loss as u32, 0), uid);
+        if let Some(d) = f.get_mut(32..40) { d.copy_from_slice(&ino.to_le_bytes()); }
+        if let Some(r) = f.get_mut(124..128) { r.copy_from_slice(&(hearth_abi::Reason::SelfDefense as u32).to_le_bytes()); }
+        f
+    };
+    let sat = telemetry_saturation_frame(&loss_sat(5 * hearth_abi::SECOND, 777, 420, 0xCAFE_BABE, 60513));
     assert!(sat.is_some());
     if let Some(s) = sat {
-        assert_eq!(s.uid, 60513);
-        assert_eq!(s.pid, 420);
-        assert_eq!(s.lineage, 0xCAFE_BABE);
+        assert_eq!((s.uid, s.pid, s.lineage), (60513, 420, 0xCAFE_BABE));
     }
     // UID-scoped saturation frame (pid == 0, ino == 0, start == 0) decodes with lineage == 0.
-    let mut uid_sat = make_test_frame(
-        6 * hearth_abi::SECOND,
-        0,
-        0,
-        0,
-        0,
-        (hearth_abi::Kind::Loss as u32, 0),
-        60513,
-    );
-    if let Some(r) = uid_sat.get_mut(124..128) {
-        r.copy_from_slice(&(hearth_abi::Reason::SelfDefense as u32).to_le_bytes());
-    }
-    let decoded_uid = telemetry_saturation_frame(&uid_sat);
-    assert!(matches!(
-        decoded_uid,
-        Some(TelemetrySaturation {
-            uid: 60513,
-            pid: 0,
-            lineage: 0,
-            ..
-        })
-    ));
+    let decoded_uid = telemetry_saturation_frame(&loss_sat(6 * hearth_abi::SECOND, 0, 0, 0, 60513));
+    assert!(matches!(decoded_uid, Some(TelemetrySaturation { uid: 60513, pid: 0, lineage: 0, .. })));
     // Regular Kind::Loss (reason == None, pid == 0) is NOT intercepted as saturation.
     let plain_loss = make_test_frame(100, 0, 0, 0, 0, (hearth_abi::Kind::Loss as u32, 0), 0);
     assert!(telemetry_saturation_frame(&plain_loss).is_none());
