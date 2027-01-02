@@ -70,6 +70,7 @@ PYTHON_ENTRYPOINTS = frozenset({
     "installer.py",
     "installer_tui.py",
     "guard.py",
+    "managed.py",
     "offline.py",
     "recovery.py",
     "build-offline.py",
@@ -132,26 +133,29 @@ _SCAN_LEASE_SCRIPTS = frozenset({"hearthav", "preservation.py"})
 
 # Kernel-enforced HearthAV systemd service unit names allowed in /proc/<pid>/cgroup.
 _HEARTHAV_SYSTEM_UNIT_RE = re.compile(
-    r"^(?:hearthav-(?:offline|guard|managed|managed-early)\.service"
-    r"|hearthav-(?:monitor|verify|job|input|protect|sensor|shield)@[A-Za-z0-9._:\\x-]+\.service)$"
+    r"^(?:hearth-(?:managed|managed-early|gate|recovery|feedd)\.service"
+    r"|hearthav-(?:offline|guard|exec-gate|managed|managed-early)\.service"
+    r"|hearthav-(?:monitor|verify|job|input|lsm|protect|sensor|shield)@[A-Za-z0-9._:\\x-]+\.service)$"
 )
 _HEARTHAV_USER_UNIT_RE = re.compile(
     r"^hearthav-(?:desktop|notify|bash-inspector)\.service$"
 )
 _HEARTHAV_SYSTEMD_UNIT_RE = re.compile(
-    r"^(?:hearthav-(?:desktop|notify|bash-inspector|offline|guard|managed|managed-early)\.service"
-    r"|hearthav-(?:monitor|verify|job|input|protect|sensor|shield)@[A-Za-z0-9._:\\x-]+\.service)$"
+    r"^(?:hearth-(?:managed|managed-early|gate|recovery|feedd)\.service"
+    r"|hearthav-(?:desktop|notify|bash-inspector|offline|guard|exec-gate|managed|managed-early)\.service"
+    r"|hearthav-(?:monitor|verify|job|input|lsm|protect|sensor|shield)@[A-Za-z0-9._:\\x-]+\.service)$"
 )
 _SYSTEM_SLICE_UNIT_RE = re.compile(r"^/system\.slice/([^/]+)$")
 _USER_SLICE_UNIT_RE = re.compile(
     r"^/user\.slice/user-(\d+)\.slice/user@(\d+)\.service/(?:[^/]+/)*([^/]+)$"
 )
 _USER_UNIT_SCRIPTS: dict[str, frozenset[str]] = {
-    "hearthav-notify.service": frozenset({"notify.py"}),
-    "hearthav-bash-inspector.service": frozenset({"bash_inspector.py"}),
-    "hearthav-desktop.service": frozenset({"desktop.py"}),
+    "hearthav-notify.service": frozenset({"notify.py", "hearthav"}),
+    "hearthav-bash-inspector.service": frozenset({"bash_inspector.py", "hearthav"}),
+    "hearthav-desktop.service": frozenset({"hearthav", "monitor.py", "desktop.py", "response.py", "preservation.py"}),
 }
 _SYSTEM_UNIT_SCRIPTS: dict[str, frozenset[str]] = {
+    "hearth-managed.service": frozenset({"managed.py"}),
     "hearthav-guard.service": frozenset({"guard.py"}),
     "hearthav-offline.service": frozenset({"host.py", "offline.py"}),
     "hearthav-monitor@": frozenset({"monitor.py", "hearthav"}),
@@ -630,7 +634,9 @@ def _in_verified_hearthav_cgroup(
         if allow_user_units:
             m_usr = _USER_SLICE_UNIT_RE.fullmatch(norm)
             if m_usr and _HEARTHAV_USER_UNIT_RE.fullmatch(m_usr.group(3)):
-                if uid is not None and (m_usr.group(1) != str(uid) or m_usr.group(2) != str(uid)):
+                if m_usr.group(1) != m_usr.group(2):
+                    continue
+                if uid is not None and m_usr.group(1) != str(uid):
                     continue
                 if script_name is None or script_name in _USER_UNIT_SCRIPTS.get(m_usr.group(3), ()):
                     return True
@@ -694,7 +700,7 @@ def _verify_python_proc(
                 proc_dir,
                 uid=proc_uid,
                 script_name=script.name,
-                allow_user_units=not require_scan,
+                allow_user_units=True,
             )
             or (pid > 0 and is_tracked_child(pid))
         ):
