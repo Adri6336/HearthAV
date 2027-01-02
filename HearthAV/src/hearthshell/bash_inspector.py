@@ -17,12 +17,14 @@ if __name__ == "__main__":
     if os.geteuid() == 0 or os.geteuid() != os.getuid():
         raise SystemExit("Run the Bash inspector as your desktop user.")
     os.umask(0o077)
-    _here = Path(__file__).resolve().parent
+
+_here = Path(__file__).resolve().parent
+if str(_here) not in sys.path:
     sys.path.insert(0, str(_here))
-    if _here.parent.name == "src" and (_here.parents[1] / "hearthav").is_file():
-        for _sub in sorted((_here.parents[1] / "src").iterdir()):
-            if _sub.is_dir():
-                sys.path.insert(0, str(_sub))
+if _here.parent.name == "src" and (_here.parents[1] / "hearthav").is_file():
+    for _sub in sorted((_here.parents[1] / "src").iterdir()):
+        if _sub.is_dir() and str(_sub) not in sys.path:
+            sys.path.append(str(_sub))
 
 from hearthshell_gate import (
     AMBIGUOUS,
