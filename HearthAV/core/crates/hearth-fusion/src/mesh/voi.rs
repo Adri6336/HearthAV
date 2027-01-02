@@ -6,9 +6,9 @@
 //! Viola & Jones (IJCV 2004), and Le Sueur & Heiser (USENIX ATC 2011).
 //! Keeps deep sensors (`HearthMem`, `HearthProbe`, `HearthImmune` shadow prep)
 //! dormant at `0 Hz` idle polling, waking only the highest-VoI targeted sensor
-//! within a `25 ms` coalesced micro-burst governed by a unified strictly
-//! monotonic wakeup-metered pool (`<= 21 wakes/min` combined normal + emergency
-//! on Battery) with a protected emergency reserve floor.
+//! within a `25 ms` coalesced micro-burst governed by a strictly monotonic
+//! normal wakeup pool (protected by an emergency reserve floor) plus an
+//! isolated bounded emergency lane for `critical=true` and `FreezeLearners`.
 
 use super::efuse::{EntityState, MeshMode, Plane, Tactic};
 
@@ -536,12 +536,11 @@ impl VoiGovernor {
             && (ts_ns <= self.last_wake_burst_ns
                 || ts_ns.saturating_sub(self.last_wake_burst_ns) <= COALESCE_WINDOW_NS);
         let ecost = if coalesced { 0.5 } else { 1.0 };
-        if self.emergency_tokens < ecost || self.tokens < ecost {
+        if self.emergency_tokens < ecost {
             self.cues_clamped = self.cues_clamped.saturating_add(1);
             return None;
         }
         self.emergency_tokens -= ecost;
-        self.tokens -= ecost;
         self.last_global_freeze_ts = self.last_global_freeze_ts.max(ts_ns);
         if !coalesced {
             self.coalesced_wake_bursts = self.coalesced_wake_bursts.saturating_add(1);
@@ -605,14 +604,13 @@ impl VoiGovernor {
                 || ts_ns.saturating_sub(self.last_wake_burst_ns) <= COALESCE_WINDOW_NS);
 
         if critical {
-            // Bounded by BOTH the emergency sub-cap AND the shared global wakeup ceiling!
+            // Isolated emergency bucket so normal entity churn never starves critical cues.
             let ecost = if coalesced { 0.5 } else { 1.0 };
-            if self.emergency_tokens < ecost || self.tokens < ecost {
+            if self.emergency_tokens < ecost {
                 self.cues_clamped = self.cues_clamped.saturating_add(1);
                 return None;
             }
             self.emergency_tokens -= ecost;
-            self.tokens -= ecost;
         } else {
             let mut tel = self.telemetry;
             if coalesced {
@@ -743,13 +741,13 @@ impl VoiGovernor {
                 || ts_ns.saturating_sub(self.last_wake_burst_ns) <= COALESCE_WINDOW_NS);
 
         if critical {
+            // Isolated emergency bucket so normal entity churn never starves critical cues.
             let ecost = if coalesced { 0.5 } else { 1.0 };
-            if self.emergency_tokens < ecost || self.tokens < ecost {
+            if self.emergency_tokens < ecost {
                 self.cues_clamped = self.cues_clamped.saturating_add(1);
                 return None;
             }
             self.emergency_tokens -= ecost;
-            self.tokens -= ecost;
         } else {
             if !bypass_evsi {
                 let mut tel = self.telemetry;
@@ -928,5 +926,96 @@ impl VoiGovernor {
             cue_seq: seq,
             coalesced,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn critical_cues_and_global_freeze_use_isolated_emergency_pool() {
+        let mut gov = VoiGovernor::new(MeshPower::Battery);
+        let mut ent = EntityState::new(1, 0);
+        let t0 = 10_000_000_000u64;
+        gov.tokens = 0.0;
+
+        let hold = gov.try_emit(
+            CueKind::WallEgressHold,
+            4.0,
+            &mut ent,
+            t0,
+            Plane::Immune,
+            42,
+            1,
+            0,
+            0,
+            true,
+            false,
+        );
+        assert!(hold.is_some());
+        assert_eq!(gov.tokens, 0.0);
+        assert!((gov.emergency_tokens - (EMERGENCY_BUCKET_CAP_BATTERY - 1.0)).abs() < 1e-12);
+
+        // Advance 1s: normal tokens only refill (+0.35), never debited by critical cues.
+        let evsi = EvsiContext::default();
+        let mem = gov.try_emit_evsi_opt(
+            CueKind::MemInspect,
+            4.0,
+            &evsi,
+            &mut ent,
+            t0 + 1_000_000_000,
+            Plane::Immune,
+            42,
+            1,
+            0,
+            0,
+            true,
+            false,
+            false,
+        );
+        assert!(mem.is_some());
+        assert!((gov.tokens - BATTERY_REFILL_PER_SEC).abs() < 1e-12);
+        assert!(
+            (gov.emergency_tokens
+                - (EMERGENCY_BUCKET_CAP_BATTERY - 2.0 + EMERGENCY_REFILL_BATTERY))
+                .abs()
+                < 1e-12
+        );
+
+        let freeze = gov.try_emit_global_freeze(
+            t0 + 2_000_000_000,
+            Plane::Integrity,
+            0,
+            0,
+            0,
+            0,
+        );
+        assert!(freeze.is_some());
+        assert!((gov.tokens - 2.0 * BATTERY_REFILL_PER_SEC).abs() < 1e-12);
+        assert!(
+            (gov.emergency_tokens
+                - (EMERGENCY_BUCKET_CAP_BATTERY - 3.0 + 2.0 * EMERGENCY_REFILL_BATTERY))
+                .abs()
+                < 1e-12
+        );
+
+        // Once the isolated emergency bucket is exhausted, critical cues still clamp.
+        gov.emergency_tokens = 0.0;
+        assert!(gov
+            .try_emit(
+                CueKind::DeepProbe,
+                4.0,
+                &mut ent,
+                t0 + 3_000_000_000,
+                Plane::Static,
+                42,
+                1,
+                9,
+                0,
+                true,
+                false,
+            )
+            .is_none());
     }
 }

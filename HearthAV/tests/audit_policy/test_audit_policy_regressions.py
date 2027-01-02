@@ -109,8 +109,12 @@ class TestAuditPolicyRegressions(unittest.TestCase):
         self.assertEqual(reloaded["last_counter"], 42)
         self.assertEqual(reloaded["consumed_nonces"], {"live-nonce": 5000})
 
-        # Enrolling a different key resets state cleanly
-        gate.enroll_fido2(pub_b, initial_counter=0)
+        # Overwriting an existing enrolled key without allow_rotate fails closed
+        with self.assertRaises(PermissionError):
+            gate.enroll_fido2(pub_b, initial_counter=0)
+
+        # Explicitly authorized rotation resets state cleanly
+        gate.enroll_fido2(pub_b, initial_counter=0, allow_rotate=True)
         reset_st = ag._read_private_json(gate.state_path)
         self.assertEqual(reset_st["last_counter"], 0)
         self.assertEqual(reset_st["consumed_nonces"], {})
@@ -854,7 +858,7 @@ class TestAuditPolicyRegressions(unittest.TestCase):
                 local = audit.invoke("hearthav_mark_safe", {"id": ident, "review_token": token}, writer="cli")
                 self.assertTrue(local["decision"]["marked_safe"])
 
-                # MCP hearthav_undo_safe still succeeds
+                # MCP hearthav_undo_safe must also be rejected for ineligible findings
                 undo_resp = srv.handle({
                     "jsonrpc": "2.0",
                     "id": 200 + ident,
@@ -864,7 +868,16 @@ class TestAuditPolicyRegressions(unittest.TestCase):
                         "arguments": {"id": ident, "review_token": local["decision"]["review_token"]},
                     },
                 })
-                self.assertFalse(undo_resp["result"]["isError"])
+                self.assertTrue(undo_resp["result"]["isError"])
+                self.assertTrue(audit.invoke("hearthav_get_event", {"id": ident})["decision"]["marked_safe"])
+
+                # Local CLI undo-safe succeeds
+                cli_undo = audit.invoke(
+                    "hearthav_undo_safe",
+                    {"id": ident, "review_token": local["decision"]["review_token"]},
+                    writer="cli",
+                )
+                self.assertFalse(cli_undo["decision"]["marked_safe"])
                 after = audit.invoke("hearthav_get_event", {"id": ident})
                 self.assertFalse(after["decision"]["marked_safe"])
 

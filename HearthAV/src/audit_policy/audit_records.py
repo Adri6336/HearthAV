@@ -369,6 +369,41 @@ RULE_GUIDANCE = {
         "This browser extension requests both broad website access and sensitive browser capabilities. "
         "Review the extension in your browser settings and remove it if you do not trust its publisher.",
     ),
+    "browser.policy_change": (
+        "Browser policy changed",
+        "A managed browser enterprise policy file was added or changed. "
+        "Confirm this change came from your administrator, because policies can force-install extensions or weaken security.",
+    ),
+    "browser.extension_review": (
+        "Unpacked or external extension",
+        "A browser extension is loaded from an unpacked folder or external source rather than a normal store install. "
+        "Verify that you intentionally installed this extension for development or trusted use.",
+    ),
+    "browser.debug_flag": (
+        "Browser remote debugging enabled",
+        "A browser or Electron app started with remote debugging enabled, which allows local or remote control of browser sessions. "
+        "Confirm you intentionally launched it for debugging.",
+    ),
+    "browser.load_extension_flag": (
+        "Sideloaded browser extension flag",
+        "A browser or Electron app started with --load-extension to sideload an extension from disk. "
+        "Verify the extension directory and close the process if unexpected.",
+    ),
+    "browser.disable_web_security": (
+        "Browser web security disabled",
+        "A browser or Electron app started with --disable-web-security, turning off same-origin protections. "
+        "Restart it normally unless this is an intentional local test.",
+    ),
+    "browser.temp_profile": (
+        "Temporary browser profile",
+        "A browser or Electron app started with a profile directory under a temporary folder or Downloads. "
+        "Check whether this launch was expected, as hijacked launchers often use isolated temporary profiles.",
+    ),
+    "browser.electron_asar_tamper": (
+        "System Electron archive tampered",
+        "A system Electron app.asar archive has unexpected ownership, symlink status, or writable permissions. "
+        "Verify the application package from a trusted source before continuing to use it.",
+    ),
     "coverage.size": (
         "Large file sampled",
         "This file exceeds 256 MiB, so HearthAV inspected bounded windows instead of reading the entire file. "

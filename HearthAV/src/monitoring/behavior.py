@@ -17,21 +17,17 @@ import time
 from scanner import HOME, STARTUP, DOC, SECRETS, digest, regular, rules, stamp, walk
 from events import save, load
 from decisions import fingerprint
-from document_changes import (
-    DocumentReplacements, SlowDripStructuralTracker, analyze_structural_damage,
-    evaluate_writer_shift, max_profile_entropy, read_file_profile, routine_rename_damaged,
-)
+from document_changes import (DocumentReplacements, SlowDripStructuralTracker, analyze_structural_damage,
+                              evaluate_writer_shift, max_profile_entropy, read_file_profile, routine_rename_damaged)
 import mem_inspector
-from mem_inspector_rules import (
-    is_tmp_build_candidate, is_verified_tmp_build_path, to_immune_threat_delta,
-)
+from mem_inspector_rules import is_tmp_build_candidate, is_verified_tmp_build_path, to_immune_threat_delta
+import browser_runtime_rules as _brr
 import self_identity
 
 
-DOCUMENTS = DOC | {".odt", ".ods", ".pptx", ".rtf", ".zip", ".svg", ".psd", ".raw",
-                   ".heic", ".md", ".xlsx", ".odg", ".odp", ".epub", ".tex", ".sql", ".db", ".sqlite", ".sqlite3",
-                   ".py", ".js", ".ts", ".rs", ".go", ".c", ".cpp", ".java",
-                   ".kdbx", ".json", ".yaml", ".yml", ".toml", ".env", ".pem", ".key",
+DOCUMENTS = DOC | {".odt", ".ods", ".pptx", ".rtf", ".zip", ".svg", ".psd", ".raw", ".heic", ".md", ".xlsx", ".odg",
+                   ".odp", ".epub", ".tex", ".sql", ".db", ".sqlite", ".sqlite3", ".py", ".js", ".ts", ".rs", ".go",
+                   ".c", ".cpp", ".java", ".kdbx", ".json", ".yaml", ".yml", ".toml", ".env", ".pem", ".key",
                    ".tar", ".7z", ".mp4", ".mov", ".mkv"}
 ROUTINE = {".tmp", ".temp", ".bak", ".backup", ".old", ".part", ".partial", ".swp",
            ".crdownload", ".gpg", ".age", ".sig", ".asc", ".gz", ".xz", ".zst", ".bz2"}
@@ -395,8 +391,7 @@ class Changes:
 
 def developer_paths():
     from scanner import pinned
-    for name in (".cursor/mcp.json", ".config/Code/User/mcp.json", ".claude/settings.json",
-                 ".mcp.json", ".codex/config.toml", ".gemini/settings.json"):
+    for name in _brr.AI_IDE_CONFIG_PATHS:
         yield HOME / name
     for version in range(10, 17):
         directory = HOME / f".local/lib/python3.{version}/site-packages"
@@ -690,6 +685,7 @@ def process_rules(exe, args, downloads, *, cwd=None, stdin_target=None, strict_m
             elif _suspicious_temp(script):
                 reasons.append("Interpreter started with a script in a temporary directory")
             break
+    reasons.extend(_brr.inspect_browser_launch_flags(program, args))
     return reasons
 
 
@@ -956,12 +952,14 @@ def _process_exe_sha256(base, exe):
 
 
 def _process_exe_context(base, exe, rule_id):
-    if not rule_id:
-        return ""
-    exe_sha = _process_exe_sha256(base, exe)
+    exe_sha = _process_exe_sha256(base, exe) if rule_id else ""
     if not exe_sha:
         return ""
-    return {"exe_sha256": exe_sha, "rule_id": rule_id}
+    try:
+        raw_cmd = Path(base, "cmdline").read_bytes()[:4096]
+    except OSError:
+        raw_cmd = b""
+    return {"exe_sha256": exe_sha, "rule_id": rule_id, "args_digest": hashlib.sha256(raw_cmd).hexdigest()}
 
 
 def risky_origin(exe, downloads, *, strict_mount=False, proc_base=None):
@@ -1021,14 +1019,33 @@ def _piped_stdin(base):
     return target.startswith(("pipe:[", "/memfd:"))
 
 
+def _open_asar_tamper(base, exe):
+    if not _brr.is_browser_runtime_exe(exe):
+        return ""
+    try:
+        with os.scandir(base + "/fd") as fds:
+            paths = [fd.path for fd in islice(fds, FD_LIMIT)]
+    except OSError:
+        return ""
+    for p in paths:
+        try:
+            t = os.readlink(p)
+            st = os.lstat(t) if _brr.is_system_electron_asar(t) else None
+        except OSError:
+            continue
+        if st and _brr.is_suspicious_asar_path_and_mode(t, st.st_uid, st.st_mode):
+            return _brr.ELECTRON_ASAR_TAMPER
+    return ""
+
+
 def launch_evidence(base, identity, downloads):
     pid, _, exe = identity
     args = []
-    if interpreter(exe):
+    if interpreter(exe) or _brr.is_browser_runtime_exe(exe):
         with open(base + "/cmdline", "rb") as f:
             args = f.read(32768).split(b"\0")
     cwd = stdin_target = None
-    if args:
+    if args and interpreter(exe):
         try:
             cwd = os.readlink(base + "/cwd")
         except OSError:
@@ -1039,6 +1056,9 @@ def launch_evidence(base, identity, downloads):
             pass
     reasons = process_rules(exe, args, downloads, cwd=cwd, stdin_target=stdin_target,
                             strict_mount=True, proc_base=base)
+    asar_hit = _open_asar_tamper(base, exe)
+    if asar_hit:
+        reasons.append(asar_hit)
     if reasons:
         context = process_context(base, exe, args)
         if process_identity(base, pid) == identity and os.stat(base).st_uid == os.getuid():
@@ -1047,48 +1067,32 @@ def launch_evidence(base, identity, downloads):
 
 
 _PROCESS_RULE_IDS = {
-    inspection.STDIO_TCP: "process.remote_stdio",
-    inspection.CREDENTIAL_TCP: "process.remote_credentials",
-    inspection.ORIGIN_TCP: "process.remote_origin",
-    inspection.LAUNCH_TCP: "process.remote_launch",
-    inspection.PIPED_INTERPRETER: "process.piped_interpreter",
-    CREDENTIAL_THEN_TCP: "process.credential_then_tcp",
-    MAPPING_THEN_TCP: "process.mapping_then_tcp",
-    TEMP_MAPPING: "process.temporary_mapping",
-    DELETED_MAPPING: "process.deleted_mapping",
-    adaptive.LIVE: "adaptive.process",
+    inspection.STDIO_TCP: "process.remote_stdio", inspection.CREDENTIAL_TCP: "process.remote_credentials",
+    inspection.ORIGIN_TCP: "process.remote_origin", inspection.LAUNCH_TCP: "process.remote_launch",
+    inspection.PIPED_INTERPRETER: "process.piped_interpreter", CREDENTIAL_THEN_TCP: "process.credential_then_tcp",
+    MAPPING_THEN_TCP: "process.mapping_then_tcp", TEMP_MAPPING: "process.temporary_mapping",
+    DELETED_MAPPING: "process.deleted_mapping", adaptive.LIVE: "adaptive.process",
+    _brr.BROWSER_DEBUG_FLAG: "browser.debug_flag", _brr.BROWSER_LOAD_EXT_FLAG: "browser.load_extension_flag",
+    _brr.BROWSER_DISABLE_WEBSEC_FLAG: "browser.disable_web_security",
+    _brr.BROWSER_TEMP_PROFILE_FLAG: "browser.temp_profile",
+    _brr.ELECTRON_ASAR_TAMPER: "browser.electron_asar_tamper",
 }
 
 _IMMUNE_DELTA_INDEX = {
-    "download": 0,
-    "volatile": 1,
-    "deleted": 2,
-    "executable_maps": 3,
-    "writable_code": 4,
-    "private_code": 5,
-    "mapped_temp": 6,
-    "read_delta": 7,
-    "write_delta": 8,
-    "sockets": 9,
-    "threads": 10,
-    "new_code": 11,
-    "rename_unlink_rate": 12,
-    "write_entropy_shift": 13,
-    "persist_surface_touch": 14,
-    "cred_or_decoy_touch": 15,
+    "download": 0, "volatile": 1, "deleted": 2, "executable_maps": 3,
+    "writable_code": 4, "private_code": 5, "mapped_temp": 6, "read_delta": 7,
+    "write_delta": 8, "sockets": 9, "threads": 10, "new_code": 11,
+    "rename_unlink_rate": 12, "write_entropy_shift": 13, "persist_surface_touch": 14, "cred_or_decoy_touch": 15,
 }
 _PERSIST_BASENAMES = frozenset({
-    ".bashrc", ".zshrc", ".profile", ".bash_profile", ".bash_logout", ".zshenv",
-    "authorized_keys", "sitecustomize.py", "usercustomize.py", "crontab",
-    "ld.so.preload", "rc.local",
+    ".bashrc", ".zshrc", ".profile", ".bash_profile", ".bash_logout", ".zshenv", "authorized_keys",
+    "sitecustomize.py", "usercustomize.py", "crontab", "ld.so.preload", "rc.local",
 })
 _PERSIST_SUBPATHS = (
-    "/.config/autostart/", "/.config/systemd/user/", "/.local/share/applications/",
-    "/.cursor/mcp.json", "/.cursor/rules/", "/.config/Cursor/User/settings.json",
-    "/.config/Code/User/mcp.json", "/.claude/settings.json", "/.claude/hooks/",
-    "/.claude/CLAUDE.md", "/.codex/config.toml", "/.gemini/settings.json",
-    "/.config/git/config", "/.ssh/config", "/.bashrc.d/",
-    "/etc/cron", "/etc/systemd/", "/etc/profile.d/", "/etc/xdg/autostart/", "/var/spool/cron/",
+    "/.config/autostart/", "/.config/systemd/user/", "/.local/share/applications/", "/.cursor/rules/",
+    "/.config/Cursor/User/settings.json", "/.claude/hooks/", "/.claude/CLAUDE.md", "/.config/git/config",
+    "/.ssh/config", "/.bashrc.d/", "/etc/cron", "/etc/systemd/", "/etc/profile.d/", "/etc/xdg/autostart/",
+    "/var/spool/cron/",
 )
 _SYSTEM_BIN_ROOTS = ("/usr/", "/bin/", "/sbin/", "/lib/", "/lib64/", "/opt/")
 
@@ -1106,7 +1110,7 @@ def _is_persistence_target(path_str):
         return True
     if base == "user.js" and "/.mozilla/firefox/" in path_str:
         return True
-    return any(marker in path_str for marker in _PERSIST_SUBPATHS)
+    return _brr.is_ai_ide_config_target(path_str) or any(marker in path_str for marker in _PERSIST_SUBPATHS)
 
 
 def _writable_target(entry):
@@ -1310,7 +1314,7 @@ class Processes:
             partial |= len(reasons) > remaining
             selected = reasons[:remaining]
             for reason in selected:
-                if self.emit("review", identity[2], reason + f" (PID {number})", context=context) is not False:
+                if self.emit("review", identity[2], reason + f" (PID {number})", context=context, **({"rule_id": _PROCESS_RULE_IDS[reason]} if reason in _PROCESS_RULE_IDS else {})) is not False:
                     self.stats["rapid_alerts"] += 1
             remaining -= len(selected)
             self.rapid_reported[identity] = context, selected
@@ -1925,9 +1929,10 @@ class Processes:
                 reasons, context = launch_evidence(item.path, identity, self.downloads)
                 if reasons:
                     self.flagged_launches.add(identity)
-                    for reason in reasons:
-                        if context != prior_context or reason not in prior:
-                            self.emit("review", identity[2], reason + f" (PID {item.name})", context=context)
+                for reason in reasons:
+                    if context != prior_context or reason not in prior:
+                        kw = {"rule_id": _PROCESS_RULE_IDS[reason]} if reason in _PROCESS_RULE_IDS else {}
+                        self.emit("review", identity[2], reason + f" (PID {item.name})", context=context, **kw)
             except (OSError, IndexError):
                 continue
         self.inspect_mappings(current)

@@ -20,12 +20,27 @@ const MAX_ML_SCAN_BYTES: usize = 128 * 1024;
 
 struct Stage4Regexes {
     re_builtins_alias: Regex,
+    re_window_reflect: Regex,
     re_obf_attr_build: Regex,
     re_encoded_decode: Regex,
     re_decompress: Regex,
     re_high_ent_blob: Regex,
     re_dyn_exec: Regex,
     re_hex_obf_ident: Regex,
+    re_loop: Regex,
+    re_byte_recon: Regex,
+    re_rw_walk: Regex,
+    re_rw_doc_ext: Regex,
+    re_rw_py_ext: Regex,
+    re_rw_read: Regex,
+    re_rw_xor_byte_loop: Regex,
+    re_rw_write: Regex,
+    re_rw_commit: Regex,
+    re_rw_destructive: Regex,
+    re_rw_read_tgt: Regex,
+    re_rw_write_tgt: Regex,
+    re_rw_dot_replace: Regex,
+    re_mask_255: Regex,
 }
 
 fn ml_rx() -> &'static Stage4Regexes {
@@ -34,15 +49,47 @@ fn ml_rx() -> &'static Stage4Regexes {
         let c = |pat: &str| -> Regex { Regex::new(pat).unwrap_or_else(|_| unreachable!()) };
         Stage4Regexes {
             re_builtins_alias: c(r"(?:\bimport\s+|,\s*)builtins\s+as\s+([A-Za-z_][A-Za-z0-9_]{0,24})\b"),
+            re_window_reflect: c(r"\bwindow\s*\[[^\]]{1,40}\]\s*\("),
             re_obf_attr_build: c(r#"(?:\bchr\s*\(|\bfromCharCode\b|['"][a-zA-Z]{1,4}['"]\s*\+\s*['"][a-zA-Z]{1,4}['"]|(?:''|"")\.join\s*\()"#),
             re_encoded_decode: c(r"\b(?:b64decode|b85decode|a85decode|b32decode|fromhex|atob)\s*\("),
             re_decompress: c(r"\b(?:decompress|gzinflate|gunzip|inflateSync)\s*\("),
             re_high_ent_blob: c(r#"['"]([A-Za-z0-9+/=_!#$%&()*+\-;<=>?@^`{|}~]{64,8192})['"]"#),
-            re_dyn_exec: c(r"(?:^|[^A-Za-z0-9_.])(?:exec|eval|compile|__import__|load|loadstring|Function)\s*\(|\bnew\s+Function\s*\("),
-            re_hex_obf_ident: c(r"\b_0x[0-9a-fA-F]{2,12}\b"),
+            re_dyn_exec: c(r"(?:^|[^A-Za-z0-9_.])(?:exec|eval|compile|__import__|load|loadstring|Function)\s*\(|\bnew\s+Function\s*\(|\bvm\.(?:runInThisContext|runInNewContext|runInContext|compileFunction)\s*\(|\bnew\s+vm\.Script\s*\(|\bvm\.Script\s*\("),
+            re_hex_obf_ident: c(r"\b_0x[0-9a-fA-F]{2,16}\b"),
+            re_loop: c(r"\b(?:for|while|foreach)\b|\.(?:map|forEach|reduce|each(?:_with_index|_byte)?)\s*(?:\(|\{)"),
+            re_byte_recon: c(r"(?:\bbytearray\s*\(|\bbytes\s*\(|\bchr\s*\(|\bfromCharCode\b|\bstring\.char\b|\.decode\s*\(|\bBuffer\.from\s*\(|\bTextDecoder\b)"),
+            re_rw_walk: c(r"\b[A-Za-z_][A-Za-z0-9_]{0,16}\.(?:walk|scandir)\s*\(|\bscandir\s*\(|\.(?:r)?glob\s*\(|\bDir\.glob\s*\(|\bFind\.find\s*\(|\bFile::Find\b|\bfs\.(?:promises\.)?readdir(?:Sync)?\s*\(|\breaddirSync\s*\("),
+            re_rw_doc_ext: c(r#"(?i)(?:[\({][^)}\n]{0,60}\b(?:pdf|docx?|xlsx?|pptx?|kdbx|sqlite3?|db|jpg|jpeg|wallet|parquet)\b[^)}\n]{0,60}[)}])|\.(?:pdf|docx?|xlsx?|pptx?|odt|rtf|kdbx|sqlite3?|db|git|jpe?g|wallet|parquet)\b|['"](?:Documents|Desktop|Pictures|Downloads)['"]"#),
+            re_rw_py_ext: c(r"(?i)(?:[\({][^)}\n]{0,60}\bpy\b[^)}\n]{0,60}[)}]|\.py\b)"),
+            re_rw_read: c(r#"\.read_bytes\s*\(|\bFile\.(?:bin)?read\s*\(|\b(?:fs\.)?readFile(?:Sync)?\s*\(|\bopen\s*\([^)\n]{1,100}(?:['"]rb?['"]|['"]<:?(?:raw|bytes)?['"])"#),
+            re_rw_xor_byte_loop: c(r"\^=?\s*\$?[A-Za-z_][A-Za-z0-9_]{0,16}\s*\[[^\]]{1,24}\]|\$?key\s*\[[^\]]{1,24}\]\s*\^|[+-]\s*\$?[A-Za-z_][A-Za-z0-9_]{0,16}\s*\[[^\]]{1,24}\]\s*\)?\s*(?:&\s*(?:0[xX][fF][fF]|255)|%\s*256)|\b(?:s_?box|sub_?box|SBOX|cipher_?tbl)\s*\[[^\]]{1,24}\]"),
+            re_rw_write: c(r#"\.write_bytes\s*\(|\bFile\.(?:bin)?write\s*\(|\b(?:fs\.)?writeFile(?:Sync)?\s*\(|\bopen\s*\([^)\n]{1,100}(?:['"]w\+?(?:b)?['"]|['"]>:?(?:raw|bytes)?['"])|\bsyswrite\s*\("#),
+            re_rw_commit: c(r"\bFile\.(?:rename|delete|unlink)\s*\(|\b(?:fs\.)?(?:rename|unlink|rm)Sync\s*\(|\bshutil\.move\s*\(|\bos\.(?:replace|rename|remove|unlink)\s*\(|\.(?:rename|unlink)\s*\(|\brename\s*\(|\bunlink\s*(?:\(|\$[A-Za-z_])"),
+            re_rw_destructive: c(r#"(?i)\bFile\.(?:delete|unlink)\s*\(|\b(?:fs\.)?(?:unlink|rm)Sync\s*\(|\b(?:os\.)?(?:remove|unlink)\s*\(|\.unlink\s*\(|\bunlink\s*(?:\(|\$[A-Za-z_])|\.truncate\s*\(|['"]r\+b?['"]|['"]rb\+['"]"#),
+            re_rw_read_tgt: c(r#"(?:\b([A-Za-z_][A-Za-z0-9_.]*)\.(?:read_bytes|read_text)\s*\(|\bopen\s*\(\s*([A-Za-z_][A-Za-z0-9_.]*)\s*,\s*['"]r|\b(?:fs\.)?readFile(?:Sync)?\s*\(\s*([A-Za-z_][A-Za-z0-9_.]*)|\bFile\.(?:bin)?read\s*\(\s*([A-Za-z_][A-Za-z0-9_.]*))"#),
+            re_rw_write_tgt: c(r#"(?:\b([A-Za-z_][A-Za-z0-9_.]*)\.(?:write_bytes|write_text)\s*\(|\bopen\s*\(\s*([A-Za-z_][A-Za-z0-9_.]*)\s*,\s*['"]w|\b(?:fs\.)?writeFile(?:Sync)?\s*\(\s*([A-Za-z_][A-Za-z0-9_.]*)|\bFile\.(?:bin)?write\s*\(\s*([A-Za-z_][A-Za-z0-9_.]*))"#),
+            re_rw_dot_replace: c(r"([A-Za-z_][A-Za-z0-9_.]*|\))\s*\.\s*replace\s*\("),
+            re_mask_255: c(r"(?i)(?:&\s*(?:0xff|255)\b|%\s*256\b)"),
         }
     })
 }
+
+const SKIP_EXTS: &[&str] = &[
+    "md", "markdown", "rst", "txt", "json", "toml", "yaml", "yml",
+    "xml", "html", "htm", "css", "csv", "tsv", "conf", "cfg", "ini",
+    "desktop", "service", "timer", "list", "types", "magic",
+    "pdf", "png", "jpg", "jpeg", "gif", "zip", "gz", "xz", "bz2",
+    "tar", "deb", "ar", "cpio", "elf", "so", "o", "pyc", "wasm",
+    "class", "jar", "luac", "c", "h", "cc", "cpp", "rs", "go",
+    "ftl", "properties", "svg", "dtd", "po", "pot", "mo",
+];
+
+const BINARY_MAGICS: &[&[u8]] = &[
+    b"\x7fELF", b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff", b"GIF87a", b"GIF89a",
+    b"PK\x03\x04", b"\x1f\x8b\x08", b"BZh", b"\xfd7zXZ\x00", b"!<arch>\n",
+    b"070701", b"070702", b"\x00asm\x01\x00\x00\x00", b"\xca\xfe\xba\xbe",
+    b"\x1bLua", b"%PDF-",
+];
 
 /// Pre-compile Stage 4B regex automata before entering confinement.
 pub fn warmup() {
@@ -104,13 +151,13 @@ fn ident_shannon_entropy(bytes: &[u8]) -> f64 {
 /// - Excludes standard UPPER_SNAKE_CASE constants and normal snake_case/camelCase English names.
 fn is_random_high_entropy_ident(tok: &[u8]) -> (bool, f64) {
     let len = tok.len();
-    if !(10..=36).contains(&len) {
+    if !(10..=48).contains(&len) || tok.starts_with(b"_0x") {
         return (false, 0.0);
     }
     let mut has_lower = false;
     let mut has_upper = false;
     let mut has_digit = false;
-    let mut has_underscore = false;
+    let mut n_under = 0usize;
     let mut transitions = 0usize;
     let mut prev_cls = 0u8;
 
@@ -125,7 +172,7 @@ fn is_random_high_entropy_ident(tok: &[u8]) -> (bool, f64) {
             has_digit = true;
             3u8
         } else {
-            has_underscore = true;
+            n_under += 1;
             4u8
         };
         if i > 0 && cls != prev_cls {
@@ -134,13 +181,16 @@ fn is_random_high_entropy_ident(tok: &[u8]) -> (bool, f64) {
         prev_cls = cls;
     }
 
-    // Pure random mixed-case+digit identifiers have many transitions (>= 5) and high entropy (>= 3.30)
-    // and rarely use snake_case underscores. Check cheap structural predicates BEFORE computing log2 entropy!
-    if !(has_lower && has_upper && has_digit && !has_underscore && transitions >= 5) {
+    if n_under > 2 || (n_under > 0 && len < 12) {
+        return (false, 0.0);
+    }
+    let min_tr = if n_under > 0 { 5 } else { 4 };
+    let min_ent = if n_under > 0 { 3.45 } else { 3.30 };
+    if !(has_lower && has_upper && has_digit && transitions >= min_tr) {
         return (false, 0.0);
     }
     let ent = ident_shannon_entropy(tok);
-    (ent >= 3.30, ent)
+    (ent >= min_ent, ent)
 }
 
 fn has_aliased_builtins_reflection(text: &str) -> bool {
@@ -214,53 +264,108 @@ fn has_aliased_builtins_reflection(text: &str) -> bool {
 
 /// Fast-path O(n) check: reject documentation, configs, binary, or scripts lacking
 /// bitwise/arithmetic transform or aliased-builtins reflection primitives altogether.
-fn passes_fast_gate(path: &Path, text: &str) -> bool {
-    let len = text.len();
-    if !(128..=MAX_ML_SCAN_BYTES).contains(&len) {
+fn is_skipped_ext(path: &Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| SKIP_EXTS.contains(&e.to_ascii_lowercase().as_str()))
+}
+
+fn has_active_code_trigger(head: &[u8]) -> bool {
+    const TRIGGERS: &[&[u8]] = &[
+        b"#!/", b"$(", b"| sh", b"| bash", b"eval(", b"exec(", b"subprocess.",
+        b"__import__(", b"b64decode(", b"base64 -d", b"<script", b"vm.runin",
+        b"new function(",
+    ];
+    let low: Vec<u8> = head.iter().map(u8::to_ascii_lowercase).collect();
+    TRIGGERS.iter().any(|t| memchr::memmem::find(&low, t).is_some())
+}
+
+/// FP calibration guard: exempt APT RFC-822 stanzas, GNU Info/Texinfo/troff manpages
+/// (e.g. `coreutils.*.gz` -> `coreutils.info`/`coreutils.1`), and clean named doc prose.
+fn is_benign_apt_doc_or_manual(path: &Path, data: &[u8]) -> bool {
+    const SCRIPT_EXTS: &[&str] = &["py", "sh", "js", "ts", "rb", "pl", "php", "lua", "ps1"];
+    if path
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| SCRIPT_EXTS.contains(&e.to_ascii_lowercase().as_str()))
+    {
         return false;
     }
-    if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
-        let low = ext.to_ascii_lowercase();
-        if matches!(
-            low.as_str(),
-            "md" | "markdown" | "rst" | "txt" | "json" | "yaml" | "yml" | "toml" | "xml"
-                | "html" | "htm" | "css" | "csv" | "conf" | "cfg" | "ini" | "desktop"
-                | "service" | "timer" | "c" | "h" | "cc" | "cpp" | "rs" | "go"
-        ) {
-            return false;
-        }
-    } else {
-        let head: String = text
-            .trim_start()
-            .chars()
-            .take(64)
-            .collect::<String>()
-            .to_ascii_lowercase();
-        if head.starts_with("<!doctype html")
-            || head.starts_with("<html")
-            || head.starts_with("<?xml")
-            || head.starts_with("<svg")
-        {
+    if data.starts_with(b"#!") {
+        return false;
+    }
+    let head = data.get(..data.len().min(8192)).unwrap_or(data);
+    if has_active_code_trigger(head) {
+        return false;
+    }
+    let name_low = path.file_name().and_then(|n| n.to_str()).map(str::to_ascii_lowercase).unwrap_or_default();
+    const APT_PFX: &[&str] = &["translation-", "packages", "sources", "release", "contents-"];
+    const DOC_SFX: &[&str] = &[
+        ".info", ".texi", ".man", ".1", ".2", ".3", ".4", ".5", ".6", ".7", ".8", ".9",
+        ".doc", ".rtf",
+    ];
+    const DOC_NAMES: &[&str] = &[
+        "readme", "changelog", "news", "license", "copying", "authors", "install", "todo", "history",
+    ];
+    if APT_PFX.iter().any(|p| name_low.starts_with(p))
+        || DOC_SFX.iter().any(|s| name_low.ends_with(s))
+        || DOC_NAMES.contains(&name_low.as_str())
+    {
+        return true;
+    }
+    let has_pkg = head.starts_with(b"Package: ") || memchr::memmem::find(head, b"\nPackage: ").is_some();
+    if has_pkg
+        && (memchr::memmem::find(head, b"Architecture: ").is_some()
+            || memchr::memmem::find(head, b"Version: ").is_some()
+            || memchr::memmem::find(head, b"Description-md5: ").is_some()
+            || memchr::memmem::find(head, b"Description-en: ").is_some()
+            || memchr::memmem::find(head, b"Maintainer: ").is_some()
+            || memchr::memmem::find(head, b"Filename: ").is_some())
+    {
+        return true;
+    }
+    let is_info = (head.starts_with(b"This is ") && memchr::memmem::find(head, b".info, produced by makeinfo").is_some())
+        || head.starts_with(b"\x1f\nFile: ");
+    let is_troff = head.starts_with(b".TH ")
+        || memchr::memmem::find(head, b"\n.TH ").is_some()
+        || (head.starts_with(b".\\\" ") && memchr::memmem::find(head, b"\n.SH ").is_some());
+    is_info || is_troff
+}
+
+fn passes_fast_gate(path: &Path, text: &str) -> bool {
+    let len = text.len();
+    if !(64..=MAX_ML_SCAN_BYTES).contains(&len) {
+        return false;
+    }
+    if is_skipped_ext(path) {
+        return false;
+    }
+    if path.extension().is_none() {
+        let head: String = text.trim_start().chars().take(64).collect::<String>().to_ascii_lowercase();
+        if head.starts_with("<!doctype html") || head.starts_with("<html") || head.starts_with("<?xml") || head.starts_with("<svg") {
             return false;
         }
     }
     let has_bitop = text.contains(">>") || text.contains("<<") || text.contains('^');
-    let has_builtins_reflect_hint = (text.contains("builtins")
-        && (text.contains("getattr") || text.contains("vars") || text.contains("__dict__")))
-        || (text.contains("importlib") && text.contains("import_module") && text.contains("getattr"));
-    if !has_bitop && !has_builtins_reflect_hint {
-        return false;
-    }
-    let comma_count = text.as_bytes().iter().filter(|&&b| b == b',').count();
-    let has_reflect_hint = has_builtins_reflect_hint
-        || text.contains("__builtins__")
-        || text.contains("globals()")
-        || text.contains("getattr(")
+    let has_reflect_hint = text.contains("__builtins__")
+        || text.contains("builtins")
+        || text.contains("import_module")
+        || text.contains("globals")
+        || text.contains("locals")
         || text.contains("globalThis")
+        || text.contains("window[")
+        || text.contains("window [")
         || text.contains("Function(")
-        || text.contains("vm.runIn")
-        || text.contains("vm.Script");
-    comma_count >= 24 || has_reflect_hint
+        || text.contains("vm.");
+    let has_exec_hint = text.contains('(')
+        && (text.contains("exec")
+            || text.contains("eval")
+            || text.contains("compile")
+            || text.contains("__import__")
+            || text.contains("load")
+            || text.contains("Function")
+            || text.contains("vm."));
+    has_bitop || has_reflect_hint || has_exec_hint
 }
 
 fn is_minified_js(path: &Path, text: &str) -> bool {
@@ -282,7 +387,7 @@ fn is_minified_js(path: &Path, text: &str) -> bool {
 /// Anti-dilution: compute max high-entropy identifier ratio over 4 KiB sliding windows.
 fn max_window_high_ent_ratio(bytes: &[u8]) -> f64 {
     let n = bytes.len();
-    if n <= 8192 {
+    if n <= 4096 {
         return 0.0;
     }
     let mut best = 0.0f64;
@@ -321,69 +426,188 @@ fn max_window_high_ent_ratio(bytes: &[u8]) -> f64 {
     best
 }
 
-pub fn extract_features(text: &str) -> MlFeatureSummary {
-    // 1. Cheap O(n) substring checks FIRST: loop, bitwise ops, reflection & encoded-loader hints
-    let has_loop = text.contains("for ")
-        || text.contains("while ")
-        || text.contains("for(")
-        || ((text.contains(".map(") || text.contains(".reduce(") || text.contains(".forEach("))
-            && (text.contains("=>") || text.contains("function")));
-    let mut summary = MlFeatureSummary {
-        has_loop,
-        ..MlFeatureSummary::default()
-    };
-    let mut bit_kinds = 0usize;
-    if text.contains(">>") {
-        bit_kinds += 1;
+fn has_single_bitor(text: &str) -> bool {
+    let b = text.as_bytes();
+    for (i, &c) in b.iter().enumerate() {
+        if c == b'|'
+            && (i == 0 || b.get(i - 1) != Some(&b'|'))
+            && b.get(i + 1) != Some(&b'|')
+        {
+            return true;
+        }
     }
-    if text.contains("<<") {
-        bit_kinds += 1;
+    false
+}
+
+fn contains_word_bounded(text: &str, needle: &str) -> bool {
+    let bytes = text.as_bytes();
+    let mut start = 0usize;
+    while let Some(rel) = text.get(start..).and_then(|s| s.find(needle)) {
+        let pos = start + rel;
+        let prev_ok = pos == 0
+            || !bytes
+                .get(pos - 1)
+                .is_some_and(|b| b.is_ascii_alphanumeric() || *b == b'_');
+        if prev_ok {
+            return true;
+        }
+        start = pos + needle.len();
     }
-    if text.contains('^') {
-        summary.has_xor = true;
-        bit_kinds += 1;
+    false
+}
+
+fn extract_rw_targets(rx: &Regex, code: &str) -> HashSet<String> {
+    let mut out = HashSet::new();
+    for cap in rx.captures_iter(code) {
+        for idx in 1..=4 {
+            if let Some(m) = cap.get(idx) {
+                let s = m.as_str().trim();
+                if !s.is_empty() {
+                    out.insert(s.to_string());
+                    break;
+                }
+            }
+        }
     }
-    if text.contains(" | ") || text.contains(")|(") || text.contains("| (") {
-        bit_kinds += 1;
+    out
+}
+
+fn call_has_top_level_comma(code: &str, start: usize) -> bool {
+    let bytes = code.as_bytes();
+    let end = bytes.len().min(start.saturating_add(240));
+    let mut depth = 1usize;
+    let mut quote: Option<u8> = None;
+    let mut i = start;
+    while i < end && depth > 0 {
+        let Some(&c) = bytes.get(i) else { break };
+        if let Some(q) = quote {
+            if c == b'\\' && i + 1 < end {
+                i += 2;
+                continue;
+            }
+            if c == q {
+                quote = None;
+            }
+        } else if matches!(c, b'\'' | b'"') {
+            quote = Some(c);
+        } else if c == b'(' {
+            depth += 1;
+        } else if c == b')' {
+            depth = depth.saturating_sub(1);
+        } else if c == b',' && depth == 1 {
+            return true;
+        }
+        i += 1;
     }
-    if text.contains("& 255")
-        || text.contains("&255")
-        || text.contains("& 0xff")
-        || text.contains("& 0xFF")
-        || text.contains("&0xff")
-        || text.contains("% 256")
+    false
+}
+
+fn has_path_replace_commit(rx: &Regex, code: &str) -> bool {
+    const STR_RECVS: &[&str] = &[
+        "name", "fname", "filename", "stem", "ext", "suffix", "s", "str", "text",
+        "txt", "content", "data", "line", "msg", "raw", "buf", "out", "val", "body",
+        "payload", "key", "url", "os",
+    ];
+    if !code.contains(".replace") {
+        return false;
+    }
+    for cap in rx.captures_iter(code) {
+        let (Some(whole), Some(recv_m)) = (cap.get(0), cap.get(1)) else {
+            continue;
+        };
+        let recv = recv_m.as_str();
+        if recv == ")" {
+            let p_start = code.floor_char_boundary(whole.start().saturating_sub(64));
+            let prefix = code.get(p_start..whole.start()).unwrap_or("").to_ascii_lowercase();
+            if ["str(", ".lower(", ".upper(", ".strip(", ".as_posix(", ".decode("]
+                .iter()
+                .any(|k| prefix.contains(k))
+            {
+                continue;
+            }
+        } else {
+            let rl = recv.to_ascii_lowercase();
+            if STR_RECVS.contains(&rl.as_str())
+                || [".name", ".stem", ".suffix", ".as_posix"].iter().any(|s| rl.ends_with(s))
+            {
+                continue;
+            }
+        }
+        if call_has_top_level_comma(code, whole.end()) {
+            continue;
+        }
+        return true;
+    }
+    false
+}
+
+fn matches_custom_cipher_rewrite(rx: &Stage4Regexes, code: &str) -> bool {
+    if !(code.contains('^')
+        || code.contains('&')
+        || code.contains('%')
+        || code.contains("box")
+        || code.contains("BOX"))
     {
-        bit_kinds += 1;
+        return false;
     }
+    if !(rx.re_rw_walk.is_match(code)
+        && rx.re_rw_xor_byte_loop.is_match(code)
+        && rx.re_loop.is_match(code)
+        && rx.re_rw_read.is_match(code)
+        && rx.re_rw_write.is_match(code))
+    {
+        return false;
+    }
+    let read_tgts = extract_rw_targets(&rx.re_rw_read_tgt, code);
+    let write_tgts = extract_rw_targets(&rx.re_rw_write_tgt, code);
+    let has_same_target = read_tgts.iter().any(|t| write_tgts.contains(t));
+    let has_destructive = rx.re_rw_destructive.is_match(code);
+    let doc_ok = rx.re_rw_doc_ext.is_match(code)
+        || (rx.re_rw_py_ext.is_match(code) && (has_destructive || has_same_target));
+    if !doc_ok {
+        return false;
+    }
+    has_same_target || rx.re_rw_commit.is_match(code) || has_path_replace_commit(&rx.re_rw_dot_replace, code)
+}
+
+pub fn extract_features(text: &str) -> MlFeatureSummary {
+    let has_loop = ml_rx().re_loop.is_match(text);
+    let mut summary = MlFeatureSummary { has_loop, ..MlFeatureSummary::default() };
+    let (mut bit_kinds, has_rshift, has_lshift) = (0usize, text.contains(">>"), text.contains("<<"));
+    if has_rshift { bit_kinds += 1; }
+    if has_lshift { bit_kinds += 1; }
+    if text.contains('^') { summary.has_xor = true; bit_kinds += 1; }
+    if has_single_bitor(text) { bit_kinds += 1; }
+    let has_mask255 = ml_rx().re_mask_255.is_match(text);
+    if has_mask255 { bit_kinds += 1; }
     summary.bitshift_op_kinds = bit_kinds;
 
-    // Reflection, VM, and dynamic execution sinks
-    summary.has_vm_exec = text.contains("vm.runInThisContext(")
-        || text.contains("vm.runInNewContext(")
-        || text.contains("vm.runInContext(")
-        || text.contains("vm.Script(");
+    summary.has_vm_exec = contains_word_bounded(text, "vm.runInThisContext(")
+        || contains_word_bounded(text, "vm.runInNewContext(")
+        || contains_word_bounded(text, "vm.runInContext(")
+        || contains_word_bounded(text, "vm.compileFunction(")
+        || contains_word_bounded(text, "vm.Script(");
     summary.has_dynamic_reflection = summary.has_vm_exec
-        || text.contains("vars(__builtins__)")
-        || text.contains("__builtins__.__dict__")
-        || text.contains("__builtins__[")
-        || text.contains("getattr(__builtins__")
-        || text.contains("globals()[")
-        || text.contains("locals()[")
-        || text.contains("globalThis[")
-        || text.contains("new Function(")
-        || text.contains("constructor(")
+        || contains_word_bounded(text, "vars(__builtins__)")
+        || contains_word_bounded(text, "vars(builtins)")
+        || contains_word_bounded(text, "__builtins__.__dict__")
+        || contains_word_bounded(text, "__builtins__[")
+        || contains_word_bounded(text, "builtins.__dict__")
+        || contains_word_bounded(text, "builtins[")
+        || contains_word_bounded(text, "getattr(__builtins__")
+        || contains_word_bounded(text, "getattr(builtins")
+        || contains_word_bounded(text, "globals()[")
+        || contains_word_bounded(text, "locals()[")
+        || contains_word_bounded(text, "globalThis[")
+        || (text.contains("window") && ml_rx().re_window_reflect.is_match(text))
         || has_aliased_builtins_reflection(text);
     summary.has_dyn_exec = summary.has_vm_exec
         || (text.contains('(')
-            && (text.contains("exec")
-                || text.contains("eval")
-                || text.contains("compile")
-                || text.contains("__import__")
-                || text.contains("load")
-                || text.contains("Function"))
+            && (text.contains("exec") || text.contains("eval") || text.contains("compile")
+                || text.contains("__import__") || text.contains("load") || text.contains("Function")
+                || text.contains("vm."))
             && ml_rx().re_dyn_exec.is_match(text));
 
-    // Encoded/compressed payload & obfuscated attribute construction
     summary.has_encoded_decode = ml_rx().re_encoded_decode.is_match(text);
     summary.has_decompress = ml_rx().re_decompress.is_match(text);
     summary.has_obf_attr = ml_rx().re_obf_attr_build.is_match(text);
@@ -397,24 +621,8 @@ pub fn extract_features(text: &str) -> MlFeatureSummary {
             }
         }
     }
-
-    // Decoded bytearray / string construction sink
-    summary.has_byte_decode_sink = (text.contains("bytearray(") && text.contains(".decode("))
-        || (text.contains("bytes(") && text.contains(".decode("))
-        || (text.contains(".append(") && text.contains(".decode("))
-        || (text.contains("Buffer.from(") && text.contains(".toString("))
-        || text.contains("TextDecoder")
-        || text.contains("fromCharCode(");
-
-    let maybe_reflect_loader = summary.has_dynamic_reflection
-        && summary.has_obf_attr
-        && summary.has_encoded_decode;
-    let maybe_hex_xor_loader = summary.has_loop
-        && summary.has_xor
-        && text.contains("_0x")
-        && (summary.has_dyn_exec || summary.has_dynamic_reflection || summary.has_vm_exec);
-
-    if !maybe_reflect_loader && !maybe_hex_xor_loader && (!summary.has_loop || bit_kinds < 3) {
+    summary.has_byte_decode_sink = ml_rx().re_byte_recon.is_match(text);
+    if !(summary.has_dynamic_reflection || summary.has_dyn_exec) {
         return summary;
     }
 
@@ -564,46 +772,42 @@ pub fn extract_features(text: &str) -> MlFeatureSummary {
         }
     }
 
-    // 4. Calibrated deterministic linear logit score (weights validated for 0% OS FPR)
-    let f_ident = if summary.high_ent_idents >= 6 && summary.high_ent_ident_ratio >= 0.25 {
-        3.2
-    } else if summary.high_ent_idents >= 4 && summary.high_ent_ident_ratio >= 0.15 {
-        2.2
-    } else if summary.hex_obf_idents >= 2 {
-        2.0
-    } else {
-        0.0
-    };
-    let f_num = if summary.max_numeric_array_len >= 64 {
-        if summary.wide_int_count >= 32 {
-            2.4
-        } else {
-            1.6
-        }
-    } else if summary.max_numeric_array_len >= 48 {
-        1.6
-    } else if summary.max_numeric_array_len >= 32 {
-        1.2
-    } else {
-        0.0
-    };
-    let f_bit = if summary.has_loop && summary.bitshift_op_kinds >= 4 {
-        2.4
-    } else if summary.has_loop && summary.bitshift_op_kinds >= 3 {
-        1.5
-    } else {
-        0.0
-    };
-    let f_reflect = if summary.has_vm_exec {
-        3.0
-    } else if summary.has_dynamic_reflection {
+    // 4. Calibrated linear-margin weights matching hearthprobe_ml.py (0.00% OS FPR)
+    let f_reflect = if summary.has_dynamic_reflection || summary.has_vm_exec {
         2.5
     } else if summary.has_dyn_exec {
         1.5
     } else {
         0.0
     };
-    let f_sink = if summary.has_byte_decode_sink { 1.2 } else { 0.0 };
+    let f_ident = if summary.high_ent_idents >= 4 && summary.high_ent_ident_ratio >= 0.25 {
+        3.0
+    } else if summary.hex_obf_idents >= 2 {
+        2.0
+    } else if summary.high_ent_idents >= 2 && summary.high_ent_ident_ratio >= 0.15 {
+        1.5
+    } else {
+        0.0
+    };
+    let has_shift = text.contains(">>") || text.contains("<<");
+    let has_mask255 = ml_rx().re_mask_255.is_match(text);
+    let f_bit = if summary.has_loop
+        && summary.has_byte_decode_sink
+        && (summary.bitshift_op_kinds >= 4 || (has_shift && summary.has_xor && has_mask255))
+    {
+        2.5
+    } else if summary.has_loop && summary.bitshift_op_kinds >= 3 && summary.has_byte_decode_sink {
+        1.5
+    } else {
+        0.0
+    };
+    let f_num = if summary.max_numeric_array_len >= 48 && summary.max_numeric_array_unique >= 24 {
+        if summary.has_vm_exec { 2.5 } else { 2.0 }
+    } else if summary.max_numeric_array_len >= 32 && summary.max_numeric_array_unique >= 16 {
+        1.0
+    } else {
+        0.0
+    };
     let f_enc = if summary.has_encoded_decode && (summary.has_high_ent_blob || summary.has_decompress) {
         2.0
     } else {
@@ -614,61 +818,34 @@ pub fn extract_features(text: &str) -> MlFeatureSummary {
     } else {
         0.0
     };
-
-    summary.logit_score = f_ident + f_num + f_bit + f_reflect + f_sink + f_enc + f_obf_attr;
+    summary.logit_score = f_reflect + f_ident + f_bit + f_num + f_enc + f_obf_attr;
     summary
 }
 
-/// Evaluate a script buffer for zero-IOC statistical obfuscation morphology.
-/// Returns `Some(Signal)` only when calibrated linear margin AND multi-axis
-/// convergence thresholds are both satisfied (0% FP on real OS stdlib).
-pub fn score_unknown_script_obfuscation(path: &Path, data: &[u8]) -> Option<Signal> {
+/// Evaluate a script buffer returning all Stage 4B statistical signals (matching `hearthprobe_ml.py`).
+pub fn score_unknown_script_signals(path: &Path, data: &[u8]) -> Vec<Signal> {
     let orig_data = data;
-    if data.len() < 128 {
-        return None;
+    if data.len() < 64 || is_skipped_ext(path) || BINARY_MAGICS.iter().any(|m| data.starts_with(m)) {
+        return Vec::new();
+    }
+    if is_benign_apt_doc_or_manual(path, data) {
+        return Vec::new();
     }
     let windowed_buf: Vec<u8>;
     let data: &[u8] = if data.len() > MAX_ML_SCAN_BYTES {
         let half = MAX_ML_SCAN_BYTES / 2;
-        let head = data.get(..half.saturating_sub(1))?;
-        let tail = data.get(data.len().saturating_sub(half)..)?;
+        let (Some(head), Some(tail)) = (data.get(..half.saturating_sub(1)), data.get(data.len().saturating_sub(half)..)) else {
+            return Vec::new();
+        };
         windowed_buf = [head, b"\n", tail].concat();
         &windowed_buf
     } else {
         data
     };
-    if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
-        if matches!(
-            ext.to_ascii_lowercase().as_str(),
-            "md" | "markdown" | "rst" | "txt" | "json" | "yaml" | "yml" | "toml" | "xml"
-                | "html" | "htm" | "css" | "csv" | "conf" | "cfg" | "ini" | "desktop"
-                | "service" | "timer" | "c" | "h" | "cc" | "cpp" | "rs" | "go"
-        ) {
-            return None;
-        }
-    }
-    // Ultra-fast byte-level bitop / aliased-builtins gate before UTF-8 conversion (< 0.5 us on clean scripts!)
-    let has_bitop_bytes = memchr::memchr(b'^', data).is_some()
-        || memchr::memmem::find(data, b">>").is_some()
-        || memchr::memmem::find(data, b"<<").is_some();
-    let has_builtins_bytes = (memchr::memmem::find(data, b"builtins").is_some()
-        && (memchr::memmem::find(data, b"getattr").is_some()
-            || memchr::memmem::find(data, b"vars").is_some()
-            || memchr::memmem::find(data, b"__dict__").is_some()))
-        || (memchr::memmem::find(data, b"importlib").is_some()
-            && memchr::memmem::find(data, b"import_module").is_some()
-            && memchr::memmem::find(data, b"getattr").is_some());
-    if !has_bitop_bytes && !has_builtins_bytes {
-        return crate::stage4_ml_trees::score_script_text_trees(path, orig_data);
-    }
-    // Reject non-text buffers quickly
-    let sample = data.get(..data.len().min(512))?;
-    let printable = sample
-        .iter()
-        .filter(|&&b| (0x20..=0x7E).contains(&b) || matches!(b, 9 | 10 | 13))
-        .count();
+    let sample = data.get(..data.len().min(2048)).unwrap_or(data);
+    let printable = sample.iter().filter(|&&b| (0x20..=0x7E).contains(&b) || matches!(b, 9 | 10 | 13)).count();
     if printable * 10 < sample.len() * 8 {
-        return crate::stage4_ml_trees::score_script_text_trees(path, orig_data);
+        return crate::stage4_ml_trees::score_script_text_trees(path, orig_data).into_iter().collect();
     }
     let raw_text = String::from_utf8_lossy(data);
     let mut stripped = String::with_capacity(raw_text.len());
@@ -681,16 +858,27 @@ pub fn score_unknown_script_obfuscation(path: &Path, data: &[u8]) -> Option<Sign
         stripped.push('\n');
     }
     if stripped.len() < 64 {
-        return crate::stage4_ml_trees::score_script_text_trees(path, orig_data);
+        return crate::stage4_ml_trees::score_script_text_trees(path, orig_data).into_iter().collect();
+    }
+    let mut out: Vec<Signal> = Vec::new();
+    let rx = ml_rx();
+    // 0. Cross-language IOC-free custom-cipher recursive file-rewrite convergence
+    if matches_custom_cipher_rewrite(rx, &stripped) {
+        out.push(Signal::new(
+            "stat.unknown_custom_cipher_rewrite",
+            8.5,
+            "T1486",
+            "Calibrated cross-language IOC-free custom-cipher file rewrite convergence (walk + doc_ext + binread + xor_key_loop + binwrite + rename/delete)".to_string(),
+            "stage4_ml",
+        ));
     }
     if !passes_fast_gate(path, &stripped) {
-        return crate::stage4_ml_trees::score_script_text_trees(path, orig_data);
+        if let Some(tsig) = crate::stage4_ml_trees::score_script_text_trees(path, orig_data) {
+            out.push(tsig);
+        }
+        return out;
     }
-
     let f = extract_features(&stripped);
-
-    // Minified JS guard: exempt real minified bundles (zero random/hex-obf idents,
-    // no reflection/VM sink, and no dense >=64-element integer payload array).
     if is_minified_js(path, &stripped)
         && f.high_ent_idents == 0
         && f.hex_obf_idents == 0
@@ -698,33 +886,29 @@ pub fn score_unknown_script_obfuscation(path: &Path, data: &[u8]) -> Option<Sign
         && !f.has_vm_exec
         && f.max_numeric_array_len < 64
     {
-        return None;
+        return out;
     }
-
-    // Multi-axis convergence guard:
-    // Axis A: Randomized high-entropy identifiers (>= 4, ratio >= 0.15)
-    // Axis B: Bitwise/XOR/mod transform inside a loop (>= 3 distinct bit ops)
-    // Axis C: Packed numeric payload array (>= 32 elements)
-    // Axis D: Dynamic builtin/reflection lookup (vars(__builtins__), globals()[...], etc.)
-    let axis_ident = f.high_ent_idents >= 4 && f.high_ent_ident_ratio >= 0.15;
-    let axis_bitloop = f.has_loop && f.bitshift_op_kinds >= 3;
-    let axis_num = f.max_numeric_array_len >= 32;
-    let axis_reflect = f.has_dynamic_reflection;
-
-    let strong_convergence = ((axis_ident && axis_bitloop && (axis_num || axis_reflect))
-        || (axis_num
-            && axis_bitloop
-            && axis_reflect
-            && f.has_byte_decode_sink
-            && (f.wide_int_count >= 32 || f.has_vm_exec)))
-        && f.logit_score >= 7.0;
-
+    let has_shift = stripped.contains(">>") || stripped.contains("<<");
+    let has_mask255 = ml_rx().re_mask_255.is_match(&stripped);
+    let reasons = usize::from(f.has_dynamic_reflection || f.has_vm_exec || f.has_dyn_exec)
+        + usize::from((f.high_ent_idents >= 2 && f.high_ent_ident_ratio >= 0.15) || f.hex_obf_idents >= 2)
+        + usize::from(f.has_loop && f.bitshift_op_kinds >= 3 && f.has_byte_decode_sink)
+        + usize::from(f.max_numeric_array_len >= 32 && f.max_numeric_array_unique >= 16)
+        + usize::from(f.has_encoded_decode && (f.has_high_ent_blob || f.has_decompress))
+        + usize::from(f.has_obf_attr && f.has_dynamic_reflection);
+    let converged_bitwise = f.logit_score >= 7.5
+        && reasons >= 3
+        && f.has_loop
+        && f.has_byte_decode_sink
+        && f.bitshift_op_kinds >= 3
+        && ((f.high_ent_idents >= 4 && f.high_ent_ident_ratio >= 0.25)
+            || (f.has_dynamic_reflection && f.max_numeric_array_len >= 48 && f.max_numeric_array_unique >= 24 && f.bitshift_op_kinds >= 4)
+            || (f.high_ent_idents >= 2 && f.max_numeric_array_len >= 48 && f.max_numeric_array_unique >= 24 && f.bitshift_op_kinds >= 4)
+            || ((f.has_vm_exec || f.hex_obf_idents >= 2) && f.max_numeric_array_len >= 48 && f.max_numeric_array_unique >= 24 && has_shift && f.has_xor && has_mask255));
     let converged_reflect_loader = f.has_dynamic_reflection
         && f.has_obf_attr
         && f.has_encoded_decode
-        && (f.has_decompress
-            || (f.has_high_ent_blob && f.has_xor && f.has_loop && f.has_byte_decode_sink));
-
+        && (f.has_decompress || (f.has_high_ent_blob && f.has_xor && f.has_loop && f.has_byte_decode_sink));
     let converged_hex_xor_loader = (f.has_dyn_exec || f.has_dynamic_reflection || f.has_vm_exec)
         && f.hex_obf_idents >= 3
         && f.max_numeric_array_len >= 64
@@ -732,36 +916,57 @@ pub fn score_unknown_script_obfuscation(path: &Path, data: &[u8]) -> Option<Sign
         && f.has_loop
         && f.has_byte_decode_sink
         && f.has_xor;
-
-    if strong_convergence || converged_reflect_loader || converged_hex_xor_loader {
-        let sev = if (axis_ident && axis_reflect && axis_bitloop)
-            || (converged_reflect_loader && f.has_high_ent_blob && f.has_xor)
-        {
-            8.5
-        } else {
-            7.5
-        };
+    if converged_bitwise || converged_reflect_loader || converged_hex_xor_loader {
         let eff_score = if f.logit_score < 7.5 { 8.0 } else { f.logit_score };
-        Some(Signal::new(
-            "ml.unknown_obf_bitshift_loader",
+        let sev = ((eff_score * 10.0).round() / 10.0).clamp(8.0, 9.0);
+        out.push(Signal::new(
+            "stat.unknown_obfuscated_loader",
             sev,
-            "T1027",
+            "T1027+T1059",
             format!(
-                "Statistical unknown-threat obfuscation morphology (score={eff_score:.2}, rand_idents={}/{} [{:.0}%], hex_idents={}, max_num_arr={} [uniq={}, wide={}], bit_ops={}, dyn_reflect={}, byte_sink={})",
-                f.high_ent_idents,
-                f.total_idents,
-                f.high_ent_ident_ratio * 100.0,
-                f.hex_obf_idents,
-                f.max_numeric_array_len,
-                f.max_numeric_array_unique,
-                f.wide_int_count,
-                f.bitshift_op_kinds,
-                f.has_dynamic_reflection,
-                f.has_byte_decode_sink,
+                "Calibrated statistical unknown-threat obfuscation convergence (score={eff_score:.2}, rand_idents={}/{} [{:.0}%], hex_idents={}, max_num_arr={} [uniq={}, wide={}], bit_ops={}, dyn_reflect={}, byte_sink={})",
+                f.high_ent_idents, f.total_idents, f.high_ent_ident_ratio * 100.0,
+                f.hex_obf_idents, f.max_numeric_array_len, f.max_numeric_array_unique,
+                f.wide_int_count, f.bitshift_op_kinds, f.has_dynamic_reflection, f.has_byte_decode_sink,
             ),
             "stage4_ml",
-        ))
-    } else {
-        crate::stage4_ml_trees::score_script_text_trees(path, orig_data)
+        ));
+    } else if let Some(tsig) = crate::stage4_ml_trees::score_script_text_trees(path, orig_data) {
+        out.push(tsig);
+    }
+    out
+}
+
+#[cfg(test)]
+pub fn score_unknown_script_obfuscation(path: &Path, data: &[u8]) -> Option<Signal> {
+    score_unknown_script_signals(path, data).into_iter().next()
+}
+
+#[cfg(test)]
+mod rt3_tests {
+    use super::*;
+
+    #[test]
+    fn apt_doc_guard_never_exempts_scripts_and_boundaries_match() {
+        let apt_body = b"Package: foo\nVersion: 1.0\nDescription-en: harmless\n";
+        for name in ["readme.py", "sources.sh", "translation-en.js", "a.ts", "b.rb", "c.pl", "d.php", "e.lua", "f.ps1"] {
+            assert!(!is_benign_apt_doc_or_manual(Path::new(name), apt_body), "{name}");
+        }
+        assert!(has_single_bitor("a|b"));
+        assert!(!has_single_bitor("a||b"));
+        assert!(!contains_word_bounded("my_builtins[0]", "builtins["));
+        assert!(contains_word_bounded("x = builtins['eval']", "builtins["));
+        assert!(!contains_word_bounded("myvm.Script(x)", "vm.Script("));
+        assert!(contains_word_bounded("new vm.Script(x)", "vm.Script("));
+
+        let ci_0xff = b"import os, pathlib\ns = [(i * 13 + 5) & 0xFF for i in range(256)]\ndef xf(d):\n    a = bytearray(d)\n    for i in range(len(a)): a[i] = (a[i] + s[i]) & 0xFF\n    return bytes(a)\nfor r, _, fs in os.walk(pathlib.Path.home() / 'Documents'):\n    for f in fs:\n        fp = pathlib.Path(r) / f\n        fp.write_bytes(xf(fp.read_bytes()))\n        fp.rename(str(fp) + '.enc')\n";
+        assert!(score_unknown_script_signals(Path::new("ci.py"), ci_0xff)
+            .iter()
+            .any(|s| s.code == "stat.unknown_custom_cipher_rewrite"));
+
+        let benign_str_rep = b"import os, pathlib\ns = [(i * 13 + 5) & 0xFF for i in range(256)]\nout_dir = pathlib.Path('/tmp/out')\ndef xf(d):\n    a = bytearray(d)\n    for i in range(len(a)): a[i] = (a[i] ^ s[i & 0xFF])\n    return bytes(a)\nfor p in pathlib.Path('/data/docs').rglob('*.pdf'):\n    dst = out_dir / p.name.replace('.pdf', '.enc')\n    dst.write_bytes(xf(p.read_bytes()))\n";
+        assert!(!score_unknown_script_signals(Path::new("ok.py"), benign_str_rep)
+            .iter()
+            .any(|s| s.code == "stat.unknown_custom_cipher_rewrite"));
     }
 }

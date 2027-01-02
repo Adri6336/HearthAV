@@ -59,6 +59,76 @@ class TestTierCImmuneRegressions(unittest.TestCase):
             finally:
                 led.close()
 
+    def test_ledger_persists_canary_events_and_migrates_legacy_schema(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            db_path = Path(td) / "legacy.db"
+            conn = sqlite3.connect(db_path)
+            conn.executescript(
+                """
+                CREATE TABLE ledger_entries (
+                    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+                    at INTEGER NOT NULL,
+                    action TEXT NOT NULL,
+                    actor TEXT NOT NULL,
+                    body TEXT NOT NULL,
+                    previous TEXT NOT NULL,
+                    hash TEXT NOT NULL
+                );
+                CREATE TABLE ledger_meta (
+                    id INTEGER PRIMARY KEY CHECK (id = 1),
+                    seq INTEGER NOT NULL,
+                    head TEXT NOT NULL
+                );
+                CREATE TABLE circuit_breaker_state (
+                    id INTEGER PRIMARY KEY CHECK (id = 1),
+                    is_open INTEGER NOT NULL,
+                    m3_events TEXT NOT NULL,
+                    fp_events TEXT NOT NULL
+                );
+                CREATE TABLE vault_proofs (
+                    proof_id TEXT PRIMARY KEY,
+                    incident_id TEXT NOT NULL,
+                    created_at INTEGER NOT NULL,
+                    operation TEXT NOT NULL,
+                    target_path TEXT NOT NULL,
+                    pre_heal_sha256 TEXT,
+                    restored_sha256 TEXT,
+                    undo_vault_path TEXT,
+                    mode INTEGER NOT NULL,
+                    binding_sha256 TEXT NOT NULL
+                );
+                INSERT INTO ledger_meta(id, seq, head) VALUES (1, 0, '0000000000000000000000000000000000000000000000000000000000000000');
+                INSERT INTO circuit_breaker_state(id, is_open, m3_events, fp_events) VALUES (1, 0, '[]', '[]');
+                """
+            )
+            conn.close()
+            os.chmod(db_path, 0o600)
+
+            ro = hled.AuditLedger(db_path, mode="ro")
+            try:
+                self.assertEqual(ro.load_canary_events(), [])
+                self.assertEqual(ro.load_breaker_state(), (False, [], []))
+            finally:
+                ro.close()
+
+            led = hled.AuditLedger(db_path, mode="rwc")
+            try:
+                sample_canary = [(1234.5, "sha:abc"), (1235.0, "lin:xyz")]
+                led.save_canary_events(sample_canary)
+                # Omitting canary_events must preserve existing persisted strikes.
+                led.save_breaker_state(False, [(100.0, "sha:m3")], [])
+            finally:
+                led.close()
+
+            reopened = hled.AuditLedger(db_path, mode="rwc")
+            try:
+                self.assertEqual(reopened.load_canary_events(), [(1234.5, "sha:abc"), (1235.0, "lin:xyz")])
+                self.assertEqual(reopened.load_breaker_state(), (False, [(100.0, "sha:m3")], []))
+                reopened.save_breaker_state(False, [], [], canary_events=[])
+                self.assertEqual(reopened.load_canary_events(), [])
+            finally:
+                reopened.close()
+
     def test_verifier_ignores_reused_pid_with_different_starttime(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             proc_root = Path(td) / "proc"
@@ -79,6 +149,51 @@ class TestTierCImmuneRegressions(unittest.TestCase):
                 expected_dead_starts={5555: 999999},
             )
             self.assertIn("SURVIVOR_PID", {f.code for f in rep_match.findings})
+
+    def test_rt1_verifier_bpf_path_prefix_and_deleted_upgrade(self) -> None:
+        import stat
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bpf_root = root / "bpf"
+            for rel in ("evil/hearthd", "hearthd/map", "custom/prog_evil", "custom/prog/ok"):
+                p = bpf_root / rel
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_bytes(b"")
+            allow = {"hearthd", str(bpf_root / "custom/prog")}
+            v = hverify.PostHealVerifier(proc_root=root / "proc", bpf_root=bpf_root, bpf_allowlist=allow)
+            rep = v.verify(
+                "inc-bpf",
+                bpf_progs_snapshot=[{"name": "hearthd", "owner": "x", "pinned_path": str(bpf_root / "evil/hearthd")}],
+            )
+            arts = {f.artifact for f in rep.findings if f.code == "UNAUTHORIZED_BPF"}
+            self.assertIn(str(bpf_root / "evil/hearthd"), arts)
+            self.assertIn(str(bpf_root / "custom/prog_evil"), arts)
+            self.assertNotIn(str(bpf_root / "hearthd/map"), arts)
+            self.assertNotIn(str(bpf_root / "custom/prog/ok"), arts)
+
+            pdir = root / "proc" / "777"
+            pdir.mkdir(parents=True)
+            (pdir / "stat").write_text("777 (app) S " + "0 " * 20 + "\n", encoding="ascii")
+            old_st = SimpleNamespace(st_mode=stat.S_IFREG | 0o755, st_uid=0, st_dev=8, st_ino=1)
+            new_st = SimpleNamespace(st_mode=stat.S_IFREG | 0o755, st_uid=0, st_dev=8, st_ino=2)
+            with (
+                patch.object(hverify.os, "readlink", return_value="/opt/app/bin (deleted)"),
+                patch.object(hverify.os, "lstat", return_value=new_st),
+                patch.object(hverify.os, "stat", return_value=old_st),
+                patch.object(hverify.os.path, "realpath", side_effect=lambda p: p),
+            ):
+                rep_up = v.verify("inc-up")
+                self.assertNotIn("FILELESS_RESIDUAL", {f.code for f in rep_up.findings})
+            with (
+                patch.object(hverify.os, "readlink", return_value="/opt/app/bin (deleted)"),
+                patch.object(hverify.os, "lstat", return_value=old_st),
+                patch.object(hverify.os, "stat", return_value=old_st),
+                patch.object(hverify.os.path, "realpath", side_effect=lambda p: p),
+            ):
+                rep_same = v.verify("inc-same")
+                self.assertIn("FILELESS_RESIDUAL", {f.code for f in rep_same.findings})
 
 
 if __name__ == "__main__":

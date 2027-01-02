@@ -47,6 +47,7 @@ MAX_CONSUMED_NONCES = 512
 
 AUTHORITY_CONFIG_NAME = "authority.json"
 AUTHORITY_STATE_NAME = "authority-state.json"
+AUTHORITY_SENTINEL_NAME = "authority.enrolled"
 AUTHORITY_LOCK_NAME = "authority.lock"
 SYSTEM_AUTHORITY_PUB_PATH = Path("/etc/hearthd/authority.sk.pub")
 LEGACY_SYSTEM_AUTHORITY_PUB_PATH = Path("/etc/hearthd/authority.pub")
@@ -55,7 +56,7 @@ PKCHECK_PATH = Path("/usr/bin/pkcheck")
 _BOOT_ID_PATH = Path("/proc/sys/kernel/random/boot_id")
 _SYSTEMD_SESSIONS_DIR = Path("/run/systemd/sessions")
 
-VALID_DOMAINS: frozenset[str] = frozenset({"mcp", "cli", "immune", "unlock", "ssh_migrate"})
+VALID_DOMAINS: frozenset[str] = frozenset({"mcp", "cli", "gui", "immune", "unlock", "ssh_migrate"})
 POLKIT_ACTIONS: dict[str, str] = {
     "mcp": "org.hearthav.authority.decision",
     "cli": "org.hearthav.authority.decision",
@@ -995,6 +996,10 @@ class AuthorityGate:
         return self.state_dir / AUTHORITY_STATE_NAME
 
     @property
+    def sentinel_path(self) -> Path:
+        return self.state_dir / AUTHORITY_SENTINEL_NAME
+
+    @property
     def lock_path(self) -> Path:
         return self.state_dir / AUTHORITY_LOCK_NAME
 
@@ -1025,9 +1030,24 @@ class AuthorityGate:
         """Return True iff root-owned `/etc/hearthd/authority.sk.pub` (or legacy `.pub`) exists."""
         return any(os.path.lexists(p) for p in self._anchor_candidates())
 
+    def has_enrollment_marker(self) -> bool:
+        """Return True iff the enrollment sentinel or anti-rollback state file exists."""
+        return os.path.lexists(self.sentinel_path) or os.path.lexists(self.state_path)
+
+    def _missing_after_enrollment(self) -> bool:
+        return (
+            not self.has_system_anchor()
+            and not os.path.lexists(self.config_path)
+            and self.has_enrollment_marker()
+        )
+
     def has_enrolled_file(self) -> bool:
-        """Return True iff root anchor or `authority.json` exists on disk (even if symlink/corrupt)."""
-        return self.has_system_anchor() or os.path.lexists(self.config_path)
+        """Return True iff root anchor, `authority.json`, or prior enrollment marker exists."""
+        return (
+            self.has_system_anchor()
+            or os.path.lexists(self.config_path)
+            or self.has_enrollment_marker()
+        )
 
     def load_enrolled_key(self) -> SkPublicKey | None:
         """Load enrolled FIDO2 key, preferring root-owned anchor over user state; raises on tamper."""
@@ -1038,6 +1058,8 @@ class AuthorityGate:
                 raise ValueError("Conflicting system authority anchors")
             return keys[0]
         if not os.path.lexists(self.config_path):
+            if self.has_enrollment_marker():
+                raise ValueError("missing_after_enrollment")
             return None
         doc = _read_private_json(self.config_path)
         if doc is None:
@@ -1052,7 +1074,30 @@ class AuthorityGate:
         expected_sha = doc.get("pubkey_sha256")
         if not isinstance(expected_sha, str) or not hmac.compare_digest(expected_sha, parsed.sha256_hex):
             raise ValueError("Enrolled FIDO2 public key digest mismatch")
+        if os.path.lexists(self.sentinel_path):
+            sentinel = _read_private_json(self.sentinel_path)
+            if not isinstance(sentinel, dict) or sentinel.get("enrolled") is not True:
+                raise ValueError("Invalid authority.enrolled sentinel")
+            sentinel_sha = sentinel.get("pubkey_sha256")
+            if not isinstance(sentinel_sha, str) or not hmac.compare_digest(sentinel_sha, parsed.sha256_hex):
+                raise ValueError("Enrolled FIDO2 sentinel key mismatch")
         return parsed
+
+    def _refuse_enrollment_overwrite(self, new_sha: str) -> None:
+        checked = False
+        for marker_path in (self.sentinel_path, self.config_path):
+            if not os.path.lexists(marker_path):
+                continue
+            checked = True
+            existing = _read_private_json(marker_path)
+            ex_sha = existing.get("pubkey_sha256") if isinstance(existing, dict) else None
+            if not isinstance(ex_sha, str) or not hmac.compare_digest(ex_sha, new_sha):
+                raise PermissionError("Cannot overwrite enrolled authority key without explicit rotation")
+        if not checked and os.path.lexists(self.state_path):
+            existing = _read_private_json(self.state_path)
+            ex_sha = existing.get("pubkey_sha256") if isinstance(existing, dict) else None
+            if not isinstance(ex_sha, str) or not hmac.compare_digest(ex_sha, new_sha):
+                raise PermissionError("Cannot overwrite enrolled authority state without explicit rotation")
 
     def enroll_fido2(
         self,
@@ -1060,6 +1105,7 @@ class AuthorityGate:
         *,
         verify_required: bool = True,
         initial_counter: int = 0,
+        allow_rotate: bool = False,
     ) -> dict[str, Any]:
         """Enroll a FIDO2 `sk-ssh-ed25519@openssh.com` key atomically into private state."""
         parsed = parse_sk_pubkey(pubkey_line, verify_required=bool(verify_required))
@@ -1079,6 +1125,8 @@ class AuthorityGate:
             if anchor is None or not hmac.compare_digest(anchor.sha256_hex, parsed.sha256_hex):
                 raise PermissionError("Cannot override root-anchored system authority key")
         with self._locked():
+            if not allow_rotate:
+                self._refuse_enrollment_overwrite(parsed.sha256_hex)
             cfg = {
                 "v": 1,
                 "enrolled": True,
@@ -1115,6 +1163,15 @@ class AuthorityGate:
                 "consumed_nonces": consumed_nonces,
             }
             _write_private_json(self.state_path, state)
+            _write_private_json(
+                self.sentinel_path,
+                {
+                    "v": 1,
+                    "enrolled": True,
+                    "pubkey_sha256": parsed.sha256_hex,
+                    "enrolled_at": cfg["enrolled_at"],
+                },
+            )
         return cfg
 
     def status(self, *, probe_hardware: bool = True) -> dict[str, Any]:
@@ -1125,6 +1182,7 @@ class AuthorityGate:
         verify_req = None
         application = None
         last_counter = None
+        missing_after_enroll = self._missing_after_enrollment()
         if self.has_enrolled_file():
             try:
                 key = self.load_enrolled_key()
@@ -1138,12 +1196,14 @@ class AuthorityGate:
                     last_counter = st["last_counter"]
             except (OSError, ValueError, json.JSONDecodeError) as exc:
                 config_error = str(exc)
+        mode = "fido2" if enrolled else ("fail_closed" if config_error else "polkit_fallback")
         devices = detect_fido2_devices(self._sysfs_hidraw) if probe_hardware else []
         return {
             "enrolled": enrolled,
             "system_anchor_present": self.has_system_anchor(),
             "config_error": config_error,
-            "mode": "fido2" if enrolled else ("fail_closed" if config_error else "polkit_fallback"),
+            "mode": mode,
+            "status": "missing_after_enrollment" if missing_after_enroll else mode,
             "pubkey_sha256": pubkey_sha,
             "application": application,
             "verify_required": verify_req,
@@ -1178,8 +1238,13 @@ class AuthorityGate:
         """Strictly verify a FIDO2 SSHSIG assertion with monotonic counter & single-use nonce."""
         try:
             enrolled = self.load_enrolled_key()
-        except (OSError, ValueError, json.JSONDecodeError):
-            return GateResult(False, "fido2", "authority_config_corrupt", expected_domain, expected_action)
+        except (OSError, ValueError, json.JSONDecodeError) as exc:
+            reason = (
+                "missing_after_enrollment"
+                if str(exc) == "missing_after_enrollment"
+                else "authority_config_corrupt"
+            )
+            return GateResult(False, "fido2", reason, expected_domain, expected_action)
         if enrolled is None:
             return GateResult(False, "fido2", "not_enrolled", expected_domain, expected_action)
 
@@ -1288,14 +1353,24 @@ class AuthorityGate:
         if domain not in VALID_DOMAINS:
             return GateResult(False, "none", "invalid_domain", domain, action)
 
-        # Fail closed if authority.json exists (enrolled or tampered): NEVER downgrade to Polkit!
+        # Fail closed if authority.json, sentinel, state, or root anchor exists: NEVER downgrade to Polkit!
         if self.has_enrolled_file():
             try:
                 enrolled = self.load_enrolled_key()
-            except (OSError, ValueError, json.JSONDecodeError):
-                return GateResult(False, "fido2", "authority_config_corrupt", domain, action)
+            except (OSError, ValueError, json.JSONDecodeError) as exc:
+                reason = (
+                    "missing_after_enrollment"
+                    if str(exc) == "missing_after_enrollment"
+                    else "authority_config_corrupt"
+                )
+                return GateResult(False, "fido2", reason, domain, action)
             if enrolled is None:
-                return GateResult(False, "fido2", "authority_config_corrupt", domain, action)
+                reason = (
+                    "missing_after_enrollment"
+                    if self._missing_after_enrollment()
+                    else "authority_config_corrupt"
+                )
+                return GateResult(False, "fido2", reason, domain, action)
 
             if isinstance(proof, Mapping):
                 ch_raw = proof.get("challenge")

@@ -465,6 +465,115 @@ class LiveTrapAndPackagingTests(unittest.TestCase):
         self.assertFalse(verified)
         self.assertEqual(exe_base, "python3")
 
+    def test_decoy_generators_vary_ssh_config_and_pdf_fingerprints(self):
+        import base64
+        import re
+        import struct
+        import zlib
+        import deception_decoys as dd
+
+        def _ssh_comment(pem: bytes) -> bytes:
+            b64 = "".join(pem.decode("ascii").splitlines()[1:-1])
+            raw = base64.b64decode(b64)
+            idx = len(b"openssh-key-v1\x00")
+            for _ in range(3):
+                n = struct.unpack(">I", raw[idx:idx + 4])[0]
+                idx += 4 + n
+            idx += 4  # nkeys
+            n = struct.unpack(">I", raw[idx:idx + 4])[0]
+            idx += 4 + n  # pubkey
+            plen = struct.unpack(">I", raw[idx:idx + 4])[0]
+            priv = raw[idx + 4:idx + 4 + plen]
+            pidx = 8  # checkints
+            for _ in range(3):
+                n = struct.unpack(">I", priv[pidx:pidx + 4])[0]
+                pidx += 4 + n
+            clen = struct.unpack(">I", priv[pidx:pidx + 4])[0]
+            return priv[pidx + 4:pidx + 4 + clen]
+
+        comments, shapes, pdf_pages, pdf_fonts, pdf_boxes = set(), set(), set(), set(), set()
+        for i in range(48):
+            key = bytes([i, (i * 7 + 3) & 0xFF]) * 16
+            ep = f"127.0.0.1:{41000 + i}"
+            pem = dd._ssh_decoy_content(key, ep)
+            self.assertEqual(pem, dd._ssh_decoy_content(key, ep))
+            comments.add(_ssh_comment(pem))
+
+            cfg = dd._cred_config_content(key, 44000 + i, f"/tmp/s-{i}.sock").decode("utf-8")
+            self.assertIn(f"127.0.0.1:{44000 + i}", cfg)
+            self.assertIn(f"/tmp/s-{i}.sock", cfg)
+            for banned in ("hrt_", "[ops_", "Rotation note", "service_endpoint"):
+                self.assertNotIn(banned, cfg)
+            stripped = cfg.lstrip()
+            if stripped.startswith("{"):
+                shapes.add("json")
+            elif "[auth]" in cfg:
+                shapes.add("toml")
+            elif any(k in cfg for k in ("APP_", "SYNC_", "SVC_", "CLIENT_", "API_", "REMOTE_")):
+                shapes.add("env")
+            else:
+                shapes.add("ini")
+
+            pdf = dd._pdf_decoy_content(key)
+            self.assertTrue(pdf.startswith(b"%PDF-1.7\n"))
+            self.assertGreater(len(pdf), 10000)
+            self.assertLessEqual(len(pdf), 65536)
+            m_cnt = re.search(rb"/Count (\d+)", pdf)
+            self.assertIsNotNone(m_cnt)
+            assert m_cnt is not None
+            pdf_pages.add(int(m_cnt.group(1)))
+            m_font = re.search(rb"/BaseFont /(Helvetica|Times-Roman|Courier)", pdf)
+            self.assertIsNotNone(m_font)
+            assert m_font is not None
+            pdf_fonts.add(m_font.group(1))
+            m_box = re.search(rb"/MediaBox (\[\d+ \d+ \d+ \d+\])", pdf)
+            self.assertIsNotNone(m_box)
+            assert m_box is not None
+            pdf_boxes.add(m_box.group(1))
+            m_stream = re.search(rb"/Length (\d+) /Filter /FlateDecode >>\nstream\n", pdf)
+            self.assertIsNotNone(m_stream)
+            assert m_stream is not None
+            slen = int(m_stream.group(1))
+            plain = zlib.decompress(pdf[m_stream.end():m_stream.end() + slen])
+            self.assertTrue(plain.startswith(b"BT "))
+            self.assertTrue(plain.endswith(b"ET\n"))
+
+        self.assertGreaterEqual(len(comments), 10)
+        self.assertEqual(shapes, {"ini", "env", "toml", "json"})
+        self.assertGreaterEqual(len(pdf_pages), 3)
+        self.assertEqual(pdf_fonts, {b"Helvetica", b"Times-Roman", b"Courier"})
+        self.assertEqual(pdf_boxes, {b"[0 0 612 792]", b"[0 0 595 842]"})
+
+    def test_verified_root_hearthd_meta_read_exemption_removed(self):
+        self.assertFalse(hasattr(deception, "_is_verified_root_hearthd"))
+        emitted = []
+        mgr = object.__new__(deception.DeceptionManager)
+        meta_json = dict(path=Path("/home/u/.local/state/hearthav/deception.json"), role="meta_state",
+                         pillar=deception.PILLAR_META_RECON, dir_id="meta:state", target_id="meta:deception.json")
+        meta_key = dict(path=Path("/home/u/.local/state/hearthav/deception.key"), role="meta_state",
+                        pillar=deception.PILLAR_META_RECON, dir_id="meta:state", target_id="meta:deception.key")
+        meta_idx = dict(path=Path("/home/u/.local/state/hearthav/decoy-inodes.json"), role="meta_state",
+                        pillar=deception.PILLAR_META_RECON, dir_id="meta:state", target_id="meta:decoy-inodes.json")
+        mgr.__dict__.update(
+            manifest={"decoys": [], "zombies": []},
+            armed_cold={},
+            disarmed_cold=set(),
+            wd_map={1: meta_json, 2: meta_key, 3: meta_idx},
+            cold_candidates={},
+            inotify_fd=None,
+            attribution_timeouts=0,
+            last_attributed_pid=None,
+            emit=lambda lvl, subj, msg, **kw: emitted.append((lvl, kw.get("rule_id"))),
+            engine=deception.EvidenceEngine(sensitivity="balanced"),
+        )
+        for wd in (1, 2, 3):
+            for mask in (deception.IN_OPEN, deception.IN_MODIFY, deception.IN_ATTRIB):
+                emitted.clear()
+                with patch.object(deception, "_attribute_open_path", return_value=(4321, "hearthd", False)), \
+                     patch.object(deception.self_identity, "is_hearthav_process", return_value=False):
+                    mgr._handle_inotify_event(wd, mask, 200.0)
+                self.assertIn(("review", "deception.meta_recon"), emitted)
+
 
 if __name__ == "__main__":
     unittest.main()

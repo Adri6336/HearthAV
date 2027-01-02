@@ -28,16 +28,17 @@ CORE_DOC = "usr/share/doc/hearthav-core"
 CORE_MANIFEST = CORE_DOC+"/SHA256SUMS"
 CORE_TRANSITION = "run/hearthav-core-transition"
 PKG_TRANSITION = "run/hearthav-pkg-transition"
+UPGRADE_KEY = "etc/hearthd/upgrade.pub"
 CORE_COMMANDS = {CORE_LIB+"/hearth-sensor", CORE_LIB+"/hearth-gate", "usr/bin/hearth-sandbox"}
-CORE_FILES = CORE_COMMANDS | {CORE_LIB+"/core.py", CORE_LIB+"/correlation.py", CORE_DOC+"/README", CORE_DOC+"/copyright"} | {
-    f"usr/lib/systemd/system/hearthav-{role}@.service" for role in ("sensor", "protect", "job")}
-UNIFIED_COMMANDS = {"usr/bin/hearth-sandbox", "usr/bin/hearth-ctl"} | {
-    CORE_LIB+"/"+name for name in ("hearthd", "hearth-recovery", "hearth-feedd", "hearth-scan-worker", "hearth-desk", "hearthboot-guardian")}
+CORE_FILES = CORE_COMMANDS | {CORE_LIB+"/core.py", CORE_LIB+"/correlation.py", CORE_DOC+"/README", CORE_DOC+"/copyright",
+    *(f"usr/lib/systemd/system/hearthav-{role}@.service" for role in ("sensor", "protect", "job"))}
+UNIFIED_COMMANDS = {"usr/bin/hearth-sandbox", "usr/bin/hearth-ctl", *(CORE_LIB+"/"+n for n in
+    ("hearthd", "hearth-recovery", "hearth-feedd", "hearth-scan-worker", "hearth-desk", "hearthboot-guardian"))}
 CONTROL_POLICY = "usr/share/polkit-1/actions/org.hearthav.control.policy"
-UNIFIED_FILES = UNIFIED_COMMANDS | {CORE_DOC+"/README", CORE_DOC+"/copyright", "usr/lib/sysusers.d/hearthd.conf", CONTROL_POLICY} | {
-    "usr/lib/systemd/system/"+name for name in (
-    "hearthav-job@.service", "hearthd.service", "hearth-recovery.service", "hearth-gate.service", "hearth-feedd.service",
-    "hearth-feedd.timer", "hearth-agent.slice", "hearth-journal.socket", "hearth-journal@.service", "hearth-online@.service")}
+UNIFIED_FILES = UNIFIED_COMMANDS | {CORE_DOC+"/README", CORE_DOC+"/copyright", "usr/lib/sysusers.d/hearthd.conf", CONTROL_POLICY,
+    *("usr/lib/systemd/system/"+n for n in ("hearthav-job@.service", "hearthd.service", "hearth-recovery.service",
+    "hearth-gate.service", "hearth-feedd.service", "hearth-feedd.timer", "hearth-agent.slice",
+    "hearth-journal.socket", "hearth-journal@.service", "hearth-online@.service"))}
 GATE_UNIT = "usr/lib/systemd/system/hearth-gate.service"
 # The signed dev6.1 unified package predates the optional companion. Only
 # its exact previous service may use the shorter inventory during upgrades.
@@ -92,22 +93,15 @@ SOURCES[f"{LIB}/shipping_manifest.json"] = "shipping_manifest.json"
 SOURCES[LIB+"/hearth-engine"] = "prebuilt/hearth-engine"
 SOURCES[LIB+"/hearth-shield"] = "prebuilt/hearth-shield"
 SOURCES[LIB+"/alloy.svg"] = "system/alloy.svg"
-for scene in ("classic", "aero", "y2k", "desk98", "tangerine", "hifi", "xp"):
-    SOURCES[f"{LIB}/scene-{scene}.jpg"] = f"system/scene-{scene}.jpg"
+SOURCES.update({f"{LIB}/scene-{s}.jpg": f"system/scene-{s}.jpg" for s in ("classic", "aero", "y2k", "desk98", "tangerine", "hifi", "xp")})
 SOURCES[LIB+"/voices.zip"] = "system/voices.zip"
-for voice in ("dew", "flash", "dial", "jelly", "disc", "daybreak"):
-    SOURCES[f"{LIB}/voices-{voice}.zip"] = f"system/voices-{voice}.zip"
-SOURCES[LIB+"/bash-extension.js"] = "system/bash-extension.js"
-SOURCES[f"{LIB}/90-hearthav-quiet-shield.conf"] = "system/90-hearthav-quiet-shield.conf"
-SOURCES[f"{LIB}/org.hearthav.authority.policy"] = "system/org.hearthav.authority.policy"
-SOURCES[f"{LIB}/org.hearthav.control.policy"] = "system/org.hearthav.control.policy"
+SOURCES.update({f"{LIB}/voices-{v}.zip": f"system/voices-{v}.zip" for v in ("dew", "flash", "dial", "jelly", "disc", "daybreak")})
+for asset in ("bash-extension.js", "90-hearthav-quiet-shield.conf", "org.hearthav.authority.policy", "org.hearthav.control.policy"):
+    SOURCES[f"{LIB}/{asset}"] = f"system/{asset}"
 SOURCES["usr/share/polkit-1/actions/org.hearthav.authority.policy"] = "system/org.hearthav.authority.policy"
 FIREFOX = "usr/share/hearthav/firefox"
-for asset in ("manifest.json", "background.js", "blocked.html", "hearth-web", "hearthav.web.json"):
-    SOURCES[FIREFOX+"/"+asset] = "system/firefox/"+asset
-for unit in ("hearthav-verify@.timer", "hearthav-verify@.service", "hearth-managed.service",
-             "hearth-managed-early.service", "hearth-managed-recovery.target"):
-    SOURCES["usr/lib/systemd/system/"+unit] = "system/"+unit
+SOURCES.update({f"{FIREFOX}/{a}": f"system/firefox/{a}" for a in ("manifest.json", "background.js", "blocked.html", "hearth-web", "hearthav.web.json")})
+SOURCES.update({f"usr/lib/systemd/system/{u}": f"system/{u}" for u in ("hearthav-verify@.timer", "hearthav-verify@.service", "hearth-managed.service", "hearth-managed-early.service", "hearth-managed-recovery.target")})
 LSM_LIB = "usr/lib/hearthav-lsm"
 LSM_FLAG = "hearth-lsm.enabled"
 LSM_MARKER = b"1\n"
@@ -129,39 +123,27 @@ SITE_FILE = "usr/lib/python3/dist-packages/hearthav-policy.pth"
 SYSTEM_PYTHON = os.path.lexists(Path(__file__).with_name(SITE_SO)) or os.path.lexists(_APP_ROOT / SITE_SO)
 OPTIONAL = ("shield", "input") + (("lsm",) if LSM else ())
 OPTIONAL_PROPERTIES = "Type,User,Group,NotifyAccess,WatchdogUSec"
-for role in OPTIONAL:
-    SOURCES[f"usr/lib/systemd/system/hearthav-{role}@.service"] = f"system/hearthav-{role}@.service"
+SOURCES.update({f"usr/lib/systemd/system/hearthav-{r}@.service": f"system/hearthav-{r}@.service" for r in OPTIONAL})
 SOURCES.update({
-    SYSUSERS: "system/hearthav.conf",
+    SYSUSERS: "system/hearthav.conf", "usr/share/doc/hearthav/copyright": "LICENSE",
     "usr/lib/systemd/system/hearthav-guard.service": "system/hearthav-guard.service",
     "usr/lib/systemd/system/hearthav-monitor@.service": "system/hearthav-monitor@.service",
     "usr/lib/systemd/user/hearthav-notify.service": "system/hearthav-notify.service",
     "usr/lib/systemd/user/hearthav-bash-inspector.service": "system/hearthav-bash-inspector.service",
     "usr/share/icons/hicolor/scalable/apps/hearthav.svg": "system/hearthav.svg",
     "usr/share/applications/hearthav.desktop": "system/hearthav.desktop",
-    "usr/share/doc/hearthav/copyright": "LICENSE",
 })
 LINKS = {"usr/bin/hearthav": "../lib/hearthav/hearthav",
-         "usr/lib/systemd/user/graphical-session.target.wants/hearthav-bash-inspector.service":
-             "../hearthav-bash-inspector.service",
-         "usr/lib/systemd/user/graphical-session.target.wants/hearthav-notify.service":
-             "../hearthav-notify.service"}
+         **{f"usr/lib/systemd/user/graphical-session.target.wants/{n}": f"../{n}"
+            for n in ("hearthav-bash-inspector.service", "hearthav-notify.service")}}
 EXEC = {LIB+"/hearthav", LIB+"/hearth-engine", LIB+"/hearth-shield"}
-SHELL_MODULES = tuple(_SHIPPING_MANIFEST["shell_modules"])
+SHELL_MODULES, IMMUNE_MODULES = tuple(_SHIPPING_MANIFEST["shell_modules"]), tuple(_SHIPPING_MANIFEST["immune_modules"])
 SHELL_NATIVE = ("libhs_lex_core.so", "libhs_confinement.so", "libhs_atlas.so", "hs_sandbox_launcher")
-for module in SHELL_MODULES:
-    SOURCES[f"{LIB}/{module}.py"] = module+".py"
+IMMUNE_NATIVE = ("libhi_core.so",)
+SOURCES.update({f"{LIB}/{m}.py": m+".py" for m in (*SHELL_MODULES, *IMMUNE_MODULES)})
 SOURCES[LIB+"/hs_atlas.bin"] = "prebuilt/hs_atlas.bin"
 if os.uname().machine in ("x86_64", "aarch64", "ppc64le", "riscv64"):
-    for helper in SHELL_NATIVE:
-        SOURCES[LIB+"/"+helper] = "prebuilt/"+helper
-        EXEC.add(LIB+"/"+helper)
-IMMUNE_MODULES = tuple(_SHIPPING_MANIFEST["immune_modules"])
-IMMUNE_NATIVE = ("libhi_core.so",)
-for module in IMMUNE_MODULES:
-    SOURCES[f"{LIB}/{module}.py"] = module+".py"
-if os.uname().machine in ("x86_64", "aarch64", "ppc64le", "riscv64"):
-    for helper in IMMUNE_NATIVE:
+    for helper in (*SHELL_NATIVE, *IMMUNE_NATIVE):
         SOURCES[LIB+"/"+helper] = "prebuilt/"+helper
         EXEC.add(LIB+"/"+helper)
 BYTECODE = {}
@@ -486,6 +468,18 @@ def signed_transition(record, key, before, after, boot, now):
         return False
 
 
+def _verify_upgrade_key(record, before, after, root, owner):
+    """Verify Ed25519 approval when upgrade.pub exists; return None only if absent."""
+    try:
+        (root/UPGRADE_KEY).lstat()
+    except FileNotFoundError:
+        return None
+    trusted_parent(root, UPGRADE_KEY, owner)
+    key = read_file(root/UPGRADE_KEY, 65, owner, 0o644)
+    boot = virtual(root/"proc/sys/kernel/random/boot_id", 64).decode("ascii").strip()
+    return signed_transition(record, key, before, after, boot, time.clock_gettime(time.CLOCK_BOOTTIME))
+
+
 def approved_transition(before, after, root, owner, require_signed=False):
     """An administrator can authorize one exact digest change or removal.
 
@@ -495,17 +489,11 @@ def approved_transition(before, after, root, owner, require_signed=False):
     try:
         trusted_parent(root, CORE_TRANSITION, owner)
         record = read_file(root/CORE_TRANSITION, 512, owner, 0o644)
-        key_path = "etc/hearthd/upgrade.pub"
-        try:
-            (root/key_path).lstat()
-        except FileNotFoundError:
-            if require_signed or (root/CORE_LIB/"hearthd").exists():
-                return False
-        else:
-            trusted_parent(root, key_path, owner)
-            key = read_file(root/key_path, 65, owner, 0o644)
-            boot = (root/"proc/sys/kernel/random/boot_id").read_text(encoding="ascii").strip()
-            return signed_transition(record, key, before, after or "absent", boot, time.clock_gettime(time.CLOCK_BOOTTIME))
+        signed = _verify_upgrade_key(record, before, after or "absent", root, owner)
+        if signed is not None:
+            return signed
+        if require_signed or os.path.lexists(root/CORE_LIB/"hearthd"):
+            return False
         # Legacy inventory and removal records only.
         pair = f"{before} {after or 'absent'}".encode("ascii")
         if record == pair+b"\n":
@@ -522,22 +510,26 @@ def approved_transition(before, after, root, owner, require_signed=False):
 def approved_package_transition(before, after, root=Path("/"), owner=0):
     """Allow an administrator-authorized same-version rebuild transition.
 
-    Requires a root-owned mode 0644 regular file matching the exact before/after
-    manifest SHA-256 digests within a bounded 120-second boot-monotonic window.
+    Requires Ed25519 signature via signed_transition() when upgrade.pub is present;
+    otherwise allows a bounded 120-second boot-monotonic record for non-core installs.
     """
     try:
         if (not re.fullmatch(r"[0-9a-f]{64}", before or "")
-                or not re.fullmatch(r"[0-9a-f]{64}", after or "")
-                or before == after):
+                or not re.fullmatch(r"[0-9a-f]{64}", after or "") or before == after):
             return False
         trusted_parent(root, PKG_TRANSITION, owner)
-        record = read_file(root / PKG_TRANSITION, 256, owner, 0o644)
+        record = read_file(root/PKG_TRANSITION, 512, owner, 0o644)
+        signed = _verify_upgrade_key(record, before, after, root, owner)
+        if signed is not None:
+            return signed
+        if os.path.lexists(root/CORE_LIB/"hearthd"):
+            return False
         pair = f"{before} {after}".encode("ascii")
-        match = re.fullmatch(re.escape(pair) + rb" ([0-9]{1,18}) ([0-9]{1,18})\n", record)
+        match = re.fullmatch(re.escape(pair)+rb" ([0-9]{1,18}) ([0-9]{1,18})\n", record)
         if not match:
             return False
         begin, end = map(int, match.groups())
-        return begin <= time.clock_gettime(time.CLOCK_BOOTTIME) < end <= begin + 120
+        return begin <= time.clock_gettime(time.CLOCK_BOOTTIME) < end <= begin+120
     except (OSError, ValueError):
         return False
 
@@ -595,11 +587,7 @@ def _survey_directory(root, relative):
         os.close(fd)
 
 
-RESTRICTED_WATCH = frozenset({
-    "etc/sudoers",
-    "etc/sudoers.d",
-    "etc/polkit-1/rules.d",
-})
+RESTRICTED_WATCH = frozenset({"etc/sudoers", "etc/sudoers.d", "etc/polkit-1/rules.d"})
 
 
 def _restricted_service_uids():
@@ -668,23 +656,31 @@ def _survey(root, name, gaps, restricted):
 
 
 def snapshot(root=Path("/")):
-    """Inspect all top-level targets first, then share both budgets across trees."""
+    """Inspect all top-level targets first, with a fair-share quota before global overflow."""
     entries, gaps, restricted = {}, [], []
     budget = 32*1024**2
+    quota = max(1, 4096 // max(1, len(WATCH)))
     with ExitStack() as stack:
-        queue = deque()
+        queue, overflow, counts = deque(), deque(), {}
         for name in WATCH:
             survey = _survey(root, name, gaps, restricted)
             stack.callback(survey.close)
-            queue.append(survey)
+            queue.append((name, survey))
+            counts[name] = 0
         examined = 0
-        while queue:
-            survey = queue.popleft()
+        while queue or overflow:
+            if not queue:
+                queue, overflow, quota = overflow, queue, None
+            root_name, survey = queue.popleft()
+            if quota is not None and counts[root_name] >= quota:
+                overflow.append((root_name, survey))
+                continue
             try:
                 name, path, st = next(survey)
             except StopIteration:
                 continue
-            queue.append(survey)
+            counts[root_name] += 1
+            queue.append((root_name, survey))
             examined += 1
             if examined > 4096:
                 gaps.append("entry_limit")
@@ -1179,47 +1175,50 @@ def core_units(enabled, runtime):
     return sorted(names.items()), issues
 
 
-FRESHCLAM_UNITS = (
-    "clamav-freshclam.service",
-    "clamav-freshclam-once.timer",
-    "freshclam.service",
-    "freshclam.timer",
-)
+FRESHCLAM_UNITS = ("clamav-freshclam.service", "clamav-freshclam-once.timer", "freshclam.service", "freshclam.timer")
 UPDATE_ENABLED_STATES = frozenset(("enabled", "enabled-runtime", "alias", "generated"))
 UPDATE_STATIC_STATES = frozenset(("static", "indirect"))
 
 
+def _has_unit_override(template, props, dropins=None):
+    if dropins is None:
+        dropins = props.get("DropInPaths")
+    return (props.get("FragmentPath") not in ("/lib/systemd/system/"+template, "/usr/lib/systemd/system/"+template)
+            or bool(dropins) or props.get("NeedDaemonReload") == "yes")
+
+
+def _show_unit(unit):
+    check = subprocess.run(
+        ["/usr/bin/systemctl", "--system", "--no-pager", "--full", "show",
+         "-p", "LoadState,ActiveState,SubState,UnitFileState,FragmentPath,DropInPaths,"
+               "NeedDaemonReload,StatusText,DynamicUser," + OPTIONAL_PROPERTIES, unit],
+        env={"PATH": "/usr/bin:/bin", "LANG": "C"}, cwd="/", stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=4, check=True)
+    return dict(line.split("=", 1) for line in check.stdout.splitlines() if "=" in line)
+
+
 def _update_unit_gaps():
     """Inspect FreshClam daemon/timer units across Debian/Ubuntu, Fedora/Arch, and openSUSE."""
-    any_active = False
-    any_enabled = False
+    any_active = any_enabled = ready = override = False
     for candidate in FRESHCLAM_UNITS:
-        check = subprocess.run(
-            ["/usr/bin/systemctl", "--system", "--no-pager", "--full", "show",
-             "-p", "LoadState,ActiveState,SubState,UnitFileState,FragmentPath,DropInPaths,"
-                   "NeedDaemonReload,StatusText,DynamicUser," + OPTIONAL_PROPERTIES,
-             candidate],
-            env={"PATH": "/usr/bin:/bin", "LANG": "C"}, stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL, text=True, timeout=4, check=True,
-        )
-        props = dict(line.split("=", 1) for line in check.stdout.splitlines() if "=" in line)
-        load = props.get("LoadState", "")
-        if load not in ("", "loaded"):
+        props = _show_unit(candidate)
+        if props.get("LoadState", "") not in ("", "loaded"):
             continue
+        if _has_unit_override(candidate, props):
+            override = True
         active = (props.get("ActiveState") in ("active", "activating", "reloading")
                   and props.get("SubState") != "auto-restart")
         file_state = props.get("UnitFileState", "")
-        enabled = (file_state in UPDATE_ENABLED_STATES
-                   or (active and file_state in UPDATE_STATIC_STATES))
-        if active and enabled:
-            return []
+        enabled = file_state in UPDATE_ENABLED_STATES or (active and file_state in UPDATE_STATIC_STATES)
+        ready = ready or (active and enabled)
         any_active = any_active or active
         any_enabled = any_enabled or enabled
-    issues = []
-    if not any_active:
-        issues.append("updates_inactive")
-    if not any_enabled or (any_active and any_enabled):
-        issues.append("updates_not_enabled")
+    issues = ["updates_override"] if override else []
+    if not ready:
+        if not any_active:
+            issues.append("updates_inactive")
+        if not any_enabled or (any_active and any_enabled):
+            issues.append("updates_not_enabled")
     return issues
 
 
@@ -1276,18 +1275,16 @@ def units(observations=None, *, inputs=None, lsm=None, execution=None, runtime=P
                 gaps.extend(_update_unit_gaps())
             except (OSError, subprocess.SubprocessError, ValueError):
                 gaps.append("updates_check_failed")
-            continue
         if role == "lsm" and lsm is not None:
             lsm["state"] = "unconfirmed"
         if role == "input" and inputs is not None:
             inputs["state"] = "unconfirmed"
         try:
-            check = subprocess.run(["/usr/bin/systemctl", "--system", "--no-pager", "--full", "show",
-                                    "-p", "ActiveState,SubState,UnitFileState,FragmentPath,DropInPaths,"
-                                          "NeedDaemonReload,StatusText,DynamicUser,"+OPTIONAL_PROPERTIES,
-                                    unit], env={"PATH": "/usr/bin:/bin", "LANG": "C"}, stdout=subprocess.PIPE,
-                                   stderr=subprocess.DEVNULL, text=True, timeout=4, check=True)
-            props = dict(line.split("=", 1) for line in check.stdout.splitlines() if "=" in line)
+            props = _show_unit(unit)
+            if role == "updates":
+                if props.get("LoadState", "") in ("", "loaded") and _has_unit_override(unit, props):
+                    gaps.append("updates_override")
+                continue
             if (props.get("ActiveState") not in ("active", "activating", "reloading")
                     or props.get("SubState") == "auto-restart"):
                 gaps.append(role+"_inactive")
@@ -1301,49 +1298,46 @@ def units(observations=None, *, inputs=None, lsm=None, execution=None, runtime=P
                 if props.get("NotifyAccess") != "main" or props.get("WatchdogUSec") in (None,"","0","infinity"):
                     gaps.append("monitor_watchdog_disabled")
                 observations[unit] = props.get("StatusText", "")
-            if role != "updates":
-                template = unit if role in ("guard", "exec_gate", "unified") else f"hearthav-{role}@.service"
-                if role in OPTIONAL or role == "exec_gate":
-                    gaps.extend(optional_issues(role, props))
-                if role == "lsm" and (props.get("StatusText") != "Downloads exec and interpreter hooks active"
-                                      or props.get("ActiveState") != "active"):
-                    gaps.append("lsm_unconfirmed")
-                dropins = props.get("DropInPaths")
-                if role == "unified":
-                    if dropins and learning_override(dropins):
-                        dropins = None
-                    if props.get("User") != "hearthd" or props.get("DynamicUser") != "no" or props.get("Type") != "notify":
-                        gaps.append("unified_identity")
-                    if props.get("NotifyAccess") != "main" or props.get("WatchdogUSec") in (None, "", "0", "infinity"):
-                        gaps.append("unified_watchdog_disabled")
-                if role in CORE_ROLES:
-                    account, access, ready = CORE_ROLES[role]
-                    uid = unit.split("@")[1].split(".")[0]
-                    if props.get("User") != f"hearth-{account}-{uid}" or props.get("DynamicUser") != "yes":
-                        gaps.append(role+"_identity")
-                    if (props.get("Type") != "notify" or props.get("NotifyAccess") != access
-                            or props.get("WatchdogUSec") in (None, "", "0", "infinity")):
-                        gaps.append(role+"_watchdog_disabled")
-                    if props.get("ActiveState") == "active" and props.get("StatusText") != ready:
-                        gaps.append(role+"_unconfirmed")
-                    if role == "protect" and dropins and grant_override(unit, dropins):
-                        dropins = None
-                if (props.get("FragmentPath") not in ("/lib/systemd/system/"+template,
-                                                      "/usr/lib/systemd/system/"+template)
-                        or dropins or props.get("NeedDaemonReload") == "yes"):
-                    gaps.append(role+"_override")
-                if role == "exec_gate" and not any(issue.startswith("exec_gate_") for issue in gaps):
-                    status = execution_status(props)
-                    if execution is not None:
-                        execution.update(status)
-                    if status["state"] == "unconfirmed":
-                        gaps.append("exec_gate_unconfirmed")
-                if (role == "lsm" and lsm is not None and len(monitors) == 1
-                        and not any(issue.startswith("lsm_") for issue in gaps)):
-                    lsm["state"] = "active"
-                if (role == "input" and inputs is not None and len(monitors) == 1 and
-                        not any(issue.startswith("input_") for issue in gaps)):
-                    inputs.update(input_status(props))
+            template = unit if role in ("guard", "exec_gate", "unified") else f"hearthav-{role}@.service"
+            if role in OPTIONAL or role == "exec_gate":
+                gaps.extend(optional_issues(role, props))
+            if role == "lsm" and (props.get("StatusText") != "Downloads exec and interpreter hooks active"
+                                  or props.get("ActiveState") != "active"):
+                gaps.append("lsm_unconfirmed")
+            dropins = props.get("DropInPaths")
+            if role == "unified":
+                if dropins and learning_override(dropins):
+                    dropins = None
+                if props.get("User") != "hearthd" or props.get("DynamicUser") != "no" or props.get("Type") != "notify":
+                    gaps.append("unified_identity")
+                if props.get("NotifyAccess") != "main" or props.get("WatchdogUSec") in (None, "", "0", "infinity"):
+                    gaps.append("unified_watchdog_disabled")
+            if role in CORE_ROLES:
+                account, access, ready = CORE_ROLES[role]
+                uid = unit.split("@")[1].split(".")[0]
+                if props.get("User") != f"hearth-{account}-{uid}" or props.get("DynamicUser") != "yes":
+                    gaps.append(role+"_identity")
+                if (props.get("Type") != "notify" or props.get("NotifyAccess") != access
+                        or props.get("WatchdogUSec") in (None, "", "0", "infinity")):
+                    gaps.append(role+"_watchdog_disabled")
+                if props.get("ActiveState") == "active" and props.get("StatusText") != ready:
+                    gaps.append(role+"_unconfirmed")
+                if role == "protect" and dropins and grant_override(unit, dropins):
+                    dropins = None
+            if _has_unit_override(template, props, dropins):
+                gaps.append(role+"_override")
+            if role == "exec_gate" and not any(issue.startswith("exec_gate_") for issue in gaps):
+                status = execution_status(props)
+                if execution is not None:
+                    execution.update(status)
+                if status["state"] == "unconfirmed":
+                    gaps.append("exec_gate_unconfirmed")
+            if (role == "lsm" and lsm is not None and len(monitors) == 1
+                    and not any(issue.startswith("lsm_") for issue in gaps)):
+                lsm["state"] = "active"
+            if (role == "input" and inputs is not None and len(monitors) == 1 and
+                    not any(issue.startswith("input_") for issue in gaps)):
+                inputs.update(input_status(props))
         except (OSError, subprocess.SubprocessError, ValueError):
             gaps.append(role+"_check_failed")
     if len(names) > limit:
@@ -1555,24 +1549,10 @@ def firmware_view(root):
 # Only fixed system locations. Never run commands found in these locations.
 MULTIARCH = getattr(sys.implementation, "_multiarch", "x86_64-linux-gnu")
 _LIB_DIRS = tuple(dict.fromkeys((f"usr/lib/{MULTIARCH}", "usr/lib64", "usr/lib", "lib64", "lib")))
-_CORE_LIBS = (
-    "ld-linux-x86-64.so.2",
-    "ld-linux-aarch64.so.1",
-    "ld-linux-riscv64-lp64d.so.1",
-    "ld64.so.2",
-    "libc.so.6",
-    "security/pam_unix.so",
-)
-_MUSL_LOADERS = (
-    "lib/ld-musl-x86_64.so.1",
-    "lib/ld-musl-aarch64.so.1",
-    "lib/ld-musl-riscv64.so.1",
-    "lib/ld-musl-powerpc64le.so.1",
-    "usr/lib/ld-musl-x86_64.so.1",
-    "usr/lib/ld-musl-aarch64.so.1",
-    "usr/lib/ld-musl-riscv64.so.1",
-    "usr/lib/ld-musl-powerpc64le.so.1",
-)
+_CORE_LIBS = ("ld-linux-x86-64.so.2", "ld-linux-aarch64.so.1", "ld-linux-riscv64-lp64d.so.1",
+               "ld64.so.2", "libc.so.6", "security/pam_unix.so")
+_MUSL_LOADERS = tuple(f"{d}/ld-musl-{a}.so.1" for d in ("lib", "usr/lib")
+                      for a in ("x86_64", "aarch64", "riscv64", "powerpc64le"))
 CORE = (
     "usr/bin/sudo", "usr/bin/su", "usr/bin/pkexec", "usr/bin/login", "usr/bin/passwd",
     "usr/bin/ssh", "usr/bin/ps", "usr/bin/ls", "usr/bin/bash", "usr/bin/python3",
@@ -1586,15 +1566,8 @@ CORE = (
     "usr/lib/systemd/boot/efi/systemd-bootriscv64.efi",
     "etc/freshclam.conf", "etc/clamav/freshclam.conf",
 )
-_BOOT_PREFIXES = (
-    "vmlinuz", "vmlinux", "Image",
-    "initrd.img", "initrd-", "initramfs-",
-    "config-", "System.map-",
-)
-_MERGED_LIB_TARGETS = {
-    "lib": ("usr/lib", "/usr/lib"),
-    "lib64": ("usr/lib64", "/usr/lib64", "usr/lib", "/usr/lib"),
-}
+_BOOT_PREFIXES = ("vmlinuz", "vmlinux", "Image", "initrd.img", "initrd-", "initramfs-", "config-", "System.map-")
+_MERGED_LIB_TARGETS = {"lib": ("usr/lib", "/usr/lib"), "lib64": ("usr/lib64", "/usr/lib64", "usr/lib", "/usr/lib")}
 
 
 def _is_merged_usr_lib(root, name, owner):
@@ -1806,7 +1779,16 @@ def _checkpoint(path):
     return state
 
 
-def load_checkpoint():
+def _prior_anchor_exists():
+    if os.path.lexists(Path("/")/UPGRADE_KEY) or os.path.lexists(PERSIST.with_suffix(".enrolled")):
+        return True
+    try:
+        return managed_generation() is not None
+    except (OSError, ValueError):
+        return True
+
+
+def load_checkpoint(anchor_exists=None):
     mirror = PERSIST.with_suffix(".backup")
     missing = 0
     for path in (PERSIST, mirror):
@@ -1822,8 +1804,11 @@ def load_checkpoint():
             state["last_incident"] = dict(time=int(time.time()), issues=["checkpoint_recovered"])
             save_checkpoint(state)
         return state
-    # Never enroll a fresh baseline over evidence of a damaged or disputed pin.
-    return {} if missing == 2 else {"corrupt": True}
+    # Never enroll a fresh baseline over evidence of a damaged, disputed, or previously anchored pin.
+    if missing == 2:
+        prior = _prior_anchor_exists() if anchor_exists is None else bool(anchor_exists)
+        return {"corrupt": True} if prior else {}
+    return {"corrupt": True}
 
 
 def save_checkpoint(state):
@@ -1832,6 +1817,12 @@ def save_checkpoint(state):
         saved = dict(state, checksum=sha(canonical(state).encode()))
         atomic(PERSIST.with_suffix(".backup"), saved, 0o600)
         atomic(PERSIST, saved, 0o600)
+        sentinel = PERSIST.with_suffix(".enrolled")
+        if not os.path.lexists(sentinel):
+            try:
+                os.close(os.open(sentinel, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600))
+            except OSError:
+                pass
 
 
 def watch():

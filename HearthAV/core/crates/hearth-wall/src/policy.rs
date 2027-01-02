@@ -131,6 +131,15 @@ fn propose(score: u8, count: usize, supervised: bool) -> Level {
     }
 }
 
+fn is_clean_role(role: Role, actor: Actor, taints: u32) -> bool {
+    let interp = (taints & INTERPRETER) != 0;
+    matches!(role, Role::Developer | Role::Media)
+        && !interp
+        && !actor.credential
+        && !actor.persisted
+        && !actor.lineage_credential
+}
+
 impl Evidence {
     pub fn new(a: Actor, scope: Scope, port: u16, proto: u8) -> Self {
         let role = a.effective_role();
@@ -168,10 +177,9 @@ impl Evidence {
         } else if a.mesh_egress_scrutiny && !a.role.protected() {
             Signal::MESH_EGRESS_SCRUTINY.offer(&mut result.identity);
         }
-        let interp = (a.flags & INTERPRETER) != 0;
         let flood_exempt = a.role.protected()
             || matches!(role, Role::Browser | Role::Vpn | Role::Updater)
-            || (role == Role::Developer && !interp && !a.credential);
+            || is_clean_role(role, a, a.flags);
         if a.flood_backpressure && scope == Scope::External && !flood_exempt {
             Signal::FLOOD_BACKPRESSURE.offer(&mut result.behavior);
         }
@@ -198,7 +206,8 @@ impl Evidence {
             Some(OFFLINE)
         } else if private
             && control(port)
-            && !matches!(role, Role::Developer | Role::Vpn | Role::Management)
+            && !(role == Role::Developer && is_clean_role(role, a, a.flags))
+            && !matches!(role, Role::Vpn | Role::Management)
         {
             Some(CONTROL)
         } else if private
@@ -244,15 +253,15 @@ impl Evidence {
         }
         let s_flags = packet.map_or(0, |s| s.taint_flags);
         let taints = s_flags | actor.flags;
-        let sensitive = actor.direct_sensitive && self.sensitive.is_some();
+        let sensitive =
+            (actor.direct_sensitive || actor.lineage_credential) && self.sensitive.is_some();
         let behavior = self.behavior.is_some_and(Signal::direct_behavior);
         let protocol = self.protocol.is_some_and(Signal::direct_protocol);
         let topology = matches!(self.endpoint, Some(METADATA | CONTROL | ISOLATED));
-        let interp = (taints & INTERPRETER) != 0;
         let benign_role = matches!(
             actor.effective_role(),
             Role::Browser | Role::Vpn | Role::Updater
-        ) || (actor.effective_role() == Role::Developer && !interp && !actor.credential);
+        ) || is_clean_role(actor.effective_role(), actor, taints);
         let hard_risk = DOWNLOAD
             | WALL_DELETED_IMAGE
             | WALL_USER_IMAGE
@@ -384,7 +393,8 @@ impl Evidence {
             || s.cgroup == 0
             || s.pid <= 1
             || !hearth_abi::is_user_uid(s.uid)
-            || (s.protocol == 6 && s.tcp_flags & 0x05 != 0)
+            || (s.protocol == 6
+                && (s.tcp_flags & 0x04 != 0 || (s.tcp_flags & 0x01 != 0 && s.payload_len == 0)))
         {
             return Level::Observe;
         }
@@ -408,13 +418,15 @@ impl Evidence {
         // A statistical pattern, parser error, remote reply, name or package
         // classification by itself can never authorize a response.
         let memfd = s.taint_flags & MEMFD != 0;
-        let sensitive = actor.direct_sensitive && self.sensitive.is_some();
+        let direct_sensitive = actor.direct_sensitive && self.sensitive.is_some();
+        let sensitive =
+            (actor.direct_sensitive || actor.lineage_credential) && self.sensitive.is_some();
         let behavior = self.behavior.is_some_and(Signal::direct_behavior);
         let protocol = self.protocol.is_some_and(Signal::direct_protocol);
         let topology = matches!(self.endpoint, Some(METADATA | CONTROL | ISOLATED));
         if memfd && topology {
             if mode == Mode::Strict
-                && sensitive
+                && direct_sensitive
                 && s.cgroup > 1
                 && s.zone_id != 0
                 && s.taint_flags & AGENT != 0
@@ -436,5 +448,155 @@ impl Evidence {
             return Level::Throttle;
         }
         Level::Observe
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::indexing_slicing, clippy::unwrap_used, clippy::expect_used)]
+mod tests {
+    use super::*;
+    use hearth_abi::SECOND;
+    use std::net::Ipv4Addr;
+
+    fn mk_actor(role: Role) -> Actor {
+        Actor::test_actor(role)
+    }
+
+    fn mk_packet(tcp_flags: u8, payload_len: u32, taint_flags: u32) -> WallSample {
+        WallSample {
+            ts: 2 * SECOND,
+            start: 100,
+            cgroup: 4,
+            cookie: 77,
+            lineage: 100 ^ (42u64 << 32),
+            ino: 5,
+            dev: 7,
+            generation: 0,
+            uid: 1000,
+            pid: 42,
+            taint_flags,
+            zone_id: 0,
+            remote: Ipv4Addr::new(198, 51, 100, 10).into(),
+            local: Ipv4Addr::new(10, 0, 0, 5).into(),
+            port: 443,
+            local_port: 50001,
+            protocol: 6,
+            seq: 1,
+            ingress: false,
+            tcp_flags,
+            payload_len,
+            payload: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn data_carrying_fin_and_fin_psh_are_not_downgraded_while_empty_fin_and_rst_are() {
+        let mut actor = mk_actor(Role::Package);
+        actor.credential = true;
+        actor.direct_sensitive = true;
+
+        for (tcp_flags, payload_len, expected) in [
+            (0x09, 512, Level::Sever), // FIN+PSH with payload
+            (0x19, 512, Level::Sever), // FIN+PSH+ACK with payload
+            (0x11, 512, Level::Sever), // FIN+ACK with payload
+            (0x01, 0, Level::Observe), // empty FIN teardown
+            (0x11, 0, Level::Observe), // empty FIN+ACK teardown
+            (0x04, 512, Level::Observe), // RST
+            (0x04, 0, Level::Observe),   // empty RST
+        ] {
+            let pkt = mk_packet(tcp_flags, payload_len, DOWNLOAD);
+            let mut ev = Evidence::new(actor, Scope::External, 443, 6);
+            ev.behavior = Some(Signal::ASYMMETRIC_EGRESS);
+            let d = ev
+                .decide(Mode::Autonomous, actor, pkt.ts, Some(&pkt), None)
+                .unwrap();
+            assert_eq!(
+                d.level, expected,
+                "tcp_flags=0x{tcp_flags:02x} payload_len={payload_len}"
+            );
+        }
+    }
+
+    #[test]
+    fn lineage_credential_authorizes_corroborated_exfil_after_execve() {
+        // Verified /usr/bin/curl (Role::Package) with lineage_credential (direct_sensitive = false).
+        let mut actor = mk_actor(Role::Package);
+        actor.credential = true;
+        actor.direct_sensitive = false;
+        actor.lineage_credential = true;
+        let pkt = mk_packet(0x18, 1024, 0);
+        let mut ev = Evidence::new(actor, Scope::External, 443, 6);
+        ev.behavior = Some(Signal::ASYMMETRIC_EGRESS);
+        let d = ev
+            .decide(Mode::Autonomous, actor, pkt.ts, Some(&pkt), None)
+            .unwrap();
+        assert_eq!(d.level, Level::Sever);
+        assert!(d.target.is_some());
+    }
+
+    #[test]
+    fn media_untainted_exempt_and_tainted_developer_and_media_lose_exemption() {
+        // 1. Untainted Role::Media (steam/obs/discord) with JIT or flood backpressure stays clean.
+        let mut media_clean = mk_actor(Role::Media);
+        media_clean.flags = WALL_ANON_EXEC;
+        media_clean.flood_backpressure = true;
+        let pkt = mk_packet(0x18, 1400, WALL_ANON_EXEC);
+        let ev_media = Evidence::new(media_clean, Scope::External, 27015, 17);
+        assert!(ev_media.behavior.is_none());
+        assert!(ev_media
+            .decide(Mode::Autonomous, media_clean, pkt.ts, Some(&pkt), None)
+            .is_none());
+
+        // 2. Tainted Role::Media loses exemption and is severed on corroborated exfil.
+        let mut media_tainted = mk_actor(Role::Media);
+        media_tainted.credential = true;
+        media_tainted.direct_sensitive = true;
+        media_tainted.flags = WALL_ANON_EXEC;
+        let mut ev_mt = Evidence::new(media_tainted, Scope::External, 443, 6);
+        ev_mt.behavior = Some(Signal::ASYMMETRIC_EGRESS);
+        let d_mt = ev_mt
+            .decide(Mode::Autonomous, media_tainted, pkt.ts, Some(&pkt), None)
+            .unwrap();
+        assert_eq!(d_mt.level, Level::Sever);
+
+        // 3. Untainted Role::Developer retains control-plane, flood, and benign-role exemptions.
+        let mut dev_clean = mk_actor(Role::Developer);
+        dev_clean.flood_backpressure = true;
+        let ev_dev_ctrl = Evidence::new(dev_clean, Scope::Private, 6443, 6);
+        assert!(ev_dev_ctrl.endpoint.is_none());
+        let ev_dev_ext = Evidence::new(dev_clean, Scope::External, 443, 6);
+        assert!(ev_dev_ext.behavior.is_none());
+        assert!(ev_dev_ext
+            .decide(Mode::Autonomous, dev_clean, pkt.ts, Some(&pkt), None)
+            .is_none());
+
+        // 4. Tainted Role::Developer (credential or persisted) loses all three exemptions.
+        for (cred, lineage_cred, persisted) in [
+            (true, false, false),
+            (true, true, false),
+            (false, false, true),
+        ] {
+            let mut dev = mk_actor(Role::Developer);
+            dev.credential = cred;
+            dev.direct_sensitive = cred || persisted;
+            dev.lineage_credential = lineage_cred;
+            dev.persisted = persisted;
+            dev.flood_backpressure = true;
+            dev.flags = WALL_ANON_EXEC;
+
+            let ev_ctrl = Evidence::new(dev, Scope::Private, 6443, 6);
+            assert!(ev_ctrl.endpoint == Some(CONTROL));
+            let d_ctrl = ev_ctrl
+                .decide(Mode::Autonomous, dev, pkt.ts, Some(&pkt), None)
+                .unwrap();
+            assert_eq!(d_ctrl.level, Level::Sever);
+
+            let ev_ext = Evidence::new(dev, Scope::External, 443, 6);
+            assert!(ev_ext.behavior == Some(Signal::FLOOD_BACKPRESSURE));
+            let d_ext = ev_ext
+                .decide(Mode::Autonomous, dev, pkt.ts, Some(&pkt), None)
+                .unwrap();
+            assert_eq!(d_ext.level, Level::Sever);
+        }
     }
 }

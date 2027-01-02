@@ -245,6 +245,7 @@ def _scrub_bytearray(lib_conf: ctypes.CDLL, buf: bytearray) -> None:
 def _preload_hearthshell_modules() -> tuple[Any, Any, Any, Any, Any, Any, Any]:
     """Pre-import all HearthShell pillars, helpers, and stdlib codecs BEFORE Phase-2 Landlock+seccomp."""
     import codecs as _codecs
+    import heapq  # noqa: F401
 
     for enc_name in ("utf-8", "utf-16-le", "utf-32-le", "ascii", "latin-1", "rot_13"):
         try:
@@ -252,6 +253,7 @@ def _preload_hearthshell_modules() -> tuple[Any, Any, Any, Any, Any, Any, Any]:
         except LookupError:
             pass
 
+    import hearthprobe_dataflow  # noqa: F401
     import hearthprobe_explain as hp_explain  # noqa: F401
     import hearthshell_actionable as hs_actionable  # noqa: F401
     import hearthshell_ast as hs_ast  # noqa: F401

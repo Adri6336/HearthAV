@@ -32,6 +32,8 @@ from hearthprobe_deobf_codecs import (
     MAX_ITEM_DECODED_BYTES,
     MAX_LZMA_MEMORY,
     MAX_NORM_INPUT_BYTES,
+    MAX_REENTRY_VIEW_BYTES,
+    MAX_REENTRY_VIEWS,
     MAX_SHELL_VARS,
     MAX_TOTAL_DECODED_BYTES,
     MAX_VERBATIM_RAW_BYTES,
@@ -98,6 +100,7 @@ from hearthprobe_deobf_codecs import (
     _ZW_TRANSLATE,
     _alpha_ratio,
     _count_cribs,
+    _cryptanalyze_raw_buffer,
     _cryptanalyze_xor_blob,
     _decode_single_token,
     _expand_tr_set,
@@ -107,6 +110,7 @@ from hearthprobe_deobf_codecs import (
     _extract_short_key_literals,
     _is_likely_binary_non_script,
     _is_opaque_binary_blob,
+    _is_reentry_artifact,
     _is_valid_font_header,
     _is_valid_gif_header,
     _is_valid_squashfs_header,
@@ -830,11 +834,13 @@ class _DeobfState:
         return True
 
     def add_reentry(self, tag: str, content: bytes) -> bool:
-        if len(self.reentry_views) >= 8 or len(content) < 52:
+        if len(self.reentry_views) >= MAX_REENTRY_VIEWS or len(content) < 3:
             return False
-        if not (content[:4] == b"\x7fELF" and content[4] in (1, 2) and content[5] in (1, 2)):
+        if not _is_reentry_artifact(content):
             return False
-        capped = content[:MAX_ITEM_DECODED_BYTES]
+        capped = content[:MAX_REENTRY_VIEW_BYTES]
+        if len(capped) < len(content):
+            self.add_limit("engine:max_reentry_view_bytes")
         digest = hashlib.blake2b(capped, digest_size=12).digest()
         if digest in self.seen_reentry_hashes:
             return False
@@ -937,6 +943,25 @@ def _fold_posix_shell_words(text: str, is_shell_path: bool) -> str | None:
     return "\n".join(out_lines) if changed else None
 
 
+def _handle_decoded_decomp(
+    state: _DeobfState, kind: str, next_depth: int, comp_name: str, plain: bytes,
+    worklist: deque[tuple[int, str, bytes]],
+) -> None:
+    vtag = f"{kind}_{comp_name}:L{next_depth}"
+    re_tag = f"{vtag}.elf" if plain[:4] == b"\x7fELF" else vtag
+    if state.add_reentry(re_tag, plain):
+        state.stats["layers_decoded"] = int(state.stats["layers_decoded"]) + 1
+        state.stats["max_depth_reached"] = max(int(state.stats["max_depth_reached"]), next_depth)
+        state.add_signal("obf.compressed_encoded_payload", 4.5, f"Decoded {kind}+{comp_name} structured payload ({len(plain)}B) at layer {next_depth}")
+        if _printable_ratio(plain) < 0.85:
+            return
+    if state.add_view(vtag, plain, count_budget=True):
+        state.stats["layers_decoded"] = int(state.stats["layers_decoded"]) + 1
+        state.stats["max_depth_reached"] = max(int(state.stats["max_depth_reached"]), next_depth)
+        state.add_signal("obf.compressed_encoded_payload", 4.0, f"Decoded {kind}+{comp_name} payload ({len(plain)}B) at layer {next_depth}")
+        worklist.append((next_depth, vtag, plain))
+
+
 def _decode_layer_candidates(
     state: _DeobfState,
     depth: int,
@@ -967,59 +992,33 @@ def _decode_layer_candidates(
             if state.add_view(vtag, utf16_dec, count_budget=True):
                 state.stats["layers_decoded"] = int(state.stats["layers_decoded"]) + 1
                 state.stats["max_depth_reached"] = max(int(state.stats["max_depth_reached"]), next_depth)
-                state.add_signal(
-                    "obf.utf16_encoded_command",
-                    4.0,
-                    f"Decoded UTF-16LE {kind} payload ({len(utf16_dec)}B) at layer {next_depth}",
-                )
+                state.add_signal("obf.utf16_encoded_command", 4.0, f"Decoded UTF-16LE {kind} payload ({len(utf16_dec)}B) at layer {next_depth}")
                 worklist.append((next_depth, vtag, utf16_dec))
             continue
 
         decomp = _try_bounded_decompress(decoded)
         if decomp is not None:
-            comp_name, plain = decomp
-            vtag = f"{kind}_{comp_name}:L{next_depth}"
-            if state.add_reentry(f"{vtag}.elf", plain):
-                state.stats["layers_decoded"] = int(state.stats["layers_decoded"]) + 1
-                state.stats["max_depth_reached"] = max(int(state.stats["max_depth_reached"]), next_depth)
-                state.add_signal(
-                    "obf.compressed_encoded_payload",
-                    4.5,
-                    f"Decoded {kind}+{comp_name} ELF binary ({len(plain)}B) at layer {next_depth}",
-                )
-            elif state.add_view(vtag, plain, count_budget=True):
-                state.stats["layers_decoded"] = int(state.stats["layers_decoded"]) + 1
-                state.stats["max_depth_reached"] = max(int(state.stats["max_depth_reached"]), next_depth)
-                state.add_signal(
-                    "obf.compressed_encoded_payload",
-                    4.0,
-                    f"Decoded {kind}+{comp_name} payload ({len(plain)}B) at layer {next_depth}",
-                )
-                worklist.append((next_depth, vtag, plain))
+            _handle_decoded_decomp(state, kind, next_depth, decomp[0], decomp[1], worklist)
             continue
 
-        if state.add_reentry(f"{kind}:L{next_depth}.elf", decoded):
+        re_tag = f"{kind}:L{next_depth}.elf" if decoded[:4] == b"\x7fELF" else f"{kind}:L{next_depth}"
+        reentered = state.add_reentry(re_tag, decoded)
+        if reentered:
             state.stats["layers_decoded"] = int(state.stats["layers_decoded"]) + 1
             state.stats["max_depth_reached"] = max(int(state.stats["max_depth_reached"]), next_depth)
-            state.add_signal(
-                "obf.encoded_elf_payload",
-                4.5,
-                f"Decoded {kind} ELF binary ({len(decoded)}B) at layer {next_depth}",
-            )
-            continue
+            sig_code = "obf.encoded_elf_payload" if decoded[:4] == b"\x7fELF" else "obf.compressed_encoded_payload"
+            state.add_signal(sig_code, 4.5, f"Decoded {kind} structured payload ({len(decoded)}B) at layer {next_depth}")
 
         pr = _printable_ratio(decoded)
+        if reentered and pr < 0.85:
+            continue
         if pr >= 0.85:
             vtag = f"{kind}:L{next_depth}"
             if state.add_view(vtag, decoded, count_budget=True):
                 state.stats["layers_decoded"] = int(state.stats["layers_decoded"]) + 1
                 state.stats["max_depth_reached"] = max(int(state.stats["max_depth_reached"]), next_depth)
                 if kind in ("b32", "b85", "a85", "a85_adobe"):
-                    state.add_signal(
-                        f"obf.exotic_codec_{kind}",
-                        3.0,
-                        f"Decoded {kind} text payload ({len(decoded)}B) at layer {next_depth}",
-                    )
+                    state.add_signal(f"obf.exotic_codec_{kind}", 3.0, f"Decoded {kind} text payload ({len(decoded)}B) at layer {next_depth}")
                 worklist.append((next_depth, vtag, decoded))
             if (
                 len(decoded) >= 16
@@ -1027,31 +1026,47 @@ def _decode_layer_candidates(
                 and _count_cribs(decoded) == 0
                 and (_alpha_ratio(decoded) < 0.45 or "^" in text)
             ):
-                if short_keys is None:
-                    short_keys = _extract_short_key_literals(text)
+                short_keys = _extract_short_key_literals(text) if short_keys is None else short_keys
                 xor_blobs.append((decoded, short_keys))
             continue
 
         if len(decoded) >= 16 and len(xor_blobs) < MAX_XOR_BLOBS:
-            if short_keys is None:
-                short_keys = _extract_short_key_literals(text)
+            short_keys = _extract_short_key_literals(text) if short_keys is None else short_keys
             xor_blobs.append((decoded, short_keys))
+
+
+def _try_raw_xor_fallback(state: _DeobfState, blob: bytes) -> None:
+    raw_hit = _cryptanalyze_raw_buffer(blob)
+    if raw_hit is None:
+        return
+    rtag, is_bin, plain = raw_hit
+    state.add_signal("obf.raw_stream_recovered", 3.5, f"Recovered encrypted stream inside encoded blob ({rtag}, {len(plain)}B)")
+    if is_bin or _is_reentry_artifact(plain):
+        state.add_reentry(rtag, plain)
+    else:
+        state.add_view(rtag, plain, count_budget=True)
 
 
 def _run_xor_cryptanalysis_pass(
     state: _DeobfState,
     xor_blobs: list[tuple[bytes, list[bytes]]],
 ) -> None:
-    """Step 5: Run bounded single-byte & multi-byte repeating-key XOR cryptanalysis."""
+    """Step 5: Run bounded single-byte, multi-byte XOR, CBC-XOR, and ADD+ROT cryptanalysis."""
+    raw_tries = 0
     for blob, cand_keys in xor_blobs:
         if int(state.stats["total_decoded_bytes"]) >= MAX_TOTAL_DECODED_BYTES:
             break
         res = _cryptanalyze_xor_blob(blob, cand_keys)
         if res is None:
+            if raw_tries < 4:
+                raw_tries += 1
+                _try_raw_xor_fallback(state, blob)
             continue
         method, key_bytes, plaintext = res
         key_hex = key_bytes.hex()
         vtag = f"{method}:{key_hex}"
+        if _is_reentry_artifact(plaintext):
+            state.add_reentry(vtag, plaintext)
         if state.add_view(vtag, plaintext, count_budget=True):
             state.stats["xor_hits"] = int(state.stats["xor_hits"]) + 1
             state.stats["layers_decoded"] = int(state.stats["layers_decoded"]) + 1
@@ -1123,6 +1138,68 @@ def _enqueue_reversed_and_shifted(
             worklist.append((next_d, vtag, shifted_b))
 
 
+def _handle_opaque_or_binary(state: _DeobfState, data: bytes, allow_pem_strip: bool) -> dict:
+    if not _is_likely_binary_non_script(data):
+        if _printable_ratio(data[:4096]) < 0.50:
+            utf16_raw = _try_utf16_to_utf8(data[: min(len(data), MAX_NORM_INPUT_BYTES)])
+            if utf16_raw:
+                state.add_view("utf16_decoded", utf16_raw, count_budget=True)
+                return state.result()
+        raw_hit = _cryptanalyze_raw_buffer(data)
+        if raw_hit is not None:
+            rtag, is_bin, plain = raw_hit
+            state.stats["layers_decoded"] = int(state.stats["layers_decoded"]) + 1
+            state.add_signal("obf.raw_stream_recovered", 3.5, f"Recovered raw encrypted/obfuscated stream ({rtag}, {len(plain)}B)")
+            if is_bin or _is_reentry_artifact(plain):
+                state.add_reentry(rtag, plain)
+                if is_bin:
+                    return state.result()
+            if state.add_view(rtag, plain, count_budget=True):
+                wl_raw: deque[tuple[int, str, bytes]] = deque([(1, rtag, plain)])
+                _decode_layer_candidates(state, 1, plain[:MAX_NORM_INPUT_BYTES].decode("utf-8", errors="ignore"), wl_raw, [], allow_pem_strip=allow_pem_strip)
+                return state.result()
+    if len(data) <= MAX_VERBATIM_RAW_BYTES:
+        state.add_view("raw", data)
+    else:
+        state.add_view("window_head", data[:GAPLESS_HEAD_TAIL_BYTES])
+        state.add_view("window_tail", data[-GAPLESS_HEAD_TAIL_BYTES:])
+        state.stats["windowed"] = True
+    return state.result()
+
+
+def _try_raw_stream_seed(state: _DeobfState, data: bytes, seed_slices: list[tuple[str, bytes]]) -> None:
+    raw_hit = _cryptanalyze_raw_buffer(data)
+    if raw_hit is None:
+        return
+    rtag, is_bin, plain = raw_hit
+    state.stats["layers_decoded"] = int(state.stats["layers_decoded"]) + 1
+    state.add_signal("obf.raw_stream_recovered", 3.5, f"Recovered raw encrypted/obfuscated stream ({rtag}, {len(plain)}B)")
+    if is_bin or _is_reentry_artifact(plain):
+        state.add_reentry(rtag, plain)
+    if not is_bin and state.add_view(rtag, plain, count_budget=True):
+        seed_slices.append((rtag, plain))
+
+
+def _seed_stage1_views(state: _DeobfState, data: bytes, seed_slices: list[tuple[str, bytes]]) -> None:
+    if len(data) > LARGE_FILE_THRESHOLD:
+        state.stats["windowed"] = True
+        keep_raw = len(data) <= MAX_VERBATIM_RAW_BYTES
+        if keep_raw and state.add_view("raw", data):
+            seed_slices.append(("raw", data))
+        win_views, anchor_hits, win_truncated = _build_gapless_windows(data)
+        state.stats["anchors_hit"] = anchor_hits
+        if win_truncated:
+            state.add_limit("stage1:truncated")
+        for tag, chunk in win_views:
+            if state.add_view(tag, chunk) and not keep_raw:
+                seed_slices.append((tag, chunk))
+    elif state.add_view("raw", data):
+        seed_slices.append(("raw", data))
+    utf16_root = _try_utf16_to_utf8(data[: min(len(data), MAX_NORM_INPUT_BYTES)])
+    if utf16_root and state.add_view("utf16_decoded", utf16_root, count_budget=True):
+        seed_slices.append(("utf16_decoded", utf16_root))
+
+
 def deobfuscate_views(path: Path, data: bytes) -> dict:
     """Run Stage 1 gapless windowing, normalization, recursive multi-codec decoding, and XOR recovery.
 
@@ -1141,49 +1218,13 @@ def deobfuscate_views(path: Path, data: bytes) -> dict:
     _allow_pem_strip = _suffix not in _SCRIPT_NO_PEM_STRIP_EXTS
     _is_shell_path = _suffix in _SHELL_WORD_EXTS
     state = _DeobfState()
-
     if not data:
         return state.result()
-
     if _is_likely_binary_non_script(data) or _is_opaque_binary_blob(data):
-        if len(data) <= MAX_VERBATIM_RAW_BYTES:
-            state.add_view("raw", data)
-        else:
-            state.add_view("window_head", data[:GAPLESS_HEAD_TAIL_BYTES])
-            state.add_view("window_tail", data[-GAPLESS_HEAD_TAIL_BYTES:])
-            state.stats["windowed"] = True
-        return state.result()
-
-    # Step 1: Gapless anchor windowing from 64 KiB upward; keep verbatim raw up to 256 KiB.
+        return _handle_opaque_or_binary(state, data, _allow_pem_strip)
     seed_slices: list[tuple[str, bytes]] = []
-    if len(data) > LARGE_FILE_THRESHOLD:
-        state.stats["windowed"] = True
-        if len(data) <= MAX_VERBATIM_RAW_BYTES:
-            if state.add_view("raw", data):
-                seed_slices.append(("raw", data))
-            win_views, anchor_hits, win_truncated = _build_gapless_windows(data)
-            state.stats["anchors_hit"] = anchor_hits
-            if win_truncated:
-                state.add_limit("stage1:truncated")
-            for tag, chunk in win_views:
-                state.add_view(tag, chunk)
-        else:
-            win_views, anchor_hits, win_truncated = _build_gapless_windows(data)
-            state.stats["anchors_hit"] = anchor_hits
-            if win_truncated:
-                state.add_limit("stage1:truncated")
-            for tag, chunk in win_views:
-                if state.add_view(tag, chunk):
-                    seed_slices.append((tag, chunk))
-    else:
-        if state.add_view("raw", data):
-            seed_slices.append(("raw", data))
-
-    # Step 2: UTF-16LE / UTF-16BE detection at root level
-    utf16_root = _try_utf16_to_utf8(data[: min(len(data), MAX_NORM_INPUT_BYTES)])
-    if utf16_root:
-        if state.add_view("utf16_decoded", utf16_root, count_budget=True):
-            seed_slices.append(("utf16_decoded", utf16_root))
+    _try_raw_stream_seed(state, data, seed_slices)
+    _seed_stage1_views(state, data, seed_slices)
 
     # Step 3: Language-aware O(n) normalization & constant folding
     worklist: deque[tuple[int, str, bytes]] = deque()

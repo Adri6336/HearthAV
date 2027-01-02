@@ -153,6 +153,7 @@ class ImmuneEngine:
 
         self.ledger = AuditLedger(self.state_dir / "ledger.db", mode=ledger_mode or ("rwc" if manage_shadows else "rw"))
         self.circuit_breaker = AutonomyCircuitBreaker(ledger=self.ledger)
+        self._sync_breaker_canary_events()
         self.esys_guard = EsysGuard(proc_root=self.proc_root, core=self.core)
         self.reflex = HomeostaticReflex(
             vault_dir=self.vault_dir,
@@ -226,6 +227,37 @@ class ImmuneEngine:
         if manage_shadows:
             self._resume_learning_if_clear(resume=False)
 
+    def _sync_breaker_canary_events(self) -> None:
+        """Restore persisted canary-triggered M3 strikes into the live breaker."""
+        loaded = self.ledger.load_canary_events()
+        with self.circuit_breaker._lock:
+            self.circuit_breaker._canary_events = loaded
+            self.circuit_breaker._prune(self.circuit_breaker._now())
+
+    def _record_confirmed_m3_strike(
+        self, signal: ThreatSignal, cont_m3: ContainmentRecord, bin_sha: str | None,
+    ) -> None:
+        """Charge a circuit-breaker strike only after confirmed live M3 eviction."""
+        if cont_m3.response_level != ResponseLevel.M3 or not cont_m3.affected_pids:
+            return
+        tripped = self.circuit_breaker.record_m3_execution(
+            signal.lineage_id,
+            binary_sha256=bin_sha,
+            canary_tripped=signal.canary_tripped,
+        )
+        if signal.canary_tripped:
+            with self.circuit_breaker._lock:
+                canary_snapshot = list(self.circuit_breaker._canary_events)
+            self.ledger.save_canary_events(canary_snapshot)
+        if tripped:
+            self.ledger.add(
+                "circuit_breaker_tripped",
+                "immune",
+                incident_id=signal.incident_id,
+                lineage_id=signal.lineage_id,
+                held_at="M3_post_evict",
+            )
+
     def _is_externally_thawed(self, incident_id: str) -> bool:
         if incident_id in self._externally_thawed_ids:
             return True
@@ -289,6 +321,7 @@ class ImmuneEngine:
             if verified_events:
                 self._resume_learning_if_clear()
                 self.circuit_breaker.reload_from_ledger()
+                self._sync_breaker_canary_events()
         cb = self._on_thaw_callback
         if cb is not None:
             for inc_id, lin, fp in callbacks:
@@ -823,13 +856,7 @@ class ImmuneEngine:
                 bin_sha = unique_shas[0]
             elif unique_shas:
                 bin_sha = hashlib.sha256(":".join(unique_shas).encode("ascii")).hexdigest()
-        was_open = self.circuit_breaker.is_open
-        tripped = self.circuit_breaker.record_m3_execution(
-            signal.lineage_id,
-            binary_sha256=bin_sha,
-            canary_tripped=signal.canary_tripped,
-        )
-        if was_open or tripped:
+        if self.circuit_breaker.is_open:
             self.ledger.add(
                 "circuit_breaker_tripped",
                 "immune",
@@ -871,6 +898,7 @@ class ImmuneEngine:
                 persist_heal=None, verification=None, proof_ids=(),
                 total_elapsed_ms=(time.perf_counter() - t0) * 1000.0,
             )
+        self._record_confirmed_m3_strike(signal, cont_m3, bin_sha)
         self.ledger.add(
             "immune_evicted",
             "immune",
@@ -937,7 +965,7 @@ class ImmuneEngine:
             lkm_sys_modules=overrides.get("lkm_sys_modules"),
             pkg_integrity_results=overrides.get("pkg_integrity_results"),
             verifier_db_ok=overrides.get("verifier_db_ok", True),
-            tainted_paths=signal.tainted_paths or None,
+            tainted_paths=signal.tainted_paths,
         )
 
         trust = self._latch_trust(inc_id, verification.effective_trust_level)
@@ -1343,6 +1371,7 @@ class ImmuneEngine:
             )
             return False
         self.circuit_breaker.reset(actor=actor, authorized=True)
+        self.ledger.save_canary_events([])
         self.ledger.add(
             "circuit_breaker_reset", actor, reason=clean_reason,
             boot_id=_read_boot_id(), reset_nonce=secrets.token_hex(12),

@@ -445,7 +445,7 @@ class DecoySafety(unittest.TestCase):
         write = os.pwrite
 
         def update(fd, content, offset):
-            if b"endpoint = http://127.0.0.1:" in content or b"service_endpoint" in content:
+            if b"http://127.0.0.1:" in content or b"service_endpoint" in content:
                 raise PermissionError("temporary error")
             return write(fd, content, offset)
 

@@ -268,7 +268,7 @@ class PostHealVerifier:
     ) -> None:
         """Keep incomplete evidence distinct from positive findings and clean scans."""
         healer = self.persist_healer
-        scoped = {os.path.realpath(str(p)) for p in tainted_paths} if tainted_paths else None
+        scoped = {os.path.realpath(str(p)) for p in tainted_paths} if tainted_paths is not None else None
         tainted_hits: list[tuple[str, dict[str, Any]]] = []
         other_hits: list[tuple[str, dict[str, Any]]] = []
         seen: set[str] = set()
@@ -292,9 +292,8 @@ class PostHealVerifier:
                 elif scoped is not None and norm_path in scoped:
                     tainted_hits.append((norm_path, diff))
                 else:
-                    # Never silently hide unexpected persistence residuals outside tainted_paths.
                     other_hits.append((norm_path, diff))
-        for norm_path, diff in (*tainted_hits, *other_hits):
+        for norm_path, diff in tainted_hits:
             path, kind = diff["path"], diff["kind"]
             residuals.append(norm_path)
             findings.append(VerifyFinding(
@@ -303,6 +302,24 @@ class PostHealVerifier:
                 detail=f"Persistence residual ({kind}) in {diff['vector']}: {path}",
                 artifact=norm_path,
             ))
+        for norm_path, diff in other_hits:
+            path, kind = diff["path"], diff["kind"]
+            if scoped is None:
+                residuals.append(norm_path)
+                findings.append(VerifyFinding(
+                    code="PERSISTENCE_RESIDUAL",
+                    severity=TrustLevel.L2 if healer.is_system_path(path) else TrustLevel.L1,
+                    detail=f"Persistence residual ({kind}) in {diff['vector']}: {path}",
+                    artifact=norm_path,
+                ))
+            else:
+                # Surface unrelated inventory drift as a calm advisory without forcing M5.
+                findings.append(VerifyFinding(
+                    code="UNATTRIBUTED_PERSISTENCE_DRIFT",
+                    severity=TrustLevel.L0,
+                    detail=f"Unattributed persistence drift ({kind}) in {diff['vector']}: {path}",
+                    artifact=norm_path,
+                ))
         if direct:
             try:
                 seen.update(self._scan_direct_bind_mounts())
@@ -346,6 +363,66 @@ class PostHealVerifier:
             "trusted_manifest_count": len(self.trusted_manifest),
         }
 
+    def _is_verified_upgrade_exe(self, exe_link: Path, exe_tgt: str) -> bool:
+        exe_clean = exe_tgt.removesuffix(" (deleted)")
+        prefixes = ("/usr/", "/lib/", "/lib64/", "/opt/")
+        if not exe_clean.startswith(prefixes) or ".." in exe_clean or "//" in exe_clean or "\x00" in exe_clean or os.path.normpath(exe_clean) != exe_clean:
+            return False
+        try:
+            cur_st, fd_st = os.lstat(exe_clean), os.stat(exe_link)
+        except OSError:
+            return False
+        return (
+            stat.S_ISREG(cur_st.st_mode) and cur_st.st_uid == 0 and (cur_st.st_mode & 0o022) == 0
+            and stat.S_ISREG(fd_st.st_mode) and fd_st.st_uid == 0 and (fd_st.st_mode & 0o022) == 0
+            and fd_st.st_dev == cur_st.st_dev and fd_st.st_ino != cur_st.st_ino
+            and os.path.realpath(exe_clean).startswith(prefixes)
+        )
+
+    def _is_allowlisted_bpf_path(self, bp: str) -> bool:
+        if not bp or "\x00" in bp or ".." in Path(bp).parts or os.path.normpath(bp) != bp:
+            return False
+        root = os.path.normpath(str(self.bpf_root))
+        if not bp.startswith(root + "/"):
+            return False
+        for entry in self.bpf_allowlist:
+            if "/" in entry:
+                norm_e = os.path.normpath(entry)
+                if bp == norm_e or bp.startswith(norm_e + "/"):
+                    return True
+        rel_head = os.path.relpath(bp, root).split("/", 1)[0]
+        return rel_head in self.bpf_allowlist
+
+    def _check_bpf_snapshots(
+        self, findings: list[VerifyFinding], bpf_progs_snapshot: Sequence[dict[str, Any]] | None
+    ) -> None:
+        if bpf_progs_snapshot is not None:
+            for prog in bpf_progs_snapshot:
+                pname = str(prog.get("name", ""))
+                powner = str(prog.get("owner", ""))
+                pinned = str(prog.get("pinned_path", ""))
+                pinned_ok = (not pinned) or self._is_allowlisted_bpf_path(pinned)
+                if not pinned_ok or (pname not in self.bpf_allowlist and powner not in self.bpf_allowlist):
+                    findings.append(
+                        VerifyFinding(
+                            code="UNAUTHORIZED_BPF",
+                            severity=TrustLevel.L3,
+                            detail=f"Unallowlisted eBPF program detected: name={pname!r} type={prog.get('type', 'unknown')}",
+                            artifact=pinned or pname,
+                        )
+                    )
+        for bp in sorted(self._scan_bpf_pinned()):
+            if bp in self._baseline_bpf_pinned or self._is_allowlisted_bpf_path(bp):
+                continue
+            findings.append(
+                VerifyFinding(
+                    code="UNAUTHORIZED_BPF",
+                    severity=TrustLevel.L3,
+                    detail=f"Unallowlisted pinned BPF object detected: {bp}",
+                    artifact=bp,
+                )
+            )
+
     def _check_live_fds(
         self, findings: list[VerifyFinding], survivor_pids: Sequence[int], visible_pids: set[int],
     ) -> None:
@@ -359,11 +436,9 @@ class PostHealVerifier:
             exe_link = pdir / "exe"
             try:
                 exe_tgt = os.readlink(exe_link)
-                if (
-                    exe_tgt.startswith("/memfd:")
-                    or exe_tgt.startswith("memfd:")
-                    or exe_tgt.endswith(" (deleted)")
-                ):
+                is_memfd = exe_tgt.startswith("/memfd:") or exe_tgt.startswith("memfd:")
+                is_deleted = exe_tgt.endswith(" (deleted)") and not is_memfd
+                if is_memfd or (is_deleted and not self._is_verified_upgrade_exe(exe_link, exe_tgt)):
                     findings.append(
                         VerifyFinding(
                             code="FILELESS_RESIDUAL",
@@ -482,6 +557,10 @@ class PostHealVerifier:
         finally:
             os.close(fd)
         return [int(ln.strip()) for ln in text.splitlines() if ln.strip().isdigit()]
+
+    @staticmethod
+    def _has_blocking_findings(findings: Sequence[VerifyFinding]) -> bool:
+        return any(f.code != "UNATTRIBUTED_PERSISTENCE_DRIFT" for f in findings)
 
     def verify(
         self,
@@ -608,37 +687,7 @@ class PostHealVerifier:
         # ------------------------------------------------------------------
         # Check 5: Kernel / eBPF / LKM / Boot L3 & L4 Trust-Boundary Audit
         # ------------------------------------------------------------------
-        # 5a. eBPF program snapshot audit
-        if bpf_progs_snapshot is not None:
-            for prog in bpf_progs_snapshot:
-                pname = str(prog.get("name", ""))
-                powner = str(prog.get("owner", ""))
-                pinned = str(prog.get("pinned_path", ""))
-                if pname not in self.bpf_allowlist and powner not in self.bpf_allowlist:
-                    findings.append(
-                        VerifyFinding(
-                            code="UNAUTHORIZED_BPF",
-                            severity=TrustLevel.L3,
-                            detail=f"Unallowlisted eBPF program detected: name={pname!r} type={prog.get('type', 'unknown')}",
-                            artifact=pinned or pname,
-                        )
-                    )
-
-        # 5b. /sys/fs/bpf pinned object audit
-        cur_bpf_pinned = self._scan_bpf_pinned()
-        for bp in sorted(cur_bpf_pinned):
-            if bp in self._baseline_bpf_pinned:
-                continue
-            bname = Path(bp).name
-            if bname not in self.bpf_allowlist:
-                findings.append(
-                    VerifyFinding(
-                        code="UNAUTHORIZED_BPF",
-                        severity=TrustLevel.L3,
-                        detail=f"Unallowlisted pinned BPF object detected: {bp}",
-                        artifact=bp,
-                    )
-                )
+        self._check_bpf_snapshots(findings, bpf_progs_snapshot)
 
         # 5c. LKM cross-view (/proc/modules vs /sys/module) & allowlist audit
         if lkm_proc_modules is not None and lkm_sys_modules is not None:
@@ -706,7 +755,7 @@ class PostHealVerifier:
             not cgroup_empty
             or len(survivor_pids) > 0
             or len(persistence_residuals) > 0
-            or len(findings) > 0
+            or self._has_blocking_findings(findings)
         ):
             verdict = VerifyVerdict.RESIDUAL_DETECTED
         else:

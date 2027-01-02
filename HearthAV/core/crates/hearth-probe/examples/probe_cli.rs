@@ -159,6 +159,7 @@ struct Fields {
     tier: u8,
     score: f64,
     top_signal: String,
+    signal_codes: Vec<String>,
     incomplete: bool,
     coverage_gaps: Vec<String>,
     elapsed_ms: f64,
@@ -169,15 +170,18 @@ struct Fields {
 impl Fields {
     fn scan(engine: &ProbeEngine, hint: &str, sample: &Sample) -> Self {
         let start = Instant::now();
-        let v = engine.scan_bytes(hint, &sample.bytes);
+        let v = engine.scan_bytes_detailed(hint, &sample.bytes);
         let ms = start.elapsed().as_secs_f64() * 1000.0;
+        let top_signal = v.verdict.top_signal;
+        let signal_codes = v.signals.into_iter().map(|s| s.code).collect();
         Self {
-            detected: v.detected,
-            tier: v.tier,
-            score: (f64::from(v.score) * 10000.0).round() / 10000.0,
-            top_signal: v.top_signal,
-            incomplete: v.incomplete,
-            coverage_gaps: v.coverage_gaps,
+            detected: v.verdict.detected,
+            tier: v.verdict.tier,
+            score: (f64::from(v.verdict.score) * 10000.0).round() / 10000.0,
+            top_signal,
+            signal_codes,
+            incomplete: v.verdict.incomplete,
+            coverage_gaps: v.verdict.coverage_gaps,
             elapsed_ms: (ms * 1000.0).round() / 1000.0,
             error: None,
         }

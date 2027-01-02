@@ -219,6 +219,64 @@ class AuthorityGateCryptoAndStateTests(unittest.TestCase):
         self.assertEqual(res_corrupt.reason, "authority_config_corrupt")
         self.assertEqual(pk_called, [])
 
+    def test_w2b_deleted_or_renamed_authority_json_fails_closed_no_polkit_downgrade(self):
+        # Non-enrolled state continues to use Polkit fallback cleanly.
+        pk_called = []
+        gate_pk = ag.AuthorityGate(
+            self.state,
+            pkcheck_runner=lambda *a, **kw: (pk_called.append(a), SimpleNamespace(returncode=0))[1],
+            env={"WAYLAND_DISPLAY": "wayland-0"},
+            boot_id_provider=lambda: self.boot_id,
+            clock_ns_provider=lambda: self.now_ns,
+        )
+        self.assertFalse(gate_pk.has_enrolled_file())
+        st_pre = gate_pk.status(probe_hardware=False)
+        self.assertEqual(st_pre["mode"], "polkit_fallback")
+        self.assertEqual(st_pre["status"], "polkit_fallback")
+        self.assertTrue(gate_pk.authorize("mcp", "hearthav_mark_safe", "a" * 64).ok)
+        self.assertEqual(len(pk_called), 1)
+        pk_called.clear()
+
+        # Enroll FIDO2 and verify sentinel + state are written with 0600 mode.
+        digest = ag.target_digest("mcp", "hearthav_mark_safe", 7)
+        ch = self.gate.create_challenge("mcp", "hearthav_mark_safe", digest)
+        pub_line, sig_pem = make_sk_keypair_and_sig(self.seed, ch, counter=2)
+        self.gate.enroll_fido2(pub_line, verify_required=True)
+        self.assertTrue(self.gate.sentinel_path.is_file())
+        self.assertEqual(stat.S_IMODE(self.gate.sentinel_path.lstat().st_mode), 0o600)
+
+        # Case 1: rename authority.json away (leaving sentinel + state).
+        backup = self.state / "authority.json.bak"
+        self.gate.config_path.rename(backup)
+        for label in ("renamed_both_markers", "deleted_sentinel_only_state", "deleted_state_only_sentinel", "symlink_sentinel"):
+            if label == "deleted_sentinel_only_state":
+                self.gate.sentinel_path.unlink()
+            elif label == "deleted_state_only_sentinel":
+                backup.replace(self.gate.config_path)
+                self.gate.enroll_fido2(pub_line, verify_required=True)
+                self.gate.config_path.unlink()
+                self.gate.state_path.unlink()
+            elif label == "symlink_sentinel":
+                self.gate.sentinel_path.unlink()
+                self.gate.sentinel_path.symlink_to(self.state / "missing-target")
+            with self.subTest(case=label):
+                self.assertTrue(gate_pk.has_enrolled_file())
+                st = gate_pk.status(probe_hardware=False)
+                self.assertFalse(st["enrolled"])
+                self.assertEqual(st["mode"], "fail_closed")
+                self.assertEqual(st["status"], "missing_after_enrollment")
+                self.assertEqual(st["config_error"], "missing_after_enrollment")
+                res = gate_pk.authorize("mcp", "hearthav_mark_safe", digest, allow_polkit_fallback=True)
+                self.assertFalse(res.ok)
+                self.assertEqual(res.reason, "missing_after_enrollment")
+                v_res = gate_pk.verify_fido2_proof(
+                    ch, sig_pem, expected_domain="mcp",
+                    expected_action="hearthav_mark_safe", expected_target_digest=digest,
+                )
+                self.assertFalse(v_res.ok)
+                self.assertEqual(v_res.reason, "missing_after_enrollment")
+                self.assertEqual(pk_called, [])
+
     def test_state_unlink_fails_closed_and_root_anchor_pins_key(self):
         digest = ag.target_digest("mcp", "hearthav_mark_safe", 99)
         ch = self.gate.create_challenge("mcp", "hearthav_mark_safe", digest)
@@ -275,6 +333,22 @@ class AuthorityGateCryptoAndStateTests(unittest.TestCase):
             self.assertEqual(loaded.openssh_line, ag.parse_sk_pubkey(pub_line).openssh_line)
             with self.assertRaises(PermissionError):
                 anchored_gate.enroll_fido2(other_pub)
+
+        # Without root anchor, overwriting authority.json or authority.enrolled without allow_rotate fails closed,
+        # and load_enrolled_key() cross-checks authority.enrolled pubkey_sha256.
+        plain_gate = ag.AuthorityGate(
+            self.state,
+            boot_id_provider=lambda: self.boot_id,
+            clock_ns_provider=lambda: self.now_ns,
+            system_anchor_path=None,
+        )
+        with self.assertRaises(PermissionError):
+            plain_gate.enroll_fido2(other_pub)
+        sentinel_doc = json.loads(plain_gate.sentinel_path.read_text(encoding="ascii"))
+        sentinel_doc["pubkey_sha256"] = "f" * 64
+        ag._write_private_json(plain_gate.sentinel_path, sentinel_doc)
+        with self.assertRaisesRegex(ValueError, "sentinel"):
+            plain_gate.load_enrolled_key()
 
     def test_polkit_fallback_policy_xml_and_3tuple_console_checks(self):
         policy_path = ROOT / "system" / "org.hearthav.authority.policy"

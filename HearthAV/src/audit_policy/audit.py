@@ -583,6 +583,11 @@ def invoke(
             if enrolled or require_physical_touch or authority_verifier is not None:
                 # Fail closed on ineligible or stale-token writes BEFORE prompting the user (anti-prompt-bombing).
                 with history() as db:
+                    if not ledger.verify(db)["valid"]:
+                        raise AuditError(
+                            "decision_rejected",
+                            "Audit integrity check failed. Review activity before changing approvals.",
+                        )
                     rule = "rule_id" if ledger.has_rule_ids(db) else "NULL"
                     row = db.execute(f"SELECT safety_key,level,{rule} FROM events WHERE id=?", (arguments["id"],)).fetchone()
                     if row is None:
@@ -593,10 +598,11 @@ def invoke(
                     cur = decisions.state(db, arguments["id"], value, level, rule_id)
                     if not hmac.compare_digest(cur["review_token"], arguments["review_token"]):
                         raise AuditError("decision_rejected", "Stale or incorrect review token. Read the event again.")
-                    if writer == "mcp" and mark and not cur["mcp_mark_eligible"]:
+                    if writer == "mcp" and not cur["mcp_mark_eligible"]:
+                        action = "mark this finding safe" if mark else "undo a safe decision for this finding"
                         raise AuditError(
                             "decision_rejected",
-                            "MCP cannot mark this finding safe. Review it in the local desktop or CLI.",
+                            f"MCP cannot {action}. Review it in the local desktop or CLI.",
                         )
             authority_method = _verify_write_authority(
                 tool,

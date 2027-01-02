@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Local user-only event history. Keep content and command lines out of the log."""
 from contextlib import suppress
+import hmac
 import json
 import os
 import sqlite3
@@ -11,6 +12,7 @@ import time
 from pathlib import Path
 from scanner import STATE, safe
 import scanner as _scanner
+import authority_gate as _authority_gate
 import decisions
 import ledger
 import guard
@@ -350,7 +352,7 @@ def notice_title(level, rule_id=None):
         if rule.startswith("startup."):
             return "Startup settings changed"
         if rule.startswith("browser."):
-            return "Browser extension updated"
+            return "Browser policy changed" if rule == "browser.policy_change" else "Browser extension updated"
         if rule.startswith("fw."):
             return "Firewall status changed"
         return "System activity logged"
@@ -371,7 +373,7 @@ def _notice_class(level, path, rule_id):
             return None
         if rule.startswith("startup."):
             return "change.startup"
-        if rule == "browser.native_messaging":
+        if rule in ("browser.native_messaging", "browser.policy_change"):
             return "change.browser"
         if rule.startswith("fw."):
             return "change.firewall"
@@ -887,9 +889,79 @@ class Log:
                 "open_match": open_match,
             }
 
-    def decide(self, ident, token, mark):
+    def _precheck_decision(self, ident, token):
+        with self.db:
+            self.db.execute("BEGIN")
+            if not self.history_current() or not ledger.verify(self.db)["valid"]:
+                raise ValueError("Audit integrity check failed. Review activity before changing approvals.")
+            rule = "rule_id" if ledger.has_rule_ids(self.db) else "NULL"
+            row = self.db.execute(f"SELECT safety_key,level,{rule} FROM events WHERE id=?", (ident,)).fetchone()
+            if row is None:
+                raise ValueError("Event no longer available.")
+            value, level, rule_id = row
+            if not value:
+                raise ValueError("Coverage errors and incomplete scans cannot be marked safe.")
+            cur = decisions.state(self.db, ident, value, level, rule_id)
+            if (not isinstance(token, str) or not decisions.DIGEST.fullmatch(token)
+                    or not hmac.compare_digest(cur["review_token"], token)):
+                raise ValueError("Stale or incorrect review token. Read the event again.")
+
+    def _authorize_gui_decision(self, ident, token, mark, gate, touch_proof, prompt_signer, authority_verifier):
         with self.lock:
-            return decisions.change(self.db, ident, token, mark, "gui", history_current=self.history_current)
+            self._precheck_decision(ident, token)
+        action = "hearthav_mark_safe" if mark else "hearthav_undo_safe"
+        digest = _authority_gate.target_digest("gui", action, ident, token, mark)
+        if authority_verifier is not None:
+            res = authority_verifier(action, {"id": ident, "review_token": token}, digest)
+            if isinstance(res, _authority_gate.GateResult):
+                ok, method, reason = res.ok, res.method, res.reason
+            elif isinstance(res, bool):
+                ok, method, reason = res, ("verified" if res else "denied"), ("authorized" if res else "denied")
+            else:
+                ok, method, reason = False, "denied", "invalid_verifier_result"
+        else:
+            res = gate.authorize(
+                "gui",
+                action,
+                digest,
+                proof=touch_proof,
+                prompt_signer=prompt_signer,
+                allow_polkit_fallback=False,
+            )
+            ok, method, reason = res.ok, res.method, res.reason
+        if not ok:
+            raise ValueError(f"Out-of-band physical touch is required for {action} ({reason}).")
+        return method
+
+    def decide(
+        self,
+        ident,
+        token,
+        mark,
+        *,
+        authority_gate=None,
+        touch_proof=None,
+        prompt_signer=None,
+        authority_verifier=None,
+    ):
+        if type(ident) is not int or type(mark) is not bool:
+            raise ValueError("Invalid decision.")
+        gate = authority_gate if authority_gate is not None else _authority_gate.AuthorityGate(STATE)
+        authority = None
+        if gate.has_enrolled_file() or touch_proof is not None or authority_verifier is not None:
+            authority = self._authorize_gui_decision(
+                ident, token, mark, gate, touch_proof, prompt_signer, authority_verifier
+            )
+        with self.lock:
+            return decisions.change(
+                self.db,
+                ident,
+                token,
+                mark,
+                "gui",
+                history_current=self.history_current,
+                authority=authority,
+            )
 
     def close(self):
         # Delivery threads need this same lock to finish. Join them first,

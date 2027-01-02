@@ -730,16 +730,72 @@ def _looks_like_container(data: bytes, name_hint: str = "") -> bool:
 
 _KERAS_LAMBDA_RE = re.compile(r'"class_name"\s*:\s*"Lambda"')
 _KERAS_CODE_SINK_RE = re.compile(r"\b(?:exec|eval|subprocess)\b|os\.system")
-_KERAS_DANGEROUS_MOD_RE = re.compile(r'"module"\s*:\s*"(?:builtins|posix|nt|os|subprocess|ctypes)"')
+_KERAS_DANGEROUS_MOD_RE = re.compile(r'"module"\s*:\s*"(?:builtins|__builtin__|posix|nt|os|subprocess|ctypes|importlib|sys|socket|urllib|http|shutil|pickle|marshal|codecs|operator|pty|tempfile|pathlib|runpy|code|types)(?:\.[^"]*)?"')
 _KERAS_B64_RE = re.compile(r"[A-Za-z0-9+/]{8,}={0,2}")
 _MAX_KERAS_CONFIG_BYTES = 2 * 1024 * 1024
+_MAX_KERAS_JSON_NODES = 16_384
+_MAX_KERAS_JSON_DEPTH = 32
+_MAX_ONNX_PROTO_STEPS = 200_000
+_MAX_ONNX_PROTO_DEPTH = 8
+
+PKG_ARCHIVE_EXTS = frozenset({".nupkg", ".jar", ".zap"})
+MAX_PKG_ARCHIVE_VIEWS = 128
+MAX_PKG_ARCHIVE_STAGE1_BYTES = 1 * 1024 * 1024
+
+_SAFE_KERAS_CLASSES = frozenset({
+    "Sequential", "Functional", "Model", "Input", "InputLayer",
+    "Dense", "EinsumDense", "Activation", "Dropout", "AlphaDropout", "GaussianDropout",
+    "GaussianNoise", "SpatialDropout1D", "SpatialDropout2D", "SpatialDropout3D",
+    "Flatten", "Reshape", "Permute", "RepeatVector", "Masking", "Embedding",
+    "Conv1D", "Conv2D", "Conv3D", "Conv1DTranspose", "Conv2DTranspose", "Conv3DTranspose",
+    "SeparableConv1D", "SeparableConv2D", "DepthwiseConv1D", "DepthwiseConv2D",
+    "LocallyConnected1D", "LocallyConnected2D",
+    "MaxPooling1D", "MaxPooling2D", "MaxPooling3D", "MaxPool1D", "MaxPool2D", "MaxPool3D",
+    "AveragePooling1D", "AveragePooling2D", "AveragePooling3D", "AvgPool1D", "AvgPool2D", "AvgPool3D",
+    "GlobalMaxPooling1D", "GlobalMaxPooling2D", "GlobalMaxPooling3D",
+    "GlobalAveragePooling1D", "GlobalAveragePooling2D", "GlobalAveragePooling3D",
+    "UpSampling1D", "UpSampling2D", "UpSampling3D",
+    "ZeroPadding1D", "ZeroPadding2D", "ZeroPadding3D",
+    "Cropping1D", "Cropping2D", "Cropping3D",
+    "BatchNormalization", "LayerNormalization", "GroupNormalization", "UnitNormalization", "SpectralNormalization",
+    "LSTM", "GRU", "SimpleRNN", "Bidirectional", "TimeDistributed", "StackedRNNCells", "RNN",
+    "ConvLSTM1D", "ConvLSTM2D", "ConvLSTM3D",
+    "Attention", "MultiHeadAttention", "AdditiveAttention",
+    "Concatenate", "Add", "Subtract", "Multiply", "Average", "Maximum", "Minimum", "Dot",
+    "ReLU", "LeakyReLU", "PReLU", "ELU", "ThresholdedReLU", "Softmax", "Identity",
+    "Rescaling", "Normalization", "TextVectorization", "CategoryEncoding", "StringLookup",
+    "IntegerLookup", "Discretization", "Hashing", "CenterCrop", "Resizing",
+    "RandomFlip", "RandomRotation", "RandomZoom", "RandomContrast", "RandomBrightness", "RandomTranslation",
+    "DTypePolicy", "MixedPrecisionPolicy", "FloatDTypePolicy",
+    "Zeros", "Ones", "Constant", "RandomNormal", "RandomUniform", "TruncatedNormal",
+    "VarianceScaling", "GlorotUniform", "GlorotNormal", "HeUniform", "HeNormal",
+    "LecunUniform", "LecunNormal", "Orthogonal", "IdentityInitializer",
+    "L1", "L2", "L1L2", "OrthogonalRegularizer",
+    "MaxNorm", "MinMaxNorm", "NonNeg", "UnitNorm",
+    "Adam", "AdamW", "SGD", "RMSprop", "Adagrad", "Adadelta", "Adamax", "Nadam", "Ftrl", "Lion", "Lamb",
+    "ExponentialDecay", "PiecewiseConstantDecay", "PolynomialDecay", "InverseTimeDecay",
+    "CosineDecay", "CosineDecayRestarts",
+    "MeanSquaredError", "MeanAbsoluteError", "MeanAbsolutePercentageError", "Huber",
+    "BinaryCrossentropy", "CategoricalCrossentropy", "SparseCategoricalCrossentropy",
+    "KLDivergence", "CosineSimilarity", "Hinge", "SquaredHinge", "CategoricalHinge",
+    "Accuracy", "BinaryAccuracy", "CategoricalAccuracy", "SparseCategoricalAccuracy",
+    "TopKCategoricalAccuracy", "AUC", "Precision", "Recall", "Mean", "Sum",
+})
+
+_DANGEROUS_KERAS_MODULES = frozenset({
+    "builtins", "__builtin__", "posix", "nt", "os", "subprocess", "ctypes", "importlib",
+    "sys", "socket", "urllib", "http", "shutil", "pickle", "marshal", "codecs",
+    "operator", "pty", "tempfile", "pathlib", "runpy", "code", "types",
+})
+
+_SAFE_KERAS_MODULE_PREFIXES = ("keras.", "keras_core.", "tensorflow.keras.", "tf_keras.")
 
 
 def _keras_has_marshal_b64(text: str) -> bool:
     import base64
 
     for idx, m in enumerate(_KERAS_B64_RE.finditer(text)):
-        if idx >= 64:
+        if idx >= 512:
             break
         tok = m.group(0)
         if len(tok) > 87_384:
@@ -754,9 +810,99 @@ def _keras_has_marshal_b64(text: str) -> bool:
     return False
 
 
-def audit_keras_zip(data: bytes, *, ext: str = "") -> list[tuple[str, float, str, str]]:
-    """Inspect Keras v3 ZIP (`config.json`) for Lambda bytecode or dangerous module hooks."""
+def _check_keras_kv(key: str, val: str, flags: dict[str, bool]) -> None:
+    if key == "module":
+        mod_root = val.split(".", 1)[0]
+        if mod_root in _DANGEROUS_KERAS_MODULES:
+            flags["dangerous_mod"] = True
+        elif val.endswith((".Lambda", ".lambda")):
+            flags["has_lambda"] = True
+        elif val != "keras" and not val.startswith(_SAFE_KERAS_MODULE_PREFIXES):
+            flags["unknown_mod"] = True
+    elif key == "class_name":
+        if val == "Lambda":
+            flags["has_lambda"] = True
+        elif val not in _SAFE_KERAS_CLASSES:
+            flags["unknown_class"] = True
+    elif not flags["lambda_exec"] and key in ("function", "code"):
+        if _KERAS_CODE_SINK_RE.search(val) or _keras_has_marshal_b64(val):
+            flags["lambda_exec"] = True
+
+
+def _walk_keras_json_obj(root: object) -> dict[str, bool]:
+    flags = {"dangerous_mod": False, "unknown_mod": False, "has_lambda": False, "unknown_class": False, "lambda_exec": False, "invalid": False}
+    stack: list[tuple[object, int]] = [(root, 0)]
+    nodes = 0
+    while stack:
+        node, depth = stack.pop()
+        if depth > _MAX_KERAS_JSON_DEPTH or nodes >= _MAX_KERAS_JSON_NODES:
+            flags["invalid"] = True
+            break
+        nodes += 1
+        if isinstance(node, dict):
+            for k, v in node.items():
+                if isinstance(v, str):
+                    _check_keras_kv(k, v, flags)
+                elif isinstance(v, (dict, list)):
+                    stack.append((v, depth + 1))
+        elif isinstance(node, list):
+            stack.extend((item, depth + 1) for item in node if isinstance(item, (dict, list)))
+    return flags
+
+
+def _read_keras_zip_entries(zf: object) -> tuple[list[bytes], bytes, bool, bool, bool]:
+    cfg_blobs: list[bytes] = []
+    meta_raw = b""
+    cfg_oversized = False
+    cfg_encrypted = False
+    entry_cap_exceeded = False
+    infos = zf.infolist()  # type: ignore[attr-defined]
+    if len(infos) > 1024:
+        entry_cap_exceeded = True
+        infos = infos[:1024]
+    for info in infos:
+        if info.is_dir():
+            continue
+        low = info.filename.lower()
+        is_cfg = low == "config.json" or low.endswith("/config.json")
+        is_meta = low == "metadata.json" or low.endswith("/metadata.json")
+        if not (is_cfg or is_meta):
+            continue
+        if info.flag_bits & 0x1:
+            if is_cfg:
+                cfg_encrypted = True
+            continue
+        cap = _MAX_KERAS_CONFIG_BYTES if is_cfg else 65_536
+        if info.file_size > cap or (info.compress_size > 0 and info.file_size > 65_536 and info.file_size / info.compress_size > 200):
+            if is_cfg:
+                cfg_oversized = True
+            continue
+        try:
+            with zf.open(info, "r") as fh:  # type: ignore[attr-defined]
+                blob = fh.read(cap + 1)
+        except Exception:
+            continue
+        if is_cfg and len(blob) > _MAX_KERAS_CONFIG_BYTES:
+            cfg_oversized = True
+        elif is_cfg:
+            if len(cfg_blobs) < 8:
+                cfg_blobs.append(blob)
+            else:
+                entry_cap_exceeded = True
+        elif is_meta and (not meta_raw or b'"keras_version"' in blob):
+            meta_raw = blob
+    return cfg_blobs, meta_raw, cfg_oversized, cfg_encrypted, entry_cap_exceeded
+
+
+def audit_keras_zip(
+    data: bytes,
+    *,
+    ext: str = "",
+    gaps: list[str] | None = None,
+) -> list[tuple[str, float, str, str]]:
+    """Inspect Keras v3 ZIP (`config.json`) enforcing a strict layer allowlist and size gaps."""
     import io
+    import json
     import zipfile
 
     if not data.startswith(b"PK\x03\x04"):
@@ -765,52 +911,63 @@ def audit_keras_zip(data: bytes, *, ext: str = "") -> list[tuple[str, float, str
         zf = zipfile.ZipFile(io.BytesIO(data), "r")
     except Exception:
         return []
-    cfg_raw = b""
-    meta_raw = b""
     with zf:
-        for info in zf.infolist()[:1024]:
-            if info.is_dir() or (info.flag_bits & 0x1):
-                continue
-            low = info.filename.lower()
-            is_cfg = low == "config.json" or low.endswith("/config.json")
-            is_meta = low == "metadata.json" or low.endswith("/metadata.json")
-            if not (is_cfg or is_meta):
-                continue
-            cap = _MAX_KERAS_CONFIG_BYTES if is_cfg else 65_536
-            if info.file_size > cap or (info.compress_size > 0 and info.file_size > 65_536 and info.file_size / info.compress_size > 200):
-                continue
-            try:
-                with zf.open(info, "r") as fh:
-                    blob = fh.read(cap)
-            except Exception:
-                continue
-            if is_cfg and not cfg_raw:
-                cfg_raw = blob
-            elif is_meta and not meta_raw:
-                meta_raw = blob
-    if not cfg_raw:
+        cfg_blobs, meta_raw, cfg_oversized, cfg_encrypted, entry_cap_exceeded = _read_keras_zip_entries(zf)
+    is_keras = ext.lower() == ".keras" or b'"keras_version"' in meta_raw
+    if not is_keras:
         return []
-    if ext.lower() != ".keras" and b'"keras_version"' not in meta_raw:
+    if gaps is not None:
+        for cond, gname in (
+            (cfg_oversized, "ml.keras.config_size_exceeded"),
+            (cfg_encrypted, "ml.keras.encrypted_config"),
+            (entry_cap_exceeded, "ml.keras.entry_limit_exceeded"),
+        ):
+            if cond and gname not in gaps:
+                gaps.append(gname)
+    if not cfg_blobs:
         return []
-    text = cfg_raw.decode("utf-8", errors="ignore")
-    dangerous_mod = bool(_KERAS_DANGEROUS_MOD_RE.search(text))
-    dangerous_lambda = bool(_KERAS_LAMBDA_RE.search(text)) and (
-        bool(_KERAS_CODE_SINK_RE.search(text)) or _keras_has_marshal_b64(text)
-    )
-    if dangerous_mod or dangerous_lambda:
+    any_exec = any_custom = any_lambda = any_invalid = False
+    for cfg_raw in cfg_blobs:
+        text = cfg_raw.decode("utf-8", errors="ignore")
+        try:
+            flags = _walk_keras_json_obj(json.loads(cfg_raw.decode("utf-8")))
+        except (ValueError, UnicodeDecodeError, RecursionError):
+            flags = {"dangerous_mod": False, "unknown_mod": False, "has_lambda": False, "unknown_class": False, "lambda_exec": False, "invalid": True}
+        dangerous_mod = flags["dangerous_mod"] or bool(_KERAS_DANGEROUS_MOD_RE.search(text))
+        dangerous_lambda = (flags["has_lambda"] or bool(_KERAS_LAMBDA_RE.search(text))) and (
+            flags["lambda_exec"] or bool(_KERAS_CODE_SINK_RE.search(text)) or _keras_has_marshal_b64(text)
+        )
+        if dangerous_mod or dangerous_lambda:
+            any_exec = True
+            break
+        if flags["has_lambda"] or flags["unknown_class"] or flags["unknown_mod"]:
+            any_custom = True
+            any_lambda = any_lambda or flags["has_lambda"]
+        any_invalid = any_invalid or flags["invalid"]
+    if any_exec:
         return [(
             "ml.keras.lambda_code_exec",
             8.8,
             "T1059",
             "Keras v3 model config embeds Lambda bytecode/code execution or dangerous Python module reference.",
         )]
+    if any_custom:
+        return [(
+            "ml.keras.unsafe_custom_layer",
+            7.5 if any_lambda else 7.2,
+            "T1059",
+            "Keras v3 model config declares Lambda or non-allowlisted custom layer/module.",
+        )]
+    if any_invalid and gaps is not None and "ml.keras.invalid_config_json" not in gaps:
+        gaps.append("ml.keras.invalid_config_json")
     return []
 
 
-def _read_proto_varint(buf: bytes, pos: int) -> tuple[int, int] | None:
+def _read_proto_varint(buf: bytes | memoryview, pos: int, end: int | None = None) -> tuple[int, int] | None:
+    limit = len(buf) if end is None else end
     val = 0
     for shift in range(0, 64, 7):
-        if pos >= len(buf):
+        if pos >= limit:
             return None
         b = buf[pos]
         pos += 1
@@ -820,30 +977,173 @@ def _read_proto_varint(buf: bytes, pos: int) -> tuple[int, int] | None:
     return None
 
 
-def audit_onnx_bytes(data: bytes, *, ext: str = "") -> list[tuple[str, float, str, str]]:
-    """Audit `.onnx` Protobuf `ModelProto` `external_data` `location` entries for path traversal."""
-    if ext.lower() != ".onnx" or len(data) < 2:
-        return []
-    head = data[:16]
-    if not any(head[i] == 0x08 and 1 <= head[i + 1] <= 15 for i in range(len(head) - 1)):
-        return []
-    capped = data[: 4 * 1024 * 1024]
-    needle = b"\x0a\x08location\x12"
-    pos = 0
-    while (idx := capped.find(needle, pos)) != -1:
-        pos = idx + len(needle)
-        parsed = _read_proto_varint(capped, pos)
+def _skip_proto_field(buf: bytes | memoryview, wt: int, pos: int, end: int) -> tuple[int, tuple[int, int] | None] | None:
+    if wt == 0:
+        parsed = _read_proto_varint(buf, pos, end)
+        return (parsed[1], None) if parsed is not None else None
+    if wt == 1:
+        nxt = pos + 8
+        return (nxt, None) if nxt <= end else None
+    if wt == 2:
+        parsed = _read_proto_varint(buf, pos, end)
         if parsed is None:
+            return None
+        ln, p2 = parsed
+        nxt = p2 + ln
+        return (nxt, (p2, nxt)) if nxt <= end else None
+    if wt == 5:
+        nxt = pos + 4
+        return (nxt, None) if nxt <= end else None
+    return None
+
+
+def _parse_string_entry_proto(buf: bytes | memoryview, start: int, end: int) -> tuple[bytes, bytes] | None:
+    pos, key, val, steps = start, None, None, 0
+    while pos < end and steps < 64:
+        steps += 1
+        parsed = _read_proto_varint(buf, pos, end)
+        if parsed is None:
+            return None
+        tag, p1 = parsed
+        fnum, wt = tag >> 3, tag & 7
+        skipped = _skip_proto_field(buf, wt, p1, end)
+        if skipped is None:
+            return None
+        pos, span = skipped
+        if span is not None:
+            if fnum == 1:
+                key = bytes(buf[span[0] : span[1]])
+            elif fnum == 2:
+                val = bytes(buf[span[0] : span[1]])
+    if pos != end or key is None or val is None:
+        return None
+    return key, val
+
+
+def _is_unsafe_onnx_location(loc: str) -> bool:
+    loc = loc.strip()
+    low = loc.lower()
+    has_drive = len(loc) >= 2 and loc[0].isascii() and loc[0].isalpha() and loc[1] == ":"
+    return (
+        "\x00" in loc
+        or loc.startswith(("/", "\\", "~"))
+        or has_drive
+        or ".." in loc
+        or "%2e%2e" in low
+        or "%252e" in low
+        or "%2f" in low
+        or low.startswith("file://")
+        or any(seg in low for seg in ("/etc/", "/proc/", "/dev/", "/.ssh/", "/.aws/"))
+    )
+
+
+def _looks_like_onnx_proto(data: bytes | memoryview) -> bool:
+    """Content-sniff whether bytes form a valid ONNX `ModelProto` wire stream regardless of extension."""
+    n = len(data)
+    if n < 4:
+        return False
+    pos, saw_ir, saw_struct, fields = 0, False, False, 0
+    while pos < n and fields < 64:
+        parsed = _read_proto_varint(data, pos, n)
+        if parsed is None:
+            return False
+        tag, p1 = parsed
+        fnum, wt = tag >> 3, tag & 7
+        if fnum == 0 or fnum > 100 or wt not in (0, 1, 2, 5):
+            return False
+        fields += 1
+        if fnum == 1 and wt == 0:
+            vparsed = _read_proto_varint(data, p1, n)
+            if vparsed is None or not (1 <= vparsed[0] <= 20):
+                return False
+            saw_ir = True
+            pos = vparsed[1]
             continue
-        vlen, vstart = parsed
-        if vlen == 0 or vlen > 4096 or vstart + vlen > len(capped):
+        skipped = _skip_proto_field(data, wt, p1, n)
+        if skipped is None:
+            return False
+        pos, span = skipped
+        if wt == 2 and span is not None and fnum in (2, 3, 7, 8, 14, 20, 25):
+            sub_len = span[1] - span[0]
+            if fnum in (2, 3):
+                if sub_len > 0 and (
+                    all(0x20 <= b <= 0x7E for b in data[span[0] : min(span[1], span[0] + 256)])
+                    or (sub_len <= 8192 and _parse_string_entry_proto(data, span[0], span[1]) is not None)
+                ):
+                    saw_struct = True
+            else:
+                saw_struct = True
+    return saw_ir and saw_struct
+
+
+def _onnx_is_container_field(depth: int, fnum: int) -> bool:
+    if depth == 0:
+        return fnum in (3, 7, 8, 14, 20, 25)
+    if depth == 1:
+        return fnum in (1, 5, 10, 15, 16)
+    return fnum in (1, 5, 6, 7, 13, 14, 15)
+
+
+def _scan_onnx_proto_frame(
+    mv: memoryview, pos: int, end: int, depth: int, steps: int, stack: list[tuple[int, int, int]],
+) -> tuple[bool, bool, int]:
+    while pos < end:
+        if steps >= _MAX_ONNX_PROTO_STEPS:
+            return False, True, steps
+        steps += 1
+        parsed = _read_proto_varint(mv, pos, end)
+        if parsed is None:
+            return False, True, steps
+        tag, p1 = parsed
+        fnum, wt = tag >> 3, tag & 7
+        skipped = None if fnum == 0 else _skip_proto_field(mv, wt, p1, end)
+        if skipped is None:
+            return False, True, steps
+        pos, span = skipped
+        if span is None:
             continue
-        loc = capped[vstart : vstart + vlen].decode("utf-8", errors="ignore")
-        if loc.startswith(("/", "~/")) or ".." in loc:
-            return [(
-                "ml.onnx.external_data_traversal",
-                8.0,
-                "T1083",
-                "ONNX external_data location escapes model directory via absolute, home, or '..' path.",
-            )]
+        s0, s1 = span
+        slen = s1 - s0
+        is_entry = (depth == 0 and fnum in (3, 14)) or (depth >= 2 and fnum == 13)
+        if is_entry and slen <= 8192:
+            kv = _parse_string_entry_proto(mv, s0, s1)
+            if kv is not None:
+                if kv[0] == b"location" and _is_unsafe_onnx_location(kv[1].decode("utf-8", errors="ignore")):
+                    return True, False, steps
+                continue
+        if slen > 0 and _onnx_is_container_field(depth, fnum):
+            if pos < end:
+                stack.append((pos, end, depth))
+            stack.append((s0, s1, depth + 1))
+            return False, False, steps
+    return False, False, steps
+
+
+def audit_onnx_bytes(
+    data: bytes,
+    *,
+    ext: str = "",
+    gaps: list[str] | None = None,
+) -> list[tuple[str, float, str, str]]:
+    """Audit ONNX Protobuf `ModelProto` (content-sniffed, any wire order, streaming past 4 MiB)."""
+    known = ext.lower() == ".onnx"
+    mv = memoryview(data)
+    if len(mv) < 4 or (not known and not _looks_like_onnx_proto(mv)):
+        return []
+    steps, hit, truncated = 0, False, False
+    stack: list[tuple[int, int, int]] = [(0, len(mv), 0)]
+    while stack and not hit:
+        pos, end, depth = stack.pop()
+        if depth <= _MAX_ONNX_PROTO_DEPTH:
+            hit, t_flag, steps = _scan_onnx_proto_frame(mv, pos, end, depth, steps, stack)
+            truncated = truncated or t_flag
+    if truncated and known and gaps is not None and "ml.onnx.truncated_stream" not in gaps:
+        gaps.append("ml.onnx.truncated_stream")
+    if hit:
+        return [(
+            "ml.onnx.external_data_traversal",
+            8.0,
+            "T1083",
+            "ONNX external_data location escapes model directory via absolute, home, URI, or '..' path.",
+        )]
     return []

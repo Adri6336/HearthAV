@@ -87,9 +87,48 @@ def _derive_hex(secret_key: bytes, label: str, chars: int = 8) -> str:
     return _derive(secret_key, label, (chars + 1) // 2).hex()[:chars]
 
 
-_PROFILE_STEMS = ("default", "sync", "service", "work", "client", "remote", "local")
-_SSH_USER_STEMS = ("mchen", "jgarcia", "kpatel", "alopez", "rkim", "dsmith", "tnguyen", "admin", "dev", "ops")
-_SSH_HOST_STEMS = ("workstation", "laptop", "desktop", "devbox", "build", "node", "host", "studio")
+_PROFILE_STEMS = (
+    "default", "sync", "service", "work", "client", "remote", "local",
+    "prod", "staging", "core", "api", "relay", "backup", "desktop",
+)
+_SSH_USER_STEMS = (
+    "mchen", "jgarcia", "kpatel", "alopez", "rkim", "dsmith", "tnguyen",
+    "hlee", "smiller", "ewang", "nclark", "bwhite", "cjohnson", "pbrown",
+    "admin", "dev", "ops", "deploy", "git", "ci",
+)
+_SSH_HOST_STEMS = (
+    "workstation", "laptop", "desktop", "devbox", "build", "node", "host",
+    "studio", "thinkpad", "mini", "runner", "box", "srv", "lab", "office", "home",
+)
+_SSH_PURPOSES = ("git", "deploy", "backup", "ssh", "sync", "ci", "remote", "mgmt")
+_SSH_DOMAINS = ("corp.internal", "home.lan", "lab.local", "eng.internal", "localdomain", "net.internal")
+_CRED_REGIONS = ("us-east-1", "us-west-2", "eu-central-1", "eu-west-1", "ap-southeast-1")
+_CRED_ENV_PREFIXES = ("APP_", "SYNC_", "SVC_", "CLIENT_", "API_", "REMOTE_")
+
+
+def _ssh_decoy_comment(secret_key: bytes, endpoint: str) -> bytes:
+    """Host- and endpoint-salted deterministic SSH key comment across realistic styles."""
+    sel = _derive(secret_key, f"ed25519-comment:{endpoint}", 12)
+    style = sel[0] % 7
+    user = _SSH_USER_STEMS[sel[1] % len(_SSH_USER_STEMS)]
+    host = _SSH_HOST_STEMS[sel[2] % len(_SSH_HOST_STEMS)]
+    purpose = _SSH_PURPOSES[sel[3] % len(_SSH_PURPOSES)]
+    domain = _SSH_DOMAINS[sel[4] % len(_SSH_DOMAINS)]
+    year = 2021 + (sel[5] % 6)
+    num = (sel[6] % 98) + 1
+    if style == 0:
+        return f"{user}@{host}".encode("ascii")
+    if style == 1:
+        return f"{user}@{host}-{num:02d}".encode("ascii")
+    if style == 2:
+        return f"{user}@{host}.local".encode("ascii")
+    if style == 3:
+        return f"{user}-{purpose}-{year}".encode("ascii")
+    if style == 4:
+        return f"{purpose}-{host}".encode("ascii")
+    if style == 5:
+        return b""
+    return f"{user}@{domain}".encode("ascii")
 
 
 def _ssh_decoy_content(secret_key: bytes, endpoint: str) -> bytes:
@@ -97,10 +136,7 @@ def _ssh_decoy_content(secret_key: bytes, endpoint: str) -> bytes:
     seed = _derive(secret_key, f"ed25519-seed:{endpoint}", 32)
     pub = _ed25519_pubkey(seed)
     checkint = int.from_bytes(_derive(secret_key, f"ed25519-chk:{endpoint}", 4), "big")
-    sel = _derive(secret_key, "ed25519-comment", 4)
-    user = _SSH_USER_STEMS[sel[0] % len(_SSH_USER_STEMS)]
-    host = _SSH_HOST_STEMS[sel[1] % len(_SSH_HOST_STEMS)]
-    comment = f"{user}@{host}-{sel[2]:02x}".encode("ascii")
+    comment = _ssh_decoy_comment(secret_key, endpoint)
 
     pub_blob = _ssh_str(b"ssh-ed25519") + _ssh_str(pub)
     priv_block = (
@@ -132,21 +168,113 @@ def _ssh_decoy_content(secret_key: bytes, endpoint: str) -> bytes:
     return body.encode("ascii")
 
 
+def _cred_permute(secret_key: bytes, tag: str, items: list) -> list:
+    ranked = [(_derive(secret_key, f"{tag}:{idx}", 4), idx, item) for idx, item in enumerate(items)]
+    ranked.sort(key=lambda row: (row[0], row[1]))
+    return [row[2] for row in ranked]
+
+
+def _cred_format_ini(secret_key: bytes, sel: bytes, section: str, url: str, unix_sock: str,
+                     access_token: str, refresh_key: str, region: str, timeout: int) -> str:
+    ep_k = ("endpoint", "api_url", "base_url")[sel[2] % 3]
+    sk_k = ("socket", "unix_socket", "ipc_socket")[sel[3] % 3]
+    tk_k = ("access_token", "api_token", "token")[sel[4] % 3]
+    rf_k = ("refresh_key", "client_secret", "secret")[sel[5] % 3]
+    pairs = [(ep_k, url), (sk_k, unix_sock), (tk_k, access_token), (rf_k, refresh_key)]
+    extras = [("region", region), ("timeout", str(timeout)), ("verify_tls", "true"), ("retry_max", str(2 + (sel[6] % 4)))]
+    pairs.extend(extras[: 1 + (sel[7] % len(extras))])
+    lines = []
+    if sel[1] & 2:
+        lines.append(f"# {section} client configuration")
+    lines.append(f"[{section}]")
+    sep = " = " if (sel[6] & 1) == 0 else "="
+    lines.extend(f"{k}{sep}{v}" for k, v in _cred_permute(secret_key, "cred-ini-order", pairs))
+    return "\n".join(lines) + "\n"
+
+
+def _cred_format_env(secret_key: bytes, sel: bytes, section: str, url: str, unix_sock: str,
+                     access_token: str, refresh_key: str, region: str, timeout: int) -> str:
+    prefix = _CRED_ENV_PREFIXES[sel[2] % len(_CRED_ENV_PREFIXES)]
+    quote = ("", '"', "'")[sel[3] % 3]
+    pairs = [
+        (f"{prefix}ENDPOINT", url),
+        (f"{prefix}SOCKET", unix_sock),
+        (f"{prefix}ACCESS_TOKEN", access_token),
+        (f"{prefix}REFRESH_KEY", refresh_key),
+        (f"{prefix}REGION", region),
+        (f"{prefix}TIMEOUT_SEC", str(timeout)),
+    ]
+    if sel[4] & 1:
+        pairs.append(("LOG_LEVEL", ("info", "warn", "error")[sel[5] % 3]))
+    lines = [f"# {section} environment"] if (sel[6] & 1) else []
+    for k, v in _cred_permute(secret_key, "cred-env-order", pairs):
+        lines.append(f"{k}={quote}{v}{quote}")
+    return "\n".join(lines) + "\n"
+
+
+def _cred_format_toml(secret_key: bytes, sel: bytes, section: str, url: str, unix_sock: str,
+                      access_token: str, refresh_key: str, region: str, timeout: int) -> str:
+    hdr = ("[service]", "[client]", f'[profile."{section}"]')[sel[2] % 3]
+    svc_pairs = [
+        f"endpoint = {json.dumps(url)}",
+        f"socket = {json.dumps(unix_sock)}",
+        f"region = {json.dumps(region)}",
+        f"timeout = {timeout}",
+        f"verify_tls = {'true' if (sel[3] & 1) == 0 else 'false'}",
+    ]
+    auth_pairs = [
+        f"access_token = {json.dumps(access_token)}",
+        f"refresh_key = {json.dumps(refresh_key)}",
+    ]
+    lines = [hdr, *_cred_permute(secret_key, "cred-toml-svc", svc_pairs), "", "[auth]",
+             *_cred_permute(secret_key, "cred-toml-auth", auth_pairs)]
+    return "\n".join(lines) + "\n"
+
+
+def _cred_format_json(secret_key: bytes, sel: bytes, section: str, url: str, unix_sock: str,
+                      access_token: str, refresh_key: str, region: str, timeout: int) -> str:
+    indent = 2 if (sel[2] & 1) == 0 else 4
+    if sel[3] & 1:
+        obj = {
+            "profile": section,
+            "endpoint": url,
+            "socket": unix_sock,
+            "region": region,
+            "timeout_ms": timeout * 1000,
+            "auth": {"access_token": access_token, "refresh_key": refresh_key},
+        }
+    else:
+        obj = {
+            "name": section,
+            "url": url,
+            "ipc_socket": unix_sock,
+            "access_token": access_token,
+            "refresh_key": refresh_key,
+            "version": 1 + (sel[4] % 3),
+        }
+    return json.dumps(obj, indent=indent, sort_keys=bool(sel[5] & 1)) + "\n"
+
+
 def _cred_config_content(secret_key: bytes, tcp_port: int, unix_sock: str) -> bytes:
-    """Kerckhoffs-hardened service config embedding per-host active local traps."""
-    sel = _derive(secret_key, "cred-profile", 4)
+    """Kerckhoffs-hardened service config across INI/.env/TOML/JSON layouts."""
+    sel = _derive(secret_key, "cred-layout", 12)
     stem = _PROFILE_STEMS[sel[0] % len(_PROFILE_STEMS)]
     suffix = _derive_hex(secret_key, "cred-suffix", 4)
     section = stem if (sel[1] & 1) == 0 else f"{stem}-{suffix}"
+    url = f"http://127.0.0.1:{tcp_port}/v1/session"
     access_token = base64.urlsafe_b64encode(_derive(secret_key, "access-token", 27)).decode("ascii").rstrip("=")
     refresh_key = _derive_hex(secret_key, "refresh-key", 32)
-    text = (
-        f"[{section}]\n"
-        f"endpoint = http://127.0.0.1:{tcp_port}/v1/session\n"
-        f"socket = {unix_sock}\n"
-        f"access_token = {access_token}\n"
-        f"refresh_key = {refresh_key}\n"
-    )
+    region = _CRED_REGIONS[sel[8] % len(_CRED_REGIONS)]
+    timeout = 10 + (sel[9] % 51)
+    layout = sel[0] % 4
+    if layout == 0:
+        text = _cred_format_ini(secret_key, sel, section, url, unix_sock, access_token, refresh_key, region, timeout)
+    elif layout == 1:
+        text = _cred_format_env(secret_key, sel, section, url, unix_sock, access_token, refresh_key, region, timeout)
+    elif layout == 2:
+        text = _cred_format_toml(secret_key, sel, section, url, unix_sock, access_token, refresh_key, region, timeout)
+    else:
+        text = _cred_format_json(secret_key, sel, section, url, unix_sock, access_token, refresh_key, region, timeout)
     return text.encode("utf-8")
 
 
@@ -155,6 +283,18 @@ _PDF_PRODUCERS = (
     ("Skia/PDF m126", "Chromium"),
     ("poppler-cairo 24.02", "Evince"),
     ("GPL Ghostscript 10.02.1", "Writer"),
+    ("WeasyPrint 62.3", "Report Builder"),
+    ("pdfTeX-1.40.26", "LaTeX"),
+)
+_PDF_FONTS = (
+    (b"Helvetica", b"Helvetica-Bold"),
+    (b"Times-Roman", b"Times-Bold"),
+    (b"Courier", b"Courier-Bold"),
+)
+_PDF_MEDIABOXES = (b"[0 0 612 792]", b"[0 0 595 842]")
+_PDF_AUTHORS = (
+    "Finance Operations", "M. Chen", "J. Garcia", "K. Patel",
+    "R. Kim", "Operations Desk", "Procurement Team", "Planning Office",
 )
 _PDF_DEPARTMENTS = (
     "Engineering", "Operations", "Finance", "Facilities", "Procurement",
@@ -167,6 +307,7 @@ _PDF_TOPICS = (
     "Annual Depreciation Worksheet", "Service Level Review",
     "Inventory Valuation Ledger", "Project Milestone Overview",
     "Capital Expenditure Forecast", "Subscription Billing Audit",
+    "Operating Cost Memorandum", "Facility Maintenance Log",
 )
 _PDF_WORDS = (
     "adjusted", "allocation", "amended", "annual", "approved", "asset", "baseline",
@@ -187,95 +328,158 @@ _PDF_WORDS = (
     "subtotal", "supplies", "support", "taxable", "total", "transfer",
     "travel", "unit", "utilities", "variance", "vendor", "verified",
 )
+_PDF_CONNECTORS = ("across", "following", "for", "within", "during", "pending", "under", "toward")
 
 
-def _pdf_decoy_content(secret_key: bytes) -> bytes:
-    """Valid 8-object FlateDecode PDF-1.7 document (~14 KiB, natural compressed entropy)."""
-    meta_sel = _derive(secret_key, "pdf-meta", 16)
-    producer, creator = _PDF_PRODUCERS[meta_sel[0] % len(_PDF_PRODUCERS)]
-    dept = _PDF_DEPARTMENTS[meta_sel[1] % len(_PDF_DEPARTMENTS)]
-    topic = _PDF_TOPICS[meta_sel[2] % len(_PDF_TOPICS)]
-    year = 2023 + (meta_sel[3] % 4)
-    month = 1 + (meta_sel[4] % 12)
-    day = 1 + (meta_sel[5] % 28)
-    hour = meta_sel[6] % 24
-    minute = meta_sel[7] % 60
-    sec = meta_sel[8] % 60
-    pdf_date = f"D:{year:04d}{month:02d}{day:02d}{hour:02d}{minute:02d}{sec:02d}Z"
+def _pdf_escape(text: str) -> str:
+    return text.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
 
-    # Build rich host-keyed tabular + prose PDF content stream (no static phrase tells)
-    lines = [
-        f"BT /F2 13 Tf 48 756 Td ({dept} - {topic}) Tj",
-        f"/F1 9 Tf 0 -18 Td (Prepared {year:04d}-{month:02d}-{day:02d} | Fiscal Period Q{((month - 1) // 3) + 1} {year:04d}) Tj",
-    ]
-    seed = _derive(secret_key, "pdf-stream-seed", 32)
+
+def _pdf_prose_paragraph(seed: bytes, page_idx: int, para_idx: int) -> list[str]:
     nwords = len(_PDF_WORDS)
-    for row in range(620):
-        h = hashlib.sha256(seed + struct.pack("<I", row)).digest()
+    nconn = len(_PDF_CONNECTORS)
+    words = []
+    for step in range(4):
+        h = hashlib.sha256(seed + struct.pack("<III", page_idx, para_idx, step)).digest()
+        for off in range(0, 16, 2):
+            w = _PDF_WORDS[h[off] % nwords]
+            if off == 0 and step == 0:
+                w = w.capitalize()
+            elif off == 8:
+                w = f"{_PDF_CONNECTORS[h[off + 1] % nconn]} {w}"
+            words.append(w)
+    sentence = " ".join(words) + "."
+    wrapped = []
+    cur: list[str] = []
+    cur_len = 0
+    for tok in sentence.split(" "):
+        if cur and cur_len + len(tok) + 1 > 76:
+            wrapped.append(" ".join(cur))
+            cur = [tok]
+            cur_len = len(tok)
+        else:
+            cur.append(tok)
+            cur_len += len(tok) + (1 if cur_len else 0)
+    if cur:
+        wrapped.append(" ".join(cur))
+    return wrapped
+
+
+def _pdf_page_stream(seed: bytes, page_idx: int, pages: int, dept: str, topic: str,
+                     year: int, month: int, day: int, margin: int, body_sz: int,
+                     leading: int, table_style: int, rows_per_page: int, level: int) -> bytes:
+    nwords = len(_PDF_WORDS)
+    header = _pdf_escape(f"{dept} - {topic}") if page_idx == 0 else _pdf_escape(f"{dept} - Page {page_idx + 1} of {pages}")
+    sub = _pdf_escape(f"Prepared {year:04d}-{month:02d}-{day:02d} | Fiscal Q{((month - 1) // 3) + 1} {year:04d}")
+    lines = [
+        f"BT /F2 {body_sz + 4} Tf {margin} 756 Td ({header}) Tj",
+        f"/F1 {body_sz} Tf 0 -{leading + 5} Td ({sub}) Tj",
+    ]
+    for para_idx in range(2 + (seed[page_idx % len(seed)] % 3)):
+        lines.append(f"0 -{leading} Td () Tj")
+        for line in _pdf_prose_paragraph(seed, page_idx, para_idx):
+            lines.append(f"0 -{leading} Td ({_pdf_escape(line)}) Tj")
+    for row in range(rows_per_page):
+        h = hashlib.sha256(seed + struct.pack("<II", page_idx, 1000 + row)).digest()
         code = f"{chr(65 + (h[0] % 26))}{chr(65 + (h[1] % 26))}-{int.from_bytes(h[2:4], 'little') % 9000 + 1000}"
-        w1 = _PDF_WORDS[h[4] % nwords]
-        w2 = _PDF_WORDS[h[5] % nwords]
-        w3 = _PDF_WORDS[h[6] % nwords]
-        w4 = _PDF_WORDS[h[7] % nwords]
-        w5 = _PDF_WORDS[h[8] % nwords]
+        phrase = " ".join(_PDF_WORDS[h[4 + k] % nwords] for k in range(3 + (h[19] % 3)))
         dollars = (int.from_bytes(h[9:12], "little") % 98500) + 125
         cents = h[12] % 100
         rmon = 1 + (h[13] % 12)
         rday = 1 + (h[14] % 28)
         ref = h[15:19].hex()
-        lines.append(
-            f"0 -12 Td ({code}  {year:04d}-{rmon:02d}-{rday:02d}  {w1} {w2} {w3} {w4} {w5}  "
-            f"{dollars:,}.{cents:02d}  {ref}) Tj"
-        )
+        if table_style == 0:
+            row_txt = f"{code}  {year:04d}-{rmon:02d}-{rday:02d}  {phrase}  {dollars:,}.{cents:02d}  {ref}"
+        elif table_style == 1:
+            row_txt = f"{year:04d}/{rmon:02d}/{rday:02d} | {code} | {phrase} | ${dollars:,}.{cents:02d}"
+        else:
+            row_txt = f"[{ref[:6]}] {phrase} -- {dollars}.{cents:02d} ({code})"
+        lines.append(f"0 -{leading} Td ({_pdf_escape(row_txt)}) Tj")
     lines.append("ET\n")
-    compressed = zlib.compress("\n".join(lines).encode("ascii"), level=6)
+    return zlib.compress("\n".join(lines).encode("ascii"), level=level)
 
-    xmp_doc_id = _derive_hex(secret_key, "pdf-xmp-id", 32)
-    xmp = (
-        '<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?>\n'
-        '<x:xmpmeta xmlns:x="adobe:ns:meta/">\n'
-        '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">\n'
-        '<rdf:Description rdf:about="" '
-        'xmlns:dc="http://purl.org/dc/elements/1.1/" '
-        'xmlns:xmp="http://ns.adobe.com/xap/1.0/" '
-        'xmlns:pdf="http://ns.adobe.com/pdf/1.3/">\n'
-        f"<dc:format>application/pdf</dc:format>\n"
-        f"<xmp:CreatorTool>{creator}</xmp:CreatorTool>\n"
-        f"<pdf:Producer>{producer}</pdf:Producer>\n"
-        f"<xmp:MetadataDate>{year:04d}-{month:02d}-{day:02d}T{hour:02d}:{minute:02d}:{sec:02d}Z</xmp:MetadataDate>\n"
-        f"<dc:identifier>uuid:{xmp_doc_id}</dc:identifier>\n"
-        "</rdf:Description>\n"
-        "</rdf:RDF>\n"
-        "</x:xmpmeta>\n"
-        '<?xpacket end="w"?>\n'
-    ).encode("utf-8")
 
+def _pdf_decoy_content(secret_key: bytes) -> bytes:
+    """Valid multi-page FlateDecode PDF-1.7 document with varied structure and prose."""
+    meta_sel = _derive(secret_key, "pdf-meta", 20)
+    producer, creator = _PDF_PRODUCERS[meta_sel[0] % len(_PDF_PRODUCERS)]
+    font_body, font_bold = _PDF_FONTS[meta_sel[1] % len(_PDF_FONTS)]
+    mediabox = _PDF_MEDIABOXES[meta_sel[2] % len(_PDF_MEDIABOXES)]
+    dept = _PDF_DEPARTMENTS[meta_sel[3] % len(_PDF_DEPARTMENTS)]
+    topic = _PDF_TOPICS[meta_sel[4] % len(_PDF_TOPICS)]
+    author = _PDF_AUTHORS[meta_sel[5] % len(_PDF_AUTHORS)]
+    pages = 2 + (meta_sel[6] % 4)  # 2..5 pages
+    include_xmp = (meta_sel[7] % 4) != 0
+    margin = 42 + (meta_sel[8] % 22)
+    body_sz = 8 + (meta_sel[9] % 3)
+    leading = body_sz + 3
+    table_style = meta_sel[10] % 3
+    zlevel = 5 + (meta_sel[11] % 5)
+    rows_per_page = max(120, 460 // pages)
+    year = 2022 + (meta_sel[12] % 5)
+    month = 1 + (meta_sel[13] % 12)
+    day = 1 + (meta_sel[14] % 28)
+    hour, minute, sec = meta_sel[15] % 24, meta_sel[16] % 60, meta_sel[17] % 60
+    mod_day = min(28, day + (meta_sel[18] % 5))
+    c_date = f"D:{year:04d}{month:02d}{day:02d}{hour:02d}{minute:02d}{sec:02d}Z"
+    m_date = f"D:{year:04d}{month:02d}{mod_day:02d}{hour:02d}{minute:02d}{sec:02d}Z"
+    seed = _derive(secret_key, "pdf-stream-seed", 32)
+
+    # Reserve 1=Catalog, 2=Pages, 3=Font1, 4=Font2, 5=Info, optional 6=Metadata, then (Page, Stream) pairs.
+    first_page_num = 7 if include_xmp else 6
+    page_nums = [first_page_num + i * 2 for i in range(pages)]
+    kids = " ".join(f"{n} 0 R" for n in page_nums).encode("ascii")
+    cat_meta = b" /Metadata 6 0 R" if include_xmp else b""
     objs = [
-        b"1 0 obj\n<< /Type /Catalog /Pages 2 0 R /Metadata 7 0 R >>\nendobj\n",
-        b"2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n",
-        (
-            b"3 0 obj\n"
-            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
-            b"/Resources << /Font << /F1 5 0 R /F2 8 0 R >> >> /Contents 4 0 R >>\n"
-            b"endobj\n"
-        ),
-        (
-            f"4 0 obj\n<< /Length {len(compressed)} /Filter /FlateDecode >>\nstream\n".encode("ascii")
-            + compressed
-            + b"\nendstream\nendobj\n"
-        ),
-        b"5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n",
-        (
-            f"6 0 obj\n<< /Producer ({producer}) /Creator ({creator}) "
-            f"/CreationDate ({pdf_date}) /ModDate ({pdf_date}) >>\nendobj\n"
-        ).encode("ascii"),
-        (
-            f"7 0 obj\n<< /Type /Metadata /Subtype /XML /Length {len(xmp)} >>\nstream\n".encode("ascii")
+        b"1 0 obj\n<< /Type /Catalog /Pages 2 0 R" + cat_meta + b" >>\nendobj\n",
+        b"2 0 obj\n<< /Type /Pages /Kids [" + kids + f"] /Count {pages} >>\nendobj\n".encode("ascii"),
+        b"3 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /" + font_body + b" >>\nendobj\n",
+        b"4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /" + font_bold + b" >>\nendobj\n",
+    ]
+    title_part = f" /Title ({_pdf_escape(topic)})" if (meta_sel[19] & 1) else ""
+    author_part = f" /Author ({_pdf_escape(author)})" if (meta_sel[19] & 2) else ""
+    subj_part = f" /Subject ({_pdf_escape(dept)})" if (meta_sel[19] & 4) else ""
+    objs.append(
+        f"5 0 obj\n<< /Producer ({_pdf_escape(producer)}) /Creator ({_pdf_escape(creator)})"
+        f"{title_part}{author_part}{subj_part} /CreationDate ({c_date}) /ModDate ({m_date}) >>\nendobj\n".encode("ascii")
+    )
+    if include_xmp:
+        xmp_doc_id = _derive_hex(secret_key, "pdf-xmp-id", 32)
+        xmp = (
+            '<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?>\n'
+            '<x:xmpmeta xmlns:x="adobe:ns:meta/">\n'
+            '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">\n'
+            '<rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/" '
+            'xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmlns:pdf="http://ns.adobe.com/pdf/1.3/">\n'
+            f"<dc:format>application/pdf</dc:format>\n"
+            f"<xmp:CreatorTool>{creator}</xmp:CreatorTool>\n"
+            f"<pdf:Producer>{producer}</pdf:Producer>\n"
+            f"<xmp:MetadataDate>{year:04d}-{month:02d}-{mod_day:02d}T{hour:02d}:{minute:02d}:{sec:02d}Z</xmp:MetadataDate>\n"
+            f"<dc:identifier>uuid:{xmp_doc_id}</dc:identifier>\n"
+            "</rdf:Description>\n</rdf:RDF>\n</x:xmpmeta>\n<?xpacket end=\"w\"?>\n"
+        ).encode("utf-8")
+        objs.append(
+            f"6 0 obj\n<< /Type /Metadata /Subtype /XML /Length {len(xmp)} >>\nstream\n".encode("ascii")
             + xmp
             + b"endstream\nendobj\n"
-        ),
-        b"8 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>\nendobj\n",
-    ]
+        )
+    for page_idx in range(pages):
+        pnum = first_page_num + page_idx * 2
+        snum = pnum + 1
+        compressed = _pdf_page_stream(
+            seed, page_idx, pages, dept, topic, year, month, day,
+            margin, body_sz, leading, table_style, rows_per_page, zlevel,
+        )
+        objs.append(
+            f"{pnum} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox ".encode("ascii")
+            + mediabox
+            + f" /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents {snum} 0 R >>\nendobj\n".encode("ascii")
+        )
+        objs.append(
+            f"{snum} 0 obj\n<< /Length {len(compressed)} /Filter /FlateDecode >>\nstream\n".encode("ascii")
+            + compressed
+            + b"\nendstream\nendobj\n"
+        )
     out = bytearray(b"%PDF-1.7\n%\xe2\xe3\xcf\xd3\n")
     offsets = []
     for obj in objs:
@@ -288,7 +492,7 @@ def _pdf_decoy_content(secret_key: bytes) -> bytes:
     id1 = _derive_hex(secret_key, "pdf-id-1", 32)
     id2 = _derive_hex(secret_key, "pdf-id-2", 32)
     out.extend(
-        f"trailer\n<< /Size {len(objs) + 1} /Root 1 0 R /Info 6 0 R /ID [<{id1}> <{id2}>] >>\n"
+        f"trailer\n<< /Size {len(objs) + 1} /Root 1 0 R /Info 5 0 R /ID [<{id1}> <{id2}>] >>\n"
         f"startxref\n{xref_pos}\n%%EOF\n".encode("ascii")
     )
     return bytes(out)

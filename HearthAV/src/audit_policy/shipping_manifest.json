@@ -13,6 +13,7 @@
     "bash_wayland.py",
     "behavior.py",
     "browser.py",
+    "browser_runtime_rules.py",
     "core_alerts.py",
     "correlation.py",
     "deception.py",
@@ -62,6 +63,7 @@
     "hearthprobe_container_common.py",
     "hearthprobe_containers.py",
     "hearthprobe_cross_file.py",
+    "hearthprobe_dataflow.py",
     "hearthprobe_deep.py",
     "hearthprobe_deep_rules.py",
     "hearthprobe_deep_stream.py",
@@ -642,6 +644,11 @@
       "portable": "browser.py",
       "setup": "browser.py"
     },
+    "src/monitoring/browser_runtime_rules.py": {
+      "desktop": "/usr/lib/hearthav/browser_runtime_rules.py",
+      "portable": "browser_runtime_rules.py",
+      "setup": "browser_runtime_rules.py"
+    },
     "src/monitoring/deception.py": {
       "desktop": "/usr/lib/hearthav/deception.py",
       "portable": "deception.py",
@@ -897,6 +904,13 @@
       "rescue": "/usr/lib/hearthav-rescue/hearthprobe_cross_file.py",
       "setup": "hearthprobe_cross_file.py"
     },
+    "src/scanning/hearthprobe_dataflow.py": {
+      "desktop": "/usr/lib/hearthav/hearthprobe_dataflow.py",
+      "offline": "/usr/lib/hearthav-offline/runtime/hearthprobe_dataflow.py",
+      "portable": "hearthprobe_dataflow.py",
+      "rescue": "/usr/lib/hearthav-rescue/hearthprobe_dataflow.py",
+      "setup": "hearthprobe_dataflow.py"
+    },
     "src/scanning/hearthprobe_deep.py": {
       "desktop": "/usr/lib/hearthav/hearthprobe_deep.py",
       "offline": "/usr/lib/hearthav-offline/runtime/hearthprobe_deep.py",
@@ -1088,6 +1102,7 @@
     "hearthprobe_container_common.py",
     "hearthprobe_containers.py",
     "hearthprobe_cross_file.py",
+    "hearthprobe_dataflow.py",
     "hearthprobe_deep.py",
     "hearthprobe_deep_rules.py",
     "hearthprobe_deep_stream.py",
@@ -1123,6 +1138,7 @@
     "bash_wayland.py",
     "behavior.py",
     "browser.py",
+    "browser_runtime_rules.py",
     "core_alerts.py",
     "correlation.py",
     "deception.py",
@@ -1172,6 +1188,7 @@
     "hearthprobe_container_common.py",
     "hearthprobe_containers.py",
     "hearthprobe_cross_file.py",
+    "hearthprobe_dataflow.py",
     "hearthprobe_deep.py",
     "hearthprobe_deep_rules.py",
     "hearthprobe_deep_stream.py",
@@ -1278,6 +1295,7 @@
     "hearthprobe_container_common.py",
     "hearthprobe_containers.py",
     "hearthprobe_cross_file.py",
+    "hearthprobe_dataflow.py",
     "hearthprobe_deep.py",
     "hearthprobe_deep_rules.py",
     "hearthprobe_deep_stream.py",
@@ -1323,7 +1341,7 @@
     "setup_ui.py",
     "steam.py"
   ],
-  "sha256": "8c906502527203e89f9df660283317957e1b45450e186e8046bc204a2cca5b79",
+  "sha256": "dc3cbe24564863d324e482a8193163ce275ca916eb1b530b2db2c581d46a49e3",
   "shell_modules": [
     "bash_inspector",
     "bash_drawer",

@@ -28,25 +28,23 @@ RULE_ID = re.compile(r"[a-z0-9_.-]{1,80}")
 # Opt in individual advisory IDs. New, unclassified and pre-ID findings require
 # local review, as do all protection denials, integrity alerts and fw.tamper.
 MCP_ADVISORIES = frozenset({
-    "activity.bulk", "activity.bulk_changes", "activity.destructive_rush", "activity.extension_rush",
-    "activity.slow_changes", "adaptive.file", "adaptive.process", "agent.dns_denied",
-    "agent.isolated", "app.paused", "archive.private_stores", "browser.extension_change",
+    "activity.bulk", "activity.bulk_changes",
+    "activity.slow_changes", "adaptive.file", "adaptive.process",
+    "app.paused", "archive.private_stores", "browser.extension_change",
     "browser.permissions", "clamav.pua", "clamav.review",
-    "file.cloud_imds", "file.direction_override",
-    "file.disguised_executable", "file.double_extension", "file.executable_segments", "file.launcher",
-    "file.packed_binary", "fusion.eql",
-    "fusion.sigma", "fusion.slow_drift", "fusion.yara", "fw.feed", "fw.feed_expired", "fw.network_refresh",
+    "file.cloud_imds", "file.executable_segments", "file.launcher",
+    "file.packed_binary",
+    "fusion.slow_drift", "fw.feed", "fw.feed_expired", "fw.network_refresh",
     "fw.network_review", "fw.shadow_complete", "fw.uncategorized",
     "journal.auth_failed", "journal.kernel_critical", "journal.privileged_session", "journal.ssh_session",
-    "journal.ssh_unattributed", "journal.timer_started", "process.anonymous", "process.credential_client",
-    "process.deleted_mapping", "process.download_script",
-    "process.downloads", "process.mapping_origin", "process.piped_interpreter",
-    "process.piped_transfer", "process.remote_launch",
-    "process.remote_origin", "process.remote_stdio", "process.removed", "process.suspicious_module",
+    "journal.ssh_unattributed", "journal.timer_started", "process.anonymous",
+    "process.download_script",
+    "process.downloads",
+    "process.piped_transfer",
+    "process.remote_origin", "process.removed", "process.suspicious_module",
     "process.temp", "process.temp_script", "process.temporary_mapping",
-    "script.decode_execute", "script.download_shell", "script.embedded",
+    "script.embedded",
     "script.loader", "script.obscured", "script.recursive_rewrite",
-    "script.remote_code", "script.remote_startup",
     "sensor.credential_local_dns", "sensor.document_burst", "sensor.kernel_activity",
     "coverage.learning_expired", "coverage.sensor_history",
     "coverage.unified_history", "coverage.zone_ready",
@@ -97,19 +95,14 @@ def _process_exe_identity(context, rule_id):
     if obj is not None:
         exe_sha = obj.get("exe_sha256")
         ctx_rule = obj.get("rule_id")
-        args_digest = obj.get("args_digest", "")
+        args_digest = obj.get("args_digest")
         if (isinstance(exe_sha, str) and DIGEST.fullmatch(exe_sha)
                 and isinstance(ctx_rule, str) and RULE_ID.fullmatch(ctx_rule)
-                and (rule_id is None or ctx_rule == rule_id)):
-            if args_digest and not (isinstance(args_digest, str) and DIGEST.fullmatch(args_digest)):
-                return None
-            return exe_sha.lower(), ctx_rule, args_digest.lower() if args_digest else ""
+                and (rule_id is None or ctx_rule == rule_id)
+                and isinstance(args_digest, str) and DIGEST.fullmatch(args_digest)):
+            return exe_sha.lower(), ctx_rule, args_digest.lower()
         return None
-    if isinstance(context, str) and context.startswith("exe:") and len(context) <= 200:
-        parts = context.split(":", 2)
-        if len(parts) == 3 and DIGEST.fullmatch(parts[1]) and RULE_ID.fullmatch(parts[2]):
-            if rule_id is None or parts[2] == rule_id:
-                return parts[1].lower(), parts[2], ""
+    # Reject legacy wildcard exe:<sha>:<rule_id> strings with empty args_digest.
     return None
 
 
@@ -275,9 +268,13 @@ def change(db, ident, token, mark, actor, *, history_current=None, authority=Non
         if (not isinstance(token, str) or not DIGEST.fullmatch(token)
                 or not hmac.compare_digest(current["review_token"], token)):
             raise ValueError("Stale or incorrect review token. Read the event again.")
-        if actor == "mcp" and mark and not current["mcp_mark_eligible"]:
+        if actor == "mcp" and not current["mcp_mark_eligible"]:
+            if mark:
+                raise ValueError(
+                    "MCP cannot mark this finding safe. Review it in the local desktop or CLI."
+                )
             raise ValueError(
-                "MCP cannot mark this finding safe. Review it in the local desktop or CLI."
+                "MCP cannot undo a safe decision for this finding. Review it in the local desktop or CLI."
             )
         if current["marked_safe"] != mark:
             now = int(time.time())

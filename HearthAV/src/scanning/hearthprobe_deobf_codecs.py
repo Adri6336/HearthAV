@@ -7,6 +7,7 @@ import base64
 import bz2
 import itertools
 import lzma
+import operator
 import re
 import struct
 import zlib
@@ -35,6 +36,11 @@ MAX_INT_ARRAY_LEN = 4096                   # Cap integer list resolution
 MAX_SHELL_VARS = 64                        # Cap static shell variable table
 MAX_XOR_BLOBS = 12                         # Cap XOR cryptanalysis attempts per file
 MAX_XOR_SAMPLE_BYTES = 256                 # Fast prefix filter for XOR
+MAX_REENTRY_VIEWS = 8                      # Max Stage 1 -> Stage 0/3/ML re-entry views
+MAX_REENTRY_VIEW_BYTES = 4 * 1024 * 1024   # 4 MiB unified re-entry cap (parity with Rust)
+MAX_RAW_CRYPT_INPUT = 2 * 1024 * 1024
+MAX_RAW_CRYPT_SAMPLE = 16_384
+MAX_RAW_CRYPT_BINARY_OUT = 256 * 1024
 
 # ---------------------------------------------------------------------------
 # Precomputed Fast Lookup Tables (O(1) per byte)
@@ -527,6 +533,66 @@ def _alpha_ratio(buf: bytes) -> float:
     return len(sample.translate(None, _NON_ALPHA_BYTES)) / len(sample)
 
 
+def _mo_rev1_check_sysdep_str(data: bytes, endian: str, sp: int, n_seg: int) -> int | None:
+    """Validate one GNU Gettext rev-1 sysdep_string entry and return its max end offset."""
+    n = len(data)
+    if sp < 48 or sp + 4 > n:
+        return None
+    cur_off = int.from_bytes(data[sp : sp + 4], endian)
+    if cur_off < 48 or cur_off > n:
+        return None
+    pos, mx = sp + 4, cur_off
+    for _ in range(256):
+        if pos + 8 > n:
+            return None
+        sl = int.from_bytes(data[pos : pos + 4], endian)
+        sref = int.from_bytes(data[pos + 4 : pos + 8], endian)
+        pos += 8
+        cur_off += sl
+        if cur_off > n:
+            return None
+        mx = max(mx, cur_off, pos)
+        if sref == 0xFFFFFFFF:
+            return mx
+        if sref >= n_seg:
+            return None
+    return None
+
+
+def _mo_rev1_sysdep_end(data: bytes, endian: str, orig_off: int, trans_off: int) -> int | None:
+    """Validate GNU Gettext rev-1 sysdep segment/string tables and return max end offset."""
+    n = len(data)
+    if n < 48 or orig_off < 48 or trans_off < 48:
+        return None
+    n_seg, seg_off, n_sys, o_sys, t_sys = (int.from_bytes(data[i : i + 4], endian) for i in range(28, 48, 4))
+    if n_seg > 65_536 or n_sys > 65_536:
+        return None
+    mx = 48
+    if n_seg > 0:
+        if seg_off < 48 or seg_off + n_seg * 8 > n:
+            return None
+        mx = max(mx, seg_off + n_seg * 8)
+        for i in range(n_seg):
+            slen = int.from_bytes(data[seg_off + i * 8 : seg_off + i * 8 + 4], endian)
+            soff = int.from_bytes(data[seg_off + i * 8 + 4 : seg_off + i * 8 + 8], endian)
+            if soff < 48 or soff + slen > n:
+                return None
+            mx = max(mx, soff + slen)
+    for tbl in (o_sys, t_sys):
+        if n_sys == 0:
+            continue
+        if tbl < 48 or tbl + n_sys * 4 > n:
+            return None
+        mx = max(mx, tbl + n_sys * 4)
+        for j in range(min(n_sys, 256)):
+            sp = int.from_bytes(data[tbl + j * 4 : tbl + j * 4 + 4], endian)
+            end = _mo_rev1_check_sysdep_str(data, endian, sp, n_seg)
+            if end is None:
+                return None
+            mx = max(mx, end)
+    return mx
+
+
 def _is_valid_gettext_mo(data: bytes) -> bool:
     """Structurally validate a GNU Gettext .mo binary catalog (anti-spoofing)."""
     n = len(data)
@@ -539,7 +605,8 @@ def _is_valid_gettext_mo(data: bytes) -> bool:
         endian = "big"
     else:
         return False
-    if int.from_bytes(data[4:8], endian) > 1:
+    rev = int.from_bytes(data[4:8], endian)
+    if rev > 1:
         return False
     nstrings = int.from_bytes(data[8:12], endian)
     orig_off = int.from_bytes(data[12:16], endian)
@@ -553,6 +620,11 @@ def _is_valid_gettext_mo(data: bytes) -> bool:
     if orig_end > n or trans_end > n or (orig_off < trans_end and trans_off < orig_end):
         return False
     max_end = max(orig_end, trans_end)
+    if rev == 1:
+        sys_end = _mo_rev1_sysdep_end(data, endian, orig_off, trans_off)
+        if sys_end is None:
+            return False
+        max_end = max(max_end, sys_end)
     if hash_sz > 0:
         hend = hash_off + hash_sz * 4
         if hash_off < 28 or hend > n:
@@ -1313,4 +1385,535 @@ def _extract_reversed_strings(text: str) -> list[bytes]:
                 if len(hits) >= 4:
                     break
     return hits
+
+
+# ---------------------------------------------------------------------------
+# (e) Raw-Buffer CBC-XOR, ADD+ROT & Linear ADD+ROT Recovery + Re-Entry Gate
+# ---------------------------------------------------------------------------
+def _build_raw_ascii_weights() -> tuple[float, ...]:
+    w = [-6.0] * 256
+    for b, val in ((10, 2.2), (13, 0.8), (9, 1.6), (32, 3.4)):
+        w[b] = val
+    scores = (
+        3.2, 2.9, 2.7, 2.6, 2.6, 2.5, 2.4, 2.2, 2.3, 2.1, 2.0, 2.1, 1.9,
+        1.9, 1.6, 1.7, 1.6, 1.8, 1.5, 1.4, 1.3, 1.2, 0.8, 0.9, 0.7, 0.8,
+    )
+    for ch, sc in zip(b"etaoinshrdlcumwfgypbvkjxqz", scores):
+        w[ch] = sc
+        w[ch - 32] = sc * 0.72
+    for d in range(ord("0"), ord("9") + 1):
+        w[d] = 1.3
+    for p in b".,:/_-()[]{}=;'\"$<>!+*#\\":
+        w[p] = 1.1
+    for c in range(0x21, 0x7F):
+        if w[c] < 0.0:
+            w[c] = 0.15
+    return tuple(w)
+
+
+_RAW_ASCII_WEIGHTS = _build_raw_ascii_weights()
+_ROR8_TABLES: tuple[bytes, ...] = tuple(
+    bytes(((b >> r) | (b << (8 - r))) & 0xFF for b in range(256)) for r in range(8)
+)
+_SUB8_TABLES: tuple[bytes, ...] = tuple(
+    bytes((b - k) & 0xFF for b in range(256)) for k in range(256)
+)
+_RAW_B64_BYTES = frozenset(b" \n\r\tABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=-_")
+_RAW_ELF_MACHINES = frozenset({3, 40, 62, 183, 243, 247})
+_PKL_OPS_FAST = frozenset(b"().012BCFGILMNPRSTUVXabcdefghijlopqrstu]}" + bytes(range(0x80, 0x99)))
+_PKL_IDENT_RE_FAST = re.compile(rb"^[A-Za-z_][A-Za-z0-9_.]{0,127}$")
+_PKL_POST_GLOBAL_FAST = frozenset(
+    b"().02BCFGILNPSTUVXchjpqrs]}"
+    + bytes((0x82, 0x83, 0x84, 0x88, 0x89, 0x8A, 0x8B, 0x8C, 0x8D, 0x8E, 0x8F, 0x94, 0x95))
+)
+_PKL_POST_CONT_FAST = frozenset(b"qrp(suae.\x94")
+_PKL_POST_MARK_FAST = frozenset(
+    b"()BCFGILNPSTUVXcdghjlt]}"
+    + bytes((0x82, 0x83, 0x84, 0x88, 0x89, 0x8A, 0x8B, 0x8C, 0x8D, 0x8E, 0x8F, 0x91))
+)
+_PKL_POST_STR_FAST = frozenset(b"SVUXTpqrQ.\x8c\x8d\x93\x94")
+_PKL_POST_EXT_FAST = frozenset(b".()Rqpr" + bytes((0x81, 0x85, 0x86, 0x87, 0x92, 0x94)))
+
+
+def _is_valid_tar_fast(buf: bytes) -> bool:
+    if len(buf) < 512:
+        return False
+    hdr = buf[:512]
+    if hdr[257:263] not in (b"ustar\x00", b"ustar "):
+        return False
+    raw_chk = hdr[148:156].rstrip(b"\x00 ").strip()
+    if not raw_chk:
+        return False
+    try:
+        expected = int(raw_chk, 8)
+    except ValueError:
+        return False
+    actual = sum(hdr[:148]) + 8 * 32 + sum(hdr[156:512])
+    return actual == expected and expected > 0
+
+
+def _looks_like_pickle_head_fast(buf: bytes) -> bool:
+    if len(buf) < 3:
+        return False
+    b0 = buf[0]
+    if b0 == 0x80:
+        return buf[1] <= 5 and buf[2] in _PKL_OPS_FAST
+    if b0 == ord("c") or (b0 == ord("(") and buf[1] == ord("c")):
+        p = 1 if b0 == ord("c") else 2
+        nl1 = buf.find(b"\n", p, min(len(buf), p + 130))
+        if nl1 == -1:
+            return False
+        nl2 = buf.find(b"\n", nl1 + 1, min(len(buf), nl1 + 130))
+        return (
+            nl2 != -1
+            and nl2 + 1 < len(buf)
+            and bool(_PKL_IDENT_RE_FAST.match(buf[p:nl1]))
+            and bool(_PKL_IDENT_RE_FAST.match(buf[nl1 + 1 : nl2]))
+            and buf[nl2 + 1] in _PKL_POST_GLOBAL_FAST
+        )
+    if b0 == ord("("):
+        return (buf[2] in (39, 34)) if buf[1] == ord("S") else (buf[1] in _PKL_POST_MARK_FAST)
+    if b0 in (ord("}"), ord("]"), ord(")")):
+        return buf[1] in _PKL_POST_CONT_FAST
+    if b0 == ord("S") and len(buf) >= 4 and buf[1] in (39, 34):
+        nl = buf.find(b"\n", 2, min(len(buf), 260))
+        return nl > 2 and buf[nl - 1] == buf[1] and nl + 1 < len(buf) and buf[nl + 1] in _PKL_POST_STR_FAST
+    if b0 in (ord("U"), 0x8C):
+        end = 2 + buf[1]
+        return end < len(buf) and buf[end] in _PKL_POST_STR_FAST
+    if b0 in (0x82, 0x83, 0x84):
+        arg_len = 1 if b0 == 0x82 else (2 if b0 == 0x83 else 4)
+        return len(buf) >= 2 + arg_len and buf[1 + arg_len] in _PKL_POST_EXT_FAST and b"." in buf[1 + arg_len : 256]
+    return False
+
+
+def _is_reentry_artifact(data: bytes) -> bool:
+    """True for decoded/recovered structured formats eligible for 1-hop Stage 0/3/ML re-entry."""
+    n = len(data)
+    if n < 3:
+        return False
+    if n >= 52 and data[:4] == b"\x7fELF" and data[4] in (1, 2) and data[5] in (1, 2):
+        return True
+    if n >= 22 and data[:4] == b"PK\x03\x04":
+        return True
+    if n >= 18 and data[:3] == b"\x1f\x8b\x08" and (data[3] & 0xE0) == 0:
+        return True
+    if n >= 9 and data[:4] == b"\x28\xb5\x2f\xfd":
+        return True
+    if n >= 14 and data[:3] == b"BZh" and 49 <= data[3] <= 57:
+        return True
+    if n >= 12 and data[:6] == b"\xfd7zXZ\x00":
+        return True
+    if n >= 512 and _is_valid_tar_fast(data):
+        return True
+    if n >= 8 and data[:8] == b"\x00asm\x01\x00\x00\x00":
+        return True
+    if n >= 10 and data[:4] == b"\xca\xfe\xba\xbe" and 45 <= struct.unpack_from(">H", data, 6)[0] <= 85:
+        return True
+    if n >= 12 and (data[:4] == b"\x1bLua" or data[:4] == b"\x1bLJ"):
+        return True
+    if n >= 16 and data[2:4] == b"\r\n" and 3000 <= struct.unpack_from("<H", data, 0)[0] <= 3800:
+        return True
+    if n >= 24 and data[:4] == b"GGUF" and data[5:8] == b"\x00\x00\x00" and data[4] in (1, 2, 3):
+        return True
+    if n >= 24 and data[8:9] == b"{":
+        hdr_len = struct.unpack_from("<Q", data, 0)[0]
+        if 16 <= hdr_len <= 100 * 1024 * 1024:
+            head = data[8 : min(n, 8 + min(hdr_len, 4096))]
+            if b'"data_offsets"' in head or b'"__metadata__"' in head:
+                return True
+    return _looks_like_pickle_head_fast(data[:256])
+
+
+def _validate_recovered_elf_strict(dec: bytes) -> bool:
+    if len(dec) < 52 or dec[:4] != b"\x7fELF":
+        return False
+    ei_class, ei_data, ei_ver = dec[4], dec[5], dec[6]
+    if ei_class not in (1, 2) or ei_data not in (1, 2) or ei_ver != 1 or dec[9:16] != b"\x00" * 7:
+        return False
+    end = "<" if ei_data == 1 else ">"
+    e_type, e_machine, e_version = struct.unpack_from(f"{end}HHI", dec, 16)
+    if not (1 <= e_type <= 4) or e_machine not in _RAW_ELF_MACHINES or e_version != 1:
+        return False
+    if ei_class == 2:
+        if len(dec) < 64:
+            return False
+        e_phoff = struct.unpack_from(f"{end}Q", dec, 32)[0]
+        e_ehsize, e_phentsize, e_phnum, e_shentsize = struct.unpack_from(f"{end}HHHH", dec, 52)
+        return e_ehsize == 64 and e_phentsize in (0, 56) and e_phoff in (0, 64) and e_phnum <= 64 and e_shentsize in (0, 64)
+    e_phoff = struct.unpack_from(f"{end}I", dec, 28)[0]
+    e_ehsize, e_phentsize, e_phnum, e_shentsize = struct.unpack_from(f"{end}HHHH", dec, 40)
+    return e_ehsize == 52 and e_phentsize in (0, 32) and e_phoff in (0, 52) and e_phnum <= 64 and e_shentsize in (0, 40)
+
+
+def _quick_magic4(b0: int, b1: int, b2: int, b3: int) -> bool:
+    return (
+        (b0 == 0x7F and b1 == 69 and b2 == 76 and b3 == 70)
+        or (b0 == 35 and b1 == 33 and b2 == 47)
+        or (b0 == 80 and b1 == 75 and b2 == 3 and b3 == 4)
+        or (b0 == 0x1F and b1 == 0x8B and b2 == 0x08)
+        or (b0 == 0x28 and b1 == 0xB5 and b2 == 0x2F and b3 == 0xFD)
+    )
+
+
+def _accept_recovered_raw_text(dec: bytes) -> bool:
+    n = len(dec)
+    if n < 16:
+        return False
+    hist = Counter(dec)
+    w = _RAW_ASCII_WEIGHTS
+    pr = ws = alpha = 0
+    wsum = 0.0
+    for b, cnt in hist.items():
+        if _IS_PRINTABLE[b]:
+            pr += cnt
+        if b in (32, 10, 13, 9):
+            ws += cnt
+        if 65 <= b <= 90 or 97 <= b <= 122:
+            alpha += cnt
+        wsum += w[b] * cnt
+    if dec.startswith(b"#!/") and pr / n >= 0.85 and b"\n" in dec:
+        return True
+    return pr / n >= 0.88 and alpha / n >= 0.30 and ws / n >= 0.04 and wsum / n >= 1.25 and _count_cribs(dec) >= 1
+
+
+def _has_known_raw_plaintext_header(buf: bytes) -> bool:
+    if len(buf) < 8:
+        return False
+    return _is_likely_binary_non_script(buf) or buf.startswith((b"%PDF-", b"#!/", b"!<arch>\n", b"070701", b"070702")) or _is_valid_tar_fast(buf)
+
+
+def _is_valid_printable_utf8_sample(sample: bytes) -> bool:
+    if not sample or sample.isascii():
+        return False
+    try:
+        text = sample.decode("utf-8", errors="strict")
+    except UnicodeDecodeError as exc:
+        if exc.reason == "unexpected end of data" and exc.start >= len(sample) - 3:
+            try:
+                text = sample[: exc.start].decode("utf-8", errors="strict")
+            except UnicodeDecodeError:
+                return False
+        else:
+            return False
+    if not text:
+        return False
+    non_ascii = 0
+    for ch in text:
+        cp = ord(ch)
+        if cp < 0x80:
+            if not _IS_PRINTABLE[cp]:
+                return False
+        elif 0x80 <= cp <= 0x9F:
+            return False
+        else:
+            non_ascii += 1
+    return non_ascii > 0
+
+
+def _looks_like_raw_readable_text(buf: bytes) -> bool:
+    sample = buf[:4096]
+    n = len(sample)
+    if n == 0:
+        return False
+    hist = Counter(sample)
+    w = _RAW_ASCII_WEIGHTS
+    pr = ws = alpha = b64_r = 0
+    wsum = 0.0
+    for b, cnt in hist.items():
+        if _IS_PRINTABLE[b]:
+            pr += cnt
+        if b in (32, 10, 13, 9):
+            ws += cnt
+        if 65 <= b <= 90 or 97 <= b <= 122:
+            alpha += cnt
+        if b in _RAW_B64_BYTES:
+            b64_r += cnt
+        wsum += w[b] * cnt
+    if pr / n >= 0.95 and (b64_r / n >= 0.96 or sample.startswith(b"-----BEGIN ")):
+        return True
+    if pr / n >= 0.85 and ws / n >= 0.045 and alpha / n >= 0.30 and wsum / n >= 1.20:
+        return True
+    return _is_valid_printable_utf8_sample(sample)
+
+
+_SORTED_RAW_WEIGHTS: tuple[float, ...] = tuple(sorted(_RAW_ASCII_WEIGHTS, reverse=True))
+_RAW_WEIGHT_CACHE: tuple[tuple[tuple[float, ...], ...], tuple[tuple[float, ...], ...]] | None = None
+_LINEAR_STEP_CACHE: dict[int, bytes] = {}
+_RAW_MAGIC4_SPECS: tuple[tuple[int, int, int, int, int], ...] = (
+    (0x7F, 69, 76, 70, 4),
+    (35, 33, 47, 0, 3),
+    (80, 75, 3, 4, 4),
+    (0x1F, 0x8B, 0x08, 0, 3),
+    (0x28, 0xB5, 0x2F, 0xFD, 4),
+)
+
+
+def _raw_weight_tables() -> tuple[tuple[tuple[float, ...], ...], tuple[tuple[float, ...], ...]]:
+    global _RAW_WEIGHT_CACHE
+    if _RAW_WEIGHT_CACHE is None:
+        w = _RAW_ASCII_WEIGHTS
+        xor_t = tuple(tuple(w[b ^ k] for b in range(256)) for k in range(256))
+        sub_t = tuple(tuple(w[(b - k) & 0xFF] for b in range(256)) for k in range(256))
+        _RAW_WEIGHT_CACHE = (xor_t, sub_t)
+    return _RAW_WEIGHT_CACHE
+
+
+def _vec_sub_mod256(a: bytes, b: bytes) -> bytes:
+    """Exact lane-wise `(a[i] - b[i]) & 0xFF` in C using bigint arithmetic (no cross-byte borrows)."""
+    n = len(a)
+    hi = int.from_bytes(b"\x80" * n, "big")
+    lo = int.from_bytes(b"\x7f" * n, "big")
+    ai = int.from_bytes(a, "big")
+    bi = int.from_bytes(b, "big")
+    t = (ai | hi) - (bi & lo)
+    return (t ^ ((ai ^ bi ^ hi) & hi)).to_bytes(n, "big")
+
+
+def _hist_bounds(hist: Counter[int], threshold: float, denom: float) -> tuple[bool, int, float]:
+    """Lossless rearrangement bound returning `(feasible, top_byte, min_top_weight)`."""
+    sc = sorted(hist.values(), reverse=True)
+    if sum(map(operator.mul, sc, _SORTED_RAW_WEIGHTS)) < threshold * denom:
+        return False, 0, 99.0
+    top_b = max(hist, key=hist.__getitem__)
+    rest_ub = sum(map(operator.mul, sc[1:], _SORTED_RAW_WEIGHTS))
+    min_top_w = (threshold * denom - rest_ub) / sc[0]
+    return True, top_b, min_top_w
+
+
+def _counts_list_from_hist(hist: Counter[int]) -> list[int]:
+    counts = [0] * 256
+    for b, cnt in hist.items():
+        counts[b] = cnt
+    return counts
+
+
+def _cryptanalyze_raw_cbc_xor(blob: bytes, sample: bytes, text_cap: int) -> tuple[str, bool, bytes] | None:
+    if len(sample) < 24:
+        return None
+    n = len(sample) - 1
+    diffs = (int.from_bytes(sample[1:], "big") ^ int.from_bytes(sample[:-1], "big")).to_bytes(n, "big")
+    dhist = Counter(diffs)
+    denom = float(n)
+    ok, top_b, min_w = _hist_bounds(dhist, 1.10, denom)
+    if not ok:
+        return None
+    xor_t, _ = _raw_weight_tables()
+    dcounts = _counts_list_from_hist(dhist)
+    mul = operator.mul
+    w = _RAW_ASCII_WEIGHTS
+    best_w, best_k = -1e9, 0
+    for k in range(256):
+        if w[top_b ^ k] < min_w:
+            continue
+        mw = sum(map(mul, dcounts, xor_t[k]))
+        if mw > best_w:
+            best_w, best_k = mw, k
+    if best_w / denom < 1.10:
+        return None
+
+    def _dec_cbc(src: bytes) -> bytes:
+        if not src:
+            return b""
+        xt = _XOR_TABLES[best_k]
+        if len(src) == 1:
+            return bytes((src[0] ^ best_k,))
+        sd = (int.from_bytes(src[1:], "big") ^ int.from_bytes(src[:-1], "big")).to_bytes(len(src) - 1, "big")
+        body = sd.translate(xt)
+        b0 = ord("#") if body[:2] == b"!/" else (src[0] ^ best_k)
+        return bytes((b0,)) + body
+
+    dec_s = _dec_cbc(sample)
+    if _accept_recovered_raw_text(dec_s) or _accept_recovered_raw_text(dec_s[1:]):
+        return (f"raw_cbc_xor_0x{best_k:02x}", False, _dec_cbc(blob[:text_cap]))
+    return None
+
+
+def _check_raw_binary_or_text(
+    blob: bytes, tag: str, dec_s: bytes, dec_fn, text_cap: int, bin_cap: int,
+) -> tuple[str, bool, bytes] | None:
+    if _validate_recovered_elf_strict(dec_s):
+        full = dec_fn(blob[:bin_cap])
+        if _validate_recovered_elf_strict(full):
+            return (tag, True, full)
+    if len(dec_s) >= 34 and dec_s[:4] == b"PK\x03\x04":
+        meth, nlen = struct.unpack_from("<H", dec_s, 8)[0], struct.unpack_from("<H", dec_s, 26)[0]
+        if meth in (0, 8) and 1 <= nlen <= 256 and 30 + nlen < len(dec_s):
+            return (tag, True, dec_fn(blob[:bin_cap]))
+    if len(dec_s) >= 20 and dec_s[:3] == b"\x1f\x8b\x08" and (dec_s[3] & 0xE0) == 0 and dec_s[8] in (0, 2, 4):
+        full = dec_fn(blob[:bin_cap])
+        if _try_bounded_decompress(full) is not None:
+            return (tag, True, full)
+    if _accept_recovered_raw_text(dec_s):
+        return (tag, False, dec_fn(blob[:text_cap]))
+    return None
+
+
+def _cryptanalyze_raw_add_rot(
+    blob: bytes, sample: bytes, hist: Counter[int], text_cap: int, bin_cap: int,
+) -> tuple[str, bool, bytes] | None:
+    slen = float(len(sample))
+    b0, b1, b2, b3 = sample[0], sample[1], sample[2], sample[3]
+    for r in range(8):
+        rtbl = _ROR8_TABLES[r]
+        r0, r1, r2, r3 = rtbl[b0], rtbl[b1], rtbl[b2], rtbl[b3]
+        for m0, m1, m2, m3, mlen in _RAW_MAGIC4_SPECS:
+            k = (r0 - m0) & 0xFF
+            if (r == 0 and k == 0) or ((r1 - k) & 0xFF) != m1 or ((r2 - k) & 0xFF) != m2:
+                continue
+            if mlen == 4 and ((r3 - k) & 0xFF) != m3:
+                continue
+            tbl = _SUB8_TABLES[k]
+            fn = lambda src, _rt=rtbl, _st=tbl: src.translate(_rt).translate(_st)
+            hit = _check_raw_binary_or_text(blob, f"raw_add_rot_r{r}_k{k:02x}", fn(sample), fn, text_cap, bin_cap)
+            if hit is not None:
+                return hit
+    ok, top_b, min_w = _hist_bounds(hist, 1.15, slen)
+    if not ok:
+        return None
+    _, sub_t = _raw_weight_tables()
+    w = _RAW_ASCII_WEIGHTS
+    mul = operator.mul
+    best_w, best_r, best_k = -1e9, 0, 0
+    for r in range(8):
+        rtbl = _ROR8_TABLES[r]
+        rcounts = [0] * 256
+        for b, cnt in hist.items():
+            rcounts[rtbl[b]] = cnt
+        rtop = rtbl[top_b]
+        for k in range(1 if r == 0 else 0, 256):
+            if w[(rtop - k) & 0xFF] < min_w:
+                continue
+            mw = sum(map(mul, rcounts, sub_t[k]))
+            if mw > best_w:
+                best_w, best_r, best_k = mw, r, k
+    if best_w / slen >= 1.15 and (best_r != 0 or best_k != 0):
+        rtbl, stbl = _ROR8_TABLES[best_r], _SUB8_TABLES[best_k]
+        dec_s = sample.translate(rtbl).translate(stbl)
+        if _accept_recovered_raw_text(dec_s):
+            return (f"raw_add_rot_r{best_r}_k{best_k:02x}", False, blob[:text_cap].translate(rtbl).translate(stbl))
+    return None
+
+
+def _try_linear_add_rot_step(
+    blob: bytes, sample: bytes, rot_p: bytes, rtbl: bytes, r: int, step: int, plen: float, text_cap: int,
+) -> tuple[str, bool, bytes] | None:
+    base_ramp = _LINEAR_STEP_CACHE.get(step)
+    if base_ramp is None:
+        base_ramp = bytes((i * step) & 0xFF for i in range(256))
+        if len(_LINEAR_STEP_CACHE) < 256:
+            _LINEAR_STEP_CACHE[step] = base_ramp
+    reps = (len(rot_p) + 255) >> 8
+    ramp = (base_ramp * reps)[: len(rot_p)]
+    uh = Counter(_vec_sub_mod256(rot_p, ramp))
+    ok, top_b, min_w = _hist_bounds(uh, 1.25, plen)
+    if not ok:
+        return None
+    _, sub_t = _raw_weight_tables()
+    ucounts = _counts_list_from_hist(uh)
+    w = _RAW_ASCII_WEIGHTS
+    mul = operator.mul
+    best_bw, best_b = -1e9, 0
+    for bias in range(256):
+        if w[(top_b - bias) & 0xFF] < min_w:
+            continue
+        mw = sum(map(mul, ucounts, sub_t[bias]))
+        if mw > best_bw:
+            best_bw, best_b = mw, bias
+    if best_bw / plen < 1.25:
+        return None
+    dec_s = bytes((rtbl[v] - (best_b + i * step)) & 0xFF for i, v in enumerate(sample))
+    if not _accept_recovered_raw_text(dec_s):
+        return None
+    full = bytes((rtbl[v] - (best_b + i * step)) & 0xFF for i, v in enumerate(blob[:text_cap]))
+    return (f"raw_add_rot_lin_r{r}_b{best_b:02x}_s{step:02x}", False, full)
+
+
+def _cryptanalyze_raw_linear_add_rot(
+    blob: bytes, sample: bytes, text_cap: int, bin_cap: int,
+) -> tuple[str, bool, bytes] | None:
+    if len(sample) < 24:
+        return None
+    b0, b1, b2, b3 = sample[0], sample[1], sample[2], sample[3]
+    magics = ((b"#!/\x00", 3), (b"\x7fELF", 4), (b"PK\x03\x04", 4), (b"\x1f\x8b\x08\x00", 3))
+    for r in range(8):
+        rtbl = _ROR8_TABLES[r]
+        r0, r1, r2, r3 = rtbl[b0], rtbl[b1], rtbl[b2], rtbl[b3]
+        for mag, mlen in magics:
+            bias = (r0 - mag[0]) & 0xFF
+            step = (r1 - mag[1] - bias) & 0xFF
+            if step == 0 or ((r2 - (bias + step * 2)) & 0xFF) != mag[2]:
+                continue
+            if mlen == 4 and ((r3 - (bias + step * 3)) & 0xFF) != mag[3]:
+                continue
+            fn = lambda src, _rt=rtbl, _b=bias, _s=step: bytes(
+                (_rt[v] - (_b + i * _s)) & 0xFF for i, v in enumerate(src)
+            )
+            hit = _check_raw_binary_or_text(blob, f"raw_add_rot_lin_r{r}_b{bias:02x}_s{step:02x}", fn(sample), fn, text_cap, bin_cap)
+            if hit is not None:
+                return hit
+    probe = sample[: min(len(sample), 1024)]
+    plen = float(len(probe))
+    for r in range(8):
+        rtbl = _ROR8_TABLES[r]
+        rot_p = probe.translate(rtbl)
+        dh = Counter(_vec_sub_mod256(rot_p[1:], rot_p[:-1]))
+        dh.pop(0, None)
+        for step, cnt in sorted(dh.items(), key=lambda kv: (-kv[1], kv[0]))[:3]:
+            if cnt < 4:
+                break
+            hit = _try_linear_add_rot_step(blob, sample, rot_p, rtbl, r, step, plen, text_cap)
+            if hit is not None:
+                return hit
+    return None
+
+
+def _cryptanalyze_raw_buffer(blob: bytes) -> tuple[str, bool, bytes] | None:
+    """Bounded raw-buffer cryptanalysis (1B XOR, CBC-XOR, ADD+ROT, linear ADD+ROT; parity with Rust)."""
+    n = len(blob)
+    if n < 16 or n > MAX_RAW_CRYPT_INPUT:
+        return None
+    if _has_known_raw_plaintext_header(blob) or _looks_like_raw_readable_text(blob):
+        return None
+    sample = blob[: min(n, MAX_RAW_CRYPT_SAMPLE)]
+    text_cap = min(n, MAX_ITEM_DECODED_BYTES)
+    bin_cap = min(n, MAX_RAW_CRYPT_BINARY_OUT)
+    b0, b1, b2, b3 = sample[0], sample[1], sample[2], sample[3]
+    for m0, m1, m2, m3, mlen in _RAW_MAGIC4_SPECS:
+        k = b0 ^ m0
+        if k == 0 or (b1 ^ k) != m1 or (b2 ^ k) != m2:
+            continue
+        if mlen == 4 and (b3 ^ k) != m3:
+            continue
+        xt = _XOR_TABLES[k]
+        fn = lambda src, _t=xt: src.translate(_t)
+        hit = _check_raw_binary_or_text(blob, f"raw_xor_1b_0x{k:02x}", fn(sample), fn, text_cap, bin_cap)
+        if hit is not None:
+            return hit
+    hist = Counter(sample)
+    slen = float(len(sample))
+    ok, top_b, min_w = _hist_bounds(hist, 1.05, slen)
+    if ok:
+        xor_t, _ = _raw_weight_tables()
+        counts = _counts_list_from_hist(hist)
+        w = _RAW_ASCII_WEIGHTS
+        mul = operator.mul
+        top = sorted(
+            ((sum(map(mul, counts, xor_t[k])) / slen, k) for k in range(1, 256) if w[top_b ^ k] >= min_w),
+            reverse=True,
+        )
+        for mw, k in top[:3]:
+            if mw >= 1.05:
+                dec_s = sample.translate(_XOR_TABLES[k])
+                if _accept_recovered_raw_text(dec_s):
+                    return (f"raw_xor_1b_0x{k:02x}", False, blob[:text_cap].translate(_XOR_TABLES[k]))
+    for hit in (
+        _cryptanalyze_raw_cbc_xor(blob, sample, text_cap),
+        _cryptanalyze_raw_add_rot(blob, sample, hist, text_cap, bin_cap),
+        _cryptanalyze_raw_linear_add_rot(blob, sample, text_cap, bin_cap),
+    ):
+        if hit is not None:
+            return hit
+    return None
+
 

@@ -381,6 +381,7 @@ def _run_text_pipeline(
     add_limit: Callable[[str], None] | None = None,
     reentry_queue: list[tuple[str, bytes]] | None = None,
     view_label: str = "",
+    decoded_out: list[bytes] | None = None,
 ) -> None:
     """Run Stage 1 (Deobfuscation) -> Stage 2 (ACG) on a text/script/unknown buffer."""
     s1 = deobfuscate_views(vpath, data)
@@ -411,6 +412,16 @@ def _run_text_pipeline(
     s1_views = s1.get("views", [])
     if not s1_views and data:
         s1_views = [("raw", data)]
+
+    if decoded_out is not None:
+        for _stag, _sbytes in s1_views:
+            _stag_low = str(_stag).lower()
+            if (
+                _sbytes
+                and _stag_low not in ("raw", "text", "utf8", "head", "tail", "window", "sampled")
+                and not _stag_low.startswith(("raw_", "window_", "slice_", "norm", "fold", "gapless_anchors"))
+            ):
+                decoded_out.append(bytes(_sbytes))
 
     s2 = analyze_script_acg(vpath, s1_views, raw_size)
     for code, sev, mitre, detail in s2.get("signals", []):
@@ -531,7 +542,7 @@ def _process_reentry_views(
     """Bounded 1-hop Stage 1 -> Stage 0/3 re-entry for decoded containers and binaries."""
     seen_reentry: set[bytes] = set()
     for rname, rbytes in reentry_queue[:8]:
-        if not rbytes or len(rbytes) > 8 * 1024 * 1024:
+        if not rbytes or len(rbytes) > 4 * 1024 * 1024:
             continue
         rhash = hashlib.sha256(rbytes).digest()
         if rhash in seen_reentry:
@@ -609,17 +620,21 @@ def _emit_pickle_signals(
 
 def _run_novel_static_checks(
     path: Path, data: bytes, ext: str, is_zip: bool, ml_rules: Any, collector: list[dict[str, Any]],
+    add_limit: Callable[[str], None] | None = None,
 ) -> None:
     pth_sig = audit_python_pth_hook(str(path), data)
     if pth_sig is not None:
         code, sev, mitre, detail = pth_sig
         collector.append({"code": code, "severity": sev, "mitre": mitre, "detail": detail, "stage": "stage2"})
+    ml_gaps: list[str] = []
     if is_zip:
-        for code, sev, mitre, detail in audit_keras_zip(data, ext=ext):
+        for code, sev, mitre, detail in audit_keras_zip(data, ext=ext, gaps=ml_gaps):
             collector.append({"code": code, "severity": sev, "mitre": mitre, "detail": detail, "stage": "stage3"})
-    if ext == ".onnx":
-        for code, sev, mitre, detail in audit_onnx_bytes(data, ext=ext):
-            collector.append({"code": code, "severity": sev, "mitre": mitre, "detail": detail, "stage": "stage3"})
+    for code, sev, mitre, detail in audit_onnx_bytes(data, ext=ext, gaps=ml_gaps):
+        collector.append({"code": code, "severity": sev, "mitre": mitre, "detail": detail, "stage": "stage3"})
+    if add_limit is not None:
+        for gap in ml_gaps:
+            add_limit(gap)
     if len(data) >= 4096 and ml_rules is not None and ml_rules.detect_entropy_camouflaged_loader(data):
         collector.append({
             "code": "obf.entropy_camouflaged_loader",
@@ -630,11 +645,65 @@ def _run_novel_static_checks(
         })
 
 
+_SAFETENSORS_HEADER_BAD = (
+    "invalid_json_header", "non_object_header", "bad_tensor_entry",
+    "bad_dtype", "bad_shape", "bad_offsets",
+)
+
+
+def _scan_st_tail_chunk(
+    path: Path, tail: bytes, collector: list[dict[str, Any]], add_limit: Callable[[str], None] | None,
+) -> None:
+    if len(tail) < 2:
+        return
+    tlabel = "st_tail"
+    s0 = inspect_containers_and_carve(path, tail)
+    if add_limit is not None:
+        for lim in s0.get("limits", ()):
+            add_limit(lim)
+    for code, sev, detail in s0.get("signals", ()):
+        collector.append({"code": code, "severity": float(sev), "mitre": _map_mitre(code), "detail": f"[{tlabel}] {detail}", "stage": "stage0"})
+    if _is_binary_or_bytecode(path, tail):
+        _run_binary_pipeline(path, tail, collector, add_limit=add_limit, view_label=tlabel)
+    else:
+        _run_text_pipeline(path, tail, len(tail), collector, add_limit=add_limit, reentry_queue=None, view_label=tlabel)
+    for ivname, ivbytes in s0.get("extracted_views", ())[:16]:
+        if len(ivbytes) < 2:
+            continue
+        ivpath = _virtual_path_from_view(ivname, path)
+        lbl = f"{tlabel}!{ivname}"
+        _run_ml_artifact_checks(ivpath, ivbytes, collector, add_limit=add_limit, total_file_size=len(ivbytes), scan_tail=False)
+        if _is_binary_or_bytecode(ivpath, ivbytes):
+            _run_binary_pipeline(ivpath, ivbytes, collector, add_limit=add_limit, view_label=lbl)
+        else:
+            _run_text_pipeline(ivpath, ivbytes, len(ivbytes), collector, add_limit=add_limit, reentry_queue=None, view_label=lbl)
+
+
+def _scan_safetensors_tail(
+    path: Path, data: bytes, tail_off: int,
+    collector: list[dict[str, Any]], add_limit: Callable[[str], None] | None,
+) -> None:
+    """Scan non-zero unreferenced SafeTensors trailing bytes via Stages 0/1/2/3/ML (no recursion)."""
+    raw_tail = data[tail_off:]
+    rem = raw_tail.lstrip(b"\x00")
+    if len(rem) < 2:
+        return
+    if len(rem) > 4 * 1024 * 1024:
+        chunks = (rem[: 2 * 1024 * 1024], rem[-2 * 1024 * 1024 :])
+    else:
+        chunks = (rem,)
+    for chunk in chunks:
+        _scan_st_tail_chunk(path, chunk, collector, add_limit)
+
+
 def _emit_gguf_and_safetensors(
     res_g: dict[str, Any] | None, res_s: dict[str, Any] | None,
     collector: list[dict[str, Any]], add_limit: Callable[[str], None] | None,
-) -> None:
+) -> int | None:
     if res_g is not None:
+        if add_limit is not None:
+            for lim in res_g.get("limits", ()):
+                add_limit(lim)
         gg_findings = list(res_g.get("findings", ()))
         if any(f.startswith("gguf.unexpected_version:") for f in gg_findings):
             collector.append({"code": "ml.gguf.unexpected_version", "severity": 4.5, "mitre": "T1499", "detail": "GGUF header reports an unsupported format version.", "stage": "stage3"})
@@ -642,6 +711,7 @@ def _emit_gguf_and_safetensors(
             collector.append({"code": "ml.gguf.header_count_anomaly", "severity": 6.5, "mitre": "T1499", "detail": "GGUF header declares an abnormally large tensor or metadata count.", "stage": "stage3"})
         if any(f.startswith("gguf.jinja2_ssti") for f in gg_findings):
             collector.append({"code": "ml.gguf.jinja_ssti", "severity": 8.5, "mitre": "T1059", "detail": "GGUF metadata/chat template contains Jinja2 SSTI markers.", "stage": "stage3"})
+    tail_len: int | None = None
     if res_s is not None:
         if res_s.get("incomplete") and add_limit is not None:
             add_limit("ml.safetensors.truncated_header")
@@ -650,8 +720,15 @@ def _emit_gguf_and_safetensors(
                 collector.append({"code": "ml.safetensors.span_overlap", "severity": 7.0, "mitre": "T1203", "detail": "Safetensors header declares overlapping tensor byte ranges.", "stage": "stage3"})
             elif "offset_oob" in f or "header_oob" in f:
                 collector.append({"code": "ml.safetensors.span_oob", "severity": 7.5, "mitre": "T1203", "detail": "Safetensors tensor span is inverted or extends beyond file bounds.", "stage": "stage3"})
+            elif any(tok in f for tok in _SAFETENSORS_HEADER_BAD):
+                collector.append({"code": "ml.safetensors.invalid_header", "severity": 6.5, "mitre": "T1203", "detail": f"Safetensors header validation failed ({f[:80]}).", "stage": "stage3"})
             elif "trailing_payload" in f:
                 collector.append({"code": "ml.safetensors.trailing_payload", "severity": 8.0, "mitre": "T1027", "detail": "Safetensors file carries embedded pickle/archive/ELF payload past declared tensor data.", "stage": "stage3"})
+                tail_len = int(f.rsplit(":", 1)[1]) if ":" in f and f.rsplit(":", 1)[1].isdigit() else tail_len
+            elif "trailing_unreferenced_data" in f:
+                collector.append({"code": "ml.safetensors.trailing_unreferenced_data", "severity": 4.5, "mitre": "T1027", "detail": "Safetensors file carries unreferenced non-zero trailing data past declared tensor ranges.", "stage": "stage3"})
+                tail_len = int(f.rsplit(":", 1)[1]) if ":" in f and f.rsplit(":", 1)[1].isdigit() else tail_len
+    return tail_len
 
 
 def _run_ml_artifact_checks(
@@ -660,6 +737,8 @@ def _run_ml_artifact_checks(
     collector: list[dict[str, Any]],
     add_limit: Callable[[str], None] | None = None,
     total_file_size: int | None = None,
+    *,
+    scan_tail: bool = True,
 ) -> None:
     """Wire live zero-execution ML artifact auditors (Pickle/PyTorch/Safetensors/GGUF/Keras/ONNX/.pth)."""
     ext = path.suffix.lower()
@@ -674,9 +753,9 @@ def _run_ml_artifact_checks(
     try:
         import hearthprobe_deep_rules as _ml_rules  # type: ignore[import-not-found]
     except Exception:
-        _run_novel_static_checks(path, data, ext, is_zip, None, collector)
+        _run_novel_static_checks(path, data, ext, is_zip, None, collector, add_limit)
         return
-    _run_novel_static_checks(path, data, ext, is_zip, _ml_rules, collector)
+    _run_novel_static_checks(path, data, ext, is_zip, _ml_rules, collector, add_limit)
     known_gguf = ext == ".gguf"
     is_gguf = known_gguf or _ml_rules._is_gguf_header(data, known_gguf=False)
     known_pickle = ext in (".pkl", ".pickle", ".ckp") or (ext in (".pt", ".ckpt") and is_pickle_magic)
@@ -690,7 +769,9 @@ def _run_ml_artifact_checks(
         _emit_pickle_signals(list(res.get("findings", ())), collector, add_limit, "PyTorch ZIP pickle member", is_ml_container=is_ml)
     res_g = _ml_rules.audit_gguf_bytes(data, known_gguf=known_gguf) if is_gguf else None
     res_s = _ml_rules.audit_safetensors_bytes(data, total_file_size=total_file_size) if is_safetensors else None
-    _emit_gguf_and_safetensors(res_g, res_s, collector, add_limit)
+    tail_len = _emit_gguf_and_safetensors(res_g, res_s, collector, add_limit)
+    if scan_tail and tail_len and 2 <= tail_len < len(data):
+        _scan_safetensors_tail(path, data, len(data) - tail_len, collector, add_limit)
 
 
 def _primary_archive_skip_flags(
@@ -817,9 +898,7 @@ def scan_bytes(
 
     # Extracted Views Dispatch (Bounded Total Work Budget)
     extracted_views = s0.get("extracted_views", [])
-    if len(extracted_views) >= 2:
-        for code, sev, mitre, detail in analyze_archive_cross_file(extracted_views):
-            collected_signals.append({"code": code, "severity": float(sev), "mitre": _map_mitre(code, mitre), "detail": detail, "stage": "stage2"})
+    cf_decoded_views: dict[str, list[bytes]] = {}
     stage1_budget = MAX_STAGE1_BUDGET_BYTES
     views_analyzed = 0
 
@@ -850,6 +929,7 @@ def scan_bytes(
             sliced = vbytes[:take]
             if _pure_outer_archive and _archive_member_has_no_anchors(vpath, sliced):
                 continue
+            member_dec: list[bytes] = []
             _run_text_pipeline(
                 vpath,
                 sliced,
@@ -858,7 +938,21 @@ def scan_bytes(
                 add_limit=_add_limit,
                 reentry_queue=reentry_queue,
                 view_label=vname,
+                decoded_out=member_dec,
             )
+            if member_dec:
+                cf_decoded_views[vname] = member_dec
+
+    if len(extracted_views) >= 2:
+        cf_gaps: list[str] = []
+        for code, sev, mitre, detail in analyze_archive_cross_file(
+            extracted_views,
+            decoded_views=cf_decoded_views if cf_decoded_views else None,
+            gaps=cf_gaps,
+        ):
+            collected_signals.append({"code": code, "severity": float(sev), "mitre": _map_mitre(code, mitre), "detail": detail, "stage": "stage2"})
+        for cf_gap in cf_gaps:
+            _add_limit(cf_gap)
 
     stage3_runs, stage1_budget = _process_reentry_views(p, reentry_queue, collected_signals, _add_limit, stage3_runs, stage1_budget)
 

@@ -179,16 +179,9 @@ def _modrm_extra_len(buf: bytes, pos: int) -> int | None:
     return size
 
 
-def _sign_ext8(v: int) -> int:
-    return v - 256 if v & 0x80 else v
-
-
-def _sign_ext16(v: int) -> int:
-    return v - 0x10000 if v & 0x8000 else v
-
-
-def _sign_ext32(v: int) -> int:
-    return v - 0x100000000 if v & 0x80000000 else v
+def _sign_ext8(v: int) -> int: return v - 256 if v & 0x80 else v
+def _sign_ext16(v: int) -> int: return v - 0x10000 if v & 0x8000 else v
+def _sign_ext32(v: int) -> int: return v - 0x100000000 if v & 0x80000000 else v
 
 
 def _decode_stack_slot(
@@ -241,30 +234,75 @@ class _X64SliceState:
     stack: list[int | None] = field(default_factory=list)
     stack_slots: dict[tuple[str, int], int | None] = field(default_factory=dict)
     insns: int = 0
+    cfg_edges: dict[int, tuple[list[int | None], list[int | None], list[int | None], dict[tuple[str, int], int | None]]] = field(default_factory=dict)
+    cfg_blocks: int = 0
+    path_dead: bool = False
 
     def shift_rsp_slots(self, delta: int) -> None:
         if not self.stack_slots:
             return
-        updated: dict[tuple[str, int], int | None] = {}
-        for (base, disp), val in self.stack_slots.items():
-            if base == "rsp":
-                updated[("rsp", disp + delta)] = val
-            else:
-                updated[(base, disp)] = val
-        self.stack_slots.clear()
-        self.stack_slots.update(updated)
+        self.stack_slots = {(b, d + delta) if b == "rsp" else (b, d): v for (b, d), v in self.stack_slots.items()}
 
     def drop_base_slots(self, base_name: str) -> None:
-        if not self.stack_slots:
-            return
-        for k in [k for k in self.stack_slots if k[0] == base_name]:
-            del self.stack_slots[k]
+        if self.stack_slots:
+            for k in [k for k in self.stack_slots if k[0] == base_name]:
+                del self.stack_slots[k]
 
     def reset_all(self) -> None:
         self.regs = [None] * 16
         self.low8_regs = [None] * 16
         self.stack.clear()
         self.stack_slots.clear()
+
+    def record_fwd_edge(self, disp: int, *, uncond: bool) -> None:
+        tgt = self.pos + disp
+        if disp <= 0 or tgt <= self.pos or tgt > self.n:
+            if disp < 0 or uncond:
+                self.reset_all()
+                if uncond:
+                    self.path_dead = True
+            return
+        if tgt in self.cfg_edges:
+            er, el, es, ek = self.cfg_edges[tgt]
+            mr = [a if a == b else None for a, b in zip(er, self.regs)]
+            ml = [a if a == b else None for a, b in zip(el, self.low8_regs)]
+            mk = {k: v for k, v in ek.items() if self.stack_slots.get(k) == v}
+            self.cfg_edges[tgt] = (mr, ml, list(es) if es == self.stack else [], mk)
+        elif self.cfg_blocks < 64:
+            self.cfg_blocks += 1
+            self.cfg_edges[tgt] = (list(self.regs), list(self.low8_regs), list(self.stack), dict(self.stack_slots))
+        else:
+            if uncond:
+                self.reset_all()
+                self.path_dead = True
+            return
+        if uncond:
+            self.path_dead = True
+            nxt = [t for t in self.cfg_edges if t >= self.pos]
+            if nxt:
+                self.pos = min(nxt)
+
+    def join_at_pos(self) -> bool:
+        edge = self.cfg_edges.pop(self.pos, None)
+        if edge is not None:
+            er, el, es, ek = edge
+            if self.path_dead:
+                self.regs, self.low8_regs, self.stack, self.stack_slots = er, el, es, ek
+                self.path_dead = False
+            else:
+                self.regs = [a if a == b else None for a, b in zip(self.regs, er)]
+                self.low8_regs = [a if a == b else None for a, b in zip(self.low8_regs, el)]
+                if self.stack != es:
+                    self.stack.clear()
+                self.stack_slots = {k: v for k, v in self.stack_slots.items() if ek.get(k) == v}
+            return True
+        if self.path_dead:
+            nxt = [t for t in self.cfg_edges if t >= self.pos]
+            if nxt:
+                self.pos = min(nxt)
+                return self.join_at_pos()
+            return False
+        return True
 
 
 def _apply_group1_alu(cur: int, subop: int, imm: int, mask: int) -> int | None:
@@ -348,22 +386,20 @@ def _step_x64_flow_stack_imm(
         for k in [k for k in st.stack_slots if k[0] == "rsp" and k[1] < 0]:
             del st.stack_slots[k]
         return True
-    if op == 0xE9:
-        if st.pos + 4 > n:
+    if op in (0xE9, 0xEB):
+        imm_len = 4 if op == 0xE9 else 1
+        if st.pos + imm_len > n:
             return False
-        st.pos += 4
-        st.reset_all()
-        return True
-    if op == 0xEB:
-        if st.pos + 1 > n:
-            return False
-        st.pos += 1
-        st.reset_all()
+        disp = _sign_ext32(struct.unpack_from("<I", win, st.pos)[0]) if op == 0xE9 else _sign_ext8(win[st.pos])
+        st.pos += imm_len
+        st.record_fwd_edge(disp, uncond=True)
         return True
     if 0x70 <= op <= 0x7F:
         if st.pos + 1 > n:
             return False
+        disp = _sign_ext8(win[st.pos])
         st.pos += 1
+        st.record_fwd_edge(disp, uncond=False)
         return True
 
     # 3. PUSH / POP reg & imm
@@ -408,16 +444,12 @@ def _step_x64_flow_stack_imm(
         if not rex and raw_r >= 4:
             dst = raw_r - 4
             cur = st.regs[dst]
-            if cur is not None:
-                st.regs[dst] = (cur & ~0xFF00) | (imm << 8)
+            st.regs[dst] = ((cur & ~0xFF00) | (imm << 8)) if cur is not None else None
         else:
             dst = raw_r | rex_b
             cur = st.regs[dst]
             st.low8_regs[dst] = imm
-            if cur is not None:
-                st.regs[dst] = (cur & ~0xFF) | imm
-            else:
-                st.regs[dst] = imm if (dst == 0 and st.pos == n) else None
+            st.regs[dst] = ((cur & ~0xFF) | imm) if cur is not None else (imm if (dst == 0 and st.pos == n) else None)
         return True
 
     # 5. MOV r32/r64, imm32/imm64 (0xB8..0xBF)
@@ -760,17 +792,7 @@ def _step_x64_lea_shift_unary(
             cnt = (st.regs[1] & shift_mask) if st.regs[1] is not None else None
         st.pos += mlen + extra_imm
         if mod == 3 and st.regs[rm] is not None and cnt is not None:
-            cur = st.regs[rm] & mask
-            if subop == 4:
-                st.regs[rm] = (cur << cnt) & mask
-            elif subop == 5:
-                st.regs[rm] = (cur >> cnt) & mask
-            elif subop == 7:
-                sbits = 64 if rex_w else 32
-                sval = cur - (1 << sbits) if (cur & (1 << (sbits - 1))) else cur
-                st.regs[rm] = (sval >> cnt) & mask
-            else:
-                st.regs[rm] = None
+            st.regs[rm] = _x64_eval_shift(st.regs[rm] & mask, cnt, subop, mask, rex_w)
         elif mod == 3:
             st.regs[rm] = None
         return True
@@ -814,8 +836,13 @@ def _step_x64_lea_shift_unary(
             st.regs[rm] = ((st.regs[rm] + 1) & mask) if st.regs[rm] is not None else None
         elif mod == 3 and subop == 1:
             st.regs[rm] = ((st.regs[rm] - 1) & mask) if st.regs[rm] is not None else None
-        elif subop in (2, 4):
-            st.regs[0] = None
+        elif subop == 2:
+            for r in (0, 1, 2, 6, 7, 8, 9, 10, 11):
+                st.regs[r] = None
+            for k in [k for k in st.stack_slots if k[0] == "rsp" and k[1] < 0]:
+                del st.stack_slots[k]
+        elif subop == 4:
+            st.reset_all()
         return True
 
     return None
@@ -854,7 +881,9 @@ def _step_x64_two_byte_and_misc(
         if 0x80 <= op2 <= 0x8F:
             if st.pos + 4 > n:
                 return False
+            disp = _sign_ext32(struct.unpack_from("<I", win, st.pos)[0])
             st.pos += 4
+            st.record_fwd_edge(disp, uncond=False)
             return True
         if op2 == 0xAF:
             mlen = _modrm_extra_len(win, st.pos)
@@ -988,6 +1017,8 @@ def _eval_x64_slice(
     st = _X64SliceState(win=win, n=n, pos=start, is_64bit=is_64bit, word_sz=8 if is_64bit else 4)
 
     while st.pos < n:
+        if not st.join_at_pos():
+            return False, st.insns, None
         if visited is not None:
             visited.append(st.pos)
         if st.insns > 48:
@@ -1036,6 +1067,8 @@ def _eval_x64_slice(
         if not res:
             return False, st.insns, None
 
+    if not st.join_at_pos():
+        return False, st.insns, None
     return (st.pos == n), st.insns, st.regs[target_reg]
 
 
@@ -1499,138 +1532,137 @@ def _arm64_apply_shift(val: int, shift_t: int, amount: int, sf: int) -> int:
     return ((v >> amt) | (v << (bits - amt))) & mask
 
 
+def _x64_eval_shift(cur: int, cnt: int, subop: int, mask: int, rex_w: bool) -> int | None:
+    if subop == 4:
+        return (cur << cnt) & mask
+    if subop == 5:
+        return (cur >> cnt) & mask
+    if subop == 7:
+        sbits = 64 if rex_w else 32
+        sval = cur - (1 << sbits) if (cur & (1 << (sbits - 1))) else cur
+        return (sval >> cnt) & mask
+    return None
+
+
+def _arm64_step_wide_addsub(regs: list[int | None], insn: int) -> bool:
+    top_wide = insn & 0x7F800000
+    if top_wide in (0x52800000, 0x12800000, 0x72800000):
+        sf, hw, imm16, rd = (insn >> 31) & 1, (insn >> 21) & 3, (insn >> 5) & 0xFFFF, insn & 0x1F
+        if rd >= 31 or (not sf and hw >= 2):
+            return True
+        mask, shift = (0xFFFFFFFFFFFFFFFF if sf else 0xFFFFFFFF), hw * 16
+        if top_wide == 0x52800000:
+            regs[rd] = (imm16 << shift) & mask
+        elif top_wide == 0x12800000:
+            regs[rd] = (~(imm16 << shift)) & mask
+        elif regs[rd] is not None:
+            regs[rd] = ((regs[rd] & ~(0xFFFF << shift)) | (imm16 << shift)) & mask
+        return True
+    top_addsub = insn & 0x5F800000
+    if top_addsub in (0x11000000, 0x51000000):
+        sf, sh, imm12, rn, rd = (insn >> 31) & 1, (insn >> 22) & 3, (insn >> 10) & 0xFFF, (insn >> 5) & 0x1F, insn & 0x1F
+        if sh in (0, 1) and rd < 31:
+            imm, mask = ((imm12 << 12) if sh == 1 else imm12), (0xFFFFFFFFFFFFFFFF if sf else 0xFFFFFFFF)
+            if rn < 31 and regs[rn] is not None:
+                regs[rd] = (regs[rn] + imm if top_addsub == 0x11000000 else regs[rn] - imm) & mask
+            else:
+                regs[rd] = None
+        return True
+    return False
+
+
+def _arm64_step_alu(regs: list[int | None], insn: int) -> None:
+    if _arm64_step_wide_addsub(regs, insn):
+        return
+    sf, rm, rn, rd = (insn >> 31) & 1, (insn >> 16) & 0x1F, (insn >> 5) & 0x1F, insn & 0x1F
+    if rd >= 31:
+        return
+    mask = 0xFFFFFFFFFFFFFFFF if sf else 0xFFFFFFFF
+    vn = 0 if rn == 31 else regs[rn]
+    vm = 0 if rm == 31 else regs[rm]
+    if (insn & 0x1F000000) == 0x0A000000:
+        if vn is None or vm is None:
+            regs[rd] = None
+            return
+        opc, shift_t, n_bit, imm6 = (insn >> 29) & 3, (insn >> 22) & 3, (insn >> 21) & 1, (insn >> 10) & 0x3F
+        vm_s = _arm64_apply_shift(vm, shift_t, imm6, sf)
+        vm_s = ((~vm_s) & mask) if n_bit else vm_s
+        regs[rd] = ((vn & vm_s) if opc in (0, 3) else (vn | vm_s) if opc == 1 else (vn ^ vm_s)) & mask
+    elif (insn & 0x1F200000) == 0x0B000000 and ((insn >> 22) & 3) < 3:
+        if vn is None or vm is None:
+            regs[rd] = None
+            return
+        vm_s = _arm64_apply_shift(vm, (insn >> 22) & 3, (insn >> 10) & 0x3F, sf)
+        regs[rd] = ((vn - vm_s) if ((insn >> 30) & 1) else (vn + vm_s)) & mask
+    elif (insn & 0x7FE08000) == 0x1B000000:
+        ra = (insn >> 10) & 0x1F
+        va = 0 if ra == 31 else regs[ra]
+        regs[rd] = ((va + vn * vm) & mask) if (vn is not None and vm is not None and va is not None) else None
+    elif (insn & 0x1F000000) == 0x10000000:
+        regs[rd] = None
+
+
+def _arm64_record_branch(
+    regs: list[int | None], edges: dict[int, list[int | None]], insn: int, cur_off: int, off: int, svc_off: int, blocks: int,
+) -> tuple[bool, int, int, list[int | None]]:
+    uncond = (insn >> 26) == 0x05
+    simm = (insn & 0x03FFFFFF) if uncond else ((insn >> 5) & 0x7FFFF)
+    sign_bit, span = (0x02000000, 0x04000000) if uncond else (0x00040000, 0x00080000)
+    if simm & sign_bit:
+        simm -= span
+    tgt = cur_off + simm * 4
+    if simm > 0 and cur_off < tgt <= svc_off and tgt % 4 == 0 and (tgt in edges or blocks < 64):
+        if tgt in edges:
+            edges[tgt] = [a if a == b else None for a, b in zip(edges[tgt], regs)]
+        else:
+            blocks += 1
+            edges[tgt] = list(regs)
+        if uncond:
+            return True, min(t for t in edges if t >= off), blocks, regs
+        return False, off, blocks, regs
+    if simm < 0 or uncond:
+        regs = [None] * 31
+    return uncond, off, blocks, regs
+
+
 def _eval_arm64_slice(buf: bytes, svc_off: int) -> int | None:
     """Decode up to ARM64_BACK_INSNS fixed-width 32-bit LE instructions before svc #0."""
-    win_start = max(0, svc_off - (ARM64_BACK_INSNS * 4))
-    win_start &= ~3
-    regs: list[int | None] = [None] * 31  # x0..x30 (31 is XZR/SP)
-
-    for off in range(win_start, svc_off, 4):
-        insn = struct.unpack_from("<I", buf, off)[0]
-        if insn == 0xD503201F:  # NOP
+    off = max(0, svc_off - (ARM64_BACK_INSNS * 4)) & ~3
+    regs: list[int | None] = [None] * 31
+    edges: dict[int, list[int | None]] = {}
+    dead, blocks = False, 0
+    while off < svc_off:
+        if off in edges:
+            e = edges.pop(off)
+            regs, dead = (e, False) if dead else ([a if a == b else None for a, b in zip(regs, e)], False)
+        elif dead:
+            nxt = [t for t in edges if t >= off]
+            if not nxt:
+                return None
+            off = min(nxt)
             continue
-        if insn == 0xD4000001:  # prior svc #0 clobbers x0; reset x8 to avoid bleed
-            regs[0] = None
-            regs[8] = None
+        insn, cur_off = struct.unpack_from("<I", buf, off)[0], off
+        off += 4
+        if insn == 0xD503201F:
             continue
-        if (insn & 0xFFFFFC1F) == 0xD65F0000 or (insn >> 26) == 0x05:  # RET / B
-            regs = [None] * 31
-            continue
-        if (insn >> 26) == 0x25:  # BL clobbers caller-saved x0..x18
+        if insn == 0xD4000001:
+            regs[0] = regs[8] = None
+        elif (insn & 0xFFFFFC1F) in (0xD65F0000, 0xD61F0000):
+            regs, dead = [None] * 31, True
+        elif (insn >> 26) == 0x05 or (insn & 0xFF000010) == 0x54000000:
+            dead, off, blocks, regs = _arm64_record_branch(regs, edges, insn, cur_off, off, svc_off, blocks)
+        elif (insn >> 26) == 0x25 or (insn & 0xFFFFFC1F) == 0xD63F0000:
             for r in range(19):
                 regs[r] = None
-            continue
-
-        top_wide = insn & 0x7F800000
-        if top_wide in (0x52800000, 0x12800000, 0x72800000):  # MOVZ / MOVN / MOVK
-            sf = (insn >> 31) & 1
-            hw = (insn >> 21) & 3
-            imm16 = (insn >> 5) & 0xFFFF
-            rd = insn & 0x1F
-            if rd < 31 and (sf or hw < 2):
-                mask = 0xFFFFFFFFFFFFFFFF if sf else 0xFFFFFFFF
-                shift = hw * 16
-                if top_wide == 0x52800000:  # MOVZ
-                    regs[rd] = (imm16 << shift) & mask
-                elif top_wide == 0x12800000:  # MOVN
-                    regs[rd] = (~(imm16 << shift)) & mask
-                else:  # MOVK
-                    if regs[rd] is not None:
-                        regs[rd] = ((regs[rd] & ~(0xFFFF << shift)) | (imm16 << shift)) & mask
-            continue
-
-        top_addsub = insn & 0x5F800000
-        if top_addsub in (0x11000000, 0x51000000):  # ADD(S) / SUB(S) immediate
-            sf = (insn >> 31) & 1
-            sh = (insn >> 22) & 3
-            imm12 = (insn >> 10) & 0xFFF
-            rn = (insn >> 5) & 0x1F
-            rd = insn & 0x1F
-            if sh in (0, 1) and rd < 31:
-                imm = (imm12 << 12) if sh == 1 else imm12
-                mask = 0xFFFFFFFFFFFFFFFF if sf else 0xFFFFFFFF
-                if rn < 31 and regs[rn] is not None:
-                    if top_addsub == 0x11000000:
-                        regs[rd] = (regs[rn] + imm) & mask
-                    else:
-                        regs[rd] = (regs[rn] - imm) & mask
-                else:
-                    regs[rd] = None
-            continue
-
-        if (insn & 0x1F000000) == 0x0A000000:  # AND / ORR (incl. MOV reg) / EOR / ANDS shifted reg
-            sf = (insn >> 31) & 1
-            opc = (insn >> 29) & 3
-            shift_t = (insn >> 22) & 3
-            n_bit = (insn >> 21) & 1
-            rm = (insn >> 16) & 0x1F
-            imm6 = (insn >> 10) & 0x3F
-            rn = (insn >> 5) & 0x1F
-            rd = insn & 0x1F
-            if rd < 31:
-                vn = 0 if rn == 31 else regs[rn]
-                vm = 0 if rm == 31 else regs[rm]
-                if vn is not None and vm is not None:
-                    mask = 0xFFFFFFFFFFFFFFFF if sf else 0xFFFFFFFF
-                    vm_s = _arm64_apply_shift(vm, shift_t, imm6, sf)
-                    if n_bit:
-                        vm_s = (~vm_s) & mask
-                    if opc in (0, 3):
-                        regs[rd] = (vn & vm_s) & mask
-                    elif opc == 1:
-                        regs[rd] = (vn | vm_s) & mask
-                    else:
-                        regs[rd] = (vn ^ vm_s) & mask
-                else:
-                    regs[rd] = None
-            continue
-
-        if (insn & 0x1F200000) == 0x0B000000:  # ADD(S) / SUB(S) shifted reg
-            sf = (insn >> 31) & 1
-            is_sub = bool((insn >> 30) & 1)
-            shift_t = (insn >> 22) & 3
-            rm = (insn >> 16) & 0x1F
-            imm6 = (insn >> 10) & 0x3F
-            rn = (insn >> 5) & 0x1F
-            rd = insn & 0x1F
-            if shift_t < 3 and rd < 31:
-                vn = 0 if rn == 31 else regs[rn]
-                vm = 0 if rm == 31 else regs[rm]
-                if vn is not None and vm is not None:
-                    mask = 0xFFFFFFFFFFFFFFFF if sf else 0xFFFFFFFF
-                    vm_s = _arm64_apply_shift(vm, shift_t, imm6, sf)
-                    regs[rd] = ((vn - vm_s) if is_sub else (vn + vm_s)) & mask
-                else:
-                    regs[rd] = None
-            continue
-
-        if (insn & 0x7FE08000) == 0x1B000000:  # MADD / MUL (ra == 31)
-            sf = (insn >> 31) & 1
-            rm = (insn >> 16) & 0x1F
-            ra = (insn >> 10) & 0x1F
-            rn = (insn >> 5) & 0x1F
-            rd = insn & 0x1F
-            if rd < 31:
-                vn = 0 if rn == 31 else regs[rn]
-                vm = 0 if rm == 31 else regs[rm]
-                va = 0 if ra == 31 else regs[ra]
-                if vn is not None and vm is not None and va is not None:
-                    mask = 0xFFFFFFFFFFFFFFFF if sf else 0xFFFFFFFF
-                    regs[rd] = (va + vn * vm) & mask
-                else:
-                    regs[rd] = None
-            continue
-
-        if (insn & 0x1F000000) == 0x10000000:  # ADR / ADRP
-            rd = insn & 0x1F
-            if rd < 31:
-                regs[rd] = None
-            continue
-
+        else:
+            _arm64_step_alu(regs, insn)
+    if svc_off in edges:
+        e = edges.pop(svc_off)
+        regs = e if dead else [a if a == b else None for a, b in zip(regs, e)]
+    elif dead:
+        return None
     x8 = regs[8]
-    if x8 is not None and 0 <= x8 <= 512:
-        return x8
-    return None
+    return x8 if (x8 is not None and 0 <= x8 <= 512) else None
 
 
 def slice_arm64_syscalls(exec_chunks: list[bytes]) -> set[int]:

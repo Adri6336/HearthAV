@@ -129,6 +129,10 @@ def _is_env_template_copy_dest(b: str, args: list[str], cand_path: str) -> bool:
     return pos[0].rsplit("/", 1)[-1] in _ENV_TEMPLATE_BASENAMES and cand_path == pos[1]
 
 
+def _cmd_prefix_env(cmd: dict[str, Any] | None) -> dict[str, str]:
+    return dict(cmd.get("prefix_assignments") or {}) if cmd else {}
+
+
 class _CommandsLoweringMixin:
     """Pipeline, redirection, and single-command dispatch lowering methods."""
 
@@ -1314,7 +1318,7 @@ class _CommandsLoweringMixin:
         if b == "helm" and self._merge_polyglot_result(hs_poly.analyze_supply_chain_pkg(b, args, via_admin=via_admin), lid):
             return True
         if b in ("cmake", "terraform", "tofu", "ansible", "ansible-playbook", "nix", "nix-shell"):
-            if self._merge_polyglot_result(hs_poly.analyze_build_iac_command(b, args, redirs=redirs), lid):
+            if self._merge_polyglot_result(hs_poly.analyze_build_iac_command(b, args, redirs=redirs, prefix_env=_cmd_prefix_env(cmd)), lid):
                 return True
         if b in hs_poly.CONTAINER_K8S_BINS:
             if self._merge_polyglot_result(hs_poly.analyze_container_or_k8s(b, args, redirs=redirs), lid):
@@ -1329,7 +1333,7 @@ class _CommandsLoweringMixin:
             self._lower_tar(args, lid)
             return True
         if b == "git":
-            self._lower_git(args, lid)
+            self._lower_git(args, lid, cmd=cmd)
             return True
         if b == "sed":
             self._lower_sed(args, lid)
@@ -1338,7 +1342,7 @@ class _CommandsLoweringMixin:
             self._lower_editor_pager(b, args, lid)
             return True
         if b in ("make", "gmake", "bmake"):
-            self._lower_make(args, lid, redirs=redirs)
+            self._lower_make(args, lid, redirs=redirs, cmd=cmd)
             return True
         if b in ("gcc", "cc", "clang", "g++"):
             self._lower_compiler(b, args, lid)
@@ -1456,19 +1460,7 @@ class _CommandsLoweringMixin:
                 )
             return
         if b in _READONLY_CMDS:
-            if not cred_hit and not redir_threat:
-                summary = self._describe_benign_readonly(b, args, via_admin)
-                sev = "MEDIUM" if via_admin else "INFO"
-                self._add_effect(
-                    effect_type=EFFECT_BENIGN_LOCAL_OP,
-                    severity=sev,
-                    is_threat=False,
-                    layer_id=lid,
-                    command=b,
-                    summary=summary,
-                    targets=[],
-                    evidence=f"readonly:{b}",
-                )
+            self._lower_readonly_cmd(b, args, lid, via_admin, cred_hit, redir_threat)
             return
         if b in _MINOR_LOCAL_WRITE_CMDS:
             if not cred_hit and not redir_threat:
@@ -1487,6 +1479,14 @@ class _CommandsLoweringMixin:
             return
         if b not in _EXEC_SINK_BINS:
             self._lower_atlas_command(b, args, lid, via_admin, cred_hit, redir_threat)
+
+    def _lower_readonly_cmd(self, b: str, args: list[str], lid: int, via_admin: bool, cred_hit: bool, redir_threat: bool) -> None:
+        if cred_hit or redir_threat:
+            return
+        if b == "jq" and self._merge_polyglot_result(hs_poly.analyze_jq_command(b, args), lid):
+            return
+        summary = self._describe_benign_readonly(b, args, via_admin, lid=lid)
+        self._add_effect(EFFECT_BENIGN_LOCAL_OP, "MEDIUM" if via_admin else "INFO", False, lid, b, summary, targets=[], evidence=f"readonly:{b}")
 
     def _lower_container_command_with_atlas(
         self, b: str, args: list[str], lid: int, via_admin: bool

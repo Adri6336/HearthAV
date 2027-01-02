@@ -1375,11 +1375,10 @@ class HearthMeshEngine:
             mono_ts <= self._last_wake_burst_ns or mono_ts - self._last_wake_burst_ns <= COALESCE_WINDOW_NS
         )
         ecost = 0.5 if coalesced else 1.0
-        if self._emergency_tokens < ecost or self._tokens < ecost:
+        if self._emergency_tokens < ecost:
             self._cues_clamped += 1
             return None
         self._emergency_tokens -= ecost
-        self._tokens -= ecost
         self._last_global_freeze_ts = max(self._last_global_freeze_ts, mono_ts)
         if not coalesced:
             self._coalesced_wake_bursts += 1
@@ -1417,12 +1416,12 @@ class HearthMeshEngine:
             mono_ts <= self._last_wake_burst_ns or mono_ts - self._last_wake_burst_ns <= COALESCE_WINDOW_NS
         )
         if critical:
+            # Isolated emergency bucket so normal entity churn never starves critical cues.
             ecost = 0.5 if coalesced else 1.0
-            if self._emergency_tokens < ecost or self._tokens < ecost:
+            if self._emergency_tokens < ecost:
                 self._cues_clamped += 1
                 return None
             self._emergency_tokens -= ecost
-            self._tokens -= ecost
         else:
             if not bypass_evsi:
                 tel = self._telemetry

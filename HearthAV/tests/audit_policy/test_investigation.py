@@ -62,7 +62,14 @@ class Investigation(unittest.TestCase):
         return audit.invoke("hearthav_" + tool, args)
 
     def cli(self, *args):
-        p = subprocess.run([str(ROOT / "hearthav"), "audit", *args], text=True, capture_output=True,
+        bootstrap = (
+            "import os, pwd, runpy, sys; r = pwd.getpwuid(os.getuid()); "
+            "p = pwd.struct_passwd((*r[:5], os.environ['HOME'], r[6])); "
+            "orig = pwd.getpwuid; pwd.getpwuid = lambda u: p if u == os.getuid() else orig(u); "
+            "sys.argv = sys.argv[1:]; runpy.run_path(sys.argv[0], run_name='__main__')"
+        )
+        p = subprocess.run([sys.executable, "-I", "-B", "-c", bootstrap, str(ROOT / "hearthav"), "audit", *args],
+                           text=True, capture_output=True,
                            env={"HOME": str(self.home), "PATH": "/usr/bin:/bin"}, timeout=10)
         self.assertFalse(p.stderr, p.stderr)
         return p.returncode, json.loads(p.stdout)

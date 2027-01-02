@@ -1009,6 +1009,7 @@ dependencies = [
  "aws-lc-rs",
  "base64",
  "flate2",
+ "hearth-kernel-forensics",
  "hex",
  "memchr",
  "serde",

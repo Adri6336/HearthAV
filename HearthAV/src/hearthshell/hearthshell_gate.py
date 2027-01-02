@@ -60,6 +60,7 @@ from hearthshell_gate_rules import (
     FD_REDIR_RE,
     FILE_ARG_RE,
     FILE_TAKING_AMBIG,
+    FULLWIDTH_OR_MATH_RE,
     GIT_DIFF_START_RE,
     GRAPHQL_START_RE,
     HARD_SPOOF_RE,
@@ -127,6 +128,7 @@ from hearthshell_gate_rules import (
     SMUGGLED_PY_OBF_EXEC_RE,
     SMUGGLED_SHELL_ASSIGN_RE,
     SMUGGLED_SOURCE_PROCSUB_RE,
+    SMUGGLED_TOOL_SUBCMD_LINE_RE,
     SMUGGLED_VAR_CONCAT_RE,
     SMUGGLED_VAR_REF_RE,
     SMUGGLED_VAR_URL_RE,
@@ -499,16 +501,30 @@ def normalize_broken_paste(text: str) -> tuple[str, list[str]]:
 # Stage 2: Validated inline substitutions, PowerShell & Bash matchers
 # ---------------------------------------------------------------------------
 
+def _is_non_cmd_dollar_inner(text: str, close: int, inner: str) -> bool:
+    """Return True iff `$(inner)` is currency, Rust macro, jQuery selector, or pure math."""
+    if not inner or re.match(r"^[\d,.\s]+$", inner):
+        return True
+    if inner[0] in ("$", "(") or JQUERY_IDENT_RE.match(inner):
+        return True
+    if close != -1 and re.match(r"\.[A-Za-z_]\w*\s*\(", text[close + 1 : close + 40]):
+        return True
+    is_pure_math = bool(re.match(r"^[A-Za-z0-9_.\s+\-*/^,\\]+$", inner)) and not re.search(r"\s-[A-Za-z]|/\S", inner)
+    return is_pure_math and ((close != -1 and close + 1 < len(text) and text[close + 1] in ("$", "^")) or "," in inner)
+
+
 def _has_real_dollar_cmdsubst(text: str) -> bool:
     """Return True iff `text` contains real Bash `$(cmd ...)` (not jQuery/LaTeX/Rust/currency)."""
     if "$(" not in text:
         return False
-    pos, checked = 0, 0
-    while checked < 32:
+    pos, iters, real_checked = 0, 0, 0
+    while True:
         idx = text.find("$(", pos)
         if idx == -1:
             break
-        checked += 1
+        if iters >= 1024 or real_checked >= 64:
+            return True
+        iters += 1
         pos = idx + 2
         if pos < len(text) and text[pos] == "(":
             # Skip arithmetic `$((...))` and Rust `$(($k, $v))`
@@ -517,21 +533,7 @@ def _has_real_dollar_cmdsubst(text: str) -> bool:
         limit = min(len(text), pos + 256) if nl == -1 else min(nl, pos + 256)
         close = text.find(")", pos, limit)
         inner = text[pos : close if close != -1 else limit].strip()
-        if not inner:
-            continue
-        # Reject accounting currency `$(18,450)`, Rust `$($k:expr)`, jQuery `$(document)` / `$(id).addClass(`
-        if re.match(r"^[\d,.\s]+$", inner):
-            continue
-        if inner[0] in ("$", "(") or JQUERY_IDENT_RE.match(inner):
-            continue
-        if close != -1 and re.match(r"\.[A-Za-z_]\w*\s*\(", text[close + 1 : close + 40]):
-            continue
-        # Reject LaTeX/math tuples ONLY when `inner` is pure math (never `$(rm -rf /tmp/x)$`!)
-        is_pure_math = bool(re.match(r"^[A-Za-z0-9_.\s+\-*/^,\\]+$", inner)) and not re.search(r"\s-[A-Za-z]|/\S", inner)
-        if is_pure_math and (
-            (close != -1 and close + 1 < len(text) and text[close + 1] in ("$", "^"))
-            or "," in inner
-        ):
+        if _is_non_cmd_dollar_inner(text, close, inner):
             continue
         # Dequote leading word so `$('c''u''r''l' ...)` resolves while jQuery `$("#id")` stays rejected
         if inner[0] in ('"', "'", "\\") or "$" in inner[:24]:
@@ -548,8 +550,10 @@ def _has_real_dollar_cmdsubst(text: str) -> bool:
             return True
         if inner.startswith(("/", "./", "../", "$")) or _is_unambiguous_command(cmd):
             return True
-        if cmd in AMBIGUOUS_CLI_CMDS and _ambiguous_has_cli_args(cmd, rest, unwrapped_kw=False, depth=1):
-            return True
+        if cmd in AMBIGUOUS_CLI_CMDS:
+            real_checked += 1
+            if _ambiguous_has_cli_args(cmd, rest, unwrapped_kw=False, depth=1):
+                return True
     return False
 
 
@@ -558,12 +562,14 @@ def _has_real_procsubst(text: str) -> bool:
     for marker in ("<(", ">("):
         if marker not in text:
             continue
-        pos, checked = 0, 0
-        while checked < 32:
+        pos, iters, real_checked = 0, 0, 0
+        while True:
             idx = text.find(marker, pos)
             if idx == -1:
                 break
-            checked += 1
+            if iters >= 1024 or real_checked >= 64:
+                return True
+            iters += 1
             pos = idx + 2
             nl = text.find("\n", pos)
             limit = min(len(text), pos + 256) if nl == -1 else min(nl, pos + 256)
@@ -576,6 +582,7 @@ def _has_real_procsubst(text: str) -> bool:
             if inner.startswith(("/", "./", "../")) or _is_unambiguous_command(cmd) or cmd in PIPE_SINK_CMDS:
                 return True
             if cmd in AMBIGUOUS_CLI_CMDS:
+                real_checked += 1
                 rest = inner[len(parts[0]) :].strip()
                 if _ambiguous_has_cli_args(cmd, rest, unwrapped_kw=False, depth=1):
                     return True
@@ -587,9 +594,11 @@ def _has_real_backtick_cmdsubst(line: str) -> bool:
     if "`" not in line or "```" in line:
         return False
     stripped = line.strip()
-    for idx, m in enumerate(BACKTICK_SPAN_RE.finditer(line)):
-        if idx >= 128:
-            break
+    iters, real_checked = 0, 0
+    for m in BACKTICK_SPAN_RE.finditer(line):
+        if iters >= 1024 or real_checked >= 64:
+            return True
+        iters += 1
         inner = m.group(1).strip()
         if not inner:
             continue
@@ -599,6 +608,7 @@ def _has_real_backtick_cmdsubst(line: str) -> bool:
         parts = inner.split()
         cmd = parts[0].rsplit("/", 1)[-1]
         if len(parts) >= 2 and _is_known_command(cmd):
+            real_checked += 1
             rest = inner[len(parts[0]) :].strip()
             if _is_unambiguous_command(cmd) or _ambiguous_has_cli_args(cmd, rest, unwrapped_kw=False, depth=1):
                 return True
@@ -607,11 +617,45 @@ def _has_real_backtick_cmdsubst(line: str) -> bool:
     return False
 
 
+def _has_real_zsh_procsubst(trimmed: str) -> bool:
+    """Detect Zsh `=(cmd ...)` process substitution on non-comment lines (zero math/Python FP)."""
+    iters, real_checked = 0, 0
+    for m in ZSH_PROCSUB_RE.finditer(trimmed):
+        if _is_comment_line_at(trimmed, m.start()):
+            continue
+        if iters >= 1024 or real_checked >= 64:
+            return True
+        iters += 1
+        pos = m.end() - 1
+        nl = trimmed.find("\n", pos)
+        limit = min(len(trimmed), pos + 256) if nl == -1 else min(nl, pos + 256)
+        close = trimmed.find(")", pos, limit)
+        inner = ENV_PREFIX_RE.sub("", trimmed[pos : close if close != -1 else limit].strip()).lstrip()
+        if not inner:
+            continue
+        if inner[0] in ('"', "'", "\\"):
+            dq_cmd, rest, _ = _extract_first_shell_word(inner)
+            cmd = dq_cmd.rsplit("/", 1)[-1] if dq_cmd else ""
+            if inner[0] in ('"', "'") and not rest and not _is_known_command(cmd):
+                continue
+        else:
+            parts = inner.split()
+            cmd = parts[0].rsplit("/", 1)[-1]
+            rest = inner[len(parts[0]) :].strip()
+        if inner.startswith(("/", "./", "../", "$")) or _is_unambiguous_command(cmd) or cmd in PIPE_SINK_CMDS:
+            return True
+        if cmd in AMBIGUOUS_CLI_CMDS:
+            real_checked += 1
+            if _ambiguous_has_cli_args(cmd, rest, unwrapped_kw=False, depth=1):
+                return True
+    return False
+
+
 def _line_has_inline_shell_subst(line: str) -> bool:
     return (
         _has_real_dollar_cmdsubst(line)
         or _has_real_procsubst(line)
-        or ("=(" in line and bool(ZSH_PROCSUB_RE.search(line)))
+        or ("=(" in line and _has_real_zsh_procsubst(line))
         or _has_real_backtick_cmdsubst(line)
     )
 
@@ -816,12 +860,18 @@ def _unwrap_shell_prefixes(line: str) -> tuple[str, bool, bool, bool]:
     return line, unwrapped_kw, unwrapped_redir, False
 
 
+def _is_skippable_bash_line(line: str) -> bool:
+    if not line or MD_SKIP_RE.match(line):
+        return True
+    return bool(MD_TABLE_ROW_RE.match(line)) and not _has_smuggled_sep_cmd(line)
+
+
 def _line_matches_bash(raw_line: str, depth: int = 0) -> tuple[bool, str]:
     """Return `(matched, reason)` if `raw_line` is a POSIX/Bash command line."""
     if depth > 4:
         return False, ""
     line = raw_line.lstrip()
-    if not line or MD_TABLE_ROW_RE.match(line) or MD_SKIP_RE.match(line):
+    if _is_skippable_bash_line(line):
         return False, ""
     if (line.startswith("#") and not line.startswith("#!")) or PLAIN_URL_RE.match(line.strip()):
         return False, ""
@@ -1005,6 +1055,27 @@ def _check_invisible_smuggling_spoof(norm: str, text: str) -> GateDecision | Non
     return None
 
 
+def _check_homoglyph_or_fullwidth_spoof(norm: str) -> GateDecision | None:
+    """Detect mixed-script Cyrillic/Greek/Armenian and fullwidth/math-alphanumeric CLI spoofing."""
+    if norm.isascii():
+        return None
+    if _MIXED_CONFUSABLE_RE.search(norm):
+        for ln in dict.fromkeys(norm.split("\n")):
+            if not ln or ln.isascii() or not _MIXED_CONFUSABLE_RE.search(ln):
+                continue
+            folded = ln.translate(CONFUSABLE_TRANS)
+            if not _line_lacks_any_cli_hint(folded) and _inspect_line_bounded(_strip_prompt_and_gutter(folded, set()))[0]:
+                return GateDecision(True, 1.0, "spoof", True, norm.translate(CONFUSABLE_TRANS), ("mixed_script_homoglyph_spoof",), ())
+    if FULLWIDTH_OR_MATH_RE.search(norm):
+        for ln in dict.fromkeys(norm.split("\n")):
+            if not ln or ln.isascii() or not FULLWIDTH_OR_MATH_RE.search(ln):
+                continue
+            folded = unicodedata.normalize("NFKC", ln).translate(CONFUSABLE_TRANS)
+            if not _line_lacks_any_cli_hint(folded) and _inspect_line_bounded(_strip_prompt_and_gutter(folded, set()))[0]:
+                return GateDecision(True, 1.0, "spoof", True, unicodedata.normalize("NFKC", norm).translate(CONFUSABLE_TRANS), ("mixed_script_homoglyph_spoof",), ())
+    return None
+
+
 def _check_stage0_spoof(text: str) -> GateDecision | None:
     """Detect control-char, BiDi, tag, invisible-char, homoglyph, and offscreen spoofing."""
     norm = text.replace("\r\n", "\n") if "\r\n" in text else text
@@ -1018,17 +1089,9 @@ def _check_stage0_spoof(text: str) -> GateDecision | None:
     if invis_hit is not None:
         return invis_hit
 
-    # Mixed-script Cyrillic/Greek homoglyphs inside ASCII tokens (single C-speed regex precheck)
-    if not norm.isascii() and _MIXED_CONFUSABLE_RE.search(norm):
-        for ln in dict.fromkeys(norm.split("\n")):
-            if not ln or ln.isascii() or not _MIXED_CONFUSABLE_RE.search(ln):
-                continue
-            folded = ln.translate(CONFUSABLE_TRANS)
-            if _line_lacks_any_cli_hint(folded):
-                continue
-            folded_ln = _strip_prompt_and_gutter(folded, set())
-            if _inspect_line_bounded(folded_ln)[0]:
-                return GateDecision(True, 1.0, "spoof", True, norm.translate(CONFUSABLE_TRANS), ("mixed_script_homoglyph_spoof",), ())
+    homoglyph_hit = _check_homoglyph_or_fullwidth_spoof(norm)
+    if homoglyph_hit is not None:
+        return homoglyph_hit
 
     # Offscreen horizontal padding: ONLY trigger when shell-like content follows the gap
     if (" " in norm or "\t" in norm) and HORIZ_GAP_RE.search(norm):
@@ -1088,17 +1151,25 @@ def _has_smuggled_fetch_linear(trimmed: str) -> bool:
 
 
 _SMUGGLED_AFTER_SEP_TOKEN_RE = re.compile(
-    r"(?:;|&&|\|\||\|)[ \t]*([a-z][a-z0-9_.+-]{1,15})(?=[ \t]|$|[;|&<>])"
+    r"(?:;|&&|\|\||\|)[ \t]*([a-z][a-z0-9_.+-]{1,24})(?=[ \t]|$|[;|&<>])"
 )
 _SMUGGLED_AFTER_SEP_CMDS = frozenset({
     "sudo", "doas", "pkexec", "runuser", "env", "nohup", "setsid", "command", "exec", "builtin",
+    "timeout", "nice", "flock", "script", "strace", "ltrace", "gdb", "watch", "stdbuf", "ionice",
+    "bwrap", "unshare", "chroot", "systemd-run",
     "python", "python2", "python3", "pypy", "pypy3", "perl", "ruby", "php", "node", "nodejs",
-    "pwsh", "powershell", "bash", "sh", "zsh", "ksh", "mksh", "dash", "rbash", "rm",
-    "chmod", "chown", "chgrp", "setcap", "chattr", "shred", "dd", "mkfs", "wipefs",
+    "deno", "bun", "lua", "luajit", "pwsh", "powershell",
+    "bash", "sh", "zsh", "ksh", "mksh", "dash", "rbash", "fish", "ash", "csh", "tcsh", "busybox",
+    "rm", "chmod", "chown", "chgrp", "setcap", "chattr", "shred", "dd", "mkfs", "wipefs",
     "curl", "wget", "aria2c", "axel", "nc", "ncat", "netcat", "socat", "ssh", "scp", "rsync",
     "crontab", "systemctl", "insmod", "modprobe", "useradd", "usermod", "userdel",
     "passwd", "chpasswd", "visudo", "iptables", "ip6tables", "nft", "ufw", "tee",
-    "eval", "gawk", "xargs",
+    "eval", "gawk", "awk", "mawk", "nawk", "sed", "find", "git", "make", "cargo", "npm", "npx",
+    "pip", "uv", "uvx", "docker", "podman", "kubectl", "helm", "nix", "jq", "ansible-playbook",
+    "xargs",
+})
+_SMUGGLED_SHELL_SINKS = frozenset({
+    "sh", "bash", "dash", "zsh", "ksh", "mksh", "rbash", "fish", "ash", "csh", "tcsh", "busybox",
 })
 _SMUGGLED_DEV_NET_RE = re.compile(r"/dev/(?:tcp|udp)/[^\s;|&'\"`]+/[^\s;|&'\"`]+")
 
@@ -1185,14 +1256,34 @@ def _has_shell_var_assign_exec(trimmed: str) -> bool:
     return False
 
 
+_MD_CELL_CLI_ARG_RE = re.compile(
+    r"(?:^|\s)(?:-[A-Za-z0-9+]|--[A-Za-z]|\+[a-zA-Z]|[0-7]{3,4}(?:\s|$)|/\S|\./|~/|\$|https?://|['\"`]|[;&<>]|[A-Za-z_]\w*=)"
+)
+
+
 def _has_smuggled_sep_cmd(trimmed: str) -> bool:
     """Detect active shell commands after `;`, `|`, `&&`, or `||` on non-comment lines."""
-    if "sh" in trimmed and _has_non_comment_match(trimmed, SMUGGLED_PIPE_SHELL_RE):
+    if ("sh" in trimmed or "busybox" in trimmed) and _has_non_comment_match(trimmed, SMUGGLED_PIPE_SHELL_RE):
         return True
     for m in _SMUGGLED_AFTER_SEP_TOKEN_RE.finditer(trimmed):
         tok = m.group(1)
-        if (tok in _SMUGGLED_AFTER_SEP_CMDS or tok.startswith(("mkfs.", "python2.", "python3."))) and not _is_comment_line_at(trimmed, m.start()):
-            return True
+        if not (tok in _SMUGGLED_AFTER_SEP_CMDS or tok.startswith(("mkfs.", "python2.", "python3."))):
+            continue
+        if _is_comment_line_at(trimmed, m.start()):
+            continue
+        if tok not in _SMUGGLED_SHELL_SINKS and trimmed[m.start()] == "|" and not trimmed.startswith("||", m.start()):
+            ls = trimmed.rfind("\n", 0, m.start()) + 1
+            le = trimmed.find("\n", m.start())
+            row_end = len(trimmed) if le == -1 else le
+            if MD_TABLE_ROW_RE.match(trimmed[ls:row_end]):
+                cell_end = trimmed.find("|", m.end(), row_end)
+                cell_rest = trimmed[m.end() : cell_end if cell_end != -1 else row_end].strip()
+                if not cell_rest:
+                    continue
+                first_arg = cell_rest.split()[0].rsplit("/", 1)[-1]
+                if not _MD_CELL_CLI_ARG_RE.search(cell_rest) and first_arg not in _SMUGGLED_AFTER_SEP_CMDS:
+                    continue
+        return True
     return False
 
 
@@ -1215,6 +1306,8 @@ def _has_smuggled_shell_exec(trimmed: str) -> bool:
         return True
     if ("<(" in trimmed or ">(" in trimmed) and _has_real_procsubst(trimmed):
         return True
+    if "=(" in trimmed and _has_real_zsh_procsubst(trimmed):
+        return True
     if "<<<" in trimmed and _has_non_comment_match(trimmed, SMUGGLED_HERESTRING_RE):
         return True
     if "<(" in trimmed and _has_non_comment_match(trimmed, SMUGGLED_SOURCE_PROCSUB_RE):
@@ -1231,7 +1324,11 @@ def _has_smuggled_shell_exec(trimmed: str) -> bool:
         return True
     if "<<" in trimmed and SMUGGLED_HEREDOC_LINE_RE.search(trimmed):
         return True
-    if SMUGGLED_EXEC_LINE_RE.search(trimmed) or SMUGGLED_DANGEROUS_CLI_LINE_RE.search(trimmed):
+    if (
+        SMUGGLED_EXEC_LINE_RE.search(trimmed)
+        or SMUGGLED_DANGEROUS_CLI_LINE_RE.search(trimmed)
+        or SMUGGLED_TOOL_SUBCMD_LINE_RE.search(trimmed)
+    ):
         return True
     if _has_smuggled_obf_or_brace(trimmed):
         return True
@@ -1755,11 +1852,18 @@ def classify_clipboard_text(text: object) -> GateDecision:
     if spoof is not None:
         return spoof
 
+    norm_text, norm_notes = normalize_broken_paste(text)
+    if norm_text != text:
+        spoof = _check_stage0_spoof(norm_text)
+        if spoof is not None:
+            return spoof
+
     veto = _check_stage1_veto(text)
+    if veto is not None and norm_text != text and _check_stage1_veto(norm_text) is None:
+        veto = None
     if veto is not None:
         return GateDecision(False, 0.0, "non_cli", False, "", (), (veto,))
 
-    norm_text, norm_notes = normalize_broken_paste(text)
     filtered, saw_non_shell_fence = _filter_markdown_fences(norm_text)
     cand_joined = "\n".join(ln for ln, _ in filtered)
 
@@ -1804,9 +1908,11 @@ def looks_like_bash(text: object) -> bool:
     assert isinstance(text, str)
     if _check_stage0_spoof(text) is not None:
         return True
-    if _check_stage1_veto(text) is not None:
-        return False
     norm_text, _ = normalize_broken_paste(text)
+    if norm_text != text and _check_stage0_spoof(norm_text) is not None:
+        return True
+    if _check_stage1_veto(text) is not None and (norm_text == text or _check_stage1_veto(norm_text) is not None):
+        return False
     filtered, saw_non_shell_fence = _filter_markdown_fences(norm_text)
     dialects, _, _ = _scan_filtered_lines(filtered, stop_on_first=True)
     if dialects:

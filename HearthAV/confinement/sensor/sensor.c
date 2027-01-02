@@ -143,7 +143,9 @@ static int configure(struct bpf_object *obj, __u32 uid) {
         {{"uv"}, UV_DIR}, {{"uv.toml"}, UV_CONFIG}, {{"tasks.json"}, TASKS_JSON},
         {{"sitecustomize.py"}, PYTHON_HOOK}, {{"usercustomize.py"}, PYTHON_HOOK},
         {{"environment.d"}, ENV_DIR}, {{"bin"}, LOCAL_BIN},
-        {{".codex"}, AGENT_DIR}, {{".gemini"}, AGENT_DIR}
+        {{".codex"}, AGENT_DIR}, {{".gemini"}, AGENT_DIR},
+        {{"Local State"}, DATABASE}, {{".credentials.json"}, CREDENTIAL_FILE},
+        {{"keyrings"}, SECRET}, {{"sessionstore-backups"}, DATABASE}
     };
     struct settings cfg = {.uid=uid};
     struct passwd *account = getpwuid(uid);

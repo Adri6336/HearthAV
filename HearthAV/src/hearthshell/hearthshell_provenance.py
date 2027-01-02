@@ -45,6 +45,7 @@ from hearthshell_url_policy import (
     URL_SHORTENERS,
     _HIGH_ENTROPY_VAL_RE,
     _HOST_TO_PROVIDER,
+    _PROV_RANK,
     _SENSITIVE_QUERY_KEYS,
     _TYPOSQUAT_TARGETS,
     _detect_typosquat,
@@ -860,15 +861,70 @@ def build_pinned_command(staged_path: str, sha256: str, *, runner: str = "bash")
         raise ValueError("Refusing staged path containing newline characters.")
     if "\n" in sha256 or "\r" in sha256:
         raise ValueError("Refusing SHA-256 digest containing newline characters.")
-    safe_runner = runner if runner in ("sh", "bash", "python3") else "bash"
     quoted = shlex.quote(staged_path)
     quoted_sum = shlex.quote(f"{sha256}  {staged_path}")
+    if runner == "verify":
+        return f"printf '%s\\n' {quoted_sum} | sha256sum -c"
+    if runner == "sh":
+        return f"printf '%s\\n' {quoted_sum} | sha256sum -c && sh {quoted}"
+    safe_runner = runner if runner in ("bash", "python3") else "bash"
     return f"sha256sum -c <<< {quoted_sum} && {safe_runner} {quoted}"
 
 
 # ============================================================================
 # End-to-End URL Inspection (Offline + Opt-In Isolated Download & Deep Analysis)
 # ============================================================================
+
+def _apply_redirect_downgrade(result: dict[str, Any], offline: dict[str, Any], final_url: str) -> None:
+    """Downgrade tier and clear certified_provider on any lowering redirect and refresh host metadata."""
+    orig_host = str(offline.get("host") or "").lower().rstrip(".")
+    final_offline = classify_url_offline(final_url)
+    final_host = str(final_offline.get("host") or "").lower().rstrip(".")
+    cur_rank = _PROV_RANK.get(str(result["tier"]), 1)
+    final_rank = _PROV_RANK.get(str(final_offline.get("tier", "P1")), 1)
+    if final_rank < cur_rank:
+        prev_tier = str(result["tier"])
+        result["tier"] = final_offline["tier"]
+        result["certified_provider"] = False
+        new_offline = {**offline, "certified_provider": False}
+        if final_host != orig_host:
+            new_offline.update(
+                host=final_offline.get("host", ""),
+                provider_name=final_offline.get("provider_name"),
+                multi_tenant=bool(final_offline.get("multi_tenant", False)),
+            )
+        result["offline"] = new_offline
+        result["summary_steps"].append(
+            f"Redirect destination downgraded source from {prev_tier} to {final_offline['tier']}: {final_offline['reason']}"
+        )
+    elif final_host != orig_host:
+        result["offline"] = {
+            **offline,
+            "host": final_offline.get("host", ""),
+            "provider_name": final_offline.get("provider_name"),
+            "multi_tenant": bool(final_offline.get("multi_tenant", False)),
+            "certified_provider": bool(result.get("certified_provider", False)) and bool(final_offline.get("certified_provider", False)),
+        }
+
+
+def _pin_staged_artifact(
+    result: dict[str, Any], raw_bytes: bytes, sha: str, stage_dir: Path | None
+) -> None:
+    """Stage verified artifact locally and attach hash-pinned script or verify-only command."""
+    staged = stage_verified_artifact(raw_bytes, stage_dir=stage_dir)
+    result["staged"] = staged
+    is_script = result["artifact_kind"] == "script_or_text"
+    result["pinned_command"] = build_pinned_command(
+        staged["path"],
+        staged["sha256"],
+        runner="bash" if is_script else "verify",
+    )
+    result["integrity_level"] = 0  # Hash-pinned! Eliminates TOCTOU!
+    note_tail = "" if is_script else " Verify checksum before extracting or running."
+    result["summary_steps"].append(
+        f"Staged hash-pinned local copy at `{_safe(staged['path'], 120)}` (SHA-256 `{sha[:16]}...`).{note_tail}"
+    )
+
 
 def inspect_remote_url(
     url: str,
@@ -886,6 +942,7 @@ def inspect_remote_url(
         "schema_version": "hearthshell.provenance.v2",
         "offline": offline,
         "tier": offline["tier"],
+        "certified_provider": bool(offline.get("certified_provider", False)),
         "fetched": False,
         "cloaking_detected": False,
         "cloaking_probe_incomplete": False,
@@ -927,17 +984,16 @@ def inspect_remote_url(
     result["redirect_chain"] = [_safe(redact_url_for_display(u), 200) for u in fetched.get("redirect_chain", [])]
     result["tls_cert"] = fetched.get("cert", {})
 
-    # Re-classify final redirect destination if domain changed
-    final_offline = classify_url_offline(str(fetched.get("final_url", url)))
-    if final_offline["tier"] == "P0":
-        result["tier"] = "P0"
-        result["summary_steps"].append(f"Redirect destination downgraded source to P0: {final_offline['reason']}")
+    # Re-classify final redirect destination if origin changed or tier dropped
+    _apply_redirect_downgrade(result, offline, str(fetched.get("final_url", url)))
 
     # Anti-cloaking verdict
     cloak = fetched.get("cloaking") or {}
     if cloak.get("cloaked"):
         result["cloaking_detected"] = True
         result["tier"] = "P0"
+        result["certified_provider"] = False
+        result["offline"] = {**result["offline"], "certified_provider": False}
         result["integrity_level"] = 4
         result["payload_level"] = 4
         result["summary_steps"].insert(0, str(cloak.get("reason", "SERVER CLOAKING DETECTED!")))
@@ -1026,16 +1082,6 @@ def inspect_remote_url(
                     )
 
     if pin_stage and result["tier"] != "P0" and result["payload_level"] <= 2:
-        staged = stage_verified_artifact(raw_bytes, stage_dir=stage_dir)
-        result["staged"] = staged
-        result["pinned_command"] = build_pinned_command(
-            staged["path"],
-            staged["sha256"],
-            runner="bash" if result["artifact_kind"] == "script_or_text" else "sh",
-        )
-        result["integrity_level"] = 0  # Hash-pinned! Eliminates TOCTOU!
-        result["summary_steps"].append(
-            f"Staged hash-pinned local copy at `{_safe(staged['path'], 120)}` (SHA-256 `{sha[:16]}...`)."
-        )
+        _pin_staged_artifact(result, raw_bytes, sha, stage_dir)
 
     return result

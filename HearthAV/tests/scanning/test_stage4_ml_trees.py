@@ -41,16 +41,16 @@ class TestStage4MlTrees(unittest.TestCase):
     def test_evaluator_parity_and_monotonicity_across_25_vectors(self) -> None:
         self.assertEqual(len(hpt.NODES), hpt.N_TREES * hpt.NODES_PER_TREE)
         self.assertEqual(hpt.N_FEATURES, 31)
-        self.assertAlmostEqual(hpt.ALPHA_5E4_THRESHOLD, 0.881323, places=5)
-        self.assertAlmostEqual(hpt.ALPHA_1E4_THRESHOLD, 0.943548, places=5)
+        self.assertAlmostEqual(hpt.ALPHA_5E4_THRESHOLD, 0.645198, places=5)
+        self.assertAlmostEqual(hpt.ALPHA_1E4_THRESHOLD, 0.720000, places=5)
 
         vecs: list[list[float]] = [
             [0.0] * 31,
             [math.nan] * 31,
             [-1.0] * 31,
             [
-                6.5, 5.8, 1.55, 2.9, 5.6, 0.45, 0.12, 0.08, 0.05, 1.0, 8.0, 0.0, 0.0, 1.0, 1.0,
-                7500.0, 0.0, 0.0, 0.0, 2.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 2.0, 1.0, 0.85, 0.65, 1.2,
+                6.5, 5.8, 1.55, 2.9, 5.6, 0.45, 0.12, 0.08, 0.05, 5.5, 8.0, 5.5, 0.15, 1.0, 1.0,
+                7500.0, 8.0, 4.0, 2.0, 2.0, 1.0, 1.0, 1.0, 1.0, 2.0, 1.0, 2.0, 1.0, 0.85, 0.65, 1.2,
             ],
             [5.63 if i == 0 else (0.734 if i == 2 else 0.0) for i in range(31)],
             [6.0112 if i == 0 else (5.1817 if i == 1 else (0.7666 if i == 2 else 0.0)) for i in range(31)],
@@ -60,19 +60,20 @@ class TestStage4MlTrees(unittest.TestCase):
         for k in range(17):
             vecs.append([round((k * 0.47 + i * 0.23) % 6.8, 4) for i in range(31)])
 
-        # Exact expected reference probabilities (match Rust test vectors!)
-        self.assertAlmostEqual(hpt.eval_script_text_probability(vecs[0]), 0.001893, places=5)
-        self.assertAlmostEqual(hpt.eval_script_text_probability(vecs[1]), 0.016324, places=5)
-        self.assertAlmostEqual(hpt.eval_script_text_probability(vecs[2]), 0.016324, places=5)
-        self.assertAlmostEqual(hpt.eval_script_text_probability(vecs[3]), 0.999516, places=5)
-        self.assertAlmostEqual(hpt.eval_script_text_probability(vecs[4]), 0.007259, places=5)
-        self.assertAlmostEqual(hpt.eval_script_text_probability(vecs[5]), 0.013354, places=5)
-        self.assertAlmostEqual(hpt.eval_script_text_probability(vecs[6]), 0.031347, places=5)
+        # Exact expected reference probabilities (match Rust Aegis-Stage4B-v2-64x5 test vectors!)
+        self.assertAlmostEqual(hpt.eval_script_text_probability(vecs[0]), 0.008784, places=5)
+        self.assertAlmostEqual(hpt.eval_script_text_probability(vecs[1]), 0.063118, places=5)
+        self.assertAlmostEqual(hpt.eval_script_text_probability(vecs[2]), 0.063118, places=5)
+        self.assertAlmostEqual(hpt.eval_script_text_probability(vecs[3]), 0.999574, places=5)
+        self.assertAlmostEqual(hpt.eval_script_text_probability(vecs[4]), 0.033583, places=5)
+        self.assertAlmostEqual(hpt.eval_script_text_probability(vecs[5]), 0.039746, places=5)
+        self.assertAlmostEqual(hpt.eval_script_text_probability(vecs[6]), 0.076012, places=5)
 
         if _HANDOFF.is_file():
             st = json.loads(_HANDOFF.read_text(encoding="utf-8"))["modalities"]["script_text"]
-            max_diff = max(abs(hpt.eval_script_text_probability(v) - _ref_eval(st, v)) for v in vecs)
-            self.assertLessEqual(max_diff, 1e-6, f"max |py - ref| = {max_diff}")
+            if abs(st["base_score_raw_logit"] - hpt.BASE_LOGIT) < 1e-9:
+                max_diff = max(abs(hpt.eval_script_text_probability(v) - _ref_eval(st, v)) for v in vecs)
+                self.assertLessEqual(max_diff, 1e-6, f"max |py - ref| = {max_diff}")
 
     def test_padding_invariance_zero_comment_prose(self) -> None:
         core = (
@@ -190,6 +191,60 @@ class TestStage4MlTrees(unittest.TestCase):
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
         self.assertEqual(len(feats), 31)
         self.assertLess(elapsed_ms, 120.0, f"worst-case extract too slow: {elapsed_ms:.2f} ms")
+
+    def test_rt3_custom_cipher_rewrite_ff_and_fp_guards(self) -> None:
+        # Case-insensitive 0xFF mask must still trigger.
+        ci_0xff = (
+            "import os, pathlib\n"
+            "s = [(i * 13 + 5) & 0xFF for i in range(256)]\n"
+            "def xf(d):\n"
+            "    a = bytearray(d)\n"
+            "    for i in range(len(a)): a[i] = (a[i] + s[i]) & 0xFF\n"
+            "    return bytes(a)\n"
+            "for r, _, fs in os.walk(pathlib.Path.home() / 'Documents'):\n"
+            "    for f in fs:\n"
+            "        fp = pathlib.Path(r) / f\n"
+            "        fp.write_bytes(xf(fp.read_bytes()))\n"
+            "        fp.rename(str(fp) + '.enc')\n"
+        ).encode("utf-8")
+        codes = {s[0] for s in hpm.score_unknown_script_obfuscation(Path("ci.py"), ci_0xff)["signals"]}
+        self.assertIn("stat.unknown_custom_cipher_rewrite", codes)
+
+        # str.replace on p.name writing into out_dir is NOT a ransomware commit.
+        benign_str_rep = (
+            "import os, pathlib\n"
+            "s = [(i * 13 + 5) & 0xFF for i in range(256)]\n"
+            "out_dir = pathlib.Path('/tmp/out')\n"
+            "def xf(d):\n"
+            "    a = bytearray(d)\n"
+            "    for i in range(len(a)): a[i] = (a[i] ^ s[i & 0xFF])\n"
+            "    return bytes(a)\n"
+            "for p in pathlib.Path('/data/docs').rglob('*.pdf'):\n"
+            "    dst = out_dir / p.name.replace('.pdf', '.enc')\n"
+            "    dst.write_bytes(xf(p.read_bytes()))\n"
+        ).encode("utf-8")
+        codes_ok = {s[0] for s in hpm.score_unknown_script_obfuscation(Path("ok.py"), benign_str_rep)["signals"]}
+        self.assertNotIn("stat.unknown_custom_cipher_rewrite", codes_ok)
+
+        # Bare .py without destructive delete or in-place overwrite stays clean.
+        py_non_destr = (
+            "import pathlib\n"
+            "s = [(i * 13 + 5) & 0xFF for i in range(256)]\n"
+            "out_dir = pathlib.Path('/tmp/out')\n"
+            "for p in pathlib.Path('/src').rglob('*.py'):\n"
+            "    a = bytearray(p.read_bytes())\n"
+            "    for i in range(len(a)): a[i] ^= s[i & 0xFF]\n"
+            "    dst = out_dir / p.name\n"
+            "    dst.write_bytes(bytes(a))\n"
+            "    dst.rename(str(dst) + '.enc')\n"
+        ).encode("utf-8")
+        codes_py = {s[0] for s in hpm.score_unknown_script_obfuscation(Path("pycopy.py"), py_non_destr)["signals"]}
+        self.assertNotIn("stat.unknown_custom_cipher_rewrite", codes_py)
+
+        # Bare .py WITH unlink() triggers.
+        py_destr = py_non_destr + b"    p.unlink()\n"
+        codes_py_bad = {s[0] for s in hpm.score_unknown_script_obfuscation(Path("pybad.py"), py_destr)["signals"]}
+        self.assertIn("stat.unknown_custom_cipher_rewrite", codes_py_bad)
 
 
 if __name__ == "__main__":

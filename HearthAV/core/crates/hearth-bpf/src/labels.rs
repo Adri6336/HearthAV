@@ -124,6 +124,10 @@ pub const LABELS: &[(&str, u32)] = &[
     ("bin", 56),                   // LOCAL_BIN (.local/bin)
     (".codex", 57),                // AGENT_DIR
     (".gemini", 57),               // AGENT_DIR
+    ("Local State", 9),            // DATABASE
+    (".credentials.json", 24),     // CREDENTIAL_FILE
+    ("keyrings", 1),               // SECRET
+    ("sessionstore-backups", 9),   // DATABASE
 ];
 // lsm/config.c fallback names for unresolved paths.
 pub const NAMES: &[(&str, u32)] = &[

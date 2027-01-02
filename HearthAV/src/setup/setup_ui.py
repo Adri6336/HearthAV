@@ -409,7 +409,7 @@ class Wizard:
                 self.body.add(label(
                     "Reviews copied commands locally and clears them during review. "
                     "Setup adds the GNOME extension on GNOME Wayland if needed."
-                    if profile.can_inspect else "Requires a 64-bit Intel or AMD computer.", "sub"))
+                    if profile.can_inspect else "Requires a 64-bit Linux computer (x86_64, ARM64, PPC64LE, or RISC-V).", "sub"))
                 self.body.add(label(
                     f"After two scans confirm the same signature in {profile.folder}" if profile.root else
                     "Automatic actions need an eligible Downloads folder.", "smallhead"))

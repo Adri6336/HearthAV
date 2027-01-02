@@ -10,6 +10,7 @@ description = "Offline dpkg provenance oracle and bounds-checked ELF provenance 
 aws-lc-rs = { version = "1.20", default-features = false, features = ["aws-lc-sys", "alloc"] }
 base64 = "0.23.1"
 flate2 = { version = "1.1.11", default-features = false, features = ["rust_backend"] }
+hearth-kernel-forensics = { path = "../hearth-kernel-forensics" }
 hex = "0.4.3"
 memchr = "2"
 serde = { version = "1", features = ["derive"] }

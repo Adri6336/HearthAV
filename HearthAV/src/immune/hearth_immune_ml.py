@@ -55,6 +55,13 @@ import threading
 import time
 from typing import Any, Sequence
 
+
+def _boottime_now() -> float:
+    """Return monotonic seconds including suspend time (CLOCK_BOOTTIME when available)."""
+    if hasattr(time, "CLOCK_BOOTTIME"):
+        return time.clock_gettime(time.CLOCK_BOOTTIME)
+    return time.monotonic()
+
 FEATURE_NAMES: tuple[str, ...] = (
     "download",
     "volatile",
@@ -260,6 +267,7 @@ class _LineageState:
         "enc_ticks",
         "last_enc_ts",
         "last_obs_ts",
+        "ent_write_acc",
     )
 
     def __init__(self, family: str) -> None:
@@ -278,6 +286,7 @@ class _LineageState:
         self.enc_ticks: int = 0
         self.last_enc_ts: float = 0.0
         self.last_obs_ts: float | None = None
+        self.ent_write_acc: float = 0.0
 
 
 def _sigmoid(v: float) -> float:
@@ -360,7 +369,8 @@ def _project_phi(x: list[float]) -> list[float]:
     enc_fast = math.sqrt(min(1.0, max(0.0, (enc_p - 0.123) / 0.12)))
     enc_act = min(1.0, max(0.0, (enc_p - 0.015) / 0.065))
     ent_eff = min(1.0, max(0.0, (ent - 0.081) / 0.045))
-    enc_dur = (min(1.0, ren / 0.045) ** 0.75) * (ent_eff ** 0.75)
+    ren_eff = min(1.0, max(0.0, (ren - 0.012) / 0.033))
+    enc_dur = (ren_eff ** 0.75) * (ent_eff ** 0.75)
     enc_prod = min(1.0, 4.0 * enc_p)
 
     pers_dur = min(1.0, pers / 0.035) ** 0.75
@@ -496,7 +506,7 @@ class LiquidImmuneSentinel:
     @property
     def _swarm_enc(self) -> float:
         """Peak live decayed encryption swarm level across scoped family/untrusted/storm buckets."""
-        now = time.monotonic()
+        now = _boottime_now()
         best = max(
             self._bucket_live_level(self._swarm_untrusted_enc, now, 90.0, 90.0),
             self._bucket_live_level(self._swarm_global_enc_fams, now, 60.0, 60.0),
@@ -861,7 +871,7 @@ class LiquidImmuneSentinel:
         enc_act = max(phi[7], phi[10])  # smooth enc_fast / enc_prod = min(1, 4*ren*ent)
         if enc_act < 0.25:
             return 0.0
-        now = time.monotonic()
+        now = _boottime_now()
         if now - st.last_enc_ts > 60.0:
             st.enc_ticks = 1
         else:
@@ -892,7 +902,7 @@ class LiquidImmuneSentinel:
 
         # Coordinated concurrent multi-family storm: >=5 distinct families within 60s.
         # Gate bonus so an innocent 1-tick clean-origin daemon (enc_ticks==1, phi[7]==0) is NEVER weaponized
-        # during <=11-family storms, while >=12 concurrent encrypting families within 60s triggers storm containment!
+        # during <=5-family storms, while >=6 concurrent encrypting families within 60s triggers storm containment!
         g_bonus = self._step_swarm_bucket(
             self._swarm_global_enc_fams,
             family,
@@ -908,7 +918,7 @@ class LiquidImmuneSentinel:
             st.enc_ticks >= 2
             or phi[7] > 0.0
             or is_untrusted
-            or (len(self._swarm_global_enc_fams) >= 12 and enc_act >= 0.45)
+            or (len(self._swarm_global_enc_fams) >= 6 and enc_act >= 0.45)
         ):
             bonus = g_bonus
         return bonus
@@ -919,6 +929,21 @@ class LiquidImmuneSentinel:
             return
         if max(raw_prob, eff_score) >= self._anchor_m1 - 0.03 or st.e_val > 1.25:
             self._quarantined_adapt += 1
+            return
+        # Called only under allow_adapt and is_benign_hint: allow gentle bounded
+        # upward adaptation on elevated-normal verified benign ticks while keeping
+        # q_m1 strictly within [anchor_m1 - MAX_PID_DOWNWARD_SHIFT, anchor_m1 + MAX_PID_UPWARD_SHIFT].
+        if eff_score >= 0.14:
+            err = eff_score - 0.14
+            nxt_int = min(0.20, max(0.0, self._pid_integral * 0.98 + 0.02 * err))
+            step = 0.004 * err + 0.008 * nxt_int
+            lo = self._anchor_m1 - MAX_PID_DOWNWARD_SHIFT
+            hi = self._anchor_m1 + MAX_PID_UPWARD_SHIFT
+            nxt_q = max(lo, min(hi, self._q_m1 + step))
+            if nxt_q < hi:
+                self._pid_integral = nxt_int
+            self._pid_prev_err = err
+            self._q_m1 = nxt_q
             return
         self._pid_integral *= 0.95
         self._pid_prev_err = 0.0
@@ -941,9 +966,14 @@ class LiquidImmuneSentinel:
         with self._lock:
             st = self._get_or_create_lineage(key)
             if obs_ts is not None and math.isfinite(obs_ts):
-                if st.last_obs_ts is not None and obs_ts > st.last_obs_ts:
-                    dt_f = max(0.1, min(3600.0, float(obs_ts - st.last_obs_ts)))
-                st.last_obs_ts = float(obs_ts)
+                if st.last_obs_ts is not None:
+                    if obs_ts <= st.last_obs_ts:
+                        dt_f = 0.0
+                    else:
+                        dt_f = max(0.1, min(3600.0, float(obs_ts - st.last_obs_ts)))
+                        st.last_obs_ts = float(obs_ts)
+                else:
+                    st.last_obs_ts = float(obs_ts)
             st.ticks_seen += 1
             self._total_ticks += 1
 
@@ -972,6 +1002,7 @@ class LiquidImmuneSentinel:
                 st.u_mid = min(1.0, lam_m * st.u_mid + bat_m * h9_prev)
                 st.u_lat = min(1.0, lam_u * st.u_lat + bat_u * h9_prev)
                 st.slow_norm = slow_max
+                st.ent_write_acc *= math.exp(-dt_f / 1800.0)
                 st.e_val = max(1.0, 1.0 + (st.e_val - 1.0) * s_dec_e)
                 snorm = max((abs(v) for v in h_cur), default=0.0)
                 m2_thr = min(0.76, max(self._anchor_m2, self._q_m1 + 0.35))
@@ -994,6 +1025,15 @@ class LiquidImmuneSentinel:
 
             phi = _project_phi(xv)
             raw_prob = self._liquid_step(st, phi, dt_f)
+            if dt_f > 0.0:
+                ent_hi = max(0.0, (xv[13] - 0.93) / 0.07)
+                drive = ent_hi * (1.0 + 10.0 * min(0.05, xv[12]))
+                st.ent_write_acc = min(
+                    1.0,
+                    math.exp(-dt_f / 1800.0) * st.ent_write_acc + (1.0 - math.exp(-min(dt_f, 15.0) / 45.0)) * drive,
+                )
+            if st.ent_write_acc > 0.35:
+                raw_prob = min(1.0, raw_prob + min(0.55, (st.ent_write_acc - 0.35) * 0.90))
             swarm_bonus = self._update_enc_swarm_locked(key, st, phi)
             if swarm_bonus > 0.0:
                 raw_prob = min(1.0, raw_prob + swarm_bonus)

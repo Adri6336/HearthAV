@@ -403,7 +403,7 @@ class TestHearthImmuneML(unittest.TestCase):
         clock = [1000.0]
         s_cron = iml.LiquidImmuneSentinel()
         v_log = [0.0, 0.0, 0.0, 0.24, 0.0, 0.0, 0.0, 0.36, 0.44, 0.0, 0.14, 0.0, 0.24, 0.38, 0.0, 0.0]
-        with patch.object(iml.time, "monotonic", side_effect=lambda: clock[0]):
+        with patch.object(iml, "_boottime_now", side_effect=lambda: clock[0]):
             for _ in range(10):
                 clock[0] += 3.0
                 self.assertEqual(s_cron.observe("logrotate_1001", v_log, 3.0).recommended_level, 0)
@@ -1025,6 +1025,41 @@ time.sleep(30)
                             pass
                         p.kill()
                         p.wait(timeout=5)
+
+    def test_boottime_now_uses_clock_boottime_with_monotonic_fallback(self) -> None:
+        from unittest.mock import patch
+
+        with patch.object(iml.time, "clock_gettime", return_value=4321.5) as cg:
+            self.assertEqual(iml._boottime_now(), 4321.5)
+            cg.assert_called_once_with(iml.time.CLOCK_BOOTTIME)
+
+        with patch.object(iml, "time") as fake_time:
+            del fake_time.CLOCK_BOOTTIME
+            fake_time.monotonic.return_value = 99.25
+            self.assertEqual(iml._boottime_now(), 99.25)
+            fake_time.monotonic.assert_called_once()
+
+    def test_rt1_obs_ts_clamp_and_sustained_high_entropy_write_escalation(self) -> None:
+        # Backdated/replayed obs_ts clamps dt_f=0.0 and does not rewind last_obs_ts or inflate accumulator.
+        s_ts = iml.LiquidImmuneSentinel()
+        in_place = [0.0] * 12 + [0.0, 1.0, 0.0, 0.0]
+        s_ts.observe("ts-lin", in_place, 3.0, obs_ts=100.0)
+        acc0 = s_ts._lineages["ts-lin"].ent_write_acc
+        s_ts.observe("ts-lin", in_place, 60.0, obs_ts=90.0)
+        self.assertEqual(s_ts._lineages["ts-lin"].last_obs_ts, 100.0)
+        self.assertEqual(s_ts._lineages["ts-lin"].ent_write_acc, acc0)
+
+        # Sustained in-place (ren=0.0, ent=1.0) and slow (ren=0.011, ent=1.0) escalate to M1/M2.
+        for ren in (0.0, 0.011):
+            s_atk = iml.LiquidImmuneSentinel()
+            vec = [0.0] * 12 + [ren, 1.0, 0.0, 0.0]
+            peak = max(s_atk.observe(f"enc-{ren}", vec, 3.0).recommended_level for _ in range(45))
+            self.assertIn(peak, (1, 2), ren)
+
+        # Benign gzip/gpg/ffmpeg (ent=0.90, ren=0.01) remains strictly M0 even over 120 ticks.
+        s_ben = iml.LiquidImmuneSentinel()
+        gzip_v = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.8, 0.0, 0.0, 0.0, 0.01, 0.9, 0.0, 0.0]
+        self.assertEqual(max(s_ben.observe("gzip", gzip_v, 3.0).recommended_level for _ in range(120)), 0)
 
 
 if __name__ == "__main__":

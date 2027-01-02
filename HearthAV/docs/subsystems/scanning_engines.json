@@ -20,6 +20,7 @@
     "hearthprobe_container_common",
     "hearthprobe_containers",
     "hearthprobe_cross_file",
+    "hearthprobe_dataflow",
     "hearthprobe_deep",
     "hearthprobe_deep_rules",
     "hearthprobe_deep_stream",

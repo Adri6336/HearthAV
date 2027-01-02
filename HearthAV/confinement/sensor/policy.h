@@ -74,9 +74,13 @@ static __attribute__((always_inline)) inline __u32 home_class_ex(__u32 top, __u3
         if (depth == 2 && leaf == CARGO_CRED) return CREDENTIAL;
         return depth == 2 && leaf == TOOL_CONFIG ? PERSISTENCE : OTHER;
     case PIP_DIR: return depth == 2 && leaf == PIP_CONFIG ? PERSISTENCE : OTHER;
-    case CLAUDE_DIR: return depth == 2 && leaf == CLAUDE_SETTINGS ? SENSITIVE_PERSISTENCE : OTHER;
+    case CLAUDE_DIR:
+        if (depth == 2 && leaf == CREDENTIAL_FILE) return CREDENTIAL;
+        return depth == 2 && leaf == CLAUDE_SETTINGS ? SENSITIVE_PERSISTENCE : OTHER;
     case AGENT_DIR: return SENSITIVE_PERSISTENCE;
-    case LOCAL_DIR: return second == LOCAL_BIN ? SENSITIVE_PERSISTENCE : OTHER;
+    case LOCAL_DIR:
+        if (second == LOCAL_BIN) return SENSITIVE_PERSISTENCE;
+        return second == SHARE_DIR && third == SECRET ? CREDENTIAL : OTHER;
     case STARTUP:
     case MCP: return depth == 1 ? PERSISTENCE : OTHER;
     case EDITOR: return leaf == MCP ? PERSISTENCE : OTHER;

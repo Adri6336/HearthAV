@@ -13,7 +13,7 @@
 //!   - Ed25519 (OID `1.3.6.1.4.1.11591.15.1`)
 //! - Verifies `Release` `SHA256:` stanza digests for `Packages` / `Packages.gz` (with
 //!   bounded `flate2` decompression bomb protection), parses RFC-822 `Packages` stanzas,
-//!   and extracts `control.tar` / `control.tar.gz` `md5sums` from SHA-256-verified `.deb`
+//!   and extracts `control.tar` / `control.tar.{gz,zst,xz}` `md5sums` from SHA-256-verified `.deb`
 //!   (`ar` + USTAR `tar`) packages.
 
 #![forbid(unsafe_code)]
@@ -23,6 +23,9 @@ use aws_lc_rs::signature::{self, UnparsedPublicKey};
 use base64::engine::general_purpose::STANDARD as BASE64_STD;
 use base64::Engine as _;
 use flate2::read::GzDecoder;
+use hearth_kernel_forensics::{
+    detect_stream_codec, stream_decompress_segment, CodecError, StreamCodec,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256, Sha384, Sha512};
@@ -160,21 +163,15 @@ fn sha1_digest(data: &[u8]) -> [u8; 20] {
 
     for block in msg.chunks_exact(64) {
         let mut w = [0u32; 80];
-        for i in 0..16usize {
-            let off = i.saturating_mul(4);
-            if let Some(arr) = block.get(off..off + 4).and_then(|s| <[u8; 4]>::try_from(s).ok()) {
-                if let Some(slot) = w.get_mut(i) {
-                    *slot = u32::from_be_bytes(arr);
-                }
+        for (slot, chunk) in w.iter_mut().take(16).zip(block.chunks_exact(4)) {
+            if let Ok(arr) = <[u8; 4]>::try_from(chunk) {
+                *slot = u32::from_be_bytes(arr);
             }
         }
         for i in 16..80usize {
-            let a = w.get(i - 3).copied().unwrap_or(0);
-            let b = w.get(i - 8).copied().unwrap_or(0);
-            let c = w.get(i - 14).copied().unwrap_or(0);
-            let d = w.get(i - 16).copied().unwrap_or(0);
+            let v = [i - 3, i - 8, i - 14, i - 16].iter().fold(0u32, |acc, &j| acc ^ w.get(j).copied().unwrap_or(0));
             if let Some(slot) = w.get_mut(i) {
-                *slot = (a ^ b ^ c ^ d).rotate_left(1);
+                *slot = v.rotate_left(1);
             }
         }
 
@@ -186,17 +183,8 @@ fn sha1_digest(data: &[u8]) -> [u8; 20] {
                 40..=59 => ((b & c) | (b & d) | (c & d), 0x8F1B_BCDCu32),
                 _ => (b ^ c ^ d, 0xCA62_C1D6u32),
             };
-            let temp = a
-                .rotate_left(5)
-                .wrapping_add(f)
-                .wrapping_add(e)
-                .wrapping_add(k)
-                .wrapping_add(wi);
-            e = d;
-            d = c;
-            c = b.rotate_left(30);
-            b = a;
-            a = temp;
+            let temp = a.rotate_left(5).wrapping_add(f).wrapping_add(e).wrapping_add(k).wrapping_add(wi);
+            (e, d, c, b, a) = (d, c, b.rotate_left(30), a, temp);
         }
         h0 = h0.wrapping_add(a);
         h1 = h1.wrapping_add(b);
@@ -206,11 +194,8 @@ fn sha1_digest(data: &[u8]) -> [u8; 20] {
     }
 
     let mut out = [0u8; 20];
-    for (idx, word) in [h0, h1, h2, h3, h4].iter().enumerate() {
-        let off = idx.saturating_mul(4);
-        if let Some(dst) = out.get_mut(off..off + 4) {
-            dst.copy_from_slice(&word.to_be_bytes());
-        }
+    for (dst, word) in out.chunks_exact_mut(4).zip([h0, h1, h2, h3, h4]) {
+        dst.copy_from_slice(&word.to_be_bytes());
     }
     out
 }
@@ -300,131 +285,86 @@ struct PgpPacket<'a> {
     body: &'a [u8],
 }
 
+fn maybe_decode_armor(raw: &[u8], kind: &str) -> Result<Vec<u8>, AptAnchorError> {
+    let marker = format!("-----BEGIN {kind}-----");
+    if let Ok(text) = std::str::from_utf8(raw) {
+        if text.contains(&marker) {
+            return decode_ascii_armor(text, Some(kind));
+        }
+    }
+    Ok(raw.to_vec())
+}
+
+fn read_u8(buf: &[u8], pos: &mut usize, msg: &str) -> Result<u8, AptAnchorError> {
+    let b = buf.get(*pos).copied().ok_or_else(|| AptAnchorError::MalformedOpenPgp(msg.into()))?;
+    *pos = pos.saturating_add(1);
+    Ok(b)
+}
+
+fn read_slice<'a>(buf: &'a [u8], pos: &mut usize, len: usize, msg: &str) -> Result<&'a [u8], AptAnchorError> {
+    let end = pos.checked_add(len).ok_or_else(|| AptAnchorError::MalformedOpenPgp("length overflow".into()))?;
+    let sl = buf.get(*pos..end).ok_or_else(|| AptAnchorError::MalformedOpenPgp(msg.into()))?;
+    *pos = end;
+    Ok(sl)
+}
+
+fn read_be<const N: usize>(buf: &[u8], pos: &mut usize, msg: &str) -> Result<[u8; N], AptAnchorError> {
+    read_slice(buf, pos, N, msg)?.try_into().map_err(|_| AptAnchorError::MalformedOpenPgp(msg.into()))
+}
+
+fn strip_leading_zeros(bytes: &[u8]) -> &[u8] {
+    bytes.iter().position(|&b| b != 0).and_then(|nz| bytes.get(nz..)).unwrap_or(&[])
+}
+
 fn parse_openpgp_packets(raw: &[u8]) -> Result<Vec<PgpPacket<'_>>, AptAnchorError> {
     let mut packets = Vec::new();
     let mut pos = 0usize;
     while pos < raw.len() {
-        let hdr = raw
-            .get(pos)
-            .copied()
-            .ok_or_else(|| AptAnchorError::MalformedOpenPgp("unexpected EOF".into()))?;
+        let hdr = read_u8(raw, &mut pos, "unexpected EOF")?;
         if (hdr & 0x80) == 0 {
-            return Err(AptAnchorError::MalformedOpenPgp(
-                "packet header missing bit 7".into(),
-            ));
+            return Err(AptAnchorError::MalformedOpenPgp("packet header missing bit 7".into()));
         }
-        pos = pos.saturating_add(1);
+        let u32_len = |arr: [u8; 4]| {
+            usize::try_from(u32::from_be_bytes(arr))
+                .map_err(|_| AptAnchorError::MalformedOpenPgp("packet length overflow".into()))
+        };
         let (tag, body_len) = if (hdr & 0x40) != 0 {
             // New packet format (RFC 4880 §4.2.2)
-            let tag = hdr & 0x3F;
-            let b0 = raw
-                .get(pos)
-                .copied()
-                .ok_or_else(|| AptAnchorError::MalformedOpenPgp("truncated new-format length".into()))?;
-            pos = pos.saturating_add(1);
-            if b0 < 192 {
-                (tag, usize::from(b0))
+            let b0 = read_u8(raw, &mut pos, "truncated new-format length")?;
+            let len = if b0 < 192 {
+                usize::from(b0)
             } else if b0 <= 223 {
-                let b1 = raw.get(pos).copied().ok_or_else(|| {
-                    AptAnchorError::MalformedOpenPgp("truncated 2-byte packet length".into())
-                })?;
-                pos = pos.saturating_add(1);
-                let len = (usize::from(b0 - 192) << 8)
-                    .saturating_add(usize::from(b1))
-                    .saturating_add(192);
-                (tag, len)
+                let b1 = read_u8(raw, &mut pos, "truncated 2-byte packet length")?;
+                (usize::from(b0 - 192) << 8).saturating_add(usize::from(b1)).saturating_add(192)
             } else if b0 == 255 {
-                let arr: [u8; 4] = raw
-                    .get(pos..pos.saturating_add(4))
-                    .and_then(|s| s.try_into().ok())
-                    .ok_or_else(|| {
-                        AptAnchorError::MalformedOpenPgp("truncated 5-byte packet length".into())
-                    })?;
-                pos = pos.saturating_add(4);
-                let len = usize::try_from(u32::from_be_bytes(arr)).map_err(|_| {
-                    AptAnchorError::MalformedOpenPgp("packet length overflow".into())
-                })?;
-                (tag, len)
+                u32_len(read_be(raw, &mut pos, "truncated 5-byte packet length")?)?
             } else {
-                return Err(AptAnchorError::MalformedOpenPgp(
-                    "partial-length OpenPGP packets unsupported".into(),
-                ));
-            }
+                return Err(AptAnchorError::MalformedOpenPgp("partial-length OpenPGP packets unsupported".into()));
+            };
+            (hdr & 0x3F, len)
         } else {
             // Old packet format (RFC 4880 §4.2.1)
-            let tag = (hdr >> 2) & 0x0F;
-            let len_type = hdr & 0x03;
-            let len = match len_type {
-                0 => {
-                    let b0 = raw.get(pos).copied().ok_or_else(|| {
-                        AptAnchorError::MalformedOpenPgp("truncated old 1B length".into())
-                    })?;
-                    pos = pos.saturating_add(1);
-                    usize::from(b0)
-                }
-                1 => {
-                    let arr: [u8; 2] = raw
-                        .get(pos..pos.saturating_add(2))
-                        .and_then(|s| s.try_into().ok())
-                        .ok_or_else(|| {
-                            AptAnchorError::MalformedOpenPgp("truncated old 2B length".into())
-                        })?;
-                    pos = pos.saturating_add(2);
-                    usize::from(u16::from_be_bytes(arr))
-                }
-                2 => {
-                    let arr: [u8; 4] = raw
-                        .get(pos..pos.saturating_add(4))
-                        .and_then(|s| s.try_into().ok())
-                        .ok_or_else(|| {
-                            AptAnchorError::MalformedOpenPgp("truncated old 4B length".into())
-                        })?;
-                    pos = pos.saturating_add(4);
-                    usize::try_from(u32::from_be_bytes(arr)).map_err(|_| {
-                        AptAnchorError::MalformedOpenPgp("packet length overflow".into())
-                    })?
-                }
+            let len = match hdr & 0x03 {
+                0 => usize::from(read_u8(raw, &mut pos, "truncated old 1B length")?),
+                1 => usize::from(u16::from_be_bytes(read_be(raw, &mut pos, "truncated old 2B length")?)),
+                2 => u32_len(read_be(raw, &mut pos, "truncated old 4B length")?)?,
                 _ => raw.len().saturating_sub(pos),
             };
-            (tag, len)
+            ((hdr >> 2) & 0x0F, len)
         };
-
-        let end = pos
-            .checked_add(body_len)
-            .ok_or_else(|| AptAnchorError::MalformedOpenPgp("packet body overflow".into()))?;
-        let body = raw
-            .get(pos..end)
-            .ok_or_else(|| AptAnchorError::MalformedOpenPgp("truncated packet body".into()))?;
+        let body = read_slice(raw, &mut pos, body_len, "truncated packet body")?;
         packets.push(PgpPacket { tag, body });
-        pos = end;
     }
     Ok(packets)
 }
 
 fn read_mpi(buf: &[u8], pos: &mut usize) -> Result<Vec<u8>, AptAnchorError> {
-    let arr: [u8; 2] = buf
-        .get(*pos..pos.saturating_add(2))
-        .and_then(|s| s.try_into().ok())
-        .ok_or_else(|| AptAnchorError::MalformedOpenPgp("truncated MPI bit length".into()))?;
-    let bits = usize::from(u16::from_be_bytes(arr));
-    *pos = pos.saturating_add(2);
-    let nbytes = bits.div_ceil(8);
-    let end = pos
-        .checked_add(nbytes)
-        .ok_or_else(|| AptAnchorError::MalformedOpenPgp("MPI length overflow".into()))?;
-    let bytes = buf
-        .get(*pos..end)
-        .ok_or_else(|| AptAnchorError::MalformedOpenPgp("truncated MPI payload".into()))?;
-    *pos = end;
-    Ok(bytes.to_vec())
+    let bits = usize::from(u16::from_be_bytes(read_be(buf, pos, "truncated MPI bit length")?));
+    Ok(read_slice(buf, pos, bits.div_ceil(8), "truncated MPI payload")?.to_vec())
 }
 
 fn left_pad_fixed(bytes: &[u8], width: usize) -> Result<Vec<u8>, AptAnchorError> {
-    let trimmed = if let Some(nz) = bytes.iter().position(|&b| b != 0) {
-        bytes.get(nz..).unwrap_or_default()
-    } else {
-        &[]
-    };
+    let trimmed = strip_leading_zeros(bytes);
     if trimmed.len() > width {
         return Err(AptAnchorError::MalformedOpenPgp(format!(
             "scalar length {} exceeds fixed width {width}",
@@ -432,8 +372,7 @@ fn left_pad_fixed(bytes: &[u8], width: usize) -> Result<Vec<u8>, AptAnchorError>
         )));
     }
     let mut out = vec![0u8; width];
-    let start = width.saturating_sub(trimmed.len());
-    if let Some(dst) = out.get_mut(start..) {
+    if let Some(dst) = out.get_mut(width.saturating_sub(trimmed.len())..) {
         dst.copy_from_slice(trimmed);
     }
     Ok(out)
@@ -450,11 +389,8 @@ fn der_len(len: usize) -> Vec<u8> {
 }
 
 fn der_integer_unsigned(be: &[u8]) -> Vec<u8> {
-    let stripped = if let Some(nz) = be.iter().position(|&b| b != 0) {
-        be.get(nz..).unwrap_or_default()
-    } else {
-        &[0u8]
-    };
+    let nz = strip_leading_zeros(be);
+    let stripped = if nz.is_empty() { &[0u8] } else { nz };
     let need_zero = stripped.first().copied().unwrap_or(0) >= 0x80;
     let payload_len = stripped.len().saturating_add(usize::from(need_zero));
     let mut out = Vec::with_capacity(2 + payload_len);
@@ -502,62 +438,31 @@ fn parse_v4_public_key_packet(
     if body.len() < 6 {
         return Err(AptAnchorError::MalformedOpenPgp("public key packet too short".into()));
     }
-    let version = body.first().copied().unwrap_or(0);
-    if version != 4 {
+    let mut pos = 0usize;
+    if read_u8(body, &mut pos, "public key version")? != 4 {
         return Ok(None);
     }
-    let creation_time = u32::from_be_bytes(
-        body.get(1..5)
-            .and_then(|s| <[u8; 4]>::try_from(s).ok())
-            .ok_or_else(|| AptAnchorError::MalformedOpenPgp("truncated key creation time".into()))?,
-    );
-    let pub_alg = body.get(5).copied().unwrap_or(0);
-    let mut pos = 6usize;
-
+    let creation_time = u32::from_be_bytes(read_be(body, &mut pos, "truncated key creation time")?);
+    let pub_alg = read_u8(body, &mut pos, "public key algorithm")?;
     let material = match pub_alg {
-        1 | 3 => {
-            let n = read_mpi(body, &mut pos)?;
-            let e = read_mpi(body, &mut pos)?;
-            OpenPgpKeyMaterial::Rsa { n, e }
-        }
-        19 => {
-            let oid_len = usize::from(body.get(pos).copied().ok_or_else(|| {
-                AptAnchorError::MalformedOpenPgp("truncated ECDSA OID length".into())
-            })?);
-            pos = pos.saturating_add(1);
-            let oid = body
-                .get(pos..pos.saturating_add(oid_len))
-                .ok_or_else(|| AptAnchorError::MalformedOpenPgp("truncated ECDSA OID".into()))?;
-            pos = pos.saturating_add(oid_len);
+        1 | 3 => OpenPgpKeyMaterial::Rsa {
+            n: read_mpi(body, &mut pos)?,
+            e: read_mpi(body, &mut pos)?,
+        },
+        19 | 22 => {
+            let oid_len = usize::from(read_u8(body, &mut pos, "truncated ECC OID length")?);
+            let oid = read_slice(body, &mut pos, oid_len, "truncated ECC OID")?;
             let q = read_mpi(body, &mut pos)?;
-            if oid == OID_P256 && q.len() == 65 && q.first() == Some(&0x04) {
-                OpenPgpKeyMaterial::EcdsaP256 {
-                    point_uncompressed: q,
-                }
-            } else if oid == OID_P384 && q.len() == 97 && q.first() == Some(&0x04) {
-                OpenPgpKeyMaterial::EcdsaP384 {
-                    point_uncompressed: q,
-                }
-            } else {
-                return Ok(None);
-            }
-        }
-        22 => {
-            let oid_len = usize::from(body.get(pos).copied().ok_or_else(|| {
-                AptAnchorError::MalformedOpenPgp("truncated EdDSA OID length".into())
-            })?);
-            pos = pos.saturating_add(1);
-            let oid = body
-                .get(pos..pos.saturating_add(oid_len))
-                .ok_or_else(|| AptAnchorError::MalformedOpenPgp("truncated EdDSA OID".into()))?;
-            pos = pos.saturating_add(oid_len);
-            let q = read_mpi(body, &mut pos)?;
-            if oid == OID_ED25519 && q.len() == 33 && q.first() == Some(&0x40) {
-                let pk: [u8; 32] = q
+            if pub_alg == 19 && oid == OID_P256 && q.len() == 65 && q.first() == Some(&0x04) {
+                OpenPgpKeyMaterial::EcdsaP256 { point_uncompressed: q }
+            } else if pub_alg == 19 && oid == OID_P384 && q.len() == 97 && q.first() == Some(&0x04) {
+                OpenPgpKeyMaterial::EcdsaP384 { point_uncompressed: q }
+            } else if pub_alg == 22 && oid == OID_ED25519 && q.len() == 33 && q.first() == Some(&0x40) {
+                let pubkey: [u8; 32] = q
                     .get(1..33)
                     .and_then(|s| s.try_into().ok())
                     .ok_or_else(|| AptAnchorError::MalformedOpenPgp("invalid Ed25519 key".into()))?;
-                OpenPgpKeyMaterial::Ed25519 { pubkey: pk }
+                OpenPgpKeyMaterial::Ed25519 { pubkey }
             } else {
                 return Ok(None);
             }
@@ -566,22 +471,9 @@ fn parse_v4_public_key_packet(
     };
 
     // RFC 4880 §12.2 v4 fingerprint = SHA1(0x99 || u16_be(len) || body)
-    let fp_input = encode_key_hash_input(body)?;
-    let fingerprint = sha1_digest(&fp_input);
-    let key_id: [u8; 8] = fingerprint
-        .get(12..20)
-        .and_then(|s| s.try_into().ok())
-        .unwrap_or([0u8; 8]);
-
-    Ok(Some((
-        OpenPgpPublicKey {
-            fingerprint,
-            key_id,
-            pub_alg,
-            material,
-        },
-        creation_time,
-    )))
+    let fingerprint = sha1_digest(&encode_key_hash_input(body)?);
+    let key_id: [u8; 8] = fingerprint.get(12..20).and_then(|s| s.try_into().ok()).unwrap_or([0u8; 8]);
+    Ok(Some((OpenPgpPublicKey { fingerprint, key_id, pub_alg, material }, creation_time)))
 }
 
 struct SubkeyCertState<'a> {
@@ -626,26 +518,32 @@ fn is_sig_expired(sig: &ParsedV4Signature, ref_now: Option<u64>) -> bool {
     }
 }
 
+fn key_usable(revoked: bool, created: u32, exp: Option<u32>, flags: Option<u8>, ref_now: Option<u64>) -> bool {
+    !revoked && !is_key_expired(created, exp, ref_now) && flags.is_none_or(|f| (f & 0x02) != 0)
+}
+
 fn flush_cert_keys(cert: PrimaryCertState<'_>, ref_now: Option<u64>, out: &mut Vec<OpenPgpPublicKey>) {
     if cert.revoked || is_key_expired(cert.creation_time, cert.key_expiration_secs, ref_now) {
         return;
     }
-    let primary_can_sign = cert.key_flags.is_none_or(|f| (f & 0x02) != 0);
-    if primary_can_sign {
+    if cert.key_flags.is_none_or(|f| (f & 0x02) != 0) {
         out.push(cert.key);
     }
     for sub in cert.subkeys {
-        if !sub.bound_verified
-            || sub.revoked
-            || is_key_expired(sub.creation_time, sub.key_expiration_secs, ref_now)
-        {
-            continue;
-        }
-        let sub_can_sign = sub.key_flags.is_none_or(|f| (f & 0x02) != 0);
-        if sub_can_sign {
+        if sub.bound_verified && key_usable(sub.revoked, sub.creation_time, sub.key_expiration_secs, sub.key_flags, ref_now) {
             out.push(sub.key);
         }
     }
+}
+
+fn is_newer_sig(latest: Option<u32>, sig: &ParsedV4Signature) -> bool {
+    latest.is_none_or(|prev| sig.sig_creation_time.unwrap_or(0) >= prev)
+}
+
+fn subkey_prefix(cert_body: &[u8], sub_body: &[u8]) -> Option<Vec<u8>> {
+    let mut prefix = encode_key_hash_input(cert_body).ok()?;
+    prefix.extend_from_slice(&encode_key_hash_input(sub_body).ok()?);
+    Some(prefix)
 }
 
 /// Parse an external pinned OpenPGP keyring (binary `.gpg` or ASCII-armored `.asc`),
@@ -659,16 +557,7 @@ fn parse_openpgp_keyring_at(
     raw: &[u8],
     ref_now: Option<u64>,
 ) -> Result<OpenPgpKeyring, AptAnchorError> {
-    let bin = if let Ok(text) = std::str::from_utf8(raw) {
-        if text.contains("-----BEGIN PGP PUBLIC KEY BLOCK-----") {
-            decode_ascii_armor(text, Some("PGP PUBLIC KEY BLOCK"))?
-        } else {
-            raw.to_vec()
-        }
-    } else {
-        raw.to_vec()
-    };
-
+    let bin = maybe_decode_armor(raw, "PGP PUBLIC KEY BLOCK")?;
     let packets = parse_openpgp_packets(&bin)?;
     let mut keys = Vec::new();
     let mut current: Option<PrimaryCertState<'_>> = None;
@@ -681,16 +570,9 @@ fn parse_openpgp_keyring_at(
                 }
                 if let Some((key, creation_time)) = parse_v4_public_key_packet(pkt.body)? {
                     current = Some(PrimaryCertState {
-                        key,
-                        body: pkt.body,
-                        creation_time,
-                        revoked: false,
-                        key_expiration_secs: None,
-                        key_flags: None,
-                        latest_self_sig_ts: None,
-                        last_uid: None,
-                        subkeys: Vec::new(),
-                        active_subkey: None,
+                        key, body: pkt.body, creation_time, revoked: false,
+                        key_expiration_secs: None, key_flags: None, latest_self_sig_ts: None,
+                        last_uid: None, subkeys: Vec::new(), active_subkey: None,
                     });
                 }
             }
@@ -702,48 +584,42 @@ fn parse_openpgp_keyring_at(
             }
             14 => {
                 if let Some(cert) = current.as_mut() {
-                    if let Some((sub_key, sub_creation)) = parse_v4_public_key_packet(pkt.body)? {
+                    cert.active_subkey = parse_v4_public_key_packet(pkt.body)?.map(|(key, creation_time)| {
                         let idx = cert.subkeys.len();
                         cert.subkeys.push(SubkeyCertState {
-                            key: sub_key,
-                            body: pkt.body,
-                            creation_time: sub_creation,
-                            bound_verified: false,
-                            revoked: false,
-                            key_expiration_secs: None,
-                            key_flags: None,
-                            latest_bind_ts: None,
+                            key, body: pkt.body, creation_time, bound_verified: false,
+                            revoked: false, key_expiration_secs: None, key_flags: None, latest_bind_ts: None,
                         });
-                        cert.active_subkey = Some(idx);
-                    } else {
-                        cert.active_subkey = None;
-                    }
+                        idx
+                    });
                 }
             }
             2 => {
-                let Some(cert) = current.as_mut() else {
-                    continue;
-                };
-                let Ok(sig) = parse_v4_signature_packet(pkt.body) else {
+                let (Some(cert), Ok(sig)) = (current.as_mut(), parse_v4_signature_packet(pkt.body)) else {
                     continue;
                 };
                 match sig.sig_type {
                     0x20 => {
                         if let Ok(prefix) = encode_key_hash_input(cert.body) {
-                            if verify_raw_v4_signature(&prefix, &sig, &cert.key).is_ok() {
-                                cert.revoked = true;
-                            }
+                            cert.revoked |= verify_raw_v4_signature(&prefix, &sig, &cert.key).is_ok();
                         }
                     }
-                    0x1F => {
-                        if is_sig_expired(&sig, ref_now) {
-                            continue;
-                        }
-                        if let Ok(prefix) = encode_key_hash_input(cert.body) {
+                    0x1F | 0x10..=0x13 if !is_sig_expired(&sig, ref_now) => {
+                        let prefix = if sig.sig_type == 0x1F {
+                            encode_key_hash_input(cert.body).ok()
+                        } else {
+                            cert.last_uid.and_then(|(tag, uid_body)| {
+                                let mut p = encode_key_hash_input(cert.body).ok()?;
+                                let len = u32::try_from(uid_body.len()).ok()?;
+                                p.push(if tag == 13 { 0xB4 } else { 0xD1 });
+                                p.extend_from_slice(&len.to_be_bytes());
+                                p.extend_from_slice(uid_body);
+                                Some(p)
+                            })
+                        };
+                        if let Some(prefix) = prefix {
                             if verify_raw_v4_signature(&prefix, &sig, &cert.key).is_ok()
-                                && cert
-                                    .latest_self_sig_ts
-                                    .is_none_or(|prev| sig.sig_creation_time.unwrap_or(0) >= prev)
+                                && is_newer_sig(cert.latest_self_sig_ts, &sig)
                             {
                                 cert.latest_self_sig_ts = sig.sig_creation_time;
                                 if sig.key_expiration_secs.is_some() {
@@ -755,68 +631,20 @@ fn parse_openpgp_keyring_at(
                             }
                         }
                     }
-                    0x10..=0x13 => {
-                        if is_sig_expired(&sig, ref_now) {
-                            continue;
-                        }
-                        if let Some((uid_tag, uid_body)) = cert.last_uid {
-                            if let (Ok(mut prefix), Ok(uid_len)) = (
-                                encode_key_hash_input(cert.body),
-                                u32::try_from(uid_body.len()),
-                            ) {
-                                prefix.push(if uid_tag == 13 { 0xB4 } else { 0xD1 });
-                                prefix.extend_from_slice(&uid_len.to_be_bytes());
-                                prefix.extend_from_slice(uid_body);
-                                if verify_raw_v4_signature(&prefix, &sig, &cert.key).is_ok()
-                                    && cert.latest_self_sig_ts.is_none_or(|prev| {
-                                        sig.sig_creation_time.unwrap_or(0) >= prev
-                                    })
-                                {
-                                    cert.latest_self_sig_ts = sig.sig_creation_time;
-                                    if sig.key_expiration_secs.is_some() {
-                                        cert.key_expiration_secs = sig.key_expiration_secs;
-                                    }
-                                    if sig.key_flags.is_some() {
-                                        cert.key_flags = sig.key_flags;
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    0x18 => {
-                        if is_sig_expired(&sig, ref_now) {
-                            continue;
-                        }
-                        if let Some(sub) = cert.active_subkey.and_then(|i| cert.subkeys.get_mut(i))
-                        {
-                            if let (Ok(mut prefix), Ok(sub_part)) = (
-                                encode_key_hash_input(cert.body),
-                                encode_key_hash_input(sub.body),
-                            ) {
-                                prefix.extend_from_slice(&sub_part);
+                    0x18 | 0x28 if sig.sig_type == 0x28 || !is_sig_expired(&sig, ref_now) => {
+                        if let Some(sub) = cert.active_subkey.and_then(|i| cert.subkeys.get_mut(i)) {
+                            if let Some(prefix) = subkey_prefix(cert.body, sub.body) {
                                 if verify_raw_v4_signature(&prefix, &sig, &cert.key).is_ok() {
-                                    sub.bound_verified = true;
-                                    if sub.latest_bind_ts.is_none_or(|prev| {
-                                        sig.sig_creation_time.unwrap_or(0) >= prev
-                                    }) {
-                                        sub.latest_bind_ts = sig.sig_creation_time;
-                                        sub.key_expiration_secs = sig.key_expiration_secs;
-                                        sub.key_flags = sig.key_flags;
+                                    if sig.sig_type == 0x28 {
+                                        sub.revoked = true;
+                                    } else {
+                                        sub.bound_verified = true;
+                                        if is_newer_sig(sub.latest_bind_ts, &sig) {
+                                            sub.latest_bind_ts = sig.sig_creation_time;
+                                            sub.key_expiration_secs = sig.key_expiration_secs;
+                                            sub.key_flags = sig.key_flags;
+                                        }
                                     }
-                                }
-                            }
-                        }
-                    }
-                    0x28 => {
-                        if let Some(sub) = cert.active_subkey.and_then(|i| cert.subkeys.get_mut(i))
-                        {
-                            if let (Ok(mut prefix), Ok(sub_part)) = (
-                                encode_key_hash_input(cert.body),
-                                encode_key_hash_input(sub.body),
-                            ) {
-                                prefix.extend_from_slice(&sub_part);
-                                if verify_raw_v4_signature(&prefix, &sig, &cert.key).is_ok() {
-                                    sub.revoked = true;
                                 }
                             }
                         }
@@ -867,65 +695,34 @@ struct ParsedV4Signature {
 fn parse_subpackets(sub_bytes: &[u8]) -> ParsedSubpackets {
     let mut out = ParsedSubpackets::default();
     let mut pos = 0usize;
+    let u32_be = |p: &[u8]| <[u8; 4]>::try_from(p).ok().map(u32::from_be_bytes);
     while pos < sub_bytes.len() {
-        let Some(&b0) = sub_bytes.get(pos) else {
-            break;
-        };
+        let Some(&b0) = sub_bytes.get(pos) else { break; };
         pos = pos.saturating_add(1);
         let len = if b0 < 192 {
             usize::from(b0)
         } else if b0 < 255 {
-            let Some(&b1) = sub_bytes.get(pos) else {
-                break;
-            };
+            let Some(&b1) = sub_bytes.get(pos) else { break; };
             pos = pos.saturating_add(1);
-            (usize::from(b0 - 192) << 8)
-                .saturating_add(usize::from(b1))
-                .saturating_add(192)
+            (usize::from(b0 - 192) << 8).saturating_add(usize::from(b1)).saturating_add(192)
         } else {
-            let Some(arr) = sub_bytes
-                .get(pos..pos.saturating_add(4))
-                .and_then(|s| <[u8; 4]>::try_from(s).ok())
-            else {
+            let Some(arr) = sub_bytes.get(pos..pos.saturating_add(4)).and_then(|s| <[u8; 4]>::try_from(s).ok()) else {
                 break;
             };
             pos = pos.saturating_add(4);
             usize::try_from(u32::from_be_bytes(arr)).unwrap_or(0)
         };
-        if len == 0 {
-            break;
-        }
+        if len == 0 { break; }
         let end = pos.saturating_add(len);
-        let Some(sp) = sub_bytes.get(pos..end) else {
-            break;
-        };
+        let Some(sp) = sub_bytes.get(pos..end) else { break; };
         pos = end;
-        let sp_type = sp.first().copied().unwrap_or(0) & 0x7F;
         let payload = sp.get(1..).unwrap_or_default();
-        match sp_type {
-            2 if payload.len() == 4 => {
-                if let Ok(arr) = <[u8; 4]>::try_from(payload) {
-                    out.sig_creation_time = Some(u32::from_be_bytes(arr));
-                }
-            }
-            3 if payload.len() == 4 => {
-                if let Ok(arr) = <[u8; 4]>::try_from(payload) {
-                    out.sig_expiration_secs = Some(u32::from_be_bytes(arr));
-                }
-            }
-            9 if payload.len() == 4 => {
-                if let Ok(arr) = <[u8; 4]>::try_from(payload) {
-                    out.key_expiration_secs = Some(u32::from_be_bytes(arr));
-                }
-            }
-            16 if payload.len() == 8 => {
-                if let Ok(arr) = <[u8; 8]>::try_from(payload) {
-                    out.issuer_key_id = Some(arr);
-                }
-            }
-            27 if !payload.is_empty() => {
-                out.key_flags = payload.first().copied();
-            }
+        match sp.first().copied().unwrap_or(0) & 0x7F {
+            2 => if let Some(v) = u32_be(payload) { out.sig_creation_time = Some(v); },
+            3 => if let Some(v) = u32_be(payload) { out.sig_expiration_secs = Some(v); },
+            9 => if let Some(v) = u32_be(payload) { out.key_expiration_secs = Some(v); },
+            16 => if let Ok(arr) = <[u8; 8]>::try_from(payload) { out.issuer_key_id = Some(arr); },
+            27 if !payload.is_empty() => out.key_flags = payload.first().copied(),
             33 if payload.len() == 21 && payload.first() == Some(&4) => {
                 if let Ok(arr) = <[u8; 20]>::try_from(payload.get(1..21).unwrap_or_default()) {
                     out.issuer_fingerprint = Some(arr);
@@ -939,90 +736,45 @@ fn parse_subpackets(sub_bytes: &[u8]) -> ParsedSubpackets {
 
 fn parse_v4_signature_packet(body: &[u8]) -> Result<ParsedV4Signature, AptAnchorError> {
     if body.len() < 10 || body.first() != Some(&4) {
-        return Err(AptAnchorError::MalformedOpenPgp(
-            "only OpenPGP v4 signatures are supported".into(),
-        ));
+        return Err(AptAnchorError::MalformedOpenPgp("only OpenPGP v4 signatures are supported".into()));
     }
-    let sig_type = body.get(1).copied().unwrap_or(0);
-    let pub_alg = body.get(2).copied().unwrap_or(0);
-    let hash_alg = body.get(3).copied().unwrap_or(0);
-    let hashed_len = usize::from(u16::from_be_bytes(
-        body.get(4..6)
-            .and_then(|s| <[u8; 2]>::try_from(s).ok())
-            .ok_or_else(|| AptAnchorError::MalformedOpenPgp("truncated hashed subpackets len".into()))?,
-    ));
-    let hashed_end = 6usize
-        .checked_add(hashed_len)
-        .ok_or_else(|| AptAnchorError::MalformedOpenPgp("hashed subpackets overflow".into()))?;
-    let header_and_hashed = body
-        .get(0..hashed_end)
-        .ok_or_else(|| AptAnchorError::MalformedOpenPgp("truncated hashed subpackets".into()))?
-        .to_vec();
+    let mut pos = 1usize;
+    let sig_type = read_u8(body, &mut pos, "sig_type")?;
+    let pub_alg = read_u8(body, &mut pos, "pub_alg")?;
+    let hash_alg = read_u8(body, &mut pos, "hash_alg")?;
+    let hashed_len = usize::from(u16::from_be_bytes(read_be(body, &mut pos, "truncated hashed subpackets len")?));
+    let hashed_sp = parse_subpackets(read_slice(body, &mut pos, hashed_len, "truncated hashed subpackets")?);
+    let header_and_hashed = body.get(0..6usize.saturating_add(hashed_len))
+        .ok_or_else(|| AptAnchorError::MalformedOpenPgp("truncated hashed subpackets".into()))?.to_vec();
 
-    let hashed_sp = parse_subpackets(body.get(6..hashed_end).unwrap_or_default());
-
-    let unhashed_len = usize::from(u16::from_be_bytes(
-        body.get(hashed_end..hashed_end.saturating_add(2))
-            .and_then(|s| <[u8; 2]>::try_from(s).ok())
-            .ok_or_else(|| {
-                AptAnchorError::MalformedOpenPgp("truncated unhashed subpackets len".into())
-            })?,
-    ));
-    let unhashed_start = hashed_end.saturating_add(2);
-    let unhashed_end = unhashed_start
-        .checked_add(unhashed_len)
-        .ok_or_else(|| AptAnchorError::MalformedOpenPgp("unhashed subpackets overflow".into()))?;
-    let unhashed_slice = body
-        .get(unhashed_start..unhashed_end)
-        .ok_or_else(|| AptAnchorError::MalformedOpenPgp("truncated unhashed subpackets".into()))?;
-    let unhashed_sp = parse_subpackets(unhashed_slice);
+    let unhashed_len = usize::from(u16::from_be_bytes(read_be(body, &mut pos, "truncated unhashed subpackets len")?));
+    let unhashed_sp = parse_subpackets(read_slice(body, &mut pos, unhashed_len, "truncated unhashed subpackets")?);
 
     // Track hashed vs. unhashed issuer provenance separately so unhashed subpacket 33
     // can NEVER shadow a cryptographically signed hashed subpacket 16 (KeyID) (RC-17).
     let fingerprint_from_hashed = hashed_sp.issuer_fingerprint.is_some();
     let key_id_from_hashed = hashed_sp.issuer_key_id.is_some();
-    let issuer_fingerprint = hashed_sp
-        .issuer_fingerprint
-        .or(unhashed_sp.issuer_fingerprint);
-    let issuer_key_id = hashed_sp.issuer_key_id.or(unhashed_sp.issuer_key_id);
+    let hash_left16: [u8; 2] = read_be(body, &mut pos, "truncated hash_left16")?;
 
-    let hash_left16: [u8; 2] = body
-        .get(unhashed_end..unhashed_end.saturating_add(2))
-        .and_then(|s| s.try_into().ok())
-        .ok_or_else(|| AptAnchorError::MalformedOpenPgp("truncated hash_left16".into()))?;
-    let mut pos = unhashed_end.saturating_add(2);
-
-    let mut sig_mpis = Vec::new();
-    match pub_alg {
-        1 | 3 => {
-            sig_mpis.push(read_mpi(body, &mut pos)?);
-        }
-        19 | 22 => {
-            sig_mpis.push(read_mpi(body, &mut pos)?);
-            sig_mpis.push(read_mpi(body, &mut pos)?);
-        }
-        other => {
-            return Err(AptAnchorError::SignatureInvalid(format!(
-                "unsupported OpenPGP signature algorithm {other}"
-            )));
-        }
+    let mpi_count = match pub_alg {
+        1 | 3 => 1,
+        19 | 22 => 2,
+        other => return Err(AptAnchorError::SignatureInvalid(format!("unsupported OpenPGP signature algorithm {other}"))),
+    };
+    let mut sig_mpis = Vec::with_capacity(mpi_count);
+    for _ in 0..mpi_count {
+        sig_mpis.push(read_mpi(body, &mut pos)?);
     }
 
     Ok(ParsedV4Signature {
-        sig_type,
-        pub_alg,
-        hash_alg,
-        header_and_hashed,
+        sig_type, pub_alg, hash_alg, header_and_hashed,
         sig_creation_time: hashed_sp.sig_creation_time,
         sig_expiration_secs: hashed_sp.sig_expiration_secs,
         key_expiration_secs: hashed_sp.key_expiration_secs,
         key_flags: hashed_sp.key_flags,
-        issuer_key_id,
-        issuer_fingerprint,
-        fingerprint_from_hashed,
-        key_id_from_hashed,
-        hash_left16,
-        sig_mpis,
+        issuer_key_id: hashed_sp.issuer_key_id.or(unhashed_sp.issuer_key_id),
+        issuer_fingerprint: hashed_sp.issuer_fingerprint.or(unhashed_sp.issuer_fingerprint),
+        fingerprint_from_hashed, key_id_from_hashed, hash_left16, sig_mpis,
     })
 }
 
@@ -1058,6 +810,18 @@ fn verify_sig_against_key(
     verify_raw_v4_signature(&doc_bytes, sig, key)
 }
 
+fn pack_rs_sig(mpis: &[Vec<u8>], width: usize, label: &str) -> Result<Vec<u8>, AptAnchorError> {
+    let mut rs = left_pad_fixed(
+        mpis.first().ok_or_else(|| AptAnchorError::MalformedOpenPgp(format!("missing {label} r")))?,
+        width,
+    )?;
+    rs.extend_from_slice(&left_pad_fixed(
+        mpis.get(1).ok_or_else(|| AptAnchorError::MalformedOpenPgp(format!("missing {label} s")))?,
+        width,
+    )?);
+    Ok(rs)
+}
+
 fn verify_raw_v4_signature(
     signed_prefix: &[u8],
     sig: &ParsedV4Signature,
@@ -1068,25 +832,17 @@ fn verify_raw_v4_signature(
     let mut payload = Vec::with_capacity(signed_prefix.len() + sig.header_and_hashed.len() + 6);
     payload.extend_from_slice(signed_prefix);
     payload.extend_from_slice(&sig.header_and_hashed);
-    payload.push(0x04);
-    payload.push(0xFF);
+    payload.extend_from_slice(&[0x04, 0xFF]);
     payload.extend_from_slice(&hh_len.to_be_bytes());
 
     let digest: Vec<u8> = match sig.hash_alg {
         8 => Sha256::digest(&payload).to_vec(),
         9 => Sha384::digest(&payload).to_vec(),
         10 => Sha512::digest(&payload).to_vec(),
-        other => {
-            return Err(AptAnchorError::SignatureInvalid(format!(
-                "unsupported OpenPGP hash algorithm {other}"
-            )));
-        }
+        other => return Err(AptAnchorError::SignatureInvalid(format!("unsupported OpenPGP hash algorithm {other}"))),
     };
-
     if digest.get(0..2) != Some(sig.hash_left16.as_slice()) {
-        return Err(AptAnchorError::SignatureInvalid(
-            "OpenPGP hash_left16 quick check mismatch".into(),
-        ));
+        return Err(AptAnchorError::SignatureInvalid("OpenPGP hash_left16 quick check mismatch".into()));
     }
 
     match (&key.material, sig.pub_alg) {
@@ -1095,96 +851,40 @@ fn verify_raw_v4_signature(
                 8 => &signature::RSA_PKCS1_2048_8192_SHA256,
                 9 => &signature::RSA_PKCS1_2048_8192_SHA384,
                 10 => &signature::RSA_PKCS1_2048_8192_SHA512,
-                _ => {
-                    return Err(AptAnchorError::SignatureInvalid(
-                        "unsupported RSA hash alg".into(),
-                    ))
-                }
+                _ => return Err(AptAnchorError::SignatureInvalid("unsupported RSA hash alg".into())),
             };
             let der = encode_rsa_pkcs1_der(n, e);
-            let s_raw = sig
-                .sig_mpis
-                .first()
+            let s_raw = sig.sig_mpis.first()
                 .ok_or_else(|| AptAnchorError::MalformedOpenPgp("missing RSA MPI".into()))?;
-            let sig_padded = left_pad_fixed(s_raw, n.len())?;
             UnparsedPublicKey::new(alg, &der)
-                .verify(&payload, &sig_padded)
+                .verify(&payload, &left_pad_fixed(s_raw, n.len())?)
                 .map_err(|_| AptAnchorError::SignatureInvalid("RSA PKCS#1 v1.5 verify failed".into()))
         }
-        (OpenPgpKeyMaterial::EcdsaP256 { point_uncompressed }, 19) => {
-            if sig.hash_alg != 8 {
-                return Err(AptAnchorError::SignatureInvalid(
-                    "ECDSA P-256 requires SHA-256".into(),
-                ));
-            }
-            let r = left_pad_fixed(
-                sig.sig_mpis
-                    .first()
-                    .ok_or_else(|| AptAnchorError::MalformedOpenPgp("missing ECDSA r".into()))?,
-                32,
-            )?;
-            let s = left_pad_fixed(
-                sig.sig_mpis
-                    .get(1)
-                    .ok_or_else(|| AptAnchorError::MalformedOpenPgp("missing ECDSA s".into()))?,
-                32,
-            )?;
-            let mut rs = Vec::with_capacity(64);
-            rs.extend_from_slice(&r);
-            rs.extend_from_slice(&s);
-            UnparsedPublicKey::new(&signature::ECDSA_P256_SHA256_FIXED, point_uncompressed)
-                .verify(&payload, &rs)
-                .map_err(|_| AptAnchorError::SignatureInvalid("ECDSA P-256 verify failed".into()))
+        (mat, alg_id @ (19 | 22)) => {
+            let (alg, pk, msg, width, label): (&dyn signature::VerificationAlgorithm, &[u8], &[u8], usize, &str) = match (mat, alg_id) {
+                (OpenPgpKeyMaterial::EcdsaP256 { point_uncompressed }, 19) => {
+                    if sig.hash_alg != 8 {
+                        return Err(AptAnchorError::SignatureInvalid("ECDSA P-256 requires SHA-256".into()));
+                    }
+                    (&signature::ECDSA_P256_SHA256_FIXED, point_uncompressed, &payload, 32, "ECDSA P-256")
+                }
+                (OpenPgpKeyMaterial::EcdsaP384 { point_uncompressed }, 19) => {
+                    if sig.hash_alg != 9 {
+                        return Err(AptAnchorError::SignatureInvalid("ECDSA P-384 requires SHA-384".into()));
+                    }
+                    (&signature::ECDSA_P384_SHA384_FIXED, point_uncompressed, &payload, 48, "ECDSA P-384")
+                }
+                (OpenPgpKeyMaterial::Ed25519 { pubkey }, 22) => {
+                    // OpenPGP v4 EdDSA (alg 22) signs the hash digest directly
+                    (&signature::ED25519, pubkey, &digest, 32, "Ed25519")
+                }
+                _ => return Err(AptAnchorError::SignatureInvalid("key algorithm does not match signature algorithm".into())),
+            };
+            UnparsedPublicKey::new(alg, pk)
+                .verify(msg, &pack_rs_sig(&sig.sig_mpis, width, label)?)
+                .map_err(|_| AptAnchorError::SignatureInvalid(format!("{label} verify failed")))
         }
-        (OpenPgpKeyMaterial::EcdsaP384 { point_uncompressed }, 19) => {
-            if sig.hash_alg != 9 {
-                return Err(AptAnchorError::SignatureInvalid(
-                    "ECDSA P-384 requires SHA-384".into(),
-                ));
-            }
-            let r = left_pad_fixed(
-                sig.sig_mpis
-                    .first()
-                    .ok_or_else(|| AptAnchorError::MalformedOpenPgp("missing ECDSA r".into()))?,
-                48,
-            )?;
-            let s = left_pad_fixed(
-                sig.sig_mpis
-                    .get(1)
-                    .ok_or_else(|| AptAnchorError::MalformedOpenPgp("missing ECDSA s".into()))?,
-                48,
-            )?;
-            let mut rs = Vec::with_capacity(96);
-            rs.extend_from_slice(&r);
-            rs.extend_from_slice(&s);
-            UnparsedPublicKey::new(&signature::ECDSA_P384_SHA384_FIXED, point_uncompressed)
-                .verify(&payload, &rs)
-                .map_err(|_| AptAnchorError::SignatureInvalid("ECDSA P-384 verify failed".into()))
-        }
-        (OpenPgpKeyMaterial::Ed25519 { pubkey }, 22) => {
-            let r = left_pad_fixed(
-                sig.sig_mpis
-                    .first()
-                    .ok_or_else(|| AptAnchorError::MalformedOpenPgp("missing Ed25519 r".into()))?,
-                32,
-            )?;
-            let s = left_pad_fixed(
-                sig.sig_mpis
-                    .get(1)
-                    .ok_or_else(|| AptAnchorError::MalformedOpenPgp("missing Ed25519 s".into()))?,
-                32,
-            )?;
-            let mut rs = Vec::with_capacity(64);
-            rs.extend_from_slice(&r);
-            rs.extend_from_slice(&s);
-            // OpenPGP v4 EdDSA (alg 22) signs the hash digest directly
-            UnparsedPublicKey::new(&signature::ED25519, pubkey)
-                .verify(&digest, &rs)
-                .map_err(|_| AptAnchorError::SignatureInvalid("Ed25519 verify failed".into()))
-        }
-        _ => Err(AptAnchorError::SignatureInvalid(
-            "key algorithm does not match signature algorithm".into(),
-        )),
+        _ => Err(AptAnchorError::SignatureInvalid("key algorithm does not match signature algorithm".into())),
     }
 }
 
@@ -1199,27 +899,15 @@ pub fn verify_detached_signature(
     if keyring.keys.is_empty() {
         return Err(AptAnchorError::EmptyKeyring);
     }
-    let bin = if let Ok(text) = std::str::from_utf8(sig_bytes) {
-        if text.contains("-----BEGIN PGP SIGNATURE-----") {
-            decode_ascii_armor(text, Some("PGP SIGNATURE"))?
-        } else {
-            sig_bytes.to_vec()
-        }
-    } else {
-        sig_bytes.to_vec()
-    };
-
-    let packets = parse_openpgp_packets(&bin)?;
+    let bin = maybe_decode_armor(sig_bytes, "PGP SIGNATURE")?;
     let mut sig_packets = Vec::new();
-    for pkt in packets {
+    for pkt in parse_openpgp_packets(&bin)? {
         if pkt.tag == 2 {
             sig_packets.push(parse_v4_signature_packet(pkt.body)?);
         }
     }
     if sig_packets.is_empty() {
-        return Err(AptAnchorError::MalformedOpenPgp(
-            "no Tag 2 Signature packet found".into(),
-        ));
+        return Err(AptAnchorError::MalformedOpenPgp("no Tag 2 Signature packet found".into()));
     }
 
     let ref_now = current_unix_secs();
@@ -1323,28 +1011,18 @@ pub fn parse_release_sha256_entries(release_text: &str) -> BTreeMap<String, Rele
     let mut in_sha256 = false;
     for raw_line in release_text.lines() {
         let line = raw_line.trim_end_matches('\r');
-        if !line.starts_with(' ') && !line.starts_with('\t') {
+        if !line.starts_with([' ', '\t']) {
             in_sha256 = line.trim() == "SHA256:";
             continue;
         }
-        if !in_sha256 {
-            continue;
-        }
+        if !in_sha256 { continue; }
         let parts: Vec<&str> = line.split_whitespace().collect();
-        if parts.len() >= 3 {
-            let hash = parts.first().copied().unwrap_or("");
-            let size_s = parts.get(1).copied().unwrap_or("");
-            let path = parts.get(2).copied().unwrap_or("");
+        if let [hash, size_s, path, ..] = parts.as_slice() {
             if hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit()) {
                 if let Ok(size) = size_s.parse::<u64>() {
-                    out.insert(
-                        path.to_string(),
-                        ReleaseFileHash {
-                            path: path.to_string(),
-                            sha256: hash.to_ascii_lowercase(),
-                            size,
-                        },
-                    );
+                    out.insert((*path).to_string(), ReleaseFileHash {
+                        path: (*path).to_string(), sha256: hash.to_ascii_lowercase(), size,
+                    });
                 }
             }
         }
@@ -1361,28 +1039,17 @@ pub fn bounded_gzip_decompress(
     let mut dec = GzDecoder::new(compressed);
     let mut out = Vec::new();
     let mut buf = [0u8; 8192];
-    let ratio_cap = compressed
-        .len()
-        .max(1024)
-        .saturating_mul(max_ratio)
-        .min(max_bytes);
-    let hard_cap = max_bytes.min(ratio_cap);
-
+    let hard_cap = compressed.len().max(1024).saturating_mul(max_ratio).min(max_bytes);
     loop {
-        let n = dec
-            .read(&mut buf)
+        let n = dec.read(&mut buf)
             .map_err(|e| AptAnchorError::MalformedArtifact(format!("gzip decode error: {e}")))?;
-        if n == 0 {
-            break;
-        }
+        if n == 0 { break; }
         if out.len().saturating_add(n) > hard_cap {
             return Err(AptAnchorError::DecompressionBomb(format!(
                 "decompressed size exceeded limit ({hard_cap} bytes)"
             )));
         }
-        if let Some(chunk) = buf.get(..n) {
-            out.extend_from_slice(chunk);
-        }
+        if let Some(chunk) = buf.get(..n) { out.extend_from_slice(chunk); }
     }
     Ok(out)
 }
@@ -1390,79 +1057,40 @@ pub fn bounded_gzip_decompress(
 /// Parse RFC-822 stanzas from an APT `Packages` index.
 #[must_use]
 pub fn parse_packages_stanzas(packages_text: &str) -> Vec<AptPackageRecord> {
-    let mut records = Vec::new();
-    let mut pkg = String::new();
-    let mut ver = String::new();
-    let mut arch = String::new();
-    let mut fname = String::new();
-    let mut size: Option<u64> = None;
-    let mut sha256 = String::new();
-
-    let flush = |records: &mut Vec<AptPackageRecord>,
-                 pkg: &mut String,
-                 ver: &mut String,
-                 arch: &mut String,
-                 fname: &mut String,
-                 size: &mut Option<u64>,
-                 sha256: &mut String| {
-        if !pkg.is_empty() && !fname.is_empty() && sha256.len() == 64 {
-            records.push(AptPackageRecord {
-                package: std::mem::take(pkg),
-                version: std::mem::take(ver),
-                architecture: std::mem::take(arch),
-                filename: std::mem::take(fname),
-                size: size.take(),
-                sha256: std::mem::take(sha256),
-            });
-        } else {
-            pkg.clear();
-            ver.clear();
-            arch.clear();
-            fname.clear();
-            *size = None;
-            sha256.clear();
-        }
-    };
-
-    for raw_line in packages_text.lines() {
-        let line = raw_line.trim_end_matches('\r');
-        if line.trim().is_empty() {
-            flush(
-                &mut records,
-                &mut pkg,
-                &mut ver,
-                &mut arch,
-                &mut fname,
-                &mut size,
-                &mut sha256,
-            );
-            continue;
-        }
-        if line.starts_with(' ') || line.starts_with('\t') {
-            continue;
-        }
-        if let Some((k, v)) = line.split_once(':') {
-            let val = v.trim();
-            match k.trim() {
-                "Package" => pkg = val.to_string(),
-                "Version" => ver = val.to_string(),
-                "Architecture" => arch = val.to_string(),
-                "Filename" => fname = val.to_string(),
-                "Size" => size = val.parse::<u64>().ok(),
-                "SHA256" => sha256 = val.to_ascii_lowercase(),
-                _ => {}
+    #[derive(Default)]
+    struct Builder { pkg: String, ver: String, arch: String, fname: String, size: Option<u64>, sha256: String }
+    impl Builder {
+        fn flush(&mut self, out: &mut Vec<AptPackageRecord>) {
+            let b = std::mem::take(self);
+            if !b.pkg.is_empty() && !b.fname.is_empty() && b.sha256.len() == 64 {
+                out.push(AptPackageRecord {
+                    package: b.pkg, version: b.ver, architecture: b.arch,
+                    filename: b.fname, size: b.size, sha256: b.sha256,
+                });
             }
         }
     }
-    flush(
-        &mut records,
-        &mut pkg,
-        &mut ver,
-        &mut arch,
-        &mut fname,
-        &mut size,
-        &mut sha256,
-    );
+    let (mut records, mut cur) = (Vec::new(), Builder::default());
+    for raw_line in packages_text.lines() {
+        let line = raw_line.trim_end_matches('\r');
+        if line.trim().is_empty() {
+            cur.flush(&mut records);
+        } else if !line.starts_with([' ', '\t']) {
+            if let Some((k, v)) = line.split_once(':') {
+                let val = v.trim();
+                match k.trim() {
+                    "Package" => cur.pkg = val.to_string(),
+                    "Version" => cur.ver = val.to_string(),
+                    "Architecture" => cur.arch = val.to_string(),
+                    "Filename" => cur.fname = val.to_string(),
+                    "Size" => cur.size = val.parse::<u64>().ok(),
+                    "SHA256" => cur.sha256 = val.to_ascii_lowercase(),
+                    _ => {}
+                }
+            }
+        }
+    }
+    cur.flush(&mut records);
     records
 }
 
@@ -1511,8 +1139,49 @@ fn parse_tar_md5sums(tar_bytes: &[u8]) -> BTreeMap<String, String> {
     out
 }
 
-/// Verify optional `.deb` SHA-256 and extract `control.tar` / `control.tar.gz` `md5sums`
-/// using zero-unsafe POSIX `ar` + USTAR `tar` + bounded `flate2`.
+fn bounded_codec_decompress(
+    compressed: &[u8],
+    codec: StreamCodec,
+    max_bytes: usize,
+    max_ratio: usize,
+) -> Result<Vec<u8>, AptAnchorError> {
+    if compressed.is_empty() {
+        return Err(AptAnchorError::MalformedArtifact(format!("empty {} payload", codec.as_str())));
+    }
+    let hard_cap = compressed.len().max(1024).saturating_mul(max_ratio).min(max_bytes);
+    let mut out = Vec::new();
+    let mut off = 0usize;
+    while off < compressed.len() {
+        let cur = if codec == StreamCodec::Zstd
+            && detect_stream_codec(compressed, off) == Some(StreamCodec::ZstdSkippable)
+        {
+            StreamCodec::ZstdSkippable
+        } else {
+            codec
+        };
+        let (next, produced) = stream_decompress_segment(
+            compressed, off, cur, out.len(), hard_cap, max_ratio as f64,
+            &mut |chunk| out.extend_from_slice(chunk),
+        )
+        .map_err(|e| match e {
+            CodecError::Bomb { reason, .. } => AptAnchorError::DecompressionBomb(reason),
+            CodecError::Corrupt { reason, .. } => {
+                AptAnchorError::MalformedArtifact(format!("{} decode error: {reason}", cur.as_str()))
+            }
+        })?;
+        if next <= off {
+            return Err(AptAnchorError::MalformedArtifact(format!("{} decoder stalled", cur.as_str())));
+        }
+        if produced == 0 && cur != StreamCodec::ZstdSkippable {
+            break;
+        }
+        off = next;
+    }
+    Ok(out)
+}
+
+/// Verify optional `.deb` SHA-256 and extract `control.tar` / `control.tar.{gz,zst,xz}` `md5sums`
+/// using zero-unsafe POSIX `ar` + USTAR `tar` + bounded streaming decompression.
 pub fn extract_deb_md5sums(
     deb_bytes: &[u8],
     expected_sha256: Option<&str>,
@@ -1574,7 +1243,9 @@ pub fn extract_deb_md5sums(
             return Ok(parse_tar_md5sums(&tar));
         }
         if member_name == "control.tar.zst" || member_name == "control.tar.xz" {
-            return Err(AptAnchorError::UnsupportedCompression(member_name));
+            let codec = if member_name.ends_with(".zst") { StreamCodec::Zstd } else { StreamCodec::Xz };
+            let tar = bounded_codec_decompress(payload, codec, MAX_APT_DECOMPRESS_BYTES, MAX_APT_DECOMPRESS_RATIO)?;
+            return Ok(parse_tar_md5sums(&tar));
         }
 
         // ar members are 2-byte aligned
@@ -1582,7 +1253,7 @@ pub fn extract_deb_md5sums(
     }
 
     Err(AptAnchorError::MalformedArtifact(
-        "no supported control.tar / control.tar.gz member found in .deb".into(),
+        "no supported control.tar / control.tar.{gz,zst,xz} member found in .deb".into(),
     ))
 }
 
@@ -1736,83 +1407,57 @@ pub fn verify_apt_anchor_dir(
     };
 
     if let Some(release_text) = release_text_opt {
+        let push_gap = |v: &mut Vec<String>, s: String| if v.len() < MAX_RECORDED_GAPS { v.push(s); };
         let rel_hashes = parse_release_sha256_entries(&release_text);
-        if rel_hashes.is_empty() && files.is_empty() {
-            incomplete_anchor = true;
-        }
+        incomplete_anchor |= rel_hashes.is_empty() && files.is_empty();
         for (rel_path, entry) in &rel_hashes {
             let candidate = safe_anchor_join(anchor_dir, rel_path)?;
-            if candidate.is_file() {
-                let raw = read_anchor_nofollow(&candidate, 128 * 1024 * 1024)?;
-                let actual_sha = hex::encode(Sha256::digest(&raw));
-                if !actual_sha.eq_ignore_ascii_case(&entry.sha256) || (raw.len() as u64) != entry.size
-                {
-                    return Err(AptAnchorError::DigestMismatch {
-                        path: rel_path.clone(),
-                        expected: entry.sha256.clone(),
-                        actual: actual_sha,
-                    });
-                }
-                release_files_verified = release_files_verified.saturating_add(1);
-
-                let pkg_text = if rel_path.ends_with(".gz") && rel_path.contains("Packages") {
-                    let dec = bounded_gzip_decompress(
-                        &raw,
-                        MAX_APT_DECOMPRESS_BYTES,
-                        MAX_APT_DECOMPRESS_RATIO,
-                    )?;
-                    Some(String::from_utf8_lossy(&dec).into_owned())
-                } else if rel_path.ends_with("Packages") {
-                    Some(String::from_utf8_lossy(&raw).into_owned())
-                } else {
-                    None
-                };
-
-                if let Some(pt) = pkg_text {
-                    let stanzas = parse_packages_stanzas(&pt);
-                    packages_indexed = packages_indexed.saturating_add(stanzas.len());
-                    for st in stanzas {
-                        let deb_path = safe_anchor_join(anchor_dir, &st.filename)?;
-                        if deb_path.is_file() {
-                            let deb_bytes = read_anchor_nofollow(&deb_path, 256 * 1024 * 1024)?;
-                            match extract_deb_md5sums(&deb_bytes, Some(&st.sha256)) {
-                                Ok(md5s) => {
-                                    debs_verified = debs_verified.saturating_add(1);
-                                    for (fpath, md5) in md5s {
-                                        files.insert(
-                                            fpath,
-                                            AnchorFileRecord {
-                                                pkg: st.package.clone(),
-                                                md5: Some(md5),
-                                                sha256: None,
-                                                size: None,
-                                            },
-                                        );
-                                    }
-                                }
-                                Err(AptAnchorError::UnsupportedCompression(comp)) => {
-                                    incomplete_anchor = true;
-                                    if unsupported_deb_compressions.len() < MAX_RECORDED_GAPS {
-                                        unsupported_deb_compressions
-                                            .push(format!("{}:{comp}", st.filename));
-                                    }
-                                }
-                                Err(err) => return Err(err),
-                            }
-                        } else {
-                            missing_debs = missing_debs.saturating_add(1);
-                            incomplete_anchor = true;
-                            if missing_artifacts.len() < MAX_RECORDED_GAPS {
-                                missing_artifacts.push(st.filename.clone());
-                            }
-                        }
-                    }
-                }
-            } else {
+            if !candidate.is_file() {
                 missing_release_files = missing_release_files.saturating_add(1);
                 incomplete_anchor = true;
-                if missing_artifacts.len() < MAX_RECORDED_GAPS {
-                    missing_artifacts.push(rel_path.clone());
+                push_gap(&mut missing_artifacts, rel_path.clone());
+                continue;
+            }
+            let raw = read_anchor_nofollow(&candidate, 128 * 1024 * 1024)?;
+            let actual_sha = hex::encode(Sha256::digest(&raw));
+            if !actual_sha.eq_ignore_ascii_case(&entry.sha256) || (raw.len() as u64) != entry.size {
+                return Err(AptAnchorError::DigestMismatch {
+                    path: rel_path.clone(), expected: entry.sha256.clone(), actual: actual_sha,
+                });
+            }
+            release_files_verified = release_files_verified.saturating_add(1);
+
+            let pkg_text = if rel_path.ends_with(".gz") && rel_path.contains("Packages") {
+                Some(String::from_utf8_lossy(&bounded_gzip_decompress(&raw, MAX_APT_DECOMPRESS_BYTES, MAX_APT_DECOMPRESS_RATIO)?).into_owned())
+            } else if rel_path.ends_with("Packages") {
+                Some(String::from_utf8_lossy(&raw).into_owned())
+            } else {
+                None
+            };
+            let Some(pt) = pkg_text else { continue; };
+            let stanzas = parse_packages_stanzas(&pt);
+            packages_indexed = packages_indexed.saturating_add(stanzas.len());
+            for st in stanzas {
+                let deb_path = safe_anchor_join(anchor_dir, &st.filename)?;
+                if !deb_path.is_file() {
+                    missing_debs = missing_debs.saturating_add(1);
+                    incomplete_anchor = true;
+                    push_gap(&mut missing_artifacts, st.filename);
+                    continue;
+                }
+                let deb_bytes = read_anchor_nofollow(&deb_path, 256 * 1024 * 1024)?;
+                match extract_deb_md5sums(&deb_bytes, Some(&st.sha256)) {
+                    Ok(md5s) => {
+                        debs_verified = debs_verified.saturating_add(1);
+                        for (fpath, md5) in md5s {
+                            files.insert(fpath, AnchorFileRecord { pkg: st.package.clone(), md5: Some(md5), sha256: None, size: None });
+                        }
+                    }
+                    Err(AptAnchorError::UnsupportedCompression(comp)) => {
+                        incomplete_anchor = true;
+                        push_gap(&mut unsupported_deb_compressions, format!("{}:{comp}", st.filename));
+                    }
+                    Err(err) => return Err(err),
                 }
             }
         }
@@ -1851,18 +1496,52 @@ mod tests {
     use std::io::Write;
 
     fn encode_mpi(bytes: &[u8]) -> Vec<u8> {
-        let stripped = if let Some(nz) = bytes.iter().position(|&b| b != 0) {
-            bytes.get(nz..).unwrap_or_default()
-        } else {
-            &[0u8]
-        };
-        let first = stripped.first().copied().unwrap_or(0);
-        let leading_zeros = first.leading_zeros() as usize;
-        let bits = stripped.len().saturating_mul(8).saturating_sub(leading_zeros);
+        let nz = strip_leading_zeros(bytes);
+        let stripped = if nz.is_empty() { &[0u8] } else { nz };
+        let bits = stripped.len().saturating_mul(8).saturating_sub(stripped.first().copied().unwrap_or(0).leading_zeros() as usize);
         let mut out = Vec::with_capacity(2 + stripped.len());
         out.extend_from_slice(&(bits as u16).to_be_bytes());
         out.extend_from_slice(stripped);
         out
+    }
+
+    fn gen_ed25519() -> Result<(Ed25519KeyPair, Vec<u8>, OpenPgpKeyring, [u8; 20]), Box<dyn std::error::Error>> {
+        let rng = SystemRandom::new();
+        let pkcs8 = Ed25519KeyPair::generate_pkcs8(&rng).map_err(|_| "ed25519 gen")?;
+        let kp = Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).map_err(|_| "ed25519 parse")?;
+        let pub_pkt = build_ed25519_pubkey_pkt(kp.public_key().as_ref());
+        let kr = parse_openpgp_keyring(&pub_pkt)?;
+        let fp = kr.keys.first().ok_or("missing key")?.fingerprint;
+        Ok((kp, pub_pkt, kr, fp))
+    }
+
+    fn fp_subpacket(fp: &[u8; 20]) -> Vec<u8> {
+        let mut sp = Vec::with_capacity(23);
+        sp.extend_from_slice(&[22, 33, 4]);
+        sp.extend_from_slice(fp);
+        sp
+    }
+
+    fn gzip_bytes(data: &[u8], level: Compression) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+        let mut enc = GzEncoder::new(Vec::new(), level);
+        enc.write_all(data)?;
+        Ok(enc.finish()?)
+    }
+
+    fn build_ar_archive(name: &str, payload: &[u8]) -> Vec<u8> {
+        let mut ar = b"!<arch>\n".to_vec();
+        let hdr = format!("{name:<16}{:<12}{:<6}{:<6}{:<8}{:<10}`\n", "0", "0", "0", "100644", payload.len());
+        ar.extend_from_slice(hdr.as_bytes());
+        ar.extend_from_slice(payload);
+        if (payload.len() & 1) == 1 {
+            ar.push(b'\n');
+        }
+        ar
+    }
+
+    fn build_inrelease(kp: &Ed25519KeyPair, release_body: &str, fp: &[u8; 20]) -> String {
+        let sig_armor = armor_block("PGP SIGNATURE", &sign_openpgp_ed25519(kp, release_body.as_bytes(), 0x01, fp));
+        format!("-----BEGIN PGP SIGNED MESSAGE-----\nHash: SHA256\n\n{release_body}\n{sig_armor}")
     }
 
     fn encode_new_packet(tag: u8, body: &[u8]) -> Vec<u8> {
@@ -1933,16 +1612,9 @@ mod tests {
     }
 
     fn sign_openpgp_ed25519(kp: &Ed25519KeyPair, data: &[u8], sig_type: u8, fp: &[u8; 20]) -> Vec<u8> {
-        let mut hashed_sub = Vec::with_capacity(23);
         // Subpacket 33: IssuerFingerprint (len=22, type=33, ver=4, fp[20])
-        hashed_sub.extend_from_slice(&[22, 33, 4]);
-        hashed_sub.extend_from_slice(fp);
-        let doc_bytes = if sig_type == 0x01 {
-            canonicalize_text_document(data)
-        } else {
-            data.to_vec()
-        };
-        sign_ed25519_raw_prefix(kp, &doc_bytes, sig_type, &hashed_sub, &[])
+        let doc_bytes = if sig_type == 0x01 { canonicalize_text_document(data) } else { data.to_vec() };
+        sign_ed25519_raw_prefix(kp, &doc_bytes, sig_type, &fp_subpacket(fp), &[])
     }
 
     fn build_ecdsa_p256_pubkey_pkt(uncompressed: &[u8]) -> Vec<u8> {
@@ -1998,55 +1670,31 @@ mod tests {
         }
         tar.extend_from_slice(&[0u8; 1024]);
 
-        let mut enc = GzEncoder::new(Vec::new(), Compression::default());
-        enc.write_all(&tar)?;
-        let ctrl_gz = enc.finish()?;
-
-        // POSIX ar archive
-        let mut ar = b"!<arch>\n".to_vec();
-        let hdr = format!("{:<16}{:<12}{:<6}{:<6}{:<8}{:<10}`\n", "control.tar.gz", "0", "0", "0", "100644", ctrl_gz.len());
-        ar.extend_from_slice(hdr.as_bytes());
-        ar.extend_from_slice(&ctrl_gz);
-        if (ctrl_gz.len() & 1) == 1 {
-            ar.push(b'\n');
-        }
-        Ok(ar)
+        let ctrl_gz = gzip_bytes(&tar, Compression::default())?;
+        Ok(build_ar_archive("control.tar.gz", &ctrl_gz))
     }
 
     #[test]
     fn test_openpgp_ed25519_inrelease_packages_gz_deb_and_tamper_rejection(
     ) -> Result<(), Box<dyn std::error::Error>> {
-        let rng = SystemRandom::new();
-        let pkcs8 = Ed25519KeyPair::generate_pkcs8(&rng).map_err(|_| "ed25519 gen")?;
-        let kp = Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).map_err(|_| "ed25519 parse")?;
-        let pub_pkt = build_ed25519_pubkey_pkt(kp.public_key().as_ref());
+        let (kp, pub_pkt, _kr, fp) = gen_ed25519()?;
         let armored_key = armor_block("PGP PUBLIC KEY BLOCK", &pub_pkt);
-        let keyring = parse_openpgp_keyring(armored_key.as_bytes())?;
-        let fp = keyring.keys.first().ok_or("missing key")?.fingerprint;
 
         // Build synthetic .deb and Packages.gz
         let jq_md5 = "b".repeat(32);
         let deb = build_synthetic_deb(&format!("{jq_md5}  usr/bin/jq\n"))?;
         let deb_sha = hex::encode(Sha256::digest(&deb));
-
         let pkg_index = format!(
             "Package: jq\nVersion: 1.7-1\nArchitecture: amd64\nFilename: pool/main/j/jq/jq_1.7_amd64.deb\nSize: {}\nSHA256: {deb_sha}\n\n",
             deb.len()
         );
-        let mut gz = GzEncoder::new(Vec::new(), Compression::default());
-        gz.write_all(pkg_index.as_bytes())?;
-        let pkg_gz = gz.finish()?;
-        let pkg_gz_sha = hex::encode(Sha256::digest(&pkg_gz));
-
+        let pkg_gz = gzip_bytes(pkg_index.as_bytes(), Compression::default())?;
         let release_body = format!(
-            "Origin: Debian\nSuite: stable\nSHA256:\n {pkg_gz_sha} {} main/binary-amd64/Packages.gz",
+            "Origin: Debian\nSuite: stable\nSHA256:\n {} {} main/binary-amd64/Packages.gz",
+            hex::encode(Sha256::digest(&pkg_gz)),
             pkg_gz.len()
         );
-        let sig_pkt = sign_openpgp_ed25519(&kp, release_body.as_bytes(), 0x01, &fp);
-        let sig_armor = armor_block("PGP SIGNATURE", &sig_pkt);
-        let inrelease = format!(
-            "-----BEGIN PGP SIGNED MESSAGE-----\nHash: SHA256\n\n{release_body}\n{sig_armor}"
-        );
+        let inrelease = build_inrelease(&kp, &release_body, &fp);
 
         let td = tempfile::tempdir()?;
         std::fs::create_dir_all(td.path().join("main/binary-amd64"))?;
@@ -2111,9 +1759,7 @@ mod tests {
         assert!(verify_signed_v_pkg_manifest(manifest, &sig, &other_kr).is_err());
 
         // Gzip bomb ratio guard (compress 256 KiB of zeros -> ~300 bytes -> ratio > 500x)
-        let mut gz = GzEncoder::new(Vec::new(), Compression::best());
-        gz.write_all(&vec![0u8; 256 * 1024])?;
-        let bomb = gz.finish()?;
+        let bomb = gzip_bytes(&vec![0u8; 256 * 1024], Compression::best())?;
         assert!(matches!(
             bounded_gzip_decompress(&bomb, 1024 * 1024, 20),
             Err(AptAnchorError::DecompressionBomb(_))
@@ -2220,50 +1866,31 @@ mod tests {
     #[test]
     fn test_unhashed_subpacket_33_cannot_overwrite_hashed_issuer_or_dos(
     ) -> Result<(), Box<dyn std::error::Error>> {
-        let rng = SystemRandom::new();
-        let pkcs8 = Ed25519KeyPair::generate_pkcs8(&rng).map_err(|_| "ed25519 gen")?;
-        let kp = Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).map_err(|_| "ed25519 parse")?;
-        let pub_pkt = build_ed25519_pubkey_pkt(kp.public_key().as_ref());
-        let keyring = parse_openpgp_keyring(&pub_pkt)?;
-        let fp = keyring.keys.first().ok_or("missing key")?.fingerprint;
-
+        let (kp, _pub_pkt, keyring, fp) = gen_ed25519()?;
         let doc = b"Origin: Debian\nSuite: stable\n";
-        let mut hashed_sp = vec![22, 33, 4];
-        hashed_sp.extend_from_slice(&fp);
-        let mut bogus_unhashed_sp = vec![22, 33, 4];
-        bogus_unhashed_sp.extend_from_slice(&[0xEEu8; 20]);
+        let (hashed_sp, bogus_unhashed_sp) = (fp_subpacket(&fp), fp_subpacket(&[0xEEu8; 20]));
 
         // 1. Hashed issuer fp MUST NOT be overwritten by bogus unhashed subpacket 33
         let sig_with_both =
             sign_ed25519_raw_prefix(&kp, doc, 0x00, &hashed_sp, &bogus_unhashed_sp);
-        let verified_fp = verify_detached_signature(doc, &sig_with_both, &keyring)?;
-        assert_eq!(verified_fp, hex::encode(fp));
+        assert_eq!(verify_detached_signature(doc, &sig_with_both, &keyring)?, hex::encode(fp));
 
         // 2. Even if hashed area had NO issuer subpacket and attacker injected bogus unhashed fp,
         //    verifier falls back to pinned keyring keys and succeeds cleanly
         let sig_unhashed_only = sign_ed25519_raw_prefix(&kp, doc, 0x00, &[], &bogus_unhashed_sp);
-        let verified_fp2 = verify_detached_signature(doc, &sig_unhashed_only, &keyring)?;
-        assert_eq!(verified_fp2, hex::encode(fp));
+        assert_eq!(verify_detached_signature(doc, &sig_unhashed_only, &keyring)?, hex::encode(fp));
         Ok(())
     }
 
     #[test]
     fn test_rejects_invalid_sig_type_and_unbound_revoked_expired_subkeys(
     ) -> Result<(), Box<dyn std::error::Error>> {
-        let rng = SystemRandom::new();
-        let p_pkcs8 = Ed25519KeyPair::generate_pkcs8(&rng).map_err(|_| "gen p")?;
-        let p_kp = Ed25519KeyPair::from_pkcs8(p_pkcs8.as_ref()).map_err(|_| "parse p")?;
-        let s_pkcs8 = Ed25519KeyPair::generate_pkcs8(&rng).map_err(|_| "gen s")?;
-        let s_kp = Ed25519KeyPair::from_pkcs8(s_pkcs8.as_ref()).map_err(|_| "parse s")?;
-
+        let (p_kp, p_pkt, p_kr, p_fp) = gen_ed25519()?;
+        let (s_kp, _, _, _) = gen_ed25519()?;
         let creation = 1_700_000_000u32;
         let p_body = build_ed25519_key_body(p_kp.public_key().as_ref(), creation);
         let s_body = build_ed25519_key_body(s_kp.public_key().as_ref(), creation);
-        let p_pkt = encode_new_packet(6, &p_body);
         let s_pkt = encode_new_packet(14, &s_body);
-
-        let p_kr = parse_openpgp_keyring(&p_pkt)?;
-        let p_fp = p_kr.keys.first().ok_or("missing primary")?.fingerprint;
         let doc = b"Origin: Debian\n";
 
         // 1. Reject non-document sig_type (0x13 positive certification, 0x20 revocation)
@@ -2331,100 +1958,85 @@ mod tests {
         Ok(())
     }
 
+    // Deterministic USTAR control.tar.{zst,xz} fixtures carrying ./md5sums for usr/bin/{zst,xz}tool.
+    const ZST_CONTROL_TAR: [u8; 100] = [
+        0x28, 0xb5, 0x2f, 0xfd, 0x04, 0x68, 0xbd, 0x02, 0x00, 0x84, 0x03, 0x2e, 0x2f, 0x6d, 0x64, 0x35, 0x73, 0x75, 0x6d, 0x73,
+        0x00, 0x30, 0x36, 0x34, 0x34, 0x00, 0x30, 0x32, 0x00, 0x37, 0x34, 0x32, 0x30, 0x00, 0x20, 0x30, 0x00, 0x00, 0x75, 0x73,
+        0x74, 0x61, 0x72, 0x00, 0x30, 0x30, 0x00, 0x63, 0x20, 0x20, 0x75, 0x73, 0x72, 0x2f, 0x62, 0x69, 0x6e, 0x2f, 0x7a, 0x73,
+        0x74, 0x74, 0x6f, 0x6f, 0x6c, 0x0a, 0x00, 0x0b, 0x20, 0x20, 0x8f, 0x81, 0x07, 0x95, 0x0b, 0x1f, 0x34, 0x62, 0x8e, 0xd4,
+        0x79, 0x30, 0x6f, 0xbd, 0xc0, 0x2c, 0x04, 0x02, 0x42, 0x04, 0x06, 0x05, 0xb0, 0x9b, 0x70, 0x17, 0xb0, 0x60, 0x66, 0x4c,
+    ];
+    const XZ_CONTROL_TAR: [u8; 180] = [
+        0xfd, 0x37, 0x7a, 0x58, 0x5a, 0x00, 0x00, 0x04, 0xe6, 0xd6, 0xb4, 0x46, 0x02, 0x00, 0x21, 0x01, 0x16, 0x00, 0x00, 0x00,
+        0x74, 0x2f, 0xe5, 0xa3, 0xe0, 0x27, 0xff, 0x00, 0x71, 0x5d, 0x00, 0x17, 0x0b, 0xca, 0x26, 0xd8, 0x26, 0x67, 0x8b, 0x26,
+        0x62, 0x19, 0xe4, 0x14, 0xe8, 0x71, 0x57, 0x53, 0x00, 0x60, 0x76, 0xb2, 0x4a, 0x0c, 0x47, 0xff, 0xfa, 0xd3, 0x8f, 0x82,
+        0xd6, 0x59, 0xf5, 0xbc, 0x08, 0x80, 0x84, 0x5e, 0x44, 0x2a, 0xe0, 0x86, 0xb9, 0xa8, 0xda, 0x2c, 0xa0, 0x23, 0xd9, 0x4c,
+        0x86, 0x6f, 0x2a, 0x33, 0xda, 0x02, 0x91, 0x05, 0x00, 0x9d, 0x26, 0xac, 0x58, 0x45, 0xf4, 0x78, 0x78, 0x17, 0x38, 0x74,
+        0xf7, 0x24, 0x7f, 0x81, 0xad, 0xb8, 0x3e, 0x96, 0x53, 0x5a, 0x7d, 0xa3, 0x40, 0xce, 0xb9, 0xaf, 0x25, 0x67, 0x26, 0x2c,
+        0xe9, 0x3c, 0xe8, 0xe5, 0x80, 0xfb, 0xd0, 0xec, 0x9a, 0x8e, 0xc7, 0xce, 0x64, 0x56, 0x71, 0xbe, 0x9f, 0xd8, 0x44, 0x6d,
+        0x58, 0x8e, 0x2f, 0x00, 0x00, 0x00, 0x00, 0x00, 0x7f, 0xe5, 0xb4, 0x31, 0xc7, 0x25, 0xa4, 0x0b, 0x00, 0x01, 0x8d, 0x01,
+        0x80, 0x50, 0x00, 0x00, 0xe0, 0x62, 0xfe, 0xdd, 0xb1, 0xc4, 0x67, 0xfb, 0x02, 0x00, 0x00, 0x00, 0x00, 0x04, 0x59, 0x5a,
+    ];
+
     #[test]
-    fn test_stripped_anchor_incomplete_accounting_and_zst_fail_closed(
+    fn test_stripped_anchor_incomplete_accounting_and_zst_xz_controls(
     ) -> Result<(), Box<dyn std::error::Error>> {
-        let rng = SystemRandom::new();
-        let pkcs8 = Ed25519KeyPair::generate_pkcs8(&rng).map_err(|_| "ed25519 gen")?;
-        let kp = Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).map_err(|_| "ed25519 parse")?;
-        let pub_pkt = build_ed25519_pubkey_pkt(kp.public_key().as_ref());
-        let keyring = parse_openpgp_keyring(&pub_pkt)?;
-        let fp = keyring.keys.first().ok_or("missing key")?.fingerprint;
+        let (kp, pub_pkt, _kr, fp) = gen_ed25519()?;
+        // Malformed zst/xz control archives fail closed with MalformedArtifact.
+        assert!(matches!(extract_deb_md5sums(&build_ar_archive("control.tar.zst", b"\x28\xb5\x2f\xfd\x00bad"), None), Err(AptAnchorError::MalformedArtifact(_))));
+        assert!(matches!(extract_deb_md5sums(&build_ar_archive("control.tar.xz", b"\xfd7zXZ\x00bad"), None), Err(AptAnchorError::MalformedArtifact(_))));
+        // Oversized Zstd RLE block (128 KiB > 100 KiB hard_cap) and XZ declared uncomp_size (200 KiB) fail closed as bombs.
+        let [b0, b1, b2, _] = ((128_000u32 << 3) | 0x03).to_le_bytes();
+        let zst_bomb = [0x28, 0xb5, 0x2f, 0xfd, 0x00, 0x00, b0, b1, b2, 0x00];
+        assert!(matches!(extract_deb_md5sums(&build_ar_archive("control.tar.zst", &zst_bomb), None), Err(AptAnchorError::DecompressionBomb(_))));
+        let xz_bomb: [u8; 24] = [0xfd, 0x37, 0x7a, 0x58, 0x5a, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x80, 0xc0, 0x9a, 0x0c, 0x21, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00];
+        assert!(matches!(extract_deb_md5sums(&build_ar_archive("control.tar.xz", &xz_bomb), None), Err(AptAnchorError::DecompressionBomb(_))));
+        // Valid real control.tar.zst & control.tar.xz extract exact md5sums.
+        let zst_deb = build_ar_archive("control.tar.zst", &ZST_CONTROL_TAR);
+        let xz_deb = build_ar_archive("control.tar.xz", &XZ_CONTROL_TAR);
+        assert_eq!(extract_deb_md5sums(&zst_deb, None)?.get("/usr/bin/zsttool").map(String::as_str), Some("c".repeat(32).as_str()));
+        assert_eq!(extract_deb_md5sums(&xz_deb, None)?.get("/usr/bin/xztool").map(String::as_str), Some("d".repeat(32).as_str()));
 
-        // Build synthetic .deb with control.tar.zst (unsupported compression -> fail closed)
-        let zst_payload = b"\x28\xb5\x2f\xfd\x00dummy-zst";
-        let mut zst_deb = b"!<arch>\n".to_vec();
-        let hdr = format!(
-            "{:<16}{:<12}{:<6}{:<6}{:<8}{:<10}`\n",
-            "control.tar.zst",
-            "0",
-            "0",
-            "0",
-            "100644",
-            zst_payload.len()
-        );
-        zst_deb.extend_from_slice(hdr.as_bytes());
-        zst_deb.extend_from_slice(zst_payload);
-        if (zst_payload.len() & 1) == 1 {
-            zst_deb.push(b'\n');
-        }
-        assert!(matches!(
-            extract_deb_md5sums(&zst_deb, None),
-            Err(AptAnchorError::UnsupportedCompression(ref c)) if c == "control.tar.zst"
-        ));
-
-        let zst_sha = hex::encode(Sha256::digest(&zst_deb));
-        let missing_sha = "a".repeat(64);
         let pkg_index = format!(
-            "Package: zstpkg\nVersion: 1.0\nArchitecture: amd64\nFilename: pool/main/z/zstpkg.deb\nSize: {}\nSHA256: {zst_sha}\n\n\
-             Package: stripped\nVersion: 1.0\nArchitecture: amd64\nFilename: pool/main/s/stripped.deb\nSize: 100\nSHA256: {missing_sha}\n\n",
-            zst_deb.len()
+            "Package: zstpkg\nVersion: 1.0\nArchitecture: amd64\nFilename: pool/main/z/zstpkg.deb\nSize: {}\nSHA256: {}\n\n\
+             Package: xzpkg\nVersion: 1.0\nArchitecture: amd64\nFilename: pool/main/x/xzpkg.deb\nSize: {}\nSHA256: {}\n\n\
+             Package: stripped\nVersion: 1.0\nArchitecture: amd64\nFilename: pool/main/s/stripped.deb\nSize: 100\nSHA256: {}\n\n",
+            zst_deb.len(), hex::encode(Sha256::digest(&zst_deb)),
+            xz_deb.len(), hex::encode(Sha256::digest(&xz_deb)), "a".repeat(64)
         );
-        let pkg_sha = hex::encode(Sha256::digest(pkg_index.as_bytes()));
-        let missing_idx_sha = "b".repeat(64);
         let release_body = format!(
-            "Origin: Ubuntu\nSuite: noble\nSHA256:\n {pkg_sha} {} main/binary-amd64/Packages\n {missing_idx_sha} 123 main/binary-amd64/Packages.gz",
-            pkg_index.len()
+            "Origin: Ubuntu\nSuite: noble\nSHA256:\n {} {} main/binary-amd64/Packages\n {} 123 main/binary-amd64/Packages.gz",
+            hex::encode(Sha256::digest(pkg_index.as_bytes())), pkg_index.len(), "b".repeat(64)
         );
-        let sig_pkt = sign_openpgp_ed25519(&kp, release_body.as_bytes(), 0x01, &fp);
-        let sig_armor = armor_block("PGP SIGNATURE", &sig_pkt);
-        let inrelease = format!(
-            "-----BEGIN PGP SIGNED MESSAGE-----\nHash: SHA256\n\n{release_body}\n{sig_armor}"
-        );
-
         let td = tempfile::tempdir()?;
         std::fs::create_dir_all(td.path().join("main/binary-amd64"))?;
         std::fs::create_dir_all(td.path().join("pool/main/z"))?;
-        std::fs::write(td.path().join("InRelease"), &inrelease)?;
+        std::fs::create_dir_all(td.path().join("pool/main/x"))?;
+        std::fs::write(td.path().join("InRelease"), build_inrelease(&kp, &release_body, &fp))?;
         std::fs::write(td.path().join("main/binary-amd64/Packages"), &pkg_index)?;
         std::fs::write(td.path().join("pool/main/z/zstpkg.deb"), &zst_deb)?;
+        std::fs::write(td.path().join("pool/main/x/xzpkg.deb"), &xz_deb)?;
 
         let anchor = verify_apt_anchor_dir(td.path(), &pub_pkt)?;
-        assert!(anchor.incomplete_anchor, "stripped/zst anchor MUST report incomplete_anchor=true");
-        assert_eq!(anchor.missing_release_files, 1);
-        assert_eq!(anchor.missing_debs, 1);
-        assert!(anchor
-            .missing_artifacts
-            .contains(&"main/binary-amd64/Packages.gz".to_string()));
-        assert!(anchor
-            .missing_artifacts
-            .contains(&"pool/main/s/stripped.deb".to_string()));
-        assert!(anchor
-            .unsupported_deb_compressions
-            .contains(&"pool/main/z/zstpkg.deb:control.tar.zst".to_string()));
+        assert!(anchor.incomplete_anchor && anchor.debs_verified == 2 && anchor.missing_release_files == 1 && anchor.missing_debs == 1);
+        assert!(anchor.files.contains_key("/usr/bin/zsttool") && anchor.files.contains_key("/usr/bin/xztool"));
+        assert!(anchor.missing_artifacts.contains(&"main/binary-amd64/Packages.gz".to_string()));
+        assert!(anchor.missing_artifacts.contains(&"pool/main/s/stripped.deb".to_string()));
         Ok(())
     }
 
     #[test]
     fn rc17_unhashed_subpacket_33_cannot_shadow_hashed_subpacket_16() -> Result<(), Box<dyn std::error::Error>> {
-        let rng = SystemRandom::new();
-        let pkcs8 = Ed25519KeyPair::generate_pkcs8(&rng).map_err(|_| "ed25519 gen")?;
-        let kp = Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).map_err(|_| "ed25519 parse")?;
-        let pub_pkt = build_ed25519_pubkey_pkt(kp.public_key().as_ref());
-        let kr = parse_openpgp_keyring(&pub_pkt)?;
+        let (kp, _pub_pkt, kr, _fp) = gen_ed25519()?;
         let key = kr.keys.first().ok_or("missing key")?;
         // Hashed subpacket 16 (KeyID) ONLY + bogus unhashed subpacket 33 ([0xEE; 20]).
         let mut hashed = vec![5u8, 2];
         hashed.extend_from_slice(&1_700_000_000u32.to_be_bytes());
         hashed.extend_from_slice(&[9u8, 16]);
         hashed.extend_from_slice(&key.key_id);
-        let mut unhashed = vec![22u8, 33, 4];
-        unhashed.extend_from_slice(&[0xEEu8; 20]);
-
         let data = b"Origin: Debian\nSuite: bookworm\n";
-        let sig_pkt = sign_ed25519_raw_prefix(&kp, data, 0x00, &hashed, &unhashed);
-        let verified_fp = verify_detached_signature(data, &sig_pkt, &kr)?;
-        assert_eq!(verified_fp, hex::encode(key.fingerprint));
+        let sig_pkt = sign_ed25519_raw_prefix(&kp, data, 0x00, &hashed, &fp_subpacket(&[0xEEu8; 20]));
+        assert_eq!(verify_detached_signature(data, &sig_pkt, &kr)?, hex::encode(key.fingerprint));
         Ok(())
     }
 }

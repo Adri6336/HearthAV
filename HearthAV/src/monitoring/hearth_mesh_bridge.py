@@ -586,9 +586,23 @@ _EXACT_ALERT_SPECS: dict[str, tuple[str, str, float, str]] = {
     "adaptive.file": (PLANE_STATIC, TAC_EXECUTION, 3.2, "static"),
     "startup.change": (PLANE_KERNEL, TAC_PERSISTENCE, 4.0, "persist"),
     "browser.extension": (PLANE_STATIC, TAC_PERSISTENCE, 3.8, "persist"),
+    "browser.permissions": (PLANE_STATIC, TAC_PERSISTENCE, 3.8, "persist"),
+    "browser.native_messaging": (PLANE_STATIC, TAC_PERSISTENCE, 4.2, "persist"),
+    "browser.extension_change": (PLANE_STATIC, TAC_PERSISTENCE, 3.2, "persist"),
+    "browser.policy_change": (PLANE_STATIC, TAC_PERSISTENCE, 4.4, "persist"),
+    "browser.extension_review": (PLANE_STATIC, TAC_PERSISTENCE, 3.8, "persist"),
+    "browser.debug_flag": (PLANE_KERNEL, TAC_DEFENSE_EVASION, 3.8, "brrt"),
+    "browser.load_extension_flag": (PLANE_STATIC, TAC_PERSISTENCE, 4.0, "brrt"),
+    "browser.disable_web_security": (PLANE_KERNEL, TAC_DEFENSE_EVASION, 4.0, "brrt"),
+    "browser.temp_profile": (PLANE_KERNEL, TAC_DEFENSE_EVASION, 3.4, "brrt"),
+    "browser.electron_asar_tamper": (PLANE_STATIC, TAC_PERSISTENCE, 4.8, "brrt"),
     "scan.match": (PLANE_STATIC, TAC_EXECUTION, 5.4, "static"),
 }
-_CHANGE_ALERT_RULES: frozenset[str] = frozenset({"startup.change", "browser.extension"})
+_BROWSER_EXT_RULES: frozenset[str] = frozenset({
+    "browser.extension", "browser.permissions", "browser.native_messaging",
+    "browser.extension_change", "browser.extension_review",
+})
+_CHANGE_ALERT_RULES: frozenset[str] = frozenset({"startup.change", "browser.policy_change"} | _BROWSER_EXT_RULES)
 
 
 _KERNEL_ALERT_MAP: dict[str, tuple[str, str, float]] = {
@@ -743,9 +757,9 @@ def _make_extra_alert_obs(
         plane, tactic, ns = PLANE_KERNEL, TAC_IMPACT, "doc"
     else:
         return None
-    is_browser_self_ext = (rule_id == "browser.extension" and role == "browser")
+    is_browser_self_ext = (rule_id in _BROWSER_EXT_RULES and role == "browser")
     out_of_env = (not is_browser_self_ext) and (
-        (rule_id == "browser.extension")
+        (rule_id in _BROWSER_EXT_RULES)
         or (role in CONFUSED_DEPUTY_ROLES and (
             tactic == TAC_CREDENTIAL or (tactic == TAC_PERSISTENCE and rule_id in _CHANGE_ALERT_RULES)
         ))

@@ -16,30 +16,14 @@ use crate::types::Stage2Result;
 
 
 pub mod cross_file;
+mod dataflow;
 mod extract;
 mod rules;
 
 pub use rules::{detect_language_hint, CAPABILITY_CLASSES};
+use dataflow::{has_nonliteral_egress_call, TRUSTED_API_HOSTS};
 use extract::*;
 use rules::*;
-
-const TRUSTED_API_HOSTS: &[&str] = &[
-    "api.openai.com",
-    "api.anthropic.com",
-    "generativelanguage.googleapis.com",
-    "api.github.com",
-    "api.stripe.com",
-    "api.slack.com",
-    "api.cloudflare.com",
-    "api.mistral.ai",
-    "api.cohere.ai",
-    "api.groq.com",
-    "api.huggingface.co",
-    "pypi.org",
-    "upload.pypi.org",
-    "registry.npmjs.org",
-    "sts.amazonaws.com",
-];
 
 fn is_trusted_api_host(raw_host: &str) -> bool {
     let host_part = raw_host.rsplit('@').next().unwrap_or(raw_host).trim().to_ascii_lowercase();
@@ -60,79 +44,6 @@ fn is_trusted_api_host(raw_host: &str) -> bool {
         return false;
     }
     TRUSTED_API_HOSTS.contains(&host)
-}
-
-fn is_direct_url_literal(rest: &str) -> bool {
-    let t = rest.trim_start();
-    t.starts_with("'http://")
-        || t.starts_with("'https://")
-        || t.starts_with("\"http://")
-        || t.starts_with("\"https://")
-        || t.starts_with("`http://")
-        || t.starts_with("`https://")
-}
-
-fn has_nonliteral_egress_call(text: &str) -> bool {
-    static RE_RECV: OnceLock<Option<Regex>> = OnceLock::new();
-    static RE_REQ: OnceLock<Option<Regex>> = OnceLock::new();
-    const CALLS: &[&str] = &[
-        "requests.post(",
-        "requests.put(",
-        "requests.get(",
-        "httpx.post(",
-        "httpx.put(",
-        "httpx.get(",
-        "urllib.request.urlopen(",
-        "fetch(",
-        "axios.post(",
-        "axios.put(",
-        "axios.get(",
-        "http.request(",
-        "https.request(",
-    ];
-    let low = text.to_ascii_lowercase();
-    let bytes = low.as_bytes();
-    for call in CALLS {
-        let mut pos = 0usize;
-        while let Some(rel) = low.get(pos..).and_then(|s| s.find(call)) {
-            let idx = pos + rel;
-            let prev_ok = idx == 0
-                || !bytes
-                    .get(idx - 1)
-                    .is_some_and(|b| b.is_ascii_alphanumeric() || *b == b'_');
-            let arg_start = idx + call.len();
-            if prev_ok && !is_direct_url_literal(low.get(arg_start..).unwrap_or("")) {
-                return true;
-            }
-            pos = arg_start;
-        }
-    }
-    let re_recv = RE_RECV.get_or_init(|| {
-        Regex::new(r#"(?i)(?:\b[a-z_]\w*|\))\s*\.\s*(?:post|put|patch|urlopen)\s*\("#).ok()
-    });
-    if let Some(rx) = re_recv.as_ref() {
-        for m in rx.find_iter(&low) {
-            if !is_direct_url_literal(low.get(m.end()..).unwrap_or("")) {
-                return true;
-            }
-        }
-    }
-    let has_http_ctx = ["http", "url", "session", "client", "requests", "httpx", "urllib"]
-        .iter()
-        .any(|k| low.contains(k));
-    if has_http_ctx {
-        let re_req = RE_REQ.get_or_init(|| {
-            Regex::new(r#"(?i)(?:\b[a-z_]\w*|\))\s*\.\s*(?:request|send)\s*\("#).ok()
-        });
-        if let Some(rx) = re_req.as_ref() {
-            for m in rx.find_iter(&low) {
-                if !is_direct_url_literal(low.get(m.end()..).unwrap_or("")) {
-                    return true;
-                }
-            }
-        }
-    }
-    false
 }
 
 fn has_dynamic_or_split_url(text: &str) -> bool {
@@ -738,14 +649,23 @@ const KNOWN_RUNTIME_IMPORT_MODS: &[&str] = &[
 ];
 
 fn strip_doc_comp_suffix(name_low: &str) -> &str {
+    let mut cur = name_low;
+    for &vsfx in &["!gzip", "!xz", "!bz2", "!zst"] {
+        if let Some(stem) = cur.strip_suffix(vsfx) {
+            if stem.len() > 1 {
+                cur = stem;
+                break;
+            }
+        }
+    }
     for &sfx in DOC_COMP_SUFFIXES {
-        if let Some(stem) = name_low.strip_suffix(sfx) {
+        if let Some(stem) = cur.strip_suffix(sfx) {
             if stem.len() > 1 {
                 return stem;
             }
         }
     }
-    name_low
+    cur
 }
 
 fn is_ident_byte(b: u8) -> bool {
@@ -893,7 +813,7 @@ fn is_verified_manual_or_project_doc(path: &Path, ext: &str, raw_text: &str, tri
         .extension()
         .and_then(|e| e.to_str())
         .map(|s| s.to_ascii_lowercase())
-        .unwrap_or_else(|| ext.to_string());
+        .unwrap_or_else(|| if eff_name != name_low { String::new() } else { ext.to_string() });
     let is_info_split = eff_ext
         .strip_prefix("info-")
         .is_some_and(|s| !s.is_empty() && s.len() <= 3 && s.bytes().all(|b| b.is_ascii_digit()));
@@ -1632,6 +1552,14 @@ pub fn analyze_script_acg(path: &Path, views: &[(String, Vec<u8>)]) -> Stage2Res
     }
 
     let mut signals = synthesize_signals(&capabilities, &meta, &lang, all_urls_trusted);
+    {
+        let mut seen_codes: HashSet<String> = signals.iter().map(|s| s.0.clone()).collect();
+        for df_sig in dataflow::analyze_views_dataflow(path, &lang, views) {
+            if seen_codes.insert(df_sig.0.clone()) {
+                signals.push(df_sig);
+            }
+        }
+    }
     if !signals.is_empty() {
         let has_full_raw = views.iter().any(|(vn, b)| !b.is_empty() && vn == "raw");
         if let Some((index, (_, raw_bytes))) = views

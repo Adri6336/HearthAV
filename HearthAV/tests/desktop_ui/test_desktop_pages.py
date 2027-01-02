@@ -407,6 +407,15 @@ class TestDesktopSettings(unittest.TestCase):
              patch.object(desktop_settings.bash_inspector, "session_watcher", return_value=True):
             self.assertIn("sign-in", host.inspector_info())
 
+    def test_bash_inspector_arch_message_matches_supported_arches(self) -> None:
+        src = (Path(__file__).resolve().parents[2] / "src/desktop_ui/desktop_settings.py").read_text(
+            encoding="utf-8"
+        )
+        self.assertNotIn("Requires a 64-bit Intel or AMD computer.", src)
+        for arch in ("x86_64", "aarch64", "riscv64", "ppc64le"):
+            self.assertIn(f'"{arch}"', src)
+        self.assertIn("Requires 64-bit Linux (x86_64, ARM64, RISC-V, or PPC64LE).", src)
+
 
 if __name__ == "__main__":
     unittest.main()

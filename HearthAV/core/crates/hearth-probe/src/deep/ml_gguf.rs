@@ -11,6 +11,7 @@ use super::ml_artifacts::{
     scan_safetensors_header, GgufScanResult, MlArtifactFinding,
 };
 
+pub(crate) use super::ml_dispatch::{cap_pkg_archive_views, run_ml_and_tail};
 fn unescape_once_jinja(text: &str) -> String {
     let (bytes, mut i, mut out) = (text.as_bytes(), 0usize, String::with_capacity(text.len()));
     while i < bytes.len() {
@@ -90,62 +91,90 @@ fn gguf_scalar_size(vtype: u32) -> Option<usize> {
     }
 }
 
-fn gguf_read_str(data: &[u8], pos: usize) -> (Option<String>, usize) {
-    let Some(slen) = read_le_u64(data, pos) else { return (None, data.len()); };
+const GGUF_MAX_KV: u64 = 4_096;
+const GGUF_MAX_STR_BYTES: u64 = 1024 * 1024;
+const GGUF_MAX_STR_ARRAY_ELEMS: u64 = 4_096;
+const GGUF_MAX_STR_ARRAY_BYTES: usize = 4 * 1024 * 1024;
+const PICKLE_MAX_OPS: usize = 50_000;
+
+fn gguf_read_str(data: &[u8], pos: usize) -> (Option<String>, usize, bool) {
+    let Some(slen) = read_le_u64(data, pos) else { return (None, pos, false); };
     let start = pos.saturating_add(8);
-    if slen > 65_536 || start.saturating_add(slen as usize) > data.len() {
-        return (None, data.len());
+    if slen > GGUF_MAX_STR_BYTES {
+        return (None, pos, true);
     }
-    let end = start.saturating_add(slen as usize);
-    (Some(String::from_utf8_lossy(data.get(start..end).unwrap_or(&[])).into_owned()), end)
+    let Some(end) = usize::try_from(slen).ok().and_then(|s| start.checked_add(s)).filter(|&e| e <= data.len()) else {
+        return (None, pos, false);
+    };
+    (Some(String::from_utf8_lossy(data.get(start..end).unwrap_or(&[])).into_owned()), end, false)
 }
 
-fn gguf_skip_str_array(data: &[u8], mut pos: usize, alen: u64) -> (Vec<String>, usize) {
-    let (mut out, mut acc, mut idx) = (Vec::new(), 0usize, 0u64);
+fn gguf_skip_str_array(data: &[u8], mut pos: usize, alen: u64) -> (Vec<String>, usize, bool, bool, bool) {
+    let (mut out, mut acc, mut idx, mut scan_budget) = (Vec::new(), 0usize, 0u64, 2 * 1024 * 1024usize);
+    let (mut hit, mut truncated) = (false, false);
     while idx < alen && pos < data.len() {
-        let Some(slen) = read_le_u64(data, pos) else { return (out, data.len()); };
+        let orig = pos;
+        let Some(slen) = read_le_u64(data, pos) else { return (out, orig, hit, truncated, true); };
         pos = pos.saturating_add(8);
-        let Some(end) = usize::try_from(slen).ok().and_then(|s| pos.checked_add(s)) else {
-            return (out, data.len());
+        let Some(end) = usize::try_from(slen).ok().and_then(|s| pos.checked_add(s)).filter(|&e| e <= data.len()) else {
+            return (out, orig, hit, truncated, true);
         };
-        if end > data.len() { return (out, data.len()); }
-        if idx < 256 && acc <= 262_144 && slen <= 65_536 {
+        if idx < GGUF_MAX_STR_ARRAY_ELEMS && acc <= GGUF_MAX_STR_ARRAY_BYTES && slen <= GGUF_MAX_STR_BYTES {
             let s = String::from_utf8_lossy(data.get(pos..end).unwrap_or(&[])).into_owned();
             acc = acc.saturating_add(s.len());
-            if acc <= 262_144 { out.push(s); }
+            if acc <= GGUF_MAX_STR_ARRAY_BYTES {
+                out.push(s);
+            } else {
+                truncated = true;
+                if !hit && scan_budget > 0 {
+                    let take = (end - pos).min(scan_budget);
+                    scan_budget -= take;
+                    hit = scan_malformed_gguf_tail(data.get(pos..end).unwrap_or(&[]));
+                }
+            }
+        } else {
+            truncated = true;
+            if !hit && (slen > GGUF_MAX_STR_BYTES || scan_budget > 0) {
+                if slen <= GGUF_MAX_STR_BYTES { scan_budget = scan_budget.saturating_sub(end - pos); }
+                hit = scan_malformed_gguf_tail(data.get(pos..end).unwrap_or(&[]));
+            }
         }
         pos = end;
         idx = idx.saturating_add(1);
     }
-    (out, pos)
+    (out, pos, hit, truncated, false)
 }
 
-fn gguf_read_value_strings(data: &[u8], pos: usize, vtype: u32, depth: usize) -> (Vec<String>, usize) {
-    if depth > 4 || pos >= data.len() { return (Vec::new(), data.len()); }
+fn gguf_read_value_strings(data: &[u8], pos: usize, vtype: u32, depth: usize) -> (Vec<String>, usize, bool, bool, bool) {
+    if depth > 4 || pos >= data.len() { return (Vec::new(), pos, false, false, true); }
     if vtype == 8 {
-        let (s, nx) = gguf_read_str(data, pos);
-        return (s.into_iter().collect(), nx);
+        let (s, nx, trunc) = gguf_read_str(data, pos);
+        let failed = s.is_none();
+        return (s.into_iter().collect(), nx, false, trunc, failed);
     }
     if let Some(sz) = gguf_scalar_size(vtype) {
-        return (Vec::new(), pos.saturating_add(sz).min(data.len()));
+        return (Vec::new(), pos.saturating_add(sz).min(data.len()), false, false, false);
     }
-    if vtype != 9 || pos.saturating_add(12) > data.len() { return (Vec::new(), data.len()); }
+    if vtype != 9 || pos.saturating_add(12) > data.len() { return (Vec::new(), pos, false, false, true); }
     let elem_t = read_le_u32(data, pos).unwrap_or(u32::MAX);
     let alen = read_le_u64(data, pos + 4).unwrap_or(0);
     let mut cur = pos.saturating_add(12);
     if let Some(sz) = gguf_scalar_size(elem_t) {
         let skip = usize::try_from(alen).ok().and_then(|a| a.checked_mul(sz));
         return match skip.and_then(|s| cur.checked_add(s)).filter(|&e| e <= data.len()) {
-            Some(end) => (Vec::new(), end),
-            None => (Vec::new(), data.len()),
+            Some(end) => (Vec::new(), end, false, false, false),
+            None => (Vec::new(), pos, false, false, true),
         };
     }
     if elem_t == 8 { return gguf_skip_str_array(data, cur, alen); }
-    if alen > 4096 { return (Vec::new(), data.len()); }
-    let (mut out, mut acc) = (Vec::new(), 0usize);
+    if alen > 4096 { return (Vec::new(), pos, false, true, true); }
+    let (mut out, mut acc, mut hit, mut truncated) = (Vec::new(), 0usize, false, false);
     for idx in 0..alen {
         if cur >= data.len() { break; }
-        let (sub, nx) = gguf_read_value_strings(data, cur, elem_t, depth + 1);
+        let (sub, nx, sub_hit, sub_trunc, sub_fail) = gguf_read_value_strings(data, cur, elem_t, depth + 1);
+        hit |= sub_hit;
+        truncated |= sub_trunc;
+        if sub_fail { return (out, pos, hit, truncated, true); }
         cur = nx;
         if idx < 256 && acc <= 262_144 {
             for item in sub {
@@ -154,7 +183,7 @@ fn gguf_read_value_strings(data: &[u8], pos: usize, vtype: u32, depth: usize) ->
             }
         }
     }
-    (out, cur)
+    (out, cur, hit, truncated, false)
 }
 
 fn extract_jinja_exprs(text: &str) -> Vec<&str> {
@@ -210,9 +239,7 @@ fn expr_has_ssti(expr: &str) -> bool {
     SSTI_MARKERS.iter().any(|m| norm.contains(m) || raw_low.contains(m)) || gadget_hit || frag_hit
 }
 
-fn scan_malformed_gguf_tail(tail: &[u8]) -> bool {
-    // Only invoked when GGUF declares kv_count > 0 yet zero valid KV records parsed.
-    let capped = tail.get(..tail.len().min(2 * 1024 * 1024)).unwrap_or(tail);
+fn scan_malformed_gguf_chunk(capped: &[u8]) -> bool {
     if STRONG_DUNDERS.iter().any(|n| memchr::memmem::find(capped, n).is_some()) {
         return true;
     }
@@ -223,9 +250,7 @@ fn scan_malformed_gguf_tail(tail: &[u8]) -> bool {
         let slice = capped.get(start..end).unwrap_or(&[]);
         if let Some(close) = memchr::memmem::find(slice, b"}}") {
             let expr = String::from_utf8_lossy(slice.get(..close + 2).unwrap_or(&[]));
-            if expr_has_ssti(&expr) {
-                return true;
-            }
+            if expr_has_ssti(&expr) { return true; }
             search = start.saturating_add(close + 2);
         } else {
             search = start.saturating_add(2);
@@ -234,8 +259,18 @@ fn scan_malformed_gguf_tail(tail: &[u8]) -> bool {
     false
 }
 
+fn scan_malformed_gguf_tail(tail: &[u8]) -> bool {
+    let head = tail.get(..tail.len().min(2 * 1024 * 1024)).unwrap_or(tail);
+    if scan_malformed_gguf_chunk(head) { return true; }
+    if tail.len() > 2 * 1024 * 1024 {
+        let tail_start = tail.len().saturating_sub(256 * 1024).max(2 * 1024 * 1024);
+        return scan_malformed_gguf_chunk(tail.get(tail_start..).unwrap_or(&[]));
+    }
+    false
+}
+
 /// Validate GGUF binary framing (require u32 version in `1..=3` when tentatively sniffing).
-pub(super) fn is_gguf_header(data: &[u8], known_gguf: bool) -> bool {
+pub(crate) fn is_gguf_header(data: &[u8], known_gguf: bool) -> bool {
     if data.len() < 24 || data.get(..4) != Some(b"GGUF") {
         return false;
     }
@@ -280,17 +315,25 @@ pub fn scan_gguf_header_mode(data: &[u8], known_gguf: bool) -> GgufScanResult {
         }
     }
     let mut pos = 24usize;
-    let mut parsed_kvs = 0usize;
+    let mut parsed_kvs = 0u64;
     let mut hit = false;
-    for _ in 0..kv_count.min(2048) {
+    let mut kv_truncated = false;
+    if kv_count > GGUF_MAX_KV {
+        kv_truncated = true;
+    }
+    for _ in 0..kv_count.min(GGUF_MAX_KV) {
         if pos >= data.len() || hit { break; }
-        let (key_opt, nx) = gguf_read_str(data, pos);
+        let (key_opt, nx, k_trunc) = gguf_read_str(data, pos);
+        kv_truncated |= k_trunc;
         let Some(key) = key_opt else { break; };
         pos = nx;
         let Some(vtype) = read_le_u32(data, pos) else { break; };
         pos = pos.saturating_add(4);
-        let (strs, nx_val) = gguf_read_value_strings(data, pos, vtype, 0);
+        let (strs, nx_val, v_hit, v_trunc, v_fail) = gguf_read_value_strings(data, pos, vtype, 0);
+        hit |= v_hit;
+        kv_truncated |= v_trunc;
         pos = nx_val;
+        if v_fail { break; }
         if !key.is_empty() && vtype <= 12 {
             parsed_kvs = parsed_kvs.saturating_add(1);
         }
@@ -302,8 +345,11 @@ pub fn scan_gguf_header_mode(data: &[u8], known_gguf: bool) -> GgufScanResult {
             }
         }
     }
-    if !hit && parsed_kvs == 0 && kv_count > 0 {
-        hit = scan_malformed_gguf_tail(data.get(24..).unwrap_or(&[]));
+    if !hit && pos < data.len() {
+        hit = scan_malformed_gguf_tail(data.get(pos..).unwrap_or(&[]));
+    }
+    if kv_truncated {
+        result.truncated = true;
     }
     if hit {
         result.findings.push(MlArtifactFinding {
@@ -322,7 +368,8 @@ pub(crate) fn run_ml_artifact_checks(
     total_file_size: Option<u64>,
     collector: &mut Vec<Signal>,
     coverage_gaps: &mut Vec<String>,
-) {
+) -> Option<usize> {
+    let mut st_trailing_start: Option<usize> = None;
     let ext = path.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase).unwrap_or_default();
     let is_zip = data.starts_with(b"PK\x03\x04");
     if let Some((code, sev, mitre, detail)) =
@@ -331,14 +378,20 @@ pub(crate) fn run_ml_artifact_checks(
         collector.push(Signal::new(code, sev, mitre, detail, "stage2"));
     }
     if is_zip {
-        for f in super::ml_keras_onnx::scan_keras_zip(data, &ext) {
+        let (k_findings, k_gaps) = super::ml_keras_onnx::scan_keras_zip_with_gaps(data, &ext);
+        for g in k_gaps {
+            crate::push_unique_gap(coverage_gaps, g);
+        }
+        for f in k_findings {
             collector.push(Signal::new(f.code, f.severity, "T1059", f.detail, "stage3"));
         }
     }
-    if ext == "onnx" {
-        for f in super::ml_keras_onnx::scan_onnx_bytes(data, &ext) {
-            collector.push(Signal::new(f.code, f.severity, "T1083", f.detail, "stage3"));
-        }
+    let (o_findings, o_gaps) = super::ml_keras_onnx::scan_onnx_bytes_with_gaps(data, &ext);
+    for g in o_gaps {
+        crate::push_unique_gap(coverage_gaps, g);
+    }
+    for f in o_findings {
+        collector.push(Signal::new(f.code, f.severity, "T1083", f.detail, "stage3"));
     }
     if data.len() >= 4096 && super::infotheory::detect_entropy_camouflaged_loader(data) {
         collector.push(Signal::new(
@@ -364,7 +417,7 @@ pub(crate) fn run_ml_artifact_checks(
             }));
     let is_ml_container = matches!(ext.as_str(), "pt" | "pth" | "ckpt" | "bin");
     let pkl_res = if is_pickle {
-        Some(scan_pickle_opcodes_mode(data, 16_384, known_pickle))
+        Some(scan_pickle_opcodes_mode(data, PICKLE_MAX_OPS, known_pickle))
     } else if is_zip {
         super::ml_artifacts::scan_pytorch_zip_pickle_inner(data, is_ml_container)
     } else {
@@ -386,13 +439,24 @@ pub(crate) fn run_ml_artifact_checks(
         }
     }
     if is_gguf {
-        for f in scan_gguf_header_mode(data, known_gguf).findings {
+        let gg = scan_gguf_header_mode(data, known_gguf);
+        if gg.truncated {
+            crate::push_unique_gap(coverage_gaps, "ml.gguf.kv_limit_exceeded".to_string());
+        }
+        for f in gg.findings {
             collector.push(Signal::new(f.code, f.severity, "T1059", f.detail, "stage3"));
         }
     }
     if is_safetensors {
-        for f in scan_safetensors_header(data, 100 * 1024 * 1024, total_file_size).findings {
+        let st = scan_safetensors_header(data, 100 * 1024 * 1024, total_file_size);
+        st_trailing_start = st.trailing_start;
+        if st.truncated {
+            crate::push_unique_gap(coverage_gaps, "ml.safetensors.truncated_header".to_string());
+        }
+        for f in st.findings {
             collector.push(Signal::new(f.code, f.severity, "T1203", f.detail, "stage3"));
         }
     }
+    st_trailing_start
 }
+

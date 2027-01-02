@@ -71,11 +71,17 @@ _HOST_TO_PROVIDER: dict[str, ProviderEntry] = {
 # publisher on domain alone; strictly capped at P1 unless cryptographically attested.
 MULTI_TENANT_HOSTS: frozenset[str] = frozenset({
     "github.com", "raw.githubusercontent.com", "gist.githubusercontent.com", "gist.github.com",
-    "objects.githubusercontent.com", "gitlab.com", "bitbucket.org", "codeberg.org",
-    "sourceforge.net", "s3.amazonaws.com", "storage.googleapis.com", "blob.core.windows.net",
-    "r2.dev", "workers.dev", "pages.dev", "netlify.app", "vercel.app", "herokuapp.com",
+    "objects.githubusercontent.com", "github.io", "gitlab.com", "gitlab.io", "bitbucket.org",
+    "codeberg.org", "sourceforge.net", "huggingface.co", "ghcr.io",
+    "jsdelivr.net", "unpkg.com", "esm.sh",
+    "s3.amazonaws.com", "storage.googleapis.com", "blob.core.windows.net",
+    "cloudflarestorage.com", "b-cdn.net", "r2.dev", "workers.dev", "pages.dev",
+    "netlify.app", "vercel.app", "herokuapp.com", "fly.dev", "onrender.com",
+    "railway.app", "supabase.co", "firebaseapp.com", "web.app",
     "pastebin.com", "hastebin.com", "dpaste.org", "termbin.com", "ix.io", "0x0.st",
-    "transfer.sh", "file.io", "ngrok.io", "ngrok-free.app", "trycloudflare.com",
+    "paste.rs", "rentry.co", "catbox.moe", "gofile.io", "pixeldrain.com",
+    "mediafire.com", "mega.nz", "transfer.sh", "file.io",
+    "ngrok.io", "ngrok-free.app", "trycloudflare.com",
     "cdn.discordapp.com", "discord.com", "dropbox.com", "dl.dropboxusercontent.com",
     "drive.google.com", "docs.google.com", "pypi.org", "files.pythonhosted.org",
 })
@@ -177,9 +183,19 @@ def check_web_reputation_blocklist(host: str) -> bool:
             entries = rep.get("entries") or ()
         if not entries:
             return False
-        digest = hashlib.sha256(host.lower().encode("ascii", errors="ignore")).hexdigest()
-        idx = bisect.bisect_left(entries, digest)
-        return idx < len(entries) and entries[idx] == digest
+        labels = host.lower().rstrip(".").split(".")
+        if len(labels) > 12:
+            labels = labels[-12:]
+        candidates = (
+            [labels[0]] if len(labels) == 1
+            else [".".join(labels[i:]) for i in range(len(labels) - 1)]
+        )
+        for cand in candidates:
+            digest = hashlib.sha256(cand.encode("ascii", errors="ignore")).hexdigest()
+            idx = bisect.bisect_left(entries, digest)
+            if idx < len(entries) and entries[idx] == digest:
+                return True
+        return False
     except Exception:
         return False
 
@@ -191,6 +207,13 @@ def _is_multi_tenant(host: str) -> bool:
     return any(h.endswith("." + mt) for mt in MULTI_TENANT_HOSTS)
 
 
+def _is_single_transposition(a: str, b: str) -> bool:
+    if len(a) != len(b):
+        return False
+    diffs = [i for i, (ca, cb) in enumerate(zip(a, b)) if ca != cb]
+    return len(diffs) == 2 and diffs[1] == diffs[0] + 1 and a[diffs[0]] == b[diffs[1]] and a[diffs[1]] == b[diffs[0]]
+
+
 def _detect_typosquat(host: str) -> str | None:
     h = host.lower().rstrip(".")
     if h in _HOST_TO_PROVIDER or h in MULTI_TENANT_HOSTS:
@@ -200,13 +223,19 @@ def _detect_typosquat(host: str) -> str | None:
     h_dotted = h.replace("-", ".")
     h_no_tld = h_dotted.rsplit(".", 1)[0] if "." in h_dotted else h_dotted
     for target in _TYPOSQUAT_TARGETS:
-        if len(target) < 7:
+        if len(target) < 5:
             continue
         # Catch hyphenated / TLD-appended vendor impersonations (e.g. sh.rustup-rs.com -> sh.rustup.rs)
         if h_dotted == target or h_no_tld == target:
             return target
-        if len(h_no_tld) >= 7 and "." in target and _levenshtein(h_no_tld, target, max_dist=1) == 1:
+        if len(h_no_tld) >= 5 and "." in target and (
+            _levenshtein(h_no_tld, target, max_dist=1) == 1 or _is_single_transposition(h_no_tld, target)
+        ):
             return target
+        if _is_single_transposition(h, target):
+            return target
+        if len(target) < 7:
+            continue
         dist = _levenshtein(h, target, max_dist=2)
         if 1 <= dist <= 2:
             # Avoid noisy false positives between short unrelated domains
@@ -481,21 +510,39 @@ def classify_url_offline(url: str, *, blocked_host: bool | None = None) -> dict[
             "warnings": warnings + ["Multi-tenant hosting is capped at P1 unless cryptographically attested."],
         }
 
-    # 9. Official provider registry -> P2
+    # 9. Official provider registry -> P2 (standard HTTPS port 443 only)
     entry = _HOST_TO_PROVIDER.get(host)
     if entry is not None:
         if not entry.path_prefixes or any(path.startswith(pfx) for pfx in entry.path_prefixes):
+            try:
+                https_port = parsed.port
+            except ValueError:
+                https_port = -1
+            if https_port in (None, 443):
+                return {
+                    "url": display_url,
+                    "host": _safe(host, 120),
+                    "scheme": scheme,
+                    "tier": "P2",
+                    "certified_provider": True,
+                    "provider_name": entry.vendor,
+                    "multi_tenant": False,
+                    "has_sensitive_query": has_sensitive_query,
+                    "reason": f"Recognized official distribution endpoint for {entry.vendor} over HTTPS (`P2`; TLS verifies transport only, not offline artifact signing).",
+                    "warnings": warnings,
+                }
+            port_lbl = "invalid" if https_port == -1 else str(https_port)
             return {
                 "url": display_url,
                 "host": _safe(host, 120),
                 "scheme": scheme,
-                "tier": "P2",
-                "certified_provider": True,
+                "tier": "P1",
+                "certified_provider": False,
                 "provider_name": entry.vendor,
                 "multi_tenant": False,
                 "has_sensitive_query": has_sensitive_query,
-                "reason": f"Recognized official distribution endpoint for {entry.vendor} over HTTPS (`P2`; TLS verifies transport only, not offline artifact signing).",
-                "warnings": warnings,
+                "reason": f"Official provider host `{_safe(host, 80)}` requested over non-standard HTTPS port ({port_lbl}); downgraded from `P2` to `P1`.",
+                "warnings": warnings + [f"Non-standard HTTPS port ({port_lbl}) on official provider host."],
             }
 
     # 10. Unrecognized third-party HTTPS origin -> P1

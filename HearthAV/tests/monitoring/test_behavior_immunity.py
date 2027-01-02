@@ -89,7 +89,11 @@ class Correlation(unittest.TestCase):
         rule = "process.credential_then_tcp"
         self.emit.assert_called_once_with(
             "review", PYTHON[2], b.CREDENTIAL_THEN_TCP + " (PID 23)", rule_id=rule,
-            context={"exe_sha256": self.exe_hash.return_value, "rule_id": rule},
+            context={
+                "exe_sha256": self.exe_hash.return_value,
+                "rule_id": rule,
+                "args_digest": "6d18144ff4a81b513f9402839c755a02eec2d817cedddadd665df612aede08ab",
+            },
         )
 
     def test_mapping_can_disappear_before_tcp(self):
