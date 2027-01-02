@@ -25,6 +25,7 @@ from hearthprobe_binary_cpu import (
 )
 from hearthprobe_binary_defs import (
     has_valid_gopclntab,
+    rescue_ebpf_tail_iocs,
     DT_AUDIT,
     DT_AUXILIARY,
     DT_DEPAUDIT,
@@ -253,7 +254,9 @@ def _analyze_ebpf(
 ) -> None:
     """Analyze EM_BPF (e_machine == 247) eBPF relocatable ELF objects."""
     scan_buf = data[:MAX_BYTECODE_SCAN_BYTES]
-    runs = _extract_ascii_runs(scan_buf, min_len=3, max_runs=1024)
+    runs, _ebpf_capped = rescue_ebpf_tail_iocs(scan_buf, _extract_ascii_runs(scan_buf, min_len=3, max_runs=1024))
+    if _ebpf_capped:
+        features.setdefault("coverage_gaps", []).append("elf:strings_capped")
     sec_names = list(sections.keys())
     combined_strings = "\n".join(
         sec_names + [r.decode("latin1", errors="replace") for r in runs]
@@ -1289,7 +1292,7 @@ def _compute_xor_scan_cap(ctx: _ElfContext) -> int:
         )
         or is_legit_shared_lib
     )
-    if is_legit_dynamic_runtime and ".gopclntab" in ctx.sections:
+    if is_legit_dynamic_runtime and has_valid_gopclntab(ctx.data, ctx.sections):
         return 32768
     return MAX_RODATA_XOR_BYTES
 
@@ -1457,8 +1460,7 @@ def _analyze_elf_syscalls_and_xor(ctx: _ElfContext) -> None:
 def _analyze_elf_go_rust_runtimes(ctx: _ElfContext, rt_blob: bytes, rt_low: bytes) -> None:
     """Phase 10a: Stripped Go and Rust runtime detection + indicator extraction."""
     is_go = (
-        ".gopclntab" in ctx.sections
-        or ".go.buildinfo" in ctx.sections
+        has_valid_gopclntab(ctx.data, ctx.sections)
         or b"\xf1\xff\xff\xff\x00\x00" in rt_blob
         or b"\xf0\xff\xff\xff\x00\x00" in rt_blob
         or b"\xfa\xff\xff\xff\x00\x00" in rt_blob

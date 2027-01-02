@@ -50,7 +50,7 @@ def _is_valid_zip_lfh_at(data: bytes, pos: int) -> bool:
     ver_need, _flags, method, _mtime, _mdate, _crc, _comp, _uncomp, name_len, extra_len = (
         struct.unpack_from("<HHHHHIIIHH", data, pos + 4)
     )
-    if ver_need > 63 or method not in (0, 8, 12, 14):
+    if ver_need > 63 or method not in (0, 8, 12, 14, 93):
         return False
     if not (1 <= name_len <= 512) or extra_len > 4096:
         return False
@@ -484,6 +484,8 @@ def _decompress_zip_entry(
         # Reconstruct LZMA-alone header (5B props + 8B unknown size)
         lzma_stream = comp_slice[4:9] + b"\xff" * 8 + comp_slice[9:]
         out, _ = state.decompress(lzma_stream, "lzma", state.max_member_bytes)
+    elif method == 93:  # Zstandard
+        out, _ = state.decompress(comp_slice, "zstd", state.max_member_bytes)
     else:
         state.add_limit("archive:zip_unsupported_method")
         return None
@@ -897,6 +899,18 @@ def _record_tar_non_regular_entry(
             traversal_names.append(link_name)
 
 
+def _parse_tar_gnu_long(
+    typeflag: bytes, data: bytes, data_off: int, size: int, state: _ScanState, current: str | None
+) -> str | None:
+    """Handle GNU LongName (``L``) and LongLink (``K``) headers while preserving pending PAX."""
+    if size > 4096:
+        state.add_limit("archive:tar_longname_oversized")
+    if typeflag == b"L":
+        long_bytes = data[data_off : data_off + min(size, 4096)]
+        return long_bytes.split(b"\x00", 1)[0].decode("utf-8", errors="replace")
+    return current
+
+
 def inspect_tar_bytes(data: bytes, vprefix: str, depth: int, state: _ScanState) -> bool:
     """Safely parse an in-memory POSIX/GNU/PAX TAR stream. Returns True if valid TAR."""
     if depth >= state.max_recursion_depth:
@@ -977,9 +991,8 @@ def inspect_tar_bytes(data: bytes, vprefix: str, depth: int, state: _ScanState) 
             if pax_bad:
                 state.add_limit("archive:tar_pax_malformed")
             global_pax.update(pax_kv)
-        elif typeflag == b"L":  # GNU LongName
-            long_bytes = data[data_off : data_off + min(size, 4096)]
-            pending_longname = long_bytes.split(b"\x00", 1)[0].decode("utf-8", errors="replace")
+        elif typeflag in (b"L", b"K"):  # GNU LongName / LongLink (K preserves pending_pax)
+            pending_longname = _parse_tar_gnu_long(typeflag, data, data_off, size, state, pending_longname)
         elif typeflag in (b"0", b"\x00", b""):
             pending_pax = None
             if size:

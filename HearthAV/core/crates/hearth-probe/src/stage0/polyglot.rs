@@ -56,13 +56,9 @@ pub(super) fn compute_elf_logical_end(data: &[u8]) -> Option<usize> {
     };
     let exp_phent = if wide { 56 } else { 32 };
     let exp_shent = if wide { 64 } else { 40 };
-    if phnum > 1024 {
-        return None;
-    }
-
     let mut max_end = hdr_size;
     if phnum > 0 && phent >= exp_phent && phent <= 256 && phoff > 0 && phoff < data.len() {
-        let cnt = phnum.min((data.len() - phoff) / phent);
+        let cnt = phnum.min(1024).min((data.len() - phoff) / phent);
         max_end = max_end.max(phoff.saturating_add(cnt * phent));
         for i in 0..cnt {
             let off = phoff + i * phent;

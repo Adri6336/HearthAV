@@ -708,6 +708,12 @@ def _check_elf_outer_polyglot(
     elf_end = _find_elf_logical_end(data)
     if elf_end is None or elf_end + 16 > len(data):
         return False
+    wide_sh = data[4] == 2
+    end_sh = "little" if data[5] == 1 else "big"
+    if len(data) >= (64 if wide_sh else 52):
+        shnum_v = int.from_bytes(data[60:62] if wide_sh else data[48:50], end_sh)
+        if shnum_v > 512:
+            state.add_limit("elf:unmapped_trailing_overlay_limit")
     trailer_end = _verified_elf_trailer_end(data, elf_end)
     scan_start = trailer_end if trailer_end is not None else elf_end
     if scan_start + 16 > len(data):

@@ -154,14 +154,20 @@ pub fn analyze_deep_bytes(data: &[u8], hint_name: &str, budget: DeepProbeBudget)
     // Bounded zero-exec ML artifact checks.
     let mut ml_findings: Vec<MlArtifactFinding> = Vec::new();
     let lower_hint = hint_name.to_ascii_lowercase();
-    if lower_hint.ends_with(".pkl")
-        || lower_hint.ends_with(".pickle")
-        || lower_hint.ends_with(".pt")
+    let is_ml_container = lower_hint.ends_with(".pt")
         || lower_hint.ends_with(".pth")
-        || lower_hint.ends_with(".bin")
-        || view.first().copied() == Some(0x80)
+        || lower_hint.ends_with(".ckpt")
+        || lower_hint.ends_with(".bin");
+    if view.starts_with(b"PK\x03\x04") {
+        if let Some(pkl) = ml_artifacts::scan_pytorch_zip_pickle_inner(view, is_ml_container) {
+            ml_findings.extend(pkl.findings);
+        }
+    } else if lower_hint.ends_with(".pkl")
+        || lower_hint.ends_with(".pickle")
+        || is_ml_container
+        || ml_artifacts::is_pickle_stream_head(view)
     {
-        let pkl = scan_pickle_opcodes(view, 4096);
+        let pkl = scan_pickle_opcodes(view, 16_384);
         ml_findings.extend(pkl.findings);
     }
     if lower_hint.ends_with(".safetensors") || view.get(..8).is_some() {

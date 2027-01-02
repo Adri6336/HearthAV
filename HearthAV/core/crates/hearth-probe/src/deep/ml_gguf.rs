@@ -8,7 +8,7 @@ use crate::types::Signal;
 
 use super::ml_artifacts::{
     is_pickle_stream_head, read_le_u32, read_le_u64, scan_pickle_opcodes,
-    scan_pytorch_zip_pickle, scan_safetensors_header, GgufScanResult, MlArtifactFinding,
+    scan_safetensors_header, GgufScanResult, MlArtifactFinding,
 };
 
 fn unescape_once_jinja(text: &str) -> String {
@@ -312,10 +312,11 @@ pub(crate) fn run_ml_artifact_checks(
             && data.get(8) == Some(&b'{')
             && read_le_u64(data, 0).is_some_and(|l| (16..=64 * 1024 * 1024).contains(&l))
             && data.get(8..data.len().min(4096)).is_some_and(|h| h.windows(14).any(|w| w == b"\"data_offsets\"")));
+    let is_ml_container = matches!(ext.as_str(), "pt" | "pth" | "ckpt" | "bin");
     let pkl_res = if is_pickle {
         Some(scan_pickle_opcodes(data, 16_384))
     } else if is_zip {
-        scan_pytorch_zip_pickle(data)
+        super::ml_artifacts::scan_pytorch_zip_pickle_inner(data, is_ml_container)
     } else {
         None
     };

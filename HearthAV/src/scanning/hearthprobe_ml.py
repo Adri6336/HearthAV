@@ -230,6 +230,30 @@ def _finalize_script_score(
     return {"anomaly_score": rw_score, "signals": signals, "features": features}
 
 
+def _boost_sliding_window_idents(code: str, rand_idents: set[str], n_rand_idents: int, rand_ident_ratio: float) -> tuple[int, float]:
+    """Compute max 4 KiB sliding-window random-identifier ratio (anti-dilution)."""
+    if len(code) <= 4096:
+        return n_rand_idents, rand_ident_ratio
+    for start in range(0, min(len(code), MAX_STAT_SCAN_BYTES), 2048):
+        win = code[start : start + 4096]
+        w_all: set[str] = set()
+        w_rand: set[str] = set()
+        for wm in _RE_IDENT.finditer(win):
+            wt = wm.group(1)
+            w_all.add(wt)
+            if _is_high_entropy_random_ident(wt):
+                w_rand.add(wt)
+            if len(w_all) >= 256:
+                break
+        if len(w_rand) >= 4:
+            wr = len(w_rand) / max(1, len(w_all))
+            if wr > rand_ident_ratio:
+                rand_ident_ratio = wr
+                n_rand_idents = max(n_rand_idents, len(w_rand))
+                rand_idents |= w_rand
+    return n_rand_idents, rand_ident_ratio
+
+
 def score_unknown_script_obfuscation(path: Path, data: bytes) -> dict[str, Any]:
     """Compute calibrated statistical anomaly features & signals for unknown obfuscated scripts.
 
@@ -251,19 +275,19 @@ def score_unknown_script_obfuscation(path: Path, data: bytes) -> dict[str, Any]:
 
     if len(data) > MAX_STAT_SCAN_BYTES:
         half = MAX_STAT_SCAN_BYTES // 2
-        sample = data[:half] + b"\n" + data[-half:]
+        sample = data[: max(0, half - 1)] + b"\n" + data[-half:]
     else:
         sample = data
-    # Reject binary/non-text buffers quickly
+    # Reject binary/non-text buffers quickly (still consult compact trees as Rust stage4_ml.rs does)
     check_n = min(len(sample), 2048)
     printable = sum(1 for b in sample[:check_n] if (32 <= b <= 126) or b in (9, 10, 13))
     if printable / check_n < 0.80:
-        return {"anomaly_score": 0.0, "signals": [], "features": {}}
+        return _fallback_tree_result(p, data, [], 0.0)
 
     raw_text = sample.decode("utf-8", errors="ignore")
     code = _strip_comments_and_strings(raw_text)
     if len(code) < 64:
-        return {"anomaly_score": 0.0, "signals": [], "features": {}}
+        return _fallback_tree_result(p, data, [], 0.0)
 
     # 0. Cross-language IOC-free custom-cipher recursive file-rewrite convergence
     # (Python / Ruby / Node.js / Perl: walk + doc-ext + binary read + custom XOR byte loop + write + rename/delete)
@@ -328,7 +352,7 @@ def score_unknown_script_obfuscation(path: Path, data: bytes) -> dict[str, Any]:
         + int(has_mask255)
     )
 
-    # 3. Identifier entropy & random/hex-mangled density (bounded to first 512 identifiers)
+    # 3. Identifier entropy & random/hex-mangled density (with 4 KiB sliding-window anti-dilution)
     all_idents: list[str] = []
     rand_idents: set[str] = set()
     for m in _RE_IDENT.finditer(code):
@@ -338,7 +362,6 @@ def score_unknown_script_obfuscation(path: Path, data: bytes) -> dict[str, Any]:
             rand_idents.add(tok)
         if len(all_idents) >= 512:
             break
-
     hex_obf_idents: set[str] = set()
     if "_0x" in code:
         for hm in _RE_HEX_OBF_IDENT.finditer(code):
@@ -351,6 +374,7 @@ def score_unknown_script_obfuscation(path: Path, data: bytes) -> dict[str, Any]:
     n_rand_idents = len(rand_idents)
     n_hex_obf_idents = len(hex_obf_idents)
     rand_ident_ratio = n_rand_idents / n_unique_idents
+    n_rand_idents, rand_ident_ratio = _boost_sliding_window_idents(code, rand_idents, n_rand_idents, rand_ident_ratio)
 
     # 4. Dense numeric payload array feature (tuples/lists of >= 32 integers)
     max_arr_len = 0

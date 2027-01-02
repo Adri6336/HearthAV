@@ -233,6 +233,10 @@ class _ScanState(_BaseScanState):
     ) -> tuple[bytes | None, bool]:
         if self._decompress_fn is not None:
             return self._decompress_fn(raw, codec, max_out, self, streams_left=streams_left)
+        if codec == "zstd":
+            cap = min(max_out, self.remaining_bytes)
+            out, _used = _decompress_zstd_ctypes(bytes(raw), cap, self)
+            return out, out is None and cap < max_out
         return safe_decompress_stream(raw, codec, max_out, self, streams_left=streams_left)
 
     @property

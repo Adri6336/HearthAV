@@ -1115,8 +1115,11 @@ def _decompress_zip_member_bounded(raw: bytes, method: int, cap: int) -> bytes |
     if method == 14:
         try:
             import lzma
-            return lzma.LZMADecompressor().decompress(raw, max_length=cap)
-        except lzma.LZMAError:
+            if len(raw) <= 9 or struct.unpack_from("<H", raw, 2)[0] != 5:
+                return None
+            lzma_stream = raw[4:9] + b"\xff" * 8 + raw[9:]
+            return lzma.LZMADecompressor(format=lzma.FORMAT_ALONE).decompress(lzma_stream, max_length=cap)
+        except (lzma.LZMAError, struct.error):
             return None
     return None
 
@@ -1251,6 +1254,7 @@ def audit_pickle_bytes(data: bytes) -> dict[str, Any]:
     except Exception as exc:
         valid = False
         error = str(exc)[:120]
+        findings.add("pickle.unknown_opcode")
 
     sorted_findings = sorted(findings)
     threat = bool(sorted_findings)
@@ -1650,6 +1654,13 @@ def _gguf_skip_value(data: bytes, pos: int, vtype: int, depth: int = 0) -> tuple
     return strs, pos
 
 
+def _scan_malformed_gguf_tail(data: bytes) -> bool:
+    tail = unicodedata.normalize("NFKC", data[24:min(len(data), 131072)].decode("utf-8", errors="ignore"))
+    if any(m in tail for m in ("__class__", "__subclasses__", "__globals__", "__builtins__", "__import__")):
+        return True
+    return ("{{" in tail or "{%" in tail) and any(_JINJA_SSTI_RE.search(e) for e in _extract_jinja_expressions(tail))
+
+
 def audit_gguf_bytes(data: bytes) -> dict[str, Any]:
     """Bounded zero-execution GGUF v2/v3 parser checking chat_template Jinja2 SSTI."""
     if len(data) < 24 or data[:4] != b"GGUF":
@@ -1663,6 +1674,7 @@ def audit_gguf_bytes(data: bytes) -> dict[str, Any]:
         findings.append("gguf.header_count_anomaly")
 
     pos = 24
+    parsed_kvs = 0
     for _ in range(min(n_kv, GGUF_MAX_KV)):
         key, pos = _gguf_read_str(data, pos)
         if key is None or pos + 4 > len(data):
@@ -1670,6 +1682,8 @@ def audit_gguf_bytes(data: bytes) -> dict[str, Any]:
         vtype = struct.unpack_from("<I", data, pos)[0]
         pos += 4
         strs, pos = _gguf_skip_value(data, pos, vtype)
+        if key and vtype <= 12:
+            parsed_kvs += 1
         is_tmpl = key == "tokenizer.chat_template" or "template" in key.lower()
         for sval in strs:
             sval_nfkc = unicodedata.normalize("NFKC", sval)
@@ -1691,6 +1705,8 @@ def audit_gguf_bytes(data: bytes) -> dict[str, Any]:
                     findings.append(f"gguf.jinja2_ssti_kv:{key[:48]}")
         if pos >= len(data):
             break
+    if not any(f.startswith("gguf.jinja2_ssti") for f in findings) and parsed_kvs == 0 and n_kv > 0 and _scan_malformed_gguf_tail(data):
+        findings.append("gguf.jinja2_ssti_chat_template")
 
     uniq = sorted(set(findings))
     return {

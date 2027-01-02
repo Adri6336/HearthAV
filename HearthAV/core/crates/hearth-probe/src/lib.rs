@@ -470,6 +470,16 @@ fn reserve_binary_view(runs: &mut usize, gaps: &mut Vec<String>) -> bool {
     true
 }
 
+fn has_bin_asset_magic(vbytes: &[u8]) -> bool {
+    const MAGICS: &[&[u8]] = &[
+        b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff", b"GIF87a", b"GIF89a", b"RIFF",
+        b"\x00\x00\x01\x00", b"\x00\x00\x02\x00", b"wOFF", b"wOF2",
+        b"\x00\x01\x00\x00", b"OTTO", b"true", b"ttcf",
+        b"\xde\x12\x04\x95", b"\x95\x04\x12\xde",
+    ];
+    MAGICS.iter().any(|m| vbytes.starts_with(m))
+}
+
 fn archive_member_has_no_anchors(vpath: &Path, vbytes: &[u8]) -> bool {
     let ext = vpath
         .extension()
@@ -488,7 +498,7 @@ fn archive_member_has_no_anchors(vpath: &Path, vbytes: &[u8]) -> bool {
         ext.as_str(),
         "png" | "jpg" | "jpeg" | "gif" | "webp" | "ico" | "woff" | "woff2" | "ttf" | "otf" | "mo"
     );
-    if is_pure_bin && vbytes.len() <= 262_144 {
+    if is_pure_bin && vbytes.len() <= 262_144 && has_bin_asset_magic(vbytes) {
         let low: Vec<u8> = vbytes.iter().map(u8::to_ascii_lowercase).collect();
         const BIN_M: &[&[u8]] = &[
             b"#!/", b"<script", b"<?php", b"curl ", b"wget ", b"eval(", b"eval ",

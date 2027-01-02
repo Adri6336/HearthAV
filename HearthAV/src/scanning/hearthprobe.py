@@ -25,6 +25,7 @@ Pure Python 3.10+ stdlib only. Zero code execution, zero disk writes.
 
 from __future__ import annotations
 
+import hashlib
 import os
 import struct
 import time
@@ -503,6 +504,70 @@ def _run_binary_pipeline(
 # ---------------------------------------------------------------------------
 # Public Entry Point
 # ---------------------------------------------------------------------------
+def _handle_pytorch_member_findings(
+    f: str, is_ml_container: bool, src_label: str, _push: Any, add_limit: Callable[[str], None] | None,
+) -> None:
+    if "pytorch.encrypted_member" in f or "pytorch.unreadable_member" in f:
+        member_part = f.split(":", 1)[1].lower() if ":" in f else ""
+        if is_ml_container or member_part.endswith((".pkl", ".pickle")) or member_part == "data.pkl":
+            _push("ml.pickle.unreadable_member", 6.5, f"{src_label} contains encrypted or unreadable member.")
+            if add_limit is not None:
+                add_limit("ml.pickle.unreadable_member")
+    elif "pytorch.pkl_bomb" in f or "pytorch.pkl_oversized" in f:
+        _push("ml.pickle.oversized_or_bomb", 7.5, f"{src_label} contains oversized or high-ratio pickle member.")
+        if add_limit is not None:
+            add_limit("ml.pickle.oversized_or_bomb")
+    elif "pytorch.trailing_eocd_overlay" in f and is_ml_container:
+        _push("ml.pickle.trailing_overlay", 6.0, f"{src_label} has trailing overlay past ZIP EOCD.")
+    elif "pytorch.member_count_limit" in f or "pytorch.multiple_pkl_members" in f:
+        _push("ml.pickle.archive_anomaly", 5.5, f"{src_label} exceeds member limit or embeds multiple pickle streams.")
+
+
+def _process_reentry_views(
+    p: Path, reentry_queue: list[tuple[str, bytes]], collected_signals: list[dict[str, Any]],
+    _add_limit: Callable[[str], None], stage3_runs: int, stage1_budget: int,
+) -> tuple[int, int]:
+    """Bounded 1-hop Stage 1 -> Stage 0/3 re-entry for decoded containers and binaries."""
+    seen_reentry: set[bytes] = set()
+    for rname, rbytes in reentry_queue[:8]:
+        if not rbytes or len(rbytes) > 8 * 1024 * 1024:
+            continue
+        rhash = hashlib.sha256(rbytes).digest()
+        if rhash in seen_reentry:
+            continue
+        seen_reentry.add(rhash)
+        rpath = _virtual_path_from_view(rname, p)
+        rs0 = inspect_containers_and_carve(rpath, rbytes)
+        for lim in rs0.get("limits", []):
+            _add_limit(lim)
+        for code, sev, detail in rs0.get("signals", []):
+            collected_signals.append({"code": code, "severity": float(sev), "mitre": _map_mitre(code), "detail": f"[{rname}] {detail}", "stage": "stage0"})
+        stage3_runs, stage1_budget = _dispatch_reentry_item(rpath, rbytes, rname, collected_signals, _add_limit, stage3_runs, stage1_budget)
+        for ev_name, ev_bytes in rs0.get("extracted_views", [])[:16]:
+            if ev_bytes:
+                ev_path = _virtual_path_from_view(ev_name, rpath)
+                stage3_runs, stage1_budget = _dispatch_reentry_item(ev_path, ev_bytes, ev_name, collected_signals, _add_limit, stage3_runs, stage1_budget, allow_text=True)
+    return stage3_runs, stage1_budget
+
+
+def _dispatch_reentry_item(
+    vpath: Path, vbytes: bytes, label: str, collected_signals: list[dict[str, Any]],
+    _add_limit: Callable[[str], None], stage3_runs: int, stage1_budget: int, *, allow_text: bool = False,
+) -> tuple[int, int]:
+    _run_ml_artifact_checks(vpath, vbytes, collected_signals, add_limit=_add_limit, total_file_size=len(vbytes))
+    if _is_binary_or_bytecode(vpath, vbytes):
+        if stage3_runs >= MAX_STAGE3_VIEWS:
+            _add_limit(f"engine:max_stage3_views:{MAX_STAGE3_VIEWS}")
+            return stage3_runs, stage1_budget
+        _run_binary_pipeline(vpath, vbytes, collected_signals, add_limit=_add_limit, view_label=label)
+        return stage3_runs + 1, stage1_budget
+    if allow_text and stage1_budget > 0:
+        take = min(len(vbytes), stage1_budget)
+        _run_text_pipeline(vpath, vbytes[:take], len(vbytes), collected_signals, add_limit=_add_limit, reentry_queue=None, view_label=label)
+        return stage3_runs, stage1_budget - take
+    return stage3_runs, stage1_budget
+
+
 def _emit_pickle_signals(
     findings: list[str],
     collector: list[dict[str, Any]],
@@ -530,27 +595,15 @@ def _emit_pickle_signals(
             _push("ml.pickle.sleepy_attr_hook", 8.0, f"{src_label} contains Sleepy-Pickle attribute hook gadget.")
         if "pickle.ext_ref:" in f:
             _push("ml.pickle.extension_registry", 6.5, f"{src_label} uses EXT1/EXT2/EXT4 registry opcodes.")
-        if "pickle.dangerous_global:" in f:
+        if "pickle.dangerous_global:" in f and "ml.pickle.unsafe_callable_exec" not in findings:
             _push("ml.pickle.global_import", 5.5, f"{src_label} imports non-allowlisted Python callable(s).")
+        if "pickle.unknown_opcode" in f:
+            _push("ml.pickle.unknown_opcode", 6.0, f"{src_label} contains unknown or unsupported opcode before STOP.")
         if "pickle.op_limit_exceeded" in f or "pickle.memo_limit_exceeded" in f or "pickle.stack_limit_exceeded" in f:
             _push("ml.pickle.truncated_stream", 6.5, f"{src_label} opcode walk hit safety limit before STOP.")
             if add_limit is not None:
                 add_limit("ml.pickle.truncated_stream")
-        if "pytorch.encrypted_member" in f or "pytorch.unreadable_member" in f:
-            member_part = f.split(":", 1)[1].lower() if ":" in f else ""
-            is_pkl_member = member_part.endswith((".pkl", ".pickle")) or member_part == "data.pkl"
-            if is_ml_container or is_pkl_member:
-                _push("ml.pickle.unreadable_member", 6.5, f"{src_label} contains encrypted or unreadable member.")
-                if add_limit is not None:
-                    add_limit("ml.pickle.unreadable_member")
-        if "pytorch.pkl_bomb" in f or "pytorch.pkl_oversized" in f:
-            _push("ml.pickle.oversized_or_bomb", 7.5, f"{src_label} contains oversized or high-ratio pickle member.")
-            if add_limit is not None:
-                add_limit("ml.pickle.oversized_or_bomb")
-        if "pytorch.trailing_eocd_overlay" in f:
-            _push("ml.pickle.trailing_overlay", 6.0, f"{src_label} has trailing overlay past ZIP EOCD.")
-        if "pytorch.member_count_limit" in f or "pytorch.multiple_pkl_members" in f:
-            _push("ml.pickle.archive_anomaly", 5.5, f"{src_label} exceeds member limit or embeds multiple pickle streams.")
+        _handle_pytorch_member_findings(f, is_ml_container, src_label, _push, add_limit)
 
 
 def _run_ml_artifact_checks(
@@ -597,6 +650,14 @@ def _run_ml_artifact_checks(
     if is_gguf:
         res = _ml_rules.audit_gguf_bytes(data)
         gg_findings = list(res.get("findings", ()))
+        if any(f.startswith("gguf.unexpected_version:") for f in gg_findings):
+            collector.append({
+                "code": "ml.gguf.unexpected_version",
+                "severity": 4.5,
+                "mitre": "T1499",
+                "detail": "GGUF header reports an unsupported format version.",
+                "stage": "stage3",
+            })
         if "gguf.header_count_anomaly" in gg_findings:
             collector.append({
                 "code": "ml.gguf.header_count_anomaly",
@@ -794,7 +855,7 @@ def scan_bytes(
                 _add_limit(f"engine:max_stage1_budget:{MAX_STAGE1_BUDGET_BYTES}")
             stage1_budget -= take
             sliced = vbytes[:take]
-            if _archive_member_has_no_anchors(vpath, sliced):
+            if _pure_outer_archive and _archive_member_has_no_anchors(vpath, sliced):
                 continue
             _run_text_pipeline(
                 vpath,
@@ -806,28 +867,7 @@ def scan_bytes(
                 view_label=vname,
             )
 
-    # Bounded 1-hop Stage 1 -> Stage 0/3 Re-Entry for decoded ELF binaries
-    for rname, rbytes in reentry_queue[:8]:
-        if not rbytes:
-            continue
-        rpath = _virtual_path_from_view(rname, p)
-        rs0 = inspect_containers_and_carve(rpath, rbytes)
-        for lim in rs0.get("limits", []):
-            _add_limit(lim)
-        for code, sev, detail in rs0.get("signals", []):
-            collected_signals.append({
-                "code": code,
-                "severity": float(sev),
-                "mitre": _map_mitre(code),
-                "detail": f"[{rname}] {detail}",
-                "stage": "stage0",
-            })
-        if _is_binary_or_bytecode(rpath, rbytes):
-            if stage3_runs >= MAX_STAGE3_VIEWS:
-                _add_limit(f"engine:max_stage3_views:{MAX_STAGE3_VIEWS}")
-                continue
-            stage3_runs += 1
-            _run_binary_pipeline(rpath, rbytes, collected_signals, add_limit=_add_limit, view_label=rname)
+    stage3_runs, stage1_budget = _process_reentry_views(p, reentry_queue, collected_signals, _add_limit, stage3_runs, stage1_budget)
 
     # Corroborate 2+ archive private credential families when paired with an active T3+ member threat
     _maybe_add_archive_cred_signal(s0, collected_signals)

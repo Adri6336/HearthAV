@@ -133,7 +133,7 @@ fn has_sleepy_dunder(data: &[u8]) -> bool {
 pub fn scan_pickle_opcodes(data: &[u8], max_steps: usize) -> PickleScanResult {
     let mut result = PickleScanResult::default();
     if data.is_empty() || max_steps == 0 { return result; }
-    let (mut pos, mut memo_next) = (0usize, 0u32);
+    let mut pos = 0usize;
     let (mut stack, mut memo, mut unsafe_names) = (Vec::new(), HashMap::new(), Vec::new());
     let (mut saw_ug, mut saw_uc, mut saw_build, mut saw_ext) = (false, false, false, false);
     let (mut memo_overflow, mut saw_unknown_op) = (false, false);
@@ -178,7 +178,7 @@ pub fn scan_pickle_opcodes(data: &[u8], max_steps: usize) -> PickleScanResult {
                 pos = pos.saturating_add(if op == 0x71 { 1 } else { 4 });
                 memo_put(&mut memo, idx, stack.last(), &mut memo_overflow);
             }
-            0x94 => { memo_put(&mut memo, memo_next, stack.last(), &mut memo_overflow); memo_next = memo_next.saturating_add(1); }
+            0x94 => { let idx = memo.len() as u32; memo_put(&mut memo, idx, stack.last(), &mut memo_overflow); }
             b'c' => {
                 let (qual, nx) = read_two_lines(data, pos);
                 pos = nx;
@@ -295,6 +295,8 @@ fn decode_zip_member(raw: &[u8], method: u16, cap: usize) -> Option<Vec<u8>> {
         0 => Some(raw.get(..raw.len().min(cap)).unwrap_or(raw).to_vec()),
         8 => { let mut buf = Vec::new(); DeflateDecoder::new(raw).take(cap as u64).read_to_end(&mut buf).ok().map(|_| buf) }
         12 => crate::codecs::decode_bz2_bounded(raw, cap).0,
+        14 => crate::codecs::decode_zip_method14_lzma(raw, None, cap).0,
+        93 => crate::codecs::decode_zstd_bounded(raw, cap).0,
         _ => None,
     }
 }
@@ -336,6 +338,10 @@ fn find_valid_zip_eocd(data: &[u8]) -> Option<(usize, usize, usize, usize)> {
 /// Extract & scan pickle members from a (possibly prefixed) `.pt`/`.pth` ZIP via validated CD.
 #[must_use]
 pub fn scan_pytorch_zip_pickle(data: &[u8]) -> Option<PickleScanResult> {
+    scan_pytorch_zip_pickle_inner(data, true)
+}
+
+pub(crate) fn scan_pytorch_zip_pickle_inner(data: &[u8], is_ml_container: bool) -> Option<PickleScanResult> {
     if data.len() < 22 { return None; }
     let pk0 = data.get(..data.len().min(65_536))?.windows(4).position(|w| w == b"PK\x03\x04")?;
     let (eocd, total, cd_sz, cd_off) = find_valid_zip_eocd(data)?;
@@ -356,9 +362,11 @@ pub fn scan_pytorch_zip_pickle(data: &[u8]) -> Option<PickleScanResult> {
         if data.get(lfh_off..lfh_off.saturating_add(4)) != Some(b"PK\x03\x04") { continue; }
         let is_pkl = name == "data.pkl" || name.ends_with("/data.pkl") || name.ends_with(".pkl") || name.ends_with(".pickle");
         if (flags & 0x1) != 0 {
-            found_any = true;
-            if !combined.findings.iter().any(|e| e.code == "ml.pickle.unreadable_member") {
-                combined.findings.push(MlArtifactFinding { code: "ml.pickle.unreadable_member", severity: 6.5, detail: "PyTorch ZIP contains encrypted member.".to_string() });
+            if is_ml_container || is_pkl {
+                found_any = true;
+                if !combined.findings.iter().any(|e| e.code == "ml.pickle.unreadable_member") {
+                    combined.findings.push(MlArtifactFinding { code: "ml.pickle.unreadable_member", severity: 6.5, detail: "PyTorch ZIP contains encrypted member.".to_string() });
+                }
             }
             continue;
         }

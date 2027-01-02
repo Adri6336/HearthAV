@@ -438,3 +438,18 @@ def has_valid_gopclntab(data: bytes, sections: dict[str, tuple[int, int, int, in
     return 1 <= nfunc <= sz
 
 
+def rescue_ebpf_tail_iocs(scan_buf: bytes, runs: list[bytes]) -> tuple[list[bytes], bool]:
+    """Emit a cap flag and rescue high-signal eBPF IOC tokens past the 1,024-run cap."""
+    if len(runs) < 1024:
+        return runs, False
+    low_buf = scan_buf.lower()
+    extra = [
+        tok for tok in (
+            b"bpf_override_return", b"bpf_probe_write_user", b"bpf_send_signal",
+            b"http://", b"https://", b"/etc/shadow", b".ssh/", b"ld.so.preload",
+        )
+        if tok in low_buf
+    ]
+    return runs + extra, True
+
+

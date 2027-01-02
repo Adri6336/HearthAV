@@ -2,9 +2,10 @@
 //! Subjective Logic `(b, d, u, a)` opinion fusion, dissonance, monotone
 //! `risk_score_100`, and anytime-valid `e_deep` capped at `2.15`.
 
-/// Maximum anytime-valid e-value contribution from `HearthProbe Deep v1`
-/// (matches `PER_PLANE_LOG_CAP = 2.15` in `hearth-fusion::mesh::efuse`).
-pub const E_DEEP_CAP: f64 = 2.15;
+/// Maximum anytime-valid log e-value contribution from `HearthProbe Deep v1`
+/// (matches `PER_PLANE_LOG_CAP = 2.15` in `hearth-fusion::mesh::efuse`; linear `exp(2.15) ~= 8.5849`).
+pub const E_DEEP_LOG_CAP: f64 = 2.15;
+pub const E_DEEP_CAP: f64 = 8.584858397177928;
 
 /// Subjective Logic binomial opinion constrained to `b + d + u = 1.0`.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -109,20 +110,19 @@ pub fn combine_subjective_verdict(
         0.25
     };
 
-    // Scale belief/disbelief via coverage-weighted subjective evidence mapping (W = 1.0).
+    // Scale belief/disbelief via coverage-weighted subjective evidence mapping (W = 2.0),
+    // keeping risk_score_100 strictly invariant to benign evidence padding.
     let w_mal = mal * (0.35 + 0.65 * cov);
     let w_ben = ben * (0.35 + 0.65 * cov);
-    let denom = 1.0 + w_mal + w_ben;
+    let denom = 2.0 + w_mal + w_ben;
     let b = (w_mal / denom).clamp(0.0, 1.0);
     let d = (w_ben / denom).clamp(0.0, 1.0);
     let u = (1.0 - b - d).clamp(0.0, 1.0);
 
     let opinion = SubjectiveOpinion { b, d, u, a };
-    // Monotone risk score in mal: anchored to belief + mild base-rate uncertainty.
-    let raw_risk = 100.0 * (b + 0.15 * a * u * (1.0 - d)).clamp(0.0, 1.0);
+    let raw_risk = (100.0 * mal / (mal + 2.0)).clamp(0.0, 100.0);
     let dissonance = compute_channel_dissonance(channels);
-    // Anytime-valid e_deep capped strictly at E_DEEP_CAP (2.15).
-    let e_deep = (1.0 + (E_DEEP_CAP - 1.0) * b.clamp(0.0, 1.0)).clamp(1.0, E_DEEP_CAP);
+    let e_deep = (0.55 * mal).min(E_DEEP_LOG_CAP).exp().clamp(1.0, E_DEEP_CAP);
 
     SubjectiveVerdict {
         opinion,
