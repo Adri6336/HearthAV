@@ -139,6 +139,7 @@ def _read_bounded_head(path: Path, limit: int = 512) -> bytes | None:
         st = os.fstat(fd)
         if (
             not stat.S_ISREG(st.st_mode)
+            or st.st_nlink != 1
             or st.st_uid != os.getuid()
             or st.st_size > _MAX_KEY_FILE_BYTES
         ):
@@ -222,7 +223,12 @@ def scan_ssh_keys(
             st = os.lstat(path)
         except OSError:
             continue
-        if not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid() or st.st_size > _MAX_KEY_FILE_BYTES:
+        if (
+            not stat.S_ISREG(st.st_mode)
+            or st.st_nlink != 1
+            or st.st_uid != os.getuid()
+            or st.st_size > _MAX_KEY_FILE_BYTES
+        ):
             continue
         # Step 2: HMAC-verified / predicate-socket decoy inode check BEFORE open()!
         if _is_decoy_candidate(path, st, decoy_records):
@@ -237,7 +243,11 @@ def scan_ssh_keys(
         if not self_identity.is_managed_decoy_path(pub_path):
             with suppress(OSError):
                 pst = os.lstat(pub_path)
-                if stat.S_ISREG(pst.st_mode) and not _is_decoy_candidate(pub_path, pst, decoy_records):
+                if (
+                    stat.S_ISREG(pst.st_mode)
+                    and pst.st_nlink == 1
+                    and not _is_decoy_candidate(pub_path, pst, decoy_records)
+                ):
                     pub_head = _read_bounded_head(pub_path, 512)
 
         kind = _classify_key_header(head, pub_head)
@@ -591,7 +601,7 @@ def _copy_fsync_preserving_mode(
 
 
 def _fsync_dir(path: Path) -> None:
-    dfd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+    dfd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
     try:
         os.fsync(dfd)
     finally:

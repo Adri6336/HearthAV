@@ -886,7 +886,7 @@ def _write_private_json(path: Path, data: dict[str, Any]) -> None:
             os.fsync(tmp.fileno())
         os.replace(tmp_path, path)
         tmp_path = None
-        dir_fd = os.open(parent, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+        dir_fd = os.open(parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
         try:
             os.fsync(dir_fd)
         finally:
@@ -1066,7 +1066,16 @@ class AuthorityGate:
         if type(initial_counter) is not int or initial_counter < 0 or initial_counter >= (1 << 32):
             raise ValueError("Invalid initial_counter")
         if self.has_system_anchor():
-            anchor = _read_root_anchor_key(self._system_anchor_path)
+            present = [p for p in self._anchor_candidates() if os.path.lexists(p)]
+            anchors = [_read_root_anchor_key(p) for p in present]
+            if (
+                len(anchors) > 1
+                and anchors[0] is not None
+                and anchors[1] is not None
+                and anchors[0].sha256_hex != anchors[1].sha256_hex
+            ):
+                raise PermissionError("Conflicting root-anchored system authority keys")
+            anchor = anchors[0] if anchors else None
             if anchor is None or not hmac.compare_digest(anchor.sha256_hex, parsed.sha256_hex):
                 raise PermissionError("Cannot override root-anchored system authority key")
         with self._locked():

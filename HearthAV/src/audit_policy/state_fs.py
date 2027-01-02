@@ -10,7 +10,9 @@ local HearthAV imports so every stratum-0 leaf shares one contract.
 import contextlib
 import os
 from pathlib import Path
+import re
 import stat
+import sys
 
 _HERE = Path(__file__).resolve().parent
 HERE = _HERE.parents[1] if _HERE.parent.name == "src" and (_HERE.parents[1] / "hearthav").is_file() else _HERE
@@ -187,16 +189,37 @@ def _verify_state_files(folder, state):
         os.close(fd)
 
 
-_TRUSTED_SYSTEM_LIB_DIRS = (
-    "/usr/lib/x86_64-linux-gnu",
-    "/usr/lib/aarch64-linux-gnu",
-    "/usr/lib64",
-    "/usr/lib",
-    "/lib/x86_64-linux-gnu",
-    "/lib/aarch64-linux-gnu",
-    "/lib64",
-    "/lib",
-)
+_MULTIARCH_RE = re.compile(r"^[a-z0-9_]+-linux-[a-z0-9]+$")
+
+
+def _build_trusted_system_lib_dirs() -> tuple[str, ...]:
+    multiarch = getattr(sys.implementation, "_multiarch", "")
+    valid_ma = isinstance(multiarch, str) and bool(_MULTIARCH_RE.fullmatch(multiarch))
+    dirs: list[str] = []
+    if valid_ma:
+        dirs.append(f"/usr/lib/{multiarch}")
+    dirs.extend((
+        "/usr/lib/x86_64-linux-gnu",
+        "/usr/lib/aarch64-linux-gnu",
+        "/usr/lib/powerpc64le-linux-gnu",
+        "/usr/lib/riscv64-linux-gnu",
+        "/usr/lib64",
+        "/usr/lib",
+    ))
+    if valid_ma:
+        dirs.append(f"/lib/{multiarch}")
+    dirs.extend((
+        "/lib/x86_64-linux-gnu",
+        "/lib/aarch64-linux-gnu",
+        "/lib/powerpc64le-linux-gnu",
+        "/lib/riscv64-linux-gnu",
+        "/lib64",
+        "/lib",
+    ))
+    return tuple(dict.fromkeys(dirs))
+
+
+_TRUSTED_SYSTEM_LIB_DIRS = _build_trusted_system_lib_dirs()
 
 
 def _verify_lib_ancestors(lib_path: Path, *, is_root: bool, allow_upg: bool) -> None:
