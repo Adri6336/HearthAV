@@ -741,6 +741,63 @@ class TestAuditPolicyRegressions(unittest.TestCase):
         self.assertEqual(res, {"valid": False, "issue": "history_replaced"})
         self.assertFalse(ro.db.in_transaction)
 
+    def test_templated_system_slice_parity_with_hearthd(self) -> None:
+        pdir = self.root / "proc" / "9502"
+        pdir.mkdir(parents=True)
+        cgroup = pdir / "cgroup"
+
+        # Positive templated systemd slice paths matching hearthd/src/defenses.rs.
+        for script_name in (None, "monitor.py", "hearthav", "guard.py"):
+            cgroup.write_text(
+                "0::/system.slice/system-hearthav\\x2dmonitor.slice/hearthav-monitor@alice.service\n",
+                encoding="utf-8",
+            )
+            self.assertTrue(
+                self_identity._in_verified_hearthav_cgroup(pdir, script_name=script_name),
+                script_name,
+            )
+        for script_name in (None, "response.py", "hearthav", "guard.py"):
+            cgroup.write_text(
+                "1:name=systemd:/system.slice/system-hearthav\\x2dverify.slice/hearthav-verify@alice.service\n",
+                encoding="utf-8",
+            )
+            self.assertTrue(
+                self_identity._in_verified_hearthav_cgroup(pdir, script_name=script_name),
+                script_name,
+            )
+        for direct_or_lsm in (
+            "0::/system.slice/system-hearthav\\x2dlsm.slice/hearthav-lsm@1000.service\n",
+            "0::/system.slice/hearthav-monitor@alice.service\n",
+        ):
+            cgroup.write_text(direct_or_lsm, encoding="utf-8")
+            self.assertTrue(self_identity._in_verified_hearthav_cgroup(pdir), direct_or_lsm)
+
+        # Fail-closed rejections: cross-stem, non-templated in slice, unescaped hyphen,
+        # arbitrary slice, extra depth, and removed nonexistent unit names.
+        for bad in (
+            "0::/system.slice/system-hearthav\\x2dmonitor.slice/hearthav-verify@alice.service\n",
+            "0::/system.slice/system-hearthav\\x2dmonitor.slice/hearthav-guard.service\n",
+            "0::/system.slice/system-hearthav\\x2dmonitor.slice/hearth-managed.service\n",
+            "0::/system.slice/system-hearthav-monitor.slice/hearthav-monitor@alice.service\n",
+            "0::/system.slice/evil.slice/hearthav-monitor@alice.service\n",
+            "0::/system.slice/system-hearthav\\x2dmonitor.slice/sub/hearthav-monitor@alice.service\n",
+            "0::/system.slice/hearthav-managed.service\n",
+            "0::/system.slice/hearthav-managed-early.service\n",
+        ):
+            cgroup.write_text(bad, encoding="utf-8")
+            self.assertFalse(self_identity._in_verified_hearthav_cgroup(pdir), bad)
+
+        # Unauthorized scripts inside a valid templated slice must fail closed.
+        cgroup.write_text(
+            "0::/system.slice/system-hearthav\\x2dmonitor.slice/hearthav-monitor@alice.service\n",
+            encoding="utf-8",
+        )
+        for bad_script in ("desktop.py", "bash_inspector.py"):
+            self.assertFalse(
+                self_identity._in_verified_hearthav_cgroup(pdir, script_name=bad_script),
+                bad_script,
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

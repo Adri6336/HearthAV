@@ -250,7 +250,7 @@ flowchart LR
 | [`hearth_mesh_rules.py`](../../src/monitoring/hearth_mesh_rules.py) | 1370 | 3 | 0 | — | 9 | Pure Layer-1 rules, catalogs, config validator, and privacy redactor for HearthMesh v2. |
 | [`ledger.py`](../../src/audit_policy/ledger.py) | 275 | 10 | 1 | — | 15 | Transactional activity records. A hash chain makes accidental edits detectable. |
 | [`preferences_store.py`](../../src/audit_policy/preferences_store.py) | 476 | 5 | 3 | — | 6 | Typed preferences schema, validation and verified read-only access. |
-| [`self_identity.py`](../../src/audit_policy/self_identity.py) | 1462 | 10 | 0 | — | 13 | Anchored self-identity, decoy inode verification, and scan-lease helpers. |
+| [`self_identity.py`](../../src/audit_policy/self_identity.py) | 1467 | 10 | 0 | — | 13 | Anchored self-identity, decoy inode verification, and scan-lease helpers. |
 | [`ssh_sk_migrate.py`](../../src/audit_policy/ssh_sk_migrate.py) | 895 | 1 | 2 | `subproc` | 2 | Decoy-safe guided ~/.ssh -> ed25519-sk migration engine and `hearthav authority` CLI. |
 | [`state_fs.py`](../../src/audit_policy/state_fs.py) | 362 | 10 | 0 | `FFI` | 3 | Zero-dependency state path, pinned file-open, and private directory helpers. |
 | [`trap_alerts.py`](../../src/monitoring/trap_alerts.py) | 54 | 5 | 0 | — | 1 | Shared trap messages and stable journal IDs for the monitor and its readers. |
