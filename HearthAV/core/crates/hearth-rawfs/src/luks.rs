@@ -115,6 +115,21 @@ fn extract_luks2_keyslots(json_area: &[u8]) -> Option<Luks2JsonSummary> {
     })
 }
 
+fn invalid_luks_meta(label: &str, version: u16, uuid: String, vol_label: Option<String>, total_keyslots: usize) -> LuksMetadata {
+    LuksMetadata {
+        partition: label.to_string(),
+        version,
+        uuid,
+        label: vol_label,
+        cipher: None,
+        active_keyslots: Vec::new(),
+        total_keyslots,
+        has_tpm2_token: false,
+        tokens: Vec::new(),
+        header_valid: false,
+    }
+}
+
 /// Inspect a LUKS1 or LUKS2 partition slice, record forensic findings & [`LuksMetadata`],
 /// and ALWAYS emit the fail-closed `FS_UNSUPPORTED_PARTITION` coverage gap for locked payload.
 pub fn scan_luks_partition(
@@ -144,18 +159,7 @@ pub fn scan_luks_partition(
                 &[],
                 Some(&format!("luks:bad_ver:{label}")),
             );
-            LuksMetadata {
-                partition: label.to_string(),
-                version: other,
-                uuid: String::new(),
-                label: None,
-                cipher: None,
-                active_keyslots: Vec::new(),
-                total_keyslots: 0,
-                has_tpm2_token: false,
-                tokens: Vec::new(),
-                header_valid: false,
-            }
+            invalid_luks_meta(label, other, String::new(), None, 0)
         }
     };
 
@@ -206,18 +210,7 @@ fn parse_luks1(ctx: &mut ScanContext, head: &[u8], label: &str) -> LuksMetadata 
             &[],
             Some(&format!("luks1:trunc:{label}")),
         );
-        return LuksMetadata {
-            partition: label.to_string(),
-            version: 1,
-            uuid: String::new(),
-            label: None,
-            cipher: None,
-            active_keyslots: Vec::new(),
-            total_keyslots: LUKS1_NUM_KEYSLOTS,
-            has_tpm2_token: false,
-            tokens: Vec::new(),
-            header_valid: false,
-        };
+        return invalid_luks_meta(label, 1, String::new(), None, LUKS1_NUM_KEYSLOTS);
     }
 
     let cipher_name = read_cstr_ascii(head.get(0x08..0x28).unwrap_or_default());
@@ -371,18 +364,7 @@ fn parse_luks2(
     label: &str,
 ) -> LuksMetadata {
     if bin_hdr.len() < LUKS2_BIN_HEADER_SIZE {
-        return LuksMetadata {
-            partition: label.to_string(),
-            version: 2,
-            uuid: String::new(),
-            label: None,
-            cipher: None,
-            active_keyslots: Vec::new(),
-            total_keyslots: 0,
-            has_tpm2_token: false,
-            tokens: Vec::new(),
-            header_valid: false,
-        };
+        return invalid_luks_meta(label, 2, String::new(), None, 0);
     }
 
     let hdr_size = read_u64_be(bin_hdr, 0x08).unwrap_or(0);
@@ -412,18 +394,7 @@ fn parse_luks2(
             &[],
             Some(&format!("luks2:geom:{label}")),
         );
-        return LuksMetadata {
-            partition: label.to_string(),
-            version: 2,
-            uuid,
-            label: (!vol_label.is_empty()).then_some(vol_label),
-            cipher: None,
-            active_keyslots: Vec::new(),
-            total_keyslots: 0,
-            has_tpm2_token: false,
-            tokens: Vec::new(),
-            header_valid: false,
-        };
+        return invalid_luks_meta(label, 2, uuid, (!vol_label.is_empty()).then_some(vol_label), 0);
     }
 
     let hdr_usize = usize::try_from(hdr_size).unwrap_or(LUKS2_BIN_HEADER_SIZE);
@@ -440,18 +411,7 @@ fn parse_luks2(
             &[],
             Some(&format!("luks2:trunc:{label}")),
         );
-        return LuksMetadata {
-            partition: label.to_string(),
-            version: 2,
-            uuid,
-            label: (!vol_label.is_empty()).then_some(vol_label),
-            cipher: None,
-            active_keyslots: Vec::new(),
-            total_keyslots: 0,
-            has_tpm2_token: false,
-            tokens: Vec::new(),
-            header_valid: false,
-        };
+        return invalid_luks_meta(label, 2, uuid, (!vol_label.is_empty()).then_some(vol_label), 0);
     }
 
     // Verify primary header checksum (fail-closed for any csum_alg other than explicitly verified "sha256")
@@ -553,7 +513,20 @@ fn parse_luks2(
                             area.get("offset").and_then(parse_u64_json),
                             area.get("size").and_then(parse_u64_json),
                         ) {
-                            let end = off.saturating_add(sz);
+                            let Some(end) = off.checked_add(sz).filter(|_| sz > 0) else {
+                                header_valid = false;
+                                let mut ev = Map::new();
+                                ev.insert("partition".to_string(), Value::String(label.to_string()));
+                                ev.insert("keyslot".to_string(), Value::from(slot_id));
+                                ev.insert("area_offset".to_string(), Value::from(off));
+                                ev.insert("area_size".to_string(), Value::from(sz));
+                                ctx.add_finding(
+                                    "LUKS_KEYSLOT_OVERLAP", Severity::High, "luks",
+                                    format!("LUKS2 keyslot {slot_id} area size overflows or is empty on {label}"),
+                                    ev, &[], Some(&format!("luks2:hdr_overflow:{label}:{slot_id}")),
+                                );
+                                continue;
+                            };
                             if off < hdr_size.saturating_mul(2) {
                                 header_valid = false;
                                 let mut ev = Map::new();
@@ -636,6 +609,7 @@ fn parse_luks2(
         if sec_raw.len() == hdr_usize {
             let sec_magic_ok = sec_raw.get(0..6) == Some(LUKS_MAGIC_SECONDARY.as_slice());
             let sec_ver = read_u16_be(&sec_raw, 6).unwrap_or(0);
+            let sec_hdr_size = read_u64_be(&sec_raw, 0x08).unwrap_or(0);
             let sec_seqid = read_u64_be(&sec_raw, 0x10).unwrap_or(0);
             let sec_csum_alg = read_cstr_ascii(sec_raw.get(0x48..0x68).unwrap_or_default());
             let sec_uuid = read_cstr_ascii(sec_raw.get(0xA8..0xD0).unwrap_or_default());
@@ -647,6 +621,7 @@ fn parse_luks2(
 
             if !sec_magic_ok
                 || sec_ver != 2
+                || sec_hdr_size != hdr_size
                 || sec_off != hdr_size
                 || sec_uuid != uuid
                 || sec_seqid != seqid
@@ -686,8 +661,6 @@ fn parse_luks2(
                             .collect();
                         let diverged = pri.keyslots != sec.keyslots
                             || pri.tokens != sec.tokens
-                            || pri.root.get("digests") != sec.root.get("digests")
-                            || pri.root.get("segments") != sec.root.get("segments")
                             || pri.root != sec.root;
                         (diverged, sec.keyslots.clone(), hidden, sec.tokens.clone(), true)
                     }
