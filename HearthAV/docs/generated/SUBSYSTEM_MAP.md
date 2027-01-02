@@ -360,7 +360,7 @@ flowchart LR
 | [`hearthprobe_binary_elf.py`](../../src/scanning/hearthprobe_binary_elf.py) | 1996 | 1 | 3 | — | 0 | Stage 3 ELF & eBPF structural, dynamic-linker, packer, syscall, and runtime analyzer. |
 | [`hearthprobe_container_common.py`](../../src/scanning/hearthprobe_container_common.py) | 728 | 5 | 0 | — | 2 | Shared bounds, magic validators, member classifiers, and scan state for Stage 0 containers. |
 | [`hearthprobe_containers.py`](../../src/scanning/hearthprobe_containers.py) | 762 | 1 | 3 | `FFI` | 8 | Stage 0: Multi-Offset Magic Carving, Polyglot Detection & Safe Recursive Container Unpacking. |
-| [`hearthprobe_cross_file.py`](../../src/scanning/hearthprobe_cross_file.py) | 762 | 1 | 0 | — | 2 | Cross-file archive import-graph taint correlator (Stage 2 companion). |
+| [`hearthprobe_cross_file.py`](../../src/scanning/hearthprobe_cross_file.py) | 780 | 1 | 0 | — | 2 | Cross-file archive import-graph taint correlator (Stage 2 companion). |
 | [`hearthprobe_deep.py`](../../src/scanning/hearthprobe_deep.py) | 1281 | 1 | 0 | — | 4 | HearthProbe Deep v1 — Cross-Engine Fusion, Provenance & Orchestrator. |
 | [`hearthprobe_deep_rules.py`](../../src/scanning/hearthprobe_deep_rules.py) | 1834 | 2 | 1 | — | 4 | HearthProbe Deep v1 — Pure Information-Theory, ML-Audit & Safety Rules. |
 | [`hearthprobe_deep_stream.py`](../../src/scanning/hearthprobe_deep_stream.py) | 914 | 0 | 3 | — | 3 | HearthProbe Deep v1 — Streaming, PELT, Haar, Sparse-Aware & Battery Engine. |

@@ -4463,9 +4463,9 @@
         },
         "unprivileged-user": {
           "c_loc": 3178,
-          "py_loc": 82729,
+          "py_loc": 82747,
           "rust_loc": 34778,
-          "total_loc": 120685
+          "total_loc": 120703
         }
       },
       "privileged_kernel_c_loc": 10259,
@@ -9563,7 +9563,7 @@
     "hearthprobe_cross_file": {
       "deep_nest_fns": [],
       "ffi_mode": "none",
-      "function_count": 28,
+      "function_count": 29,
       "has_typed_ffi": false,
       "high_cog_fns": [],
       "high_param_fns": [],
@@ -9571,7 +9571,7 @@
         "hearthprobe"
       ],
       "imports": [],
-      "loc": 762,
+      "loc": 780,
       "long_functions": [],
       "max_cog_c": 35,
       "max_nesting": 4,
@@ -9587,8 +9587,8 @@
         "tests/scanning/test_cross_file_taint.py",
         "tests/scanning/test_w2_security_parity.py"
       ],
-      "total_cc": 236,
-      "total_cog_c": 297,
+      "total_cc": 243,
+      "total_cog_c": 313,
       "uses_ctypes": false,
       "uses_subprocess": false
     },
@@ -28462,7 +28462,7 @@
       "references": [
         {
           "kind": "module",
-          "line": 15,
+          "line": 16,
           "target": "src/scanning/hearthprobe_cross_file.py"
         }
       ],
