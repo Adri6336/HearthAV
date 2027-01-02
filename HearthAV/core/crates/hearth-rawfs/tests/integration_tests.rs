@@ -802,3 +802,45 @@ fn test_rv_b_13_three_gpt_hidden_regions_detected_and_carved()
 
     Ok(())
 }
+
+#[test]
+fn luks2_area_overflow_and_secondary_hdr_size_mismatch_are_flagged() -> Result<(), Box<dyn std::error::Error>> {
+    use sha2::{Digest, Sha256};
+
+    let hdr_size = 16_384usize;
+    let mut img = vec![0u8; hdr_size * 2];
+    let json = format!(
+        r#"{{"keyslots":{{"0":{{"type":"luks2","area":{{"type":"raw","offset":"{}","size":"64"}}}},"1":{{"type":"luks2","area":{{"type":"raw","offset":"65536","size":"0"}}}}}},"tokens":{{}},"segments":{{"0":{{"type":"crypt","encryption":"aes-xts-plain64"}}}},"digests":{{}}}}"#,
+        u64::MAX - 8
+    );
+
+    let seal = |dst: &mut [u8], magic: &[u8; 6], hdr_sz: u64, off: u64| {
+        dst[..6].copy_from_slice(magic);
+        dst[6..8].copy_from_slice(&2u16.to_be_bytes());
+        dst[0x08..0x10].copy_from_slice(&hdr_sz.to_be_bytes());
+        dst[0x10..0x18].copy_from_slice(&1u64.to_be_bytes());
+        dst[0x48..0x4E].copy_from_slice(b"sha256");
+        dst[0xA8..0xAF].copy_from_slice(b"test-id");
+        dst[0x100..0x108].copy_from_slice(&off.to_be_bytes());
+        dst[0x1000..0x1000 + json.len()].copy_from_slice(json.as_bytes());
+        dst[0x1C0..0x200].fill(0);
+        let digest = Sha256::digest(&*dst);
+        dst[0x1C0..0x1E0].copy_from_slice(&digest);
+    };
+
+    seal(&mut img[..hdr_size], b"LUKS\xba\xbe", hdr_size as u64, 0);
+    seal(&mut img[hdr_size..], b"SKUL\xba\xbe", (hdr_size * 2) as u64, hdr_size as u64);
+
+    let path = temp_path("s3_luks2_overflow.img");
+    std::fs::write(&path, &img)?;
+    let reader = hearth_rawfs::reader::RawImageReader::open(&path)?;
+    let pslice = hearth_rawfs::reader::PartitionSlice::new(&reader, 0, img.len() as u64, "p1");
+    let mut ctx = hearth_rawfs::types::ScanContext::new(&path.to_string_lossy(), img.len() as u64);
+    let meta = hearth_rawfs::luks::scan_luks_partition(&mut ctx, &pslice, "p1", "0fc63daf-8483-4772-8e79-3d69d8477de4");
+    let _ = std::fs::remove_file(&path);
+
+    assert!(!meta.header_valid);
+    assert!(ctx.findings.iter().any(|f| f.code == "LUKS_KEYSLOT_OVERLAP"));
+    assert!(ctx.findings.iter().any(|f| f.code == "LUKS2_SECONDARY_HEADER_MISMATCH"));
+    Ok(())
+}

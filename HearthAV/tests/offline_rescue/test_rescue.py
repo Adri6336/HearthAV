@@ -502,7 +502,10 @@ class RescueRuntimeAndBuild(unittest.TestCase):
         release_src = (root.parent / "build-release.sh").read_text(encoding="utf-8")
         self.assertIn("dist-all-in-one/HearthAV-Rescue-amd64.deb", release_src)
         self.assertIn("--rescue \"$rescue_deb\"", release_src)
-        self.assertIn("HearthAV-Rescue-amd64.deb \"${test_modules[@]}\"", release_src)
+        self.assertIn("HearthAV-Offline-amd64.deb HearthAV-Rescue-amd64.deb", release_src)
+        self.assertIn(":!HearthAV/docs/archive", release_src)
+        self.assertNotIn("test_modules", release_src)
+        self.assertNotIn("research/", release_src)
 
     def test_rescue_base_masks_generators_and_storage_daemons_in_proper_directories(self):
         base_sh = (Path(__file__).resolve().parents[2] / "boot_rescue" / "rescue" / "base.sh").read_text(encoding="utf-8")

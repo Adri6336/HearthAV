@@ -485,12 +485,9 @@ def _parse_luks_header_keyslots(head: bytes, read_full_fn: Any) -> List[int]:
         ks = meta.get("keyslots") if isinstance(meta, dict) else None
         if isinstance(ks, dict):
             for k in ks.keys():
-                try:
-                    sid = int(str(k))
-                    if sid >= 0:
-                        slots.add(sid)
-                except ValueError:
-                    continue
+                k_str = str(k)
+                if k_str.isascii() and k_str.isdigit():
+                    slots.add(int(k_str))
         return sorted(slots)
     return []
 
@@ -1039,40 +1036,20 @@ def verify_live_snapshot(
         }
 
     # 1. Strict RFC 8259 parse
-    if isinstance(raw_or_dict, (bytes, bytearray)):
+    if isinstance(raw_or_dict, (bytes, bytearray, str)):
         try:
-            text = bytes(raw_or_dict).decode("utf-8", "strict")
+            text = (bytes(raw_or_dict).decode("utf-8", "strict")
+                    if isinstance(raw_or_dict, (bytes, bytearray))
+                    else (raw_or_dict.encode("utf-8", "strict"), raw_or_dict)[1])
             doc = json.loads(text, parse_constant=_reject_json_constant)
         except Exception as exc:
-            return _fail(
-                "CV_SNAPSHOT_MALFORMED",
-                "HIGH_RISK",
-                f"Snapshot JSON decode error: {exc}",
-                {"error": str(exc)},
-                ["CV_SNAPSHOT_CHAIN_BROKEN"],
-            )
-    elif isinstance(raw_or_dict, str):
-        try:
-            raw_or_dict.encode("utf-8", "strict")
-            doc = json.loads(raw_or_dict, parse_constant=_reject_json_constant)
-        except Exception as exc:
-            return _fail(
-                "CV_SNAPSHOT_MALFORMED",
-                "HIGH_RISK",
-                f"Snapshot JSON decode error: {exc}",
-                {"error": str(exc)},
-                ["CV_SNAPSHOT_CHAIN_BROKEN"],
-            )
+            return _fail("CV_SNAPSHOT_MALFORMED", "HIGH_RISK", f"Snapshot JSON decode error: {exc}",
+                         {"error": str(exc)}, ["CV_SNAPSHOT_CHAIN_BROKEN"])
     elif isinstance(raw_or_dict, dict):
         doc = raw_or_dict
     else:
-        return _fail(
-            "CV_SNAPSHOT_MALFORMED",
-            "HIGH_RISK",
-            "Snapshot must be JSON bytes, str, or dict",
-            {"type": type(raw_or_dict).__name__},
-            ["CV_SNAPSHOT_CHAIN_BROKEN"],
-        )
+        return _fail("CV_SNAPSHOT_MALFORMED", "HIGH_RISK", "Snapshot must be JSON bytes, str, or dict",
+                     {"type": type(raw_or_dict).__name__}, ["CV_SNAPSHOT_CHAIN_BROKEN"])
 
     if _contains_lone_surrogate(doc):
         return _fail(
@@ -1171,7 +1148,7 @@ def verify_live_snapshot(
     if verify_key is not None:
         sig_ok = False
         try:
-            if isinstance(verify_key, (bytes, bytearray)):
+            if isinstance(verify_key, (bytes, bytearray)) and _HEX64_RE.fullmatch(sig_hex):
                 expected = hmac.new(bytes(verify_key), payload_bytes, hashlib.sha256).digest()
                 sig_ok = hmac.compare_digest(expected, bytes.fromhex(sig_hex))
         except Exception:

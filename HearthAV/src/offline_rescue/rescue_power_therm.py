@@ -442,9 +442,11 @@ def _is_usb_ac_supply(entry_dir: Path) -> bool:
     if not usb_type_raw:
         return False
     lower = usb_type_raw.lower()
-    if "[" in lower and "]" in lower:
+    if "[" in lower:
         start = lower.index("[") + 1
-        return lower[start:lower.index("]", start)].strip() in _USB_AC_MODES
+        end = lower.find("]", start)
+        if end >= start:
+            return lower[start:end].strip() in _USB_AC_MODES
     return bool({tok.strip() for tok in lower.replace(",", " ").split() if tok.strip()} & _USB_AC_MODES)
 
 
@@ -619,7 +621,11 @@ class TriDomainGovernor:
         nvme_valid = self._is_valid_temp(thermal.nvme_temp_c, SAFE_TEMP_MIN_C, SAFE_TEMP_MAX_C)
         batt_valid = self._is_valid_temp(battery.temp_c, BATT_TEMP_MIN_C, BATT_TEMP_MAX_C)
         ceil_valid = (
-            math.isfinite(thermal.cpu_ceil_c)
+            not isinstance(thermal.cpu_ceil_c, bool)
+            and isinstance(thermal.cpu_ceil_c, (int, float))
+            and math.isfinite(thermal.cpu_ceil_c)
+            and not isinstance(thermal.nvme_ceil_c, bool)
+            and isinstance(thermal.nvme_ceil_c, (int, float))
             and math.isfinite(thermal.nvme_ceil_c)
         )
         if now_valid:
