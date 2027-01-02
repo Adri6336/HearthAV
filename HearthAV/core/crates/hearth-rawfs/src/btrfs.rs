@@ -3,7 +3,8 @@
 //!
 //! Implements:
 //! - Primary superblock (`0x10000`) & backup mirror (`0x400_0000`) validation with
-//!   CRC-32C (`csum_type == 0`) and SHA-256 (`csum_type == 2`) checksum verification.
+//!   CRC-32C (`csum_type == 0`), XXH64 (`csum_type == 1`), and SHA-256 (`csum_type == 2`)
+//!   checksum verification.
 //! - `sys_chunk_array` + Chunk Tree (`CHUNK_ITEM`, type `228`) logical-to-physical
 //!   address translation.
 //! - Cycle-proof (`VisitedBitSet`, max depth `<= 8`, bounded node budget) B-tree walker
@@ -36,6 +37,7 @@ const BTRFS_SUPER_SIZE: usize = 4096;
 const BTRFS_MAGIC: &[u8; 8] = b"_BHRfS_M";
 
 const BTRFS_CSUM_TYPE_CRC32C: u16 = 0;
+const BTRFS_CSUM_TYPE_XXHASH64: u16 = 1;
 const BTRFS_CSUM_TYPE_SHA256: u16 = 2;
 const BTRFS_CSUM_TYPE_MAX_KNOWN: u16 = 3;
 
@@ -138,6 +140,7 @@ enum BtrfsExtent {
     Inline {
         file_offset: u64,
         data: Vec<u8>,
+        compression: u8,
     },
     Regular {
         file_offset: u64,
@@ -161,6 +164,52 @@ struct BtrfsTreeContents {
     xattrs: HashMap<u64, Vec<BtrfsXattr>>,
 }
 
+/// Pure-Rust zero-unsafe standard XXH64 (used by Btrfs `csum_type == 1` with `seed = 0`).
+pub(crate) fn xxhash64(data: &[u8], seed: u64) -> u64 {
+    const P1: u64 = 0x9E37_79B1_85EB_CA87;
+    const P2: u64 = 0xC2B2_AE3D_27D4_EB4F;
+    const P3: u64 = 0x1656_67B1_9E37_79F9;
+    const P4: u64 = 0x85EB_CA77_C2B2_AE63;
+    const P5: u64 = 0x27D4_EB2F_1656_67C5;
+    let round = |acc: u64, lane: u64| acc.wrapping_add(lane.wrapping_mul(P2)).rotate_left(31).wrapping_mul(P1);
+    let merge = |acc: u64, val: u64| (acc ^ round(0, val)).wrapping_mul(P1).wrapping_add(P4);
+    let le64 = |b: &[u8]| <[u8; 8]>::try_from(b).map_or(0, u64::from_le_bytes);
+
+    let mut pos = 0usize;
+    let mut h = if data.len() >= 32 {
+        let (mut v1, mut v2, mut v3, mut v4) = (seed.wrapping_add(P1).wrapping_add(P2), seed.wrapping_add(P2), seed, seed.wrapping_sub(P1));
+        for stripe in data.chunks_exact(32) {
+            v1 = round(v1, stripe.get(0..8).map_or(0, le64));
+            v2 = round(v2, stripe.get(8..16).map_or(0, le64));
+            v3 = round(v3, stripe.get(16..24).map_or(0, le64));
+            v4 = round(v4, stripe.get(24..32).map_or(0, le64));
+            pos = pos.saturating_add(32);
+        }
+        let s = v1.rotate_left(1).wrapping_add(v2.rotate_left(7)).wrapping_add(v3.rotate_left(12)).wrapping_add(v4.rotate_left(18));
+        [v1, v2, v3, v4].into_iter().fold(s, merge)
+    } else {
+        seed.wrapping_add(P5)
+    };
+    h = h.wrapping_add(data.len() as u64);
+    let mut rem = data.get(pos..).unwrap_or_default();
+    while let Some((chunk, rest)) = rem.split_first_chunk::<8>() {
+        h = (h ^ round(0, u64::from_le_bytes(*chunk))).rotate_left(27).wrapping_mul(P1).wrapping_add(P4);
+        rem = rest;
+    }
+    if let Some((chunk, rest)) = rem.split_first_chunk::<4>() {
+        h = (h ^ u64::from(u32::from_le_bytes(*chunk)).wrapping_mul(P1)).rotate_left(23).wrapping_mul(P2).wrapping_add(P3);
+        rem = rest;
+    }
+    for &b in rem {
+        h = (h ^ u64::from(b).wrapping_mul(P5)).rotate_left(11).wrapping_mul(P1);
+    }
+    h ^= h >> 33;
+    h = h.wrapping_mul(P2);
+    h ^= h >> 29;
+    h = h.wrapping_mul(P3);
+    h ^ (h >> 32)
+}
+
 fn verify_btrfs_csum(buf: &[u8], csum_type: u16) -> CsumStatus {
     if buf.len() <= 0x20 {
         return CsumStatus::Mismatch;
@@ -175,6 +224,16 @@ fn verify_btrfs_csum(buf: &[u8], csum_type: u16) -> CsumStatus {
             };
             let computed = crc32c(payload);
             if stored == computed {
+                CsumStatus::Valid
+            } else {
+                CsumStatus::Mismatch
+            }
+        }
+        BTRFS_CSUM_TYPE_XXHASH64 => {
+            let Some(stored) = read_u64_le(buf, 0) else {
+                return CsumStatus::Mismatch;
+            };
+            if stored == xxhash64(payload, 0) {
                 CsumStatus::Valid
             } else {
                 CsumStatus::Mismatch
@@ -359,6 +418,7 @@ fn parse_extent_data(file_offset: u64, data: &[u8]) -> Option<BtrfsExtent> {
         Some(BtrfsExtent::Inline {
             file_offset,
             data: inline_bytes,
+            compression,
         })
     } else if etype == BTRFS_FILE_EXTENT_REG && data.len() >= 53 {
         let disk_bytenr = read_u64_le(data, 21)?;
@@ -742,12 +802,15 @@ impl<'a> BtrfsVolume<'a> {
         inode: &BtrfsInode,
         exts: &[BtrfsExtent],
         max_bytes: usize,
-    ) -> Option<Vec<u8>> {
+    ) -> Result<Vec<u8>, u8> {
         let target_len = usize::try_from(inode.size).unwrap_or(max_bytes).min(max_bytes);
         let mut out = vec![0u8; target_len];
         for ext in exts {
             match ext {
-                BtrfsExtent::Inline { file_offset, data } => {
+                BtrfsExtent::Inline { file_offset, data, compression } => {
+                    if *compression != 0 {
+                        return Err(*compression);
+                    }
                     let start = usize::try_from(*file_offset).unwrap_or(usize::MAX);
                     if start >= target_len {
                         continue;
@@ -770,7 +833,7 @@ impl<'a> BtrfsVolume<'a> {
                         continue; // Sparse hole
                     }
                     if *compression != 0 {
-                        return None; // Do not silently zero-fill unsupported compressed extent
+                        return Err(*compression); // Fail-closed: caller records explicit coverage gap
                     }
                     let start = usize::try_from(*file_offset).unwrap_or(usize::MAX);
                     if start >= target_len {
@@ -793,7 +856,7 @@ impl<'a> BtrfsVolume<'a> {
                 }
             }
         }
-        Some(out)
+        Ok(out)
     }
 
     /// Read a regular file by POSIX path from the default FS tree (or first subvolume matching).
@@ -832,7 +895,7 @@ impl<'a> BtrfsVolume<'a> {
             if matched {
                 if let Some(ino) = tree.inodes.get(&cur_ino) {
                     let exts = tree.extents.get(&cur_ino).map_or(&[][..], Vec::as_slice);
-                    return self.read_inode_bytes(ino, exts, max_bytes);
+                    return self.read_inode_bytes(ino, exts, max_bytes).ok();
                 }
             }
         }
@@ -1012,10 +1075,9 @@ impl<'a> BtrfsVolume<'a> {
                                 || low.contains("/loader/")
                             {
                                 let exts = extents.get(&de.child_ino).map_or(&[][..], Vec::as_slice);
-                                if let Some(bytes) =
-                                    self.read_inode_bytes(ino, exts, MAX_FILE_READ_BYTES)
-                                {
-                                    dispatch_boot_artifact(ctx, &full_path, &bytes);
+                                match self.read_inode_bytes(ino, exts, MAX_FILE_READ_BYTES) {
+                                    Ok(bytes) => dispatch_boot_artifact(ctx, &full_path, &bytes),
+                                    Err(comp) => emit_compressed_extent_gap(ctx, &label, &full_path, comp),
                                 }
                             }
                         }
@@ -1139,6 +1201,22 @@ impl<'a> BtrfsVolume<'a> {
 }
 
 /// Top-level partition entry point for Btrfs forensic scanning.
+fn emit_compressed_extent_gap(ctx: &mut ScanContext, label: &str, full_path: &str, comp: u8) {
+    let name = match comp { 1 => "zlib", 2 => "lzo", 3 => "zstd", _ => "unknown" };
+    let mut ev = Map::new();
+    ev.insert("partition".to_string(), Value::String(label.to_string()));
+    ev.insert("path".to_string(), Value::String(full_path.to_string()));
+    ev.insert("compression_id".to_string(), Value::from(comp));
+    ev.insert("compression".to_string(), Value::from(name));
+    ctx.add_gap(
+        "BTRFS_COMPRESSED_EXTENT_UNSUPPORTED",
+        format!("Btrfs file {full_path} on {label} uses unsupported {name} compression (type {comp}); content uninspected"),
+        ev,
+        &["RESILIENCE_BTRFS_COMPRESSED_EXTENT"],
+        Some(&format!("btrfs:comp_ext:{label}:{full_path}")),
+    );
+}
+
 pub fn scan_btrfs_partition(ctx: &mut ScanContext, pslice: PartitionSlice<'_>, label: &str) {
     let Some(mut vol) = BtrfsVolume::open(pslice, label) else {
         let mut ev = Map::new();
@@ -1470,16 +1548,64 @@ mod tests {
         assert!(rep.indicators.contains(&"FS_UNVERIFIED_CSUM".to_string()));
         assert!(rep.indicators.contains(&"BTRFS_UNSUPPORTED_CSUM_TYPE".to_string()));
 
-        // Known-but-unimplemented algorithm (csum_type=1 XXHASH) must still fail closed with IncompleteGap
-        let mut img_xx = build_synthetic_btrfs(false, false, false);
-        write_bytes(&mut img_xx, (BTRFS_SUPER_OFFSET as usize) + 0xC4, &1u16.to_le_bytes());
-        let p2 = std::env::temp_dir().join("hearth_rawfs_btrfs_csum1.img");
-        std::fs::write(&p2, &img_xx)?;
+        // Known-but-unimplemented algorithm (csum_type=3 BLAKE2b) must still fail closed with IncompleteGap
+        let mut img_b2 = build_synthetic_btrfs(false, false, false);
+        write_bytes(&mut img_b2, (BTRFS_SUPER_OFFSET as usize) + 0xC4, &3u16.to_le_bytes());
+        let p2 = std::env::temp_dir().join("hearth_rawfs_btrfs_csum3.img");
+        std::fs::write(&p2, &img_b2)?;
         let rep2 = scan_image(&p2)?;
         let _ = std::fs::remove_file(&p2);
         assert_eq!(rep2.verdict, crate::types::Verdict::IncompleteGap);
         assert!(rep2.incomplete);
         assert!(rep2.indicators.contains(&"FS_UNVERIFIED_CSUM".to_string()));
+        Ok(())
+    }
+
+    #[test]
+    fn test_btrfs_xxhash64_and_compressed_extent_gap() -> Result<(), Box<dyn std::error::Error>> {
+        assert_eq!(xxhash64(b"", 0), 0xef46_db37_51d8_e999);
+        assert_eq!(xxhash64(b"", 0x9E37_79B1), 0xac75_fda2_929b_17ef);
+        assert_eq!(xxhash64(b"Nobody inspects the spammish repetition", 0), 0xfbce_a83c_8a37_8bf1);
+        assert_eq!(xxhash64(b"Nobody inspects the spammish repetition!", 0), 0xe47e_9a81_618e_db79);
+
+        // 1. Re-sign synthetic Btrfs image (superblock + root leaf + fs leaf) with XXH64 (csum_type=1).
+        let mut img_xx = build_synthetic_btrfs(false, false, false);
+        write_bytes(&mut img_xx, (BTRFS_SUPER_OFFSET as usize) + 0xC4, &BTRFS_CSUM_TYPE_XXHASH64.to_le_bytes());
+        for off in [BTRFS_SUPER_OFFSET as usize, 0x2_0000usize, 0x2_1000usize] {
+            let h = xxhash64(img_xx.get(off + 0x20..off + 4096).unwrap_or_default(), 0);
+            write_bytes(&mut img_xx, off, &h.to_le_bytes());
+            write_bytes(&mut img_xx, off + 8, &[0u8; 24]);
+        }
+        let p_xx = std::env::temp_dir().join("hearth_rawfs_btrfs_xxh64.img");
+        std::fs::write(&p_xx, &img_xx)?;
+        let rep_xx = scan_image(&p_xx)?;
+        assert_eq!(rep_xx.verdict, crate::types::Verdict::Clean, "unexpected: {:?}", rep_xx.indicators);
+        assert!(read_btrfs_file_bytes(&p_xx, "/boot/grub.cfg", 4096)?.is_some_and(|b| b.starts_with(b"set default=0")));
+        // Tamper a byte inside XXH64 superblock -> BTRFS_SUPERBLOCK_CHECKSUM_MISMATCH.
+        if let Some(b) = img_xx.get_mut(BTRFS_SUPER_OFFSET as usize) { *b ^= 0x01; }
+        std::fs::write(&p_xx, &img_xx)?;
+        let rep_bad = scan_image(&p_xx)?;
+        let _ = std::fs::remove_file(&p_xx);
+        assert!(rep_bad.indicators.contains(&"BTRFS_SUPERBLOCK_CHECKSUM_MISMATCH".to_string()));
+
+        // 2. Mark /boot/grub.cfg regular extent as zstd-compressed (compression=3) -> explicit IncompleteGap.
+        let mut img_z = build_synthetic_btrfs(false, false, false);
+        let needle: Vec<u8> = [BTRFS_FILE_EXTENT_REG].into_iter().chain((0x10_0000u64 + 8192).to_le_bytes()).collect();
+        let fs_off = 0x2_1000usize;
+        if let Some(fs_leaf) = img_z.get_mut(fs_off..fs_off + 4096) {
+            if let Some(pos) = fs_leaf.windows(needle.len()).position(|w| w == needle.as_slice()) {
+                if let Some(c) = fs_leaf.get_mut(pos - 4) { *c = 3; } // compression = zstd
+            }
+            let csum = crc32c(fs_leaf.get(0x20..).unwrap_or_default());
+            write_bytes(fs_leaf, 0, &csum.to_le_bytes());
+        }
+        let p_z = std::env::temp_dir().join("hearth_rawfs_btrfs_zstd_ext.img");
+        std::fs::write(&p_z, &img_z)?;
+        assert_eq!(read_btrfs_file_bytes(&p_z, "/boot/grub.cfg", 4096)?, None);
+        let rep_z = scan_image(&p_z)?;
+        let _ = std::fs::remove_file(&p_z);
+        assert_eq!(rep_z.verdict, crate::types::Verdict::IncompleteGap);
+        assert!(rep_z.incomplete && rep_z.indicators.contains(&"BTRFS_COMPRESSED_EXTENT_UNSUPPORTED".to_string()));
         Ok(())
     }
 }

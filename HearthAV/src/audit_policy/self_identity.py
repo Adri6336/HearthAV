@@ -232,11 +232,11 @@ def _user_home_dir(uid: int | None = None) -> Path | None:
         home_dir = entry[5] if len(entry) > 5 else ""
         if isinstance(home_dir, str) and home_dir.startswith("/"):
             return Path(home_dir)
-    except KeyError:
+    except (KeyError, OSError):
         pass
     try:
         return Path.home()
-    except RuntimeError:
+    except (KeyError, OSError, RuntimeError):
         return None
 
 
@@ -450,13 +450,7 @@ def is_tracked_child(pid: int) -> bool:
 
 @functools.lru_cache(maxsize=1)
 def _system_root_uids() -> frozenset[int]:
-    """Return trusted system-owner UIDs (0 on host; also 65534 inside mapped user namespaces)."""
-    try:
-        uid = os.stat("/usr/bin").st_uid
-        if uid == 65534:
-            return frozenset({0, 65534})
-    except OSError:
-        pass
+    """Return trusted system-owner UIDs (strictly UID 0; never trust nobody/65534)."""
     return frozenset({0})
 
 
@@ -573,9 +567,7 @@ def _proc_is_untraced(proc_dir: Path, *, strict: bool) -> bool:
 
 
 def _proc_is_clean(proc_dir: Path, proc_uid: int, my_uid: int) -> bool:
-    """Reject tainted env vars or attached tracers on non-root processes."""
-    if proc_uid == 0:
-        return True
+    """Reject tainted env vars or attached tracers (non-strict when cross-UID)."""
     strict = proc_dir.parent == Path("/proc") and proc_uid == my_uid
     return not _has_unsafe_proc_environ(proc_dir, strict=strict) and _proc_is_untraced(proc_dir, strict=strict)
 
@@ -716,10 +708,8 @@ def _verify_python_proc(
             if sub not in _SCAN_LEASE_SUBCOMMANDS:
                 return False
     strict = is_real_proc and proc_uid == my_uid
-    # Check /proc/<pid>/environ for injection variables and TracerPid on non-root processes.
-    if _has_unsafe_proc_environ(proc_dir, strict=strict):
-        return False
-    if proc_uid != 0 and not _proc_is_untraced(proc_dir, strict=strict):
+    # Check /proc/<pid>/environ for injection variables and TracerPid (non-strict when cross-UID).
+    if _has_unsafe_proc_environ(proc_dir, strict=strict) or not _proc_is_untraced(proc_dir, strict=strict):
         return False
     if not _proc_stat_comm_valid(proc_dir, script.name):
         return False
@@ -1027,9 +1017,23 @@ def _read_private_file(path: Path, limit: int = _MAX_STATE_BYTES) -> bytes:
 
 
 def state_directories() -> tuple[Path, ...]:
-    """Return the active user-private HearthAV state directory (never unused sibling dirs)."""
-    base = Path(os.environ.get("XDG_STATE_HOME", "") or (Path.home() / ".local" / "state"))
-    return (base / ("hearthav-desktop" if _is_desktop_install_mode() else "hearthav"),)
+    """Return the active user-private HearthAV state directory (anchored to passwd home)."""
+    subdir = "hearthav-desktop" if _is_desktop_install_mode() else "hearthav"
+    home = _user_home_dir()
+    if home is None:
+        return (Path("/nonexistent") / ".local" / "state" / subdir,)
+    base = home / ".local" / "state"
+    raw_xdg = os.environ.get("XDG_STATE_HOME", "")
+    if raw_xdg:
+        cand = Path(raw_xdg)
+        try:
+            if (cand.is_absolute() and ".." not in cand.parts
+                    and cand.is_relative_to(home)
+                    and cand.resolve(strict=False).is_relative_to(home.resolve(strict=False))):
+                base = cand
+        except (OSError, RuntimeError, ValueError):
+            pass
+    return (base / subdir,)
 
 
 def is_managed_decoy_path(path: Path) -> bool:

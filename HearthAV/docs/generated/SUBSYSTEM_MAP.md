@@ -53,6 +53,7 @@ flowchart LR
     hearth_feedd --> hearth_policy
     hearth_fusion --> hearth_abi
     hearth_netlink --> hearth_policy
+    hearth_provenance --> hearth_kernel_forensics
     hearth_recovery --> hearth_netlink
     hearth_scan_worker --> hearth_ipc
     hearth_scan_worker --> hearth_probe
@@ -246,13 +247,13 @@ flowchart LR
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
 | [`authority_gate.py`](../../src/audit_policy/authority_gate.py) | 1393 | 6 | 0 | `subproc` | 6 | Physical-touch hardware authority gate (FIDO2 OpenSSH SSHSIG + local-console Polkit fallback). |
 | [`generation.py`](../../src/audit_policy/generation.py) | 283 | 3 | 1 | `subproc` | 3 | Offline Ed25519 release bundles. No package scripts, downloads or live installation. |
-| [`guard.py`](../../src/audit_policy/guard.py) | 1994 | 30 | 0 | `subproc` | 57 | Independent integrity checker. No imports from the monitored application. |
+| [`guard.py`](../../src/audit_policy/guard.py) | 1985 | 30 | 0 | `subproc` | 57 | Independent integrity checker. No imports from the monitored application. |
 | [`hearth_mesh_rules.py`](../../src/monitoring/hearth_mesh_rules.py) | 1479 | 3 | 0 | — | 10 | Pure Layer-1 rules, catalogs, config validator, and privacy redactor for HearthMesh v2. |
 | [`ledger.py`](../../src/audit_policy/ledger.py) | 275 | 10 | 1 | — | 15 | Transactional activity records. A hash chain makes accidental edits detectable. |
 | [`preferences_store.py`](../../src/audit_policy/preferences_store.py) | 476 | 5 | 3 | — | 7 | Typed preferences schema, validation and verified read-only access. |
-| [`self_identity.py`](../../src/audit_policy/self_identity.py) | 1499 | 10 | 0 | — | 13 | Anchored self-identity, decoy inode verification, and scan-lease helpers. |
+| [`self_identity.py`](../../src/audit_policy/self_identity.py) | 1503 | 10 | 0 | — | 13 | Anchored self-identity, decoy inode verification, and scan-lease helpers. |
 | [`ssh_sk_migrate.py`](../../src/audit_policy/ssh_sk_migrate.py) | 895 | 1 | 2 | `subproc` | 2 | Decoy-safe guided ~/.ssh -> ed25519-sk migration engine and `hearthav authority` CLI. |
-| [`state_fs.py`](../../src/audit_policy/state_fs.py) | 381 | 10 | 0 | `FFI` | 4 | Zero-dependency state path, pinned file-open, and private directory helpers. |
+| [`state_fs.py`](../../src/audit_policy/state_fs.py) | 392 | 10 | 0 | `FFI` | 4 | Zero-dependency state path, pinned file-open, and private directory helpers. |
 | [`trap_alerts.py`](../../src/monitoring/trap_alerts.py) | 54 | 5 | 0 | — | 1 | Shared trap messages and stable journal IDs for the monitor and its readers. |
 | [`web_reputation.py`](../../src/monitoring/web_reputation.py) | 207 | 2 | 2 | `subproc` | 4 | Install signed site lists offline. The Firefox native host only serves snapshots. |
 
@@ -335,8 +336,8 @@ flowchart LR
 | [`hearthboot-guardian`](../../core/bins/hearthboot-guardian) | `bin` | 5978 | `hearth-crossview`, `hearth-kernel-forensics`, `hearth-probe`, `hearth-provenance`, `hearth-rawfs`, `hearth-tpm-attest` | CLI entrypoint for `hearthboot-guardian`. |
 | [`hearth-crossview`](../../core/crates/hearth-crossview) | `crate` | 9031 | `hearth-provenance`, `hearth-rawfs` | `hearth-crossview` — Production `#![forbid(unsafe_code)]` HearthBoot Cross-View Truth |
 | [`hearth-kernel-forensics`](../../core/crates/hearth-kernel-forensics) | `crate` | 10333 | — | HearthAV Zero-Unsafe Offline Kernel, Multi-Segment Initramfs, LKM (`.ko*`), |
-| [`hearth-provenance`](../../core/crates/hearth-provenance) | `crate` | 6362 | — | `hearth-provenance` — Offline `dpkg` provenance oracle and bounds-checked ELF provenance note inspector. |
-| [`hearth-rawfs`](../../core/crates/hearth-rawfs) | `crate` | 14877 | — | `hearth-rawfs` — HearthBoot Production Zero-Unsafe, Zero-Mount, Read-Only Raw-Disk & |
+| [`hearth-provenance`](../../core/crates/hearth-provenance) | `crate` | 6426 | `hearth-kernel-forensics` | `hearth-provenance` — Offline `dpkg` provenance oracle and bounds-checked ELF provenance note inspector. |
+| [`hearth-rawfs`](../../core/crates/hearth-rawfs) | `crate` | 15003 | — | `hearth-rawfs` — HearthBoot Production Zero-Unsafe, Zero-Mount, Read-Only Raw-Disk & |
 | [`hearth-tpm-attest`](../../core/crates/hearth-tpm-attest) | `crate` | 11277 | — | HearthBoot Pillar A (`H1`): Zero-Unsafe Measured-Boot TPM 2.0 Policy Engine, |
 
 ## 11. Static Scanning Engines (HearthProbe, ClamAV & ML) (`scanning_engines`)

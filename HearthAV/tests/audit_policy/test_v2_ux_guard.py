@@ -82,9 +82,11 @@ class TestV2061GuardFreshClamAndBootInventory(unittest.TestCase):
         issues = self._run_units_with_responses({
             "clamav-freshclam.service": (
                 "LoadState=loaded\nActiveState=inactive\nSubState=dead\nUnitFileState=disabled\n"
+                "NeedDaemonReload=no\nFragmentPath=/usr/lib/systemd/system/clamav-freshclam.service\n"
             ),
             "clamav-freshclam-once.timer": (
                 "LoadState=loaded\nActiveState=active\nSubState=waiting\nUnitFileState=enabled\n"
+                "NeedDaemonReload=no\nFragmentPath=/usr/lib/systemd/system/clamav-freshclam-once.timer\n"
             ),
         })
         self.assertEqual(issues, [])
@@ -97,6 +99,7 @@ class TestV2061GuardFreshClamAndBootInventory(unittest.TestCase):
             "clamav-freshclam-once.timer": not_found,
             "freshclam.service": (
                 "LoadState=loaded\nActiveState=active\nSubState=running\nUnitFileState=enabled-runtime\n"
+                "NeedDaemonReload=no\nFragmentPath=/usr/lib/systemd/system/freshclam.service\n"
             ),
         })
         self.assertEqual(issues, [])
@@ -109,9 +112,11 @@ class TestV2061GuardFreshClamAndBootInventory(unittest.TestCase):
                     "clamav-freshclam-once.timer": not_found,
                     "freshclam.service": (
                         "LoadState=loaded\nActiveState=inactive\nSubState=dead\nUnitFileState=disabled\n"
+                        "NeedDaemonReload=no\nFragmentPath=/usr/lib/systemd/system/freshclam.service\n"
                     ),
                     "freshclam.timer": (
                         f"LoadState=loaded\nActiveState=active\nSubState=waiting\nUnitFileState={state}\n"
+                        "NeedDaemonReload=no\nFragmentPath=/usr/lib/systemd/system/freshclam.timer\n"
                     ),
                 })
                 self.assertEqual(issues, [])
@@ -133,6 +138,7 @@ class TestV2061GuardFreshClamAndBootInventory(unittest.TestCase):
         issues = self._run_units_with_responses({
             "clamav-freshclam.service": (
                 "LoadState=loaded\nActiveState=inactive\nSubState=dead\nUnitFileState=static\n"
+                "NeedDaemonReload=no\nFragmentPath=/usr/lib/systemd/system/clamav-freshclam.service\n"
             ),
             "clamav-freshclam-once.timer": not_found,
             "freshclam.service": not_found,
@@ -144,6 +150,7 @@ class TestV2061GuardFreshClamAndBootInventory(unittest.TestCase):
         issues = self._run_units_with_responses({
             "clamav-freshclam.service": (
                 "LoadState=loaded\nActiveState=active\nSubState=running\nUnitFileState=disabled\n"
+                "NeedDaemonReload=no\nFragmentPath=/usr/lib/systemd/system/clamav-freshclam.service\n"
             ),
             "clamav-freshclam-once.timer": not_found,
             "freshclam.service": not_found,
@@ -155,6 +162,7 @@ class TestV2061GuardFreshClamAndBootInventory(unittest.TestCase):
         issues = self._run_units_with_responses({
             "clamav-freshclam.service": (
                 "LoadState=loaded\nActiveState=failed\nSubState=failed\nUnitFileState=enabled\n"
+                "NeedDaemonReload=no\nFragmentPath=/usr/lib/systemd/system/clamav-freshclam.service\n"
             ),
             "clamav-freshclam-once.timer": not_found,
             "freshclam.service": not_found,
@@ -166,20 +174,152 @@ class TestV2061GuardFreshClamAndBootInventory(unittest.TestCase):
         issues = self._run_units_with_responses({
             "clamav-freshclam.service": (
                 "LoadState=loaded\nActiveState=inactive\nSubState=dead\nUnitFileState=enabled\n"
+                "NeedDaemonReload=no\nFragmentPath=/usr/lib/systemd/system/clamav-freshclam.service\n"
             ),
             "clamav-freshclam-once.timer": (
                 "LoadState=loaded\nActiveState=active\nSubState=waiting\nUnitFileState=disabled\n"
+                "NeedDaemonReload=no\nFragmentPath=/usr/lib/systemd/system/clamav-freshclam-once.timer\n"
             ),
             "freshclam.service": not_found,
             "freshclam.timer": not_found,
         })
         self.assertIn("updates_not_enabled", issues)
 
+        # DropInPaths / FragmentPath / NeedDaemonReload overrides on FreshClam units must be caught
+        for override_line in (
+            "DropInPaths=/etc/systemd/system/clamav-freshclam.service.d/override.conf\n"
+            "FragmentPath=/usr/lib/systemd/system/clamav-freshclam.service\nNeedDaemonReload=no\n",
+            "FragmentPath=/etc/systemd/system/clamav-freshclam.service\nNeedDaemonReload=no\n",
+            "FragmentPath=/usr/lib/systemd/system/clamav-freshclam.service\nNeedDaemonReload=yes\n",
+        ):
+            issues = self._run_units_with_responses({
+                "clamav-freshclam.service": (
+                    "LoadState=loaded\nActiveState=active\nSubState=running\nUnitFileState=enabled\n"
+                    + override_line
+                ),
+                "clamav-freshclam-once.timer": not_found,
+                "freshclam.service": not_found,
+                "freshclam.timer": not_found,
+            })
+            self.assertEqual(issues, ["updates_override"], override_line)
+
+        # Override on active timer unit must also be caught
+        issues = self._run_units_with_responses({
+            "clamav-freshclam.service": not_found,
+            "clamav-freshclam-once.timer": (
+                "LoadState=loaded\nActiveState=active\nSubState=waiting\nUnitFileState=enabled\n"
+                "FragmentPath=/usr/lib/systemd/system/clamav-freshclam-once.timer\n"
+                "DropInPaths=/etc/systemd/system/clamav-freshclam-once.timer.d/evil.conf\n"
+            ),
+            "freshclam.service": not_found,
+            "freshclam.timer": not_found,
+        })
+        self.assertEqual(issues, ["updates_override"])
+
         # systemctl error -> updates_check_failed
         issues = self._run_units_with_responses({
             "clamav-freshclam.service": subprocess.CalledProcessError(1, ["systemctl"]),
         })
         self.assertEqual(issues, ["updates_check_failed"])
+
+    def test_wave3a_signed_pkg_transition_checkpoint_anchor_and_snapshot_quota(self):
+        # 1. approved_package_transition requires Ed25519 signature when upgrade.pub exists
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            before, after = "a" * 64, "b" * 64
+            trans = root / guard.PKG_TRANSITION
+            trans.parent.mkdir(parents=True, exist_ok=True, mode=0o755)
+            trans.parent.chmod(0o755)
+            key_path = root / guard.UPGRADE_KEY
+            key_path.parent.mkdir(parents=True, exist_ok=True, mode=0o755)
+            key_path.parent.chmod(0o755)
+            boot = root / "proc/sys/kernel/random/boot_id"
+            boot.parent.mkdir(parents=True, exist_ok=True)
+            boot_id = "73349225-20a5-4b5f-a513-d4ac7ac70004"
+            boot.write_text(boot_id + "\n", encoding="ascii")
+            seed = root / "ed25519.pem"
+            subprocess.check_call(["/usr/bin/openssl", "genpkey", "-algorithm", "ED25519", "-out", str(seed)],
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            der = subprocess.check_output(["/usr/bin/openssl", "pkey", "-in", str(seed), "-pubout", "-outform", "DER"])
+            key_path.write_text(der[-32:].hex() + "\n", encoding="ascii")
+            key_path.chmod(0o644)
+            with patch.object(guard.time, "clock_gettime", return_value=110) as clock:
+                # Unsigned record MUST be rejected when upgrade.pub is present
+                trans.write_text(f"{before} {after} 100 220\n", encoding="ascii")
+                trans.chmod(0o644)
+                self.assertFalse(guard.approved_package_transition(before, after, root, os.getuid()))
+                # Validly signed record passes
+                body = f"hearth-upgrade-v1 {boot_id} {before} {after} 100 220\n"
+                trans.write_text(body, encoding="ascii")
+                sig = subprocess.check_output(["/usr/bin/openssl", "pkeyutl", "-sign", "-rawin", "-inkey", str(seed), "-in", str(trans)])
+                trans.write_text(body + sig.hex() + "\n", encoding="ascii")
+                self.assertTrue(guard.approved_package_transition(before, after, root, os.getuid()))
+                self.assertFalse(guard.approved_package_transition(after, before, root, os.getuid()))
+                clock.return_value = 220
+                self.assertFalse(guard.approved_package_transition(before, after, root, os.getuid()))
+                clock.return_value = 110
+                # Tampered signature fails closed
+                trans.write_text(body + "00" * 64 + "\n", encoding="ascii")
+                self.assertFalse(guard.approved_package_transition(before, after, root, os.getuid()))
+                # Dangling symlink upgrade.pub fails closed (no downgrade to unsigned)
+                key_path.unlink()
+                key_path.symlink_to(root / "missing-key.pub")
+                trans.write_text(f"{before} {after} 100 220\n", encoding="ascii")
+                self.assertFalse(guard.approved_package_transition(before, after, root, os.getuid()))
+                # Removing upgrade.pub while hearthd exists still fails closed
+                key_path.unlink()
+                hd = root / guard.CORE_LIB / "hearthd"
+                hd.parent.mkdir(parents=True, exist_ok=True)
+                hd.write_bytes(b"stub")
+                self.assertFalse(guard.approved_package_transition(before, after, root, os.getuid()))
+
+        # 2. load_checkpoint catches missing-both erasure when external anchor/sentinel exists
+        with tempfile.TemporaryDirectory() as tmp:
+            cp = Path(tmp) / "checkpoint.json"
+            with patch.object(guard, "PERSIST", cp), \
+                    patch.object(guard, "UPGRADE_KEY", str(Path(tmp) / "absent-upgrade.pub").lstrip("/")), \
+                    patch.object(guard, "managed_generation", return_value=None):
+                self.assertEqual(guard.load_checkpoint(), {})
+                self.assertEqual(guard.load_checkpoint(anchor_exists=False), {})
+                self.assertEqual(guard.load_checkpoint(anchor_exists=True), {"corrupt": True})
+                with patch.object(guard, "managed_generation", return_value="f" * 64):
+                    self.assertEqual(guard.load_checkpoint(), {"corrupt": True})
+                with patch.object(guard, "managed_generation", side_effect=ValueError("missing")):
+                    self.assertEqual(guard.load_checkpoint(), {"corrupt": True})
+                # Deleting both primary and backup after save_checkpoint leaves .enrolled sentinel
+                guard.save_checkpoint({"snapshot": {"entries": {}, "gaps": []}, "problems": []})
+                cp.unlink()
+                cp.with_suffix(".backup").unlink()
+                self.assertEqual(guard.load_checkpoint(), {"corrupt": True})
+
+        # 3. snapshot enforces fair-share per-root quota before global overflow (<= 4096 examined)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            early = root / "etc/cron.d"
+            late = root / "etc/udev/rules.d"
+            early.mkdir(parents=True)
+            late.mkdir(parents=True)
+            for i in range(4200):
+                (early / f"f{i:04d}").write_bytes(b"x")
+            for i in range(80):
+                (late / f"r{i:02d}.rules").write_bytes(b"r")
+            snap = guard.snapshot(root)
+            self.assertIn("entry_limit", snap["gaps"])
+            self.assertLessEqual(len(snap["entries"]), 4096)
+            for i in range(80):
+                self.assertIn(f"etc/udev/rules.d/r{i:02d}.rules", snap["entries"])
+            # Exact 4096 examined targets (including etc/cron.d + missing top-level etc/* lstats)
+            # must terminate cleanly without infinite loop or false entry_limit
+            exact_root = Path(tmp) / "exact"
+            cron = exact_root / "etc/cron.d"
+            cron.mkdir(parents=True)
+            missing_etc = sum(1 for w in guard.WATCH if w.startswith("etc/") and w.count("/") == 1 and w != "etc/cron.d")
+            file_count = 4096 - 1 - missing_etc
+            for i in range(file_count):
+                (cron / f"e{i:04d}").write_bytes(b"x")
+            exact_snap = guard.snapshot(exact_root)
+            self.assertNotIn("entry_limit", exact_snap["gaps"])
+            self.assertEqual(len(exact_snap["entries"]), 1 + file_count)
 
     def test_guard_system_files_tracks_multidistro_boot_and_arm64_riscv_sdboot(self):
         self.assertIn("usr/lib/systemd/boot/efi/systemd-bootaa64.efi", guard.CORE)

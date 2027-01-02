@@ -60,7 +60,13 @@ class Audit(unittest.TestCase):
         self.assertEqual(caught.exception.code, code)
 
     def cli(self, *params):
-        p = subprocess.run([str(ROOT/"hearthav"), "audit", *params],
+        bootstrap = (
+            "import os, pwd, runpy, sys; r = pwd.getpwuid(os.getuid()); "
+            "p = pwd.struct_passwd((*r[:5], os.environ['HOME'], r[6])); "
+            "orig = pwd.getpwuid; pwd.getpwuid = lambda u: p if u == os.getuid() else orig(u); "
+            "sys.argv = sys.argv[1:]; runpy.run_path(sys.argv[0], run_name='__main__')"
+        )
+        p = subprocess.run([sys.executable, "-I", "-B", "-c", bootstrap, str(ROOT/"hearthav"), "audit", *params],
                            env={"HOME": str(self.home), "PATH": "/usr/bin:/bin"},
                            text=True, capture_output=True, timeout=10)
         self.assertFalse(p.stderr)

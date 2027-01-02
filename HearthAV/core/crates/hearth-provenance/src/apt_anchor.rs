@@ -13,7 +13,7 @@
 //!   - Ed25519 (OID `1.3.6.1.4.1.11591.15.1`)
 //! - Verifies `Release` `SHA256:` stanza digests for `Packages` / `Packages.gz` (with
 //!   bounded `flate2` decompression bomb protection), parses RFC-822 `Packages` stanzas,
-//!   and extracts `control.tar` / `control.tar.gz` `md5sums` from SHA-256-verified `.deb`
+//!   and extracts `control.tar` / `control.tar.{gz,zst,xz}` `md5sums` from SHA-256-verified `.deb`
 //!   (`ar` + USTAR `tar`) packages.
 
 #![forbid(unsafe_code)]
@@ -23,6 +23,9 @@ use aws_lc_rs::signature::{self, UnparsedPublicKey};
 use base64::engine::general_purpose::STANDARD as BASE64_STD;
 use base64::Engine as _;
 use flate2::read::GzDecoder;
+use hearth_kernel_forensics::{
+    detect_stream_codec, stream_decompress_segment, CodecError, StreamCodec,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256, Sha384, Sha512};
@@ -1136,8 +1139,49 @@ fn parse_tar_md5sums(tar_bytes: &[u8]) -> BTreeMap<String, String> {
     out
 }
 
-/// Verify optional `.deb` SHA-256 and extract `control.tar` / `control.tar.gz` `md5sums`
-/// using zero-unsafe POSIX `ar` + USTAR `tar` + bounded `flate2`.
+fn bounded_codec_decompress(
+    compressed: &[u8],
+    codec: StreamCodec,
+    max_bytes: usize,
+    max_ratio: usize,
+) -> Result<Vec<u8>, AptAnchorError> {
+    if compressed.is_empty() {
+        return Err(AptAnchorError::MalformedArtifact(format!("empty {} payload", codec.as_str())));
+    }
+    let hard_cap = compressed.len().max(1024).saturating_mul(max_ratio).min(max_bytes);
+    let mut out = Vec::new();
+    let mut off = 0usize;
+    while off < compressed.len() {
+        let cur = if codec == StreamCodec::Zstd
+            && detect_stream_codec(compressed, off) == Some(StreamCodec::ZstdSkippable)
+        {
+            StreamCodec::ZstdSkippable
+        } else {
+            codec
+        };
+        let (next, produced) = stream_decompress_segment(
+            compressed, off, cur, out.len(), hard_cap, max_ratio as f64,
+            &mut |chunk| out.extend_from_slice(chunk),
+        )
+        .map_err(|e| match e {
+            CodecError::Bomb { reason, .. } => AptAnchorError::DecompressionBomb(reason),
+            CodecError::Corrupt { reason, .. } => {
+                AptAnchorError::MalformedArtifact(format!("{} decode error: {reason}", cur.as_str()))
+            }
+        })?;
+        if next <= off {
+            return Err(AptAnchorError::MalformedArtifact(format!("{} decoder stalled", cur.as_str())));
+        }
+        if produced == 0 && cur != StreamCodec::ZstdSkippable {
+            break;
+        }
+        off = next;
+    }
+    Ok(out)
+}
+
+/// Verify optional `.deb` SHA-256 and extract `control.tar` / `control.tar.{gz,zst,xz}` `md5sums`
+/// using zero-unsafe POSIX `ar` + USTAR `tar` + bounded streaming decompression.
 pub fn extract_deb_md5sums(
     deb_bytes: &[u8],
     expected_sha256: Option<&str>,
@@ -1199,7 +1243,9 @@ pub fn extract_deb_md5sums(
             return Ok(parse_tar_md5sums(&tar));
         }
         if member_name == "control.tar.zst" || member_name == "control.tar.xz" {
-            return Err(AptAnchorError::UnsupportedCompression(member_name));
+            let codec = if member_name.ends_with(".zst") { StreamCodec::Zstd } else { StreamCodec::Xz };
+            let tar = bounded_codec_decompress(payload, codec, MAX_APT_DECOMPRESS_BYTES, MAX_APT_DECOMPRESS_RATIO)?;
+            return Ok(parse_tar_md5sums(&tar));
         }
 
         // ar members are 2-byte aligned
@@ -1207,7 +1253,7 @@ pub fn extract_deb_md5sums(
     }
 
     Err(AptAnchorError::MalformedArtifact(
-        "no supported control.tar / control.tar.gz member found in .deb".into(),
+        "no supported control.tar / control.tar.{gz,zst,xz} member found in .deb".into(),
     ))
 }
 
@@ -1912,52 +1958,70 @@ mod tests {
         Ok(())
     }
 
+    // Deterministic USTAR control.tar.{zst,xz} fixtures carrying ./md5sums for usr/bin/{zst,xz}tool.
+    const ZST_CONTROL_TAR: [u8; 100] = [
+        0x28, 0xb5, 0x2f, 0xfd, 0x04, 0x68, 0xbd, 0x02, 0x00, 0x84, 0x03, 0x2e, 0x2f, 0x6d, 0x64, 0x35, 0x73, 0x75, 0x6d, 0x73,
+        0x00, 0x30, 0x36, 0x34, 0x34, 0x00, 0x30, 0x32, 0x00, 0x37, 0x34, 0x32, 0x30, 0x00, 0x20, 0x30, 0x00, 0x00, 0x75, 0x73,
+        0x74, 0x61, 0x72, 0x00, 0x30, 0x30, 0x00, 0x63, 0x20, 0x20, 0x75, 0x73, 0x72, 0x2f, 0x62, 0x69, 0x6e, 0x2f, 0x7a, 0x73,
+        0x74, 0x74, 0x6f, 0x6f, 0x6c, 0x0a, 0x00, 0x0b, 0x20, 0x20, 0x8f, 0x81, 0x07, 0x95, 0x0b, 0x1f, 0x34, 0x62, 0x8e, 0xd4,
+        0x79, 0x30, 0x6f, 0xbd, 0xc0, 0x2c, 0x04, 0x02, 0x42, 0x04, 0x06, 0x05, 0xb0, 0x9b, 0x70, 0x17, 0xb0, 0x60, 0x66, 0x4c,
+    ];
+    const XZ_CONTROL_TAR: [u8; 180] = [
+        0xfd, 0x37, 0x7a, 0x58, 0x5a, 0x00, 0x00, 0x04, 0xe6, 0xd6, 0xb4, 0x46, 0x02, 0x00, 0x21, 0x01, 0x16, 0x00, 0x00, 0x00,
+        0x74, 0x2f, 0xe5, 0xa3, 0xe0, 0x27, 0xff, 0x00, 0x71, 0x5d, 0x00, 0x17, 0x0b, 0xca, 0x26, 0xd8, 0x26, 0x67, 0x8b, 0x26,
+        0x62, 0x19, 0xe4, 0x14, 0xe8, 0x71, 0x57, 0x53, 0x00, 0x60, 0x76, 0xb2, 0x4a, 0x0c, 0x47, 0xff, 0xfa, 0xd3, 0x8f, 0x82,
+        0xd6, 0x59, 0xf5, 0xbc, 0x08, 0x80, 0x84, 0x5e, 0x44, 0x2a, 0xe0, 0x86, 0xb9, 0xa8, 0xda, 0x2c, 0xa0, 0x23, 0xd9, 0x4c,
+        0x86, 0x6f, 0x2a, 0x33, 0xda, 0x02, 0x91, 0x05, 0x00, 0x9d, 0x26, 0xac, 0x58, 0x45, 0xf4, 0x78, 0x78, 0x17, 0x38, 0x74,
+        0xf7, 0x24, 0x7f, 0x81, 0xad, 0xb8, 0x3e, 0x96, 0x53, 0x5a, 0x7d, 0xa3, 0x40, 0xce, 0xb9, 0xaf, 0x25, 0x67, 0x26, 0x2c,
+        0xe9, 0x3c, 0xe8, 0xe5, 0x80, 0xfb, 0xd0, 0xec, 0x9a, 0x8e, 0xc7, 0xce, 0x64, 0x56, 0x71, 0xbe, 0x9f, 0xd8, 0x44, 0x6d,
+        0x58, 0x8e, 0x2f, 0x00, 0x00, 0x00, 0x00, 0x00, 0x7f, 0xe5, 0xb4, 0x31, 0xc7, 0x25, 0xa4, 0x0b, 0x00, 0x01, 0x8d, 0x01,
+        0x80, 0x50, 0x00, 0x00, 0xe0, 0x62, 0xfe, 0xdd, 0xb1, 0xc4, 0x67, 0xfb, 0x02, 0x00, 0x00, 0x00, 0x00, 0x04, 0x59, 0x5a,
+    ];
+
     #[test]
-    fn test_stripped_anchor_incomplete_accounting_and_zst_fail_closed(
+    fn test_stripped_anchor_incomplete_accounting_and_zst_xz_controls(
     ) -> Result<(), Box<dyn std::error::Error>> {
         let (kp, pub_pkt, _kr, fp) = gen_ed25519()?;
-        // Build synthetic .deb with control.tar.zst (unsupported compression -> fail closed)
-        let zst_deb = build_ar_archive("control.tar.zst", b"\x28\xb5\x2f\xfd\x00dummy-zst");
-        assert!(matches!(
-            extract_deb_md5sums(&zst_deb, None),
-            Err(AptAnchorError::UnsupportedCompression(ref c)) if c == "control.tar.zst"
-        ));
+        // Malformed zst/xz control archives fail closed with MalformedArtifact.
+        assert!(matches!(extract_deb_md5sums(&build_ar_archive("control.tar.zst", b"\x28\xb5\x2f\xfd\x00bad"), None), Err(AptAnchorError::MalformedArtifact(_))));
+        assert!(matches!(extract_deb_md5sums(&build_ar_archive("control.tar.xz", b"\xfd7zXZ\x00bad"), None), Err(AptAnchorError::MalformedArtifact(_))));
+        // Oversized Zstd RLE block (128 KiB > 100 KiB hard_cap) and XZ declared uncomp_size (200 KiB) fail closed as bombs.
+        let [b0, b1, b2, _] = ((128_000u32 << 3) | 0x03).to_le_bytes();
+        let zst_bomb = [0x28, 0xb5, 0x2f, 0xfd, 0x00, 0x00, b0, b1, b2, 0x00];
+        assert!(matches!(extract_deb_md5sums(&build_ar_archive("control.tar.zst", &zst_bomb), None), Err(AptAnchorError::DecompressionBomb(_))));
+        let xz_bomb: [u8; 24] = [0xfd, 0x37, 0x7a, 0x58, 0x5a, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x80, 0xc0, 0x9a, 0x0c, 0x21, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00];
+        assert!(matches!(extract_deb_md5sums(&build_ar_archive("control.tar.xz", &xz_bomb), None), Err(AptAnchorError::DecompressionBomb(_))));
+        // Valid real control.tar.zst & control.tar.xz extract exact md5sums.
+        let zst_deb = build_ar_archive("control.tar.zst", &ZST_CONTROL_TAR);
+        let xz_deb = build_ar_archive("control.tar.xz", &XZ_CONTROL_TAR);
+        assert_eq!(extract_deb_md5sums(&zst_deb, None)?.get("/usr/bin/zsttool").map(String::as_str), Some("c".repeat(32).as_str()));
+        assert_eq!(extract_deb_md5sums(&xz_deb, None)?.get("/usr/bin/xztool").map(String::as_str), Some("d".repeat(32).as_str()));
 
-        let zst_sha = hex::encode(Sha256::digest(&zst_deb));
         let pkg_index = format!(
-            "Package: zstpkg\nVersion: 1.0\nArchitecture: amd64\nFilename: pool/main/z/zstpkg.deb\nSize: {}\nSHA256: {zst_sha}\n\n\
+            "Package: zstpkg\nVersion: 1.0\nArchitecture: amd64\nFilename: pool/main/z/zstpkg.deb\nSize: {}\nSHA256: {}\n\n\
+             Package: xzpkg\nVersion: 1.0\nArchitecture: amd64\nFilename: pool/main/x/xzpkg.deb\nSize: {}\nSHA256: {}\n\n\
              Package: stripped\nVersion: 1.0\nArchitecture: amd64\nFilename: pool/main/s/stripped.deb\nSize: 100\nSHA256: {}\n\n",
-            zst_deb.len(),
-            "a".repeat(64)
+            zst_deb.len(), hex::encode(Sha256::digest(&zst_deb)),
+            xz_deb.len(), hex::encode(Sha256::digest(&xz_deb)), "a".repeat(64)
         );
         let release_body = format!(
             "Origin: Ubuntu\nSuite: noble\nSHA256:\n {} {} main/binary-amd64/Packages\n {} 123 main/binary-amd64/Packages.gz",
-            hex::encode(Sha256::digest(pkg_index.as_bytes())),
-            pkg_index.len(),
-            "b".repeat(64)
+            hex::encode(Sha256::digest(pkg_index.as_bytes())), pkg_index.len(), "b".repeat(64)
         );
-        let inrelease = build_inrelease(&kp, &release_body, &fp);
-
         let td = tempfile::tempdir()?;
         std::fs::create_dir_all(td.path().join("main/binary-amd64"))?;
         std::fs::create_dir_all(td.path().join("pool/main/z"))?;
-        std::fs::write(td.path().join("InRelease"), &inrelease)?;
+        std::fs::create_dir_all(td.path().join("pool/main/x"))?;
+        std::fs::write(td.path().join("InRelease"), build_inrelease(&kp, &release_body, &fp))?;
         std::fs::write(td.path().join("main/binary-amd64/Packages"), &pkg_index)?;
         std::fs::write(td.path().join("pool/main/z/zstpkg.deb"), &zst_deb)?;
+        std::fs::write(td.path().join("pool/main/x/xzpkg.deb"), &xz_deb)?;
 
         let anchor = verify_apt_anchor_dir(td.path(), &pub_pkt)?;
-        assert!(anchor.incomplete_anchor, "stripped/zst anchor MUST report incomplete_anchor=true");
-        assert_eq!(anchor.missing_release_files, 1);
-        assert_eq!(anchor.missing_debs, 1);
-        assert!(anchor
-            .missing_artifacts
-            .contains(&"main/binary-amd64/Packages.gz".to_string()));
-        assert!(anchor
-            .missing_artifacts
-            .contains(&"pool/main/s/stripped.deb".to_string()));
-        assert!(anchor
-            .unsupported_deb_compressions
-            .contains(&"pool/main/z/zstpkg.deb:control.tar.zst".to_string()));
+        assert!(anchor.incomplete_anchor && anchor.debs_verified == 2 && anchor.missing_release_files == 1 && anchor.missing_debs == 1);
+        assert!(anchor.files.contains_key("/usr/bin/zsttool") && anchor.files.contains_key("/usr/bin/xztool"));
+        assert!(anchor.missing_artifacts.contains(&"main/binary-amd64/Packages.gz".to_string()));
+        assert!(anchor.missing_artifacts.contains(&"pool/main/s/stripped.deb".to_string()));
         Ok(())
     }
 

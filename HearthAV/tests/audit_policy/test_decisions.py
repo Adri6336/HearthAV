@@ -614,8 +614,15 @@ class Decisions(unittest.TestCase):
                          "Contains a download-to-shell pattern, possibly in an example",self.sha))
 
     def test_real_manual_safe_round_trip(self):
+        bootstrap = (
+            "import os, pwd, runpy, sys; r = pwd.getpwuid(os.getuid()); "
+            "p = pwd.struct_passwd((*r[:5], os.environ['HOME'], r[6])); "
+            "orig = pwd.getpwuid; pwd.getpwuid = lambda u: p if u == os.getuid() else orig(u); "
+            "sys.argv = sys.argv[1:]; runpy.run_path(sys.argv[0], run_name='__main__')"
+        )
         def cli(*args):
-            return subprocess.run([str(ROOT/"hearthav"),*args], capture_output=True, text=True,
+            return subprocess.run([sys.executable, "-I", "-B", "-c", bootstrap, str(ROOT/"hearthav"), *args],
+                                  capture_output=True, text=True,
                                   env={"HOME":str(self.home), "PATH":"/usr/bin:/bin"}, timeout=150)
         self.emit()
         token = self.get()["decision"]["review_token"]

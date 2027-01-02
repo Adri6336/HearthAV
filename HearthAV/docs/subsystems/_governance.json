@@ -1031,7 +1031,7 @@
       "desktop_settings.py:SettingsPageMixin.settings_page": 66,
       "desktop_status.py:select_dashboard_status": 144,
       "guard.py:system_files": 57,
-      "guard.py:units": 168,
+      "guard.py:units": 147,
       "guard.py:verify": 55,
       "guard.py:watch": 52,
       "hearth_immune_ipc.py:ImmuneControlServer.poll": 96,

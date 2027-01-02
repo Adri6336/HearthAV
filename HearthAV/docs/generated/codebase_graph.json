@@ -4624,10 +4624,10 @@
       "rust_workspace": {
         "decoupling_level_drh": 0.3438,
         "decoupling_level_undir": 0.5035,
-        "edges": 42,
+        "edges": 43,
         "max_scc_size": 1,
         "nodes": 24,
-        "propagation_cost_pct": 11.98,
+        "propagation_cost_pct": 12.33,
         "scc_count": 24,
         "sccs": [
           [
@@ -4770,14 +4770,14 @@
         "privileged-kernel": {
           "c_loc": 10330,
           "py_loc": 9742,
-          "rust_loc": 126710,
-          "total_loc": 146782
+          "rust_loc": 126900,
+          "total_loc": 146972
         },
         "service-sandboxed": {
           "c_loc": 4798,
-          "py_loc": 65728,
+          "py_loc": 65734,
           "rust_loc": 0,
-          "total_loc": 70526
+          "total_loc": 70532
         },
         "unprivileged-user": {
           "c_loc": 3178,
@@ -4788,8 +4788,8 @@
       },
       "privileged_kernel_c_loc": 10330,
       "privileged_kernel_py_loc": 9742,
-      "privileged_kernel_rust_loc": 126710,
-      "privileged_kernel_total_loc": 146782
+      "privileged_kernel_rust_loc": 126900,
+      "privileged_kernel_total_loc": 146972
     }
   },
   "audit_flows": {
@@ -5018,12 +5018,12 @@
         "tests": [
           {
             "file": "tests/audit_policy/test_investigation.py",
-            "line": 419,
+            "line": 426,
             "symbol": "test_investigation.Investigation.test_mcp_always_redacted_no_export"
           },
           {
             "file": "tests/audit_policy/test_investigation.py",
-            "line": 436,
+            "line": 443,
             "symbol": "test_investigation.Investigation.test_audit_records_redacted_projection_is_isolated_from_local_export"
           }
         ]
@@ -5055,7 +5055,7 @@
           },
           {
             "file": "tests/audit_policy/test_investigation.py",
-            "line": 198,
+            "line": 205,
             "symbol": "test_investigation.Investigation.test_private_export_details_and_content_boundaries"
           }
         ]
@@ -5613,9 +5613,9 @@
     "python_tests": 216,
     "rust_docstrings": {
       "pub_doc": 1343,
-      "pub_total": 2396,
+      "pub_total": 2397,
       "rs_files": 227,
-      "rs_loc": 162335,
+      "rs_loc": 162525,
       "rs_mod_doc": 207
     },
     "rust_members": 24,
@@ -8056,32 +8056,32 @@
     "guard": {
       "deep_nest_fns": [
         {
-          "end_line": 1710,
-          "line": 1621,
+          "end_line": 1683,
+          "line": 1594,
           "max_nesting": 5,
           "name": "system_files",
           "qualname": "system_files"
         }
       ],
       "ffi_mode": "none",
-      "function_count": 71,
+      "function_count": 75,
       "has_typed_ffi": false,
       "high_cog_fns": [
         {
-          "cc": 104,
-          "cog_c": 168,
-          "end_line": 1351,
-          "line": 1226,
-          "loc": 126,
-          "max_nesting": 4,
+          "cc": 102,
+          "cog_c": 147,
+          "end_line": 1345,
+          "line": 1225,
+          "loc": 121,
+          "max_nesting": 3,
           "name": "units",
           "qualname": "units"
         },
         {
           "cc": 30,
           "cog_c": 57,
-          "end_line": 1710,
-          "line": 1621,
+          "end_line": 1683,
+          "line": 1594,
           "loc": 90,
           "max_nesting": 5,
           "name": "system_files",
@@ -8090,8 +8090,8 @@
         {
           "cc": 42,
           "cog_c": 55,
-          "end_line": 363,
-          "line": 301,
+          "end_line": 345,
+          "line": 283,
           "loc": 63,
           "max_nesting": 3,
           "name": "verify",
@@ -8100,8 +8100,8 @@
         {
           "cc": 36,
           "cog_c": 52,
-          "end_line": 1909,
-          "line": 1837,
+          "end_line": 1900,
+          "line": 1828,
           "loc": 73,
           "max_nesting": 3,
           "name": "watch",
@@ -8142,9 +8142,9 @@
         "web_reputation"
       ],
       "imports": [],
-      "loc": 1994,
+      "loc": 1985,
       "long_functions": [],
-      "max_cog_c": 168,
+      "max_cog_c": 147,
       "max_nesting": 5,
       "name": "guard",
       "path": "HearthAV/src/audit_policy/guard.py",
@@ -8165,20 +8165,12 @@
         "ld-linux-riscv64-lp64d.so.1",
         "ld-linux-x86-64.so.2",
         "ld64.so.2",
-        "lib/ld-musl-aarch64.so.1",
-        "lib/ld-musl-powerpc64le.so.1",
-        "lib/ld-musl-riscv64.so.1",
-        "lib/ld-musl-x86_64.so.1",
         "libc.so.6",
         "libhi_core.so",
         "libhs_atlas.so",
         "libhs_confinement.so",
         "libhs_lex_core.so",
         "security/pam_unix.so",
-        "usr/lib/ld-musl-aarch64.so.1",
-        "usr/lib/ld-musl-powerpc64le.so.1",
-        "usr/lib/ld-musl-riscv64.so.1",
-        "usr/lib/ld-musl-x86_64.so.1",
         "usr/lib/sudo/sudoers.so",
         "usr/lib64/sudo/sudoers.so",
         "usr/libexec/sudo/sudoers.so"
@@ -8243,8 +8235,8 @@
         "tests/vm/check-admission.py",
         "tests/vm/quarantine.py"
       ],
-      "total_cc": 947,
-      "total_cog_c": 1006,
+      "total_cc": 969,
+      "total_cog_c": 1010,
       "uses_ctypes": false,
       "uses_subprocess": true
     },
@@ -17131,8 +17123,8 @@
     "self_identity": {
       "deep_nest_fns": [
         {
-          "end_line": 1255,
-          "line": 1202,
+          "end_line": 1259,
+          "line": 1206,
           "max_nesting": 6,
           "name": "_load_sdir_decoy_records",
           "qualname": "_load_sdir_decoy_records"
@@ -17145,8 +17137,8 @@
         {
           "cc": 32,
           "cog_c": 57,
-          "end_line": 1255,
-          "line": 1202,
+          "end_line": 1259,
+          "line": 1206,
           "loc": 54,
           "max_nesting": 6,
           "name": "_load_sdir_decoy_records",
@@ -17167,7 +17159,7 @@
         "ssh_sk_migrate"
       ],
       "imports": [],
-      "loc": 1499,
+      "loc": 1503,
       "long_functions": [],
       "max_cog_c": 57,
       "max_nesting": 6,
@@ -17196,8 +17188,8 @@
         "tests/setup/test_v2_reverify_py.py",
         "tests/vm/monitored_desktop.py"
       ],
-      "total_cc": 540,
-      "total_cog_c": 595,
+      "total_cc": 542,
+      "total_cog_c": 597,
       "uses_ctypes": false,
       "uses_subprocess": false
     },
@@ -17933,7 +17925,7 @@
     "state_fs": {
       "deep_nest_fns": [],
       "ffi_mode": "preload-only",
-      "function_count": 15,
+      "function_count": 16,
       "has_typed_ffi": false,
       "high_cog_fns": [],
       "high_param_fns": [],
@@ -17950,7 +17942,7 @@
         "scanner"
       ],
       "imports": [],
-      "loc": 381,
+      "loc": 392,
       "long_functions": [],
       "max_cog_c": 25,
       "max_nesting": 4,
@@ -17968,8 +17960,8 @@
         "tests/docs/test_cross_cutting_seams_regressions.py",
         "tests/hearthshell/test_v2_static_shell_self.py"
       ],
-      "total_cc": 122,
-      "total_cog_c": 137,
+      "total_cc": 127,
+      "total_cog_c": 141,
       "uses_ctypes": true,
       "uses_subprocess": false
     },
@@ -24351,28 +24343,23 @@
           "target": "src/audit_policy/core_alerts.py"
         },
         {
-          "kind": "subprocess",
-          "line": 63,
-          "target": "hearthav"
-        },
-        {
           "kind": "deferred",
-          "line": 142,
+          "line": 148,
           "target": "src/audit_policy/investigation.py"
         },
         {
           "kind": "deferred",
-          "line": 198,
+          "line": 204,
           "target": "src/audit_policy/alert_rules.py"
         },
         {
           "kind": "deferred",
-          "line": 199,
+          "line": 205,
           "target": "src/audit_policy/audit_records.py"
         },
         {
           "kind": "deferred",
-          "line": 222,
+          "line": 228,
           "target": "src/audit_policy/decisions.py"
         }
       ],
@@ -24582,11 +24569,6 @@
           "kind": "deferred",
           "line": 541,
           "target": "tests/audit_policy/test_authority_gate.py"
-        },
-        {
-          "kind": "subprocess",
-          "line": 618,
-          "target": "hearthav"
         }
       ],
       "role": "test"
@@ -24701,18 +24683,13 @@
           "target": "src/audit_policy/investigation.py"
         },
         {
-          "kind": "subprocess",
-          "line": 65,
-          "target": "hearthav"
-        },
-        {
           "kind": "deferred",
-          "line": 137,
+          "line": 144,
           "target": "src/desktop_ui/desktop.py"
         },
         {
           "kind": "deferred",
-          "line": 161,
+          "line": 168,
           "target": "src/desktop_ui/desktop.py"
         }
       ],
@@ -24967,7 +24944,7 @@
         },
         {
           "kind": "deferred",
-          "line": 188,
+          "line": 202,
           "target": "src/immune/hearth_immune.py"
         }
       ],
@@ -25105,42 +25082,42 @@
         },
         {
           "kind": "deferred",
-          "line": 231,
+          "line": 371,
           "target": "src/desktop_ui/desktop.py"
         },
         {
           "kind": "deferred",
-          "line": 232,
+          "line": 372,
           "target": "src/desktop_ui/offline_ui.py"
         },
         {
           "kind": "deferred",
-          "line": 381,
+          "line": 521,
           "target": "src/desktop_ui/offline_ui.py"
         },
         {
           "kind": "deferred",
-          "line": 483,
+          "line": 623,
           "target": "src/desktop_ui/desktop.py"
         },
         {
           "kind": "deferred",
-          "line": 612,
+          "line": 752,
           "target": "src/desktop_ui/desktop.py"
         },
         {
           "kind": "deferred",
-          "line": 683,
+          "line": 823,
           "target": "src/desktop_ui/desktop.py"
         },
         {
           "kind": "deferred",
-          "line": 801,
+          "line": 941,
           "target": "src/desktop_ui/offline_ui.py"
         },
         {
           "kind": "deferred",
-          "line": 825,
+          "line": 965,
           "target": "src/desktop_ui/offline_ui.py"
         }
       ],
@@ -34034,6 +34011,7 @@
     },
     "hearth-kernel-forensics": {
       "depended_by": [
+        "hearth-provenance",
         "hearthboot-guardian"
       ],
       "deps": [],
@@ -34668,11 +34646,13 @@
         "hearth-crossview",
         "hearthboot-guardian"
       ],
-      "deps": [],
+      "deps": [
+        "hearth-kernel-forensics"
+      ],
       "files": [
         {
           "forbid_unsafe": true,
-          "loc": 1978,
+          "loc": 2042,
           "path": "HearthAV/core/crates/hearth-provenance/src/apt_anchor.rs",
           "unsafe_tokens": 0,
           "unwrap_tokens": 0
@@ -34722,7 +34702,7 @@
       ],
       "forbid_unsafe": true,
       "kind": "crate",
-      "loc": 6362,
+      "loc": 6426,
       "long_functions": [
         {
           "end_line": 417,
@@ -34768,7 +34748,7 @@
         },
         {
           "forbid_unsafe": true,
-          "loc": 1485,
+          "loc": 1611,
           "path": "HearthAV/core/crates/hearth-rawfs/src/btrfs.rs",
           "unsafe_tokens": 0,
           "unwrap_tokens": 0
@@ -34867,7 +34847,7 @@
       ],
       "forbid_unsafe": true,
       "kind": "crate",
-      "loc": 14877,
+      "loc": 15003,
       "long_functions": [
         {
           "end_line": 1299,

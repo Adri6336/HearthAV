@@ -24,6 +24,18 @@ import response
 import self_identity
 
 
+def _patch_python_stat_root():
+    """In mapped user namespaces (/usr/bin/python3 owned by 65534), present uid=0 only for interpreter stat."""
+    real_stat = os.stat
+    def _fake_stat(path, *args, **kwargs):
+        st = real_stat(path, *args, **kwargs)
+        if str(path).startswith(("/usr/bin/python3", "/bin/python3")) and st.st_uid == 65534:
+            return os.stat_result((st.st_mode, st.st_ino, st.st_dev, st.st_nlink, 0, 0,
+                                   st.st_size, st.st_atime, st.st_mtime, st.st_ctime))
+        return st
+    return patch.object(self_identity.os, "stat", side_effect=_fake_stat)
+
+
 class SelfIdentitySecurityTests(unittest.TestCase):
     def test_rejects_spoofed_tmp_script_with_hearthav_basename(self):
         """Regression for AUD-003/T3-05: /tmp/evil/setup_desktop.py must NEVER pass."""
@@ -62,6 +74,7 @@ class SelfIdentitySecurityTests(unittest.TestCase):
                     return True
                 return real_verified_dir(directory, uid)
             with patch.object(self_identity.os, "readlink", return_value="/usr/bin/python3"), \
+                    _patch_python_stat_root(), \
                     patch.object(self_identity, "_is_verified_hearth_dir", side_effect=verified_dir_for_here):
                 self.assertTrue(self_identity.is_hearthav_process(fake_proc))
                 self.assertTrue(deception._is_hearthav_process(fake_proc))
@@ -178,6 +191,7 @@ class SelfIdentitySecurityTests(unittest.TestCase):
                     return True
                 return real_verified_dir(directory, uid)
             with patch.object(self_identity.os, "readlink", return_value="/usr/bin/python3"), \
+                    _patch_python_stat_root(), \
                     patch.object(self_identity, "_is_verified_hearth_dir", side_effect=verified_dir_for_here):
                 ok, base = deception._verify_proc_exe_matches_comm(fake_proc, "hearthav", "/usr/bin/python3")
             self.assertTrue(ok)
@@ -303,6 +317,7 @@ class SelfIdentitySecurityTests(unittest.TestCase):
                 b"/usr/bin/python3\x00-I\x00" + os.fsencode(self_identity.HERE / "hearthav") + b"\x00scan\x00"
             )
             with patch.object(self_identity.os, "readlink", return_value="/usr/bin/python3"), \
+                    _patch_python_stat_root(), \
                     patch.object(self_identity, "_is_verified_hearth_dir", side_effect=verified_dir_for_here):
                 (py_proc / "status").write_text("Name:\tpython3\nTracerPid:\t0\n", encoding="utf-8")
                 (py_proc / "environ").write_bytes(b"PATH=/usr/bin\x00LD_PRELOAD=\x00")
@@ -358,6 +373,75 @@ class SelfIdentitySecurityTests(unittest.TestCase):
                 (nat_proc / "environ").write_bytes(b"PATH=/usr/bin\x00")
                 (nat_proc / "status").write_text("Name:\thearth-engine\nTracerPid:\t777\n", encoding="utf-8")
                 self.assertFalse(self_identity.is_hearthav_process(nat_proc))
+
+    def test_wave3a_root_proc_clean_no_nobody_root_and_anchored_state_dirs(self):
+        # 1. _system_root_uids never trusts UID 65534 (nobody), even if /usr/bin reports 65534
+        self_identity._system_root_uids.cache_clear()
+        with patch.object(self_identity.os, "stat", return_value=SimpleNamespace(st_uid=65534)):
+            self.assertEqual(self_identity._system_root_uids(), frozenset({0}))
+            self.assertNotIn(65534, self_identity._system_root_uids())
+        self_identity._system_root_uids.cache_clear()
+
+        # 2. _proc_is_clean checks readable status/environ even for proc_uid == 0, while EACCES stays non-fatal
+        with tempfile.TemporaryDirectory(prefix="hearthav-rootclean-") as tmp:
+            proc_dir = Path(tmp) / "42"
+            proc_dir.mkdir()
+            (proc_dir / "status").write_text("Name:\thearthd\nTracerPid:\t0\n", encoding="utf-8")
+            (proc_dir / "environ").write_bytes(b"PATH=/usr/bin\x00")
+            self.assertTrue(self_identity._proc_is_clean(proc_dir, 0, 1000))
+            for bad_env in (b"LD_PRELOAD=/tmp/evil.so\x00", b"LD_AUDIT=/tmp/a.so\x00", b"GCONV_PATH=/tmp/g\x00"):
+                (proc_dir / "environ").write_bytes(bad_env)
+                self.assertFalse(self_identity._proc_is_clean(proc_dir, 0, 1000), bad_env)
+            (proc_dir / "environ").write_bytes(b"PATH=/usr/bin\x00")
+            (proc_dir / "status").write_text("Name:\thearthd\nTracerPid:\t999\n", encoding="utf-8")
+            self.assertFalse(self_identity._proc_is_clean(proc_dir, 0, 1000))
+            # Unprivileged caller encountering PermissionError on root environ/status stays non-fatal
+            (proc_dir / "status").write_text("Name:\thearthd\nTracerPid:\t0\n", encoding="utf-8")
+            orig_read_bytes = Path.read_bytes
+            orig_read_text = Path.read_text
+            def _deny_env(p, *a, **kw):
+                if p == proc_dir / "environ":
+                    raise PermissionError("denied")
+                return orig_read_bytes(p, *a, **kw)
+            def _deny_status(p, *a, **kw):
+                if p == proc_dir / "status":
+                    raise PermissionError("denied")
+                return orig_read_text(p, *a, **kw)
+            with patch.object(Path, "read_bytes", _deny_env), patch.object(Path, "read_text", _deny_status):
+                self.assertTrue(self_identity._proc_is_clean(proc_dir, 0, 1000))
+            # _verify_python_proc also rejects traced root Python processes when status is readable
+            (proc_dir / "cmdline").write_bytes(
+                b"/usr/bin/python3\x00-I\x00" + os.fsencode(self_identity.HERE / "hearthav") + b"\x00scan\x00"
+            )
+            (proc_dir / "status").write_text("Name:\tpython3\nTracerPid:\t321\n", encoding="utf-8")
+            self.assertFalse(self_identity._verify_python_proc(proc_dir, 1000, 0))
+
+        # 3. state_directories ignores untrusted $HOME and rejects XDG_STATE_HOME outside passwd home
+        with tempfile.TemporaryDirectory(prefix="hearthav-statedir-") as tmp:
+            canon = Path(tmp) / "home"
+            canon.mkdir(mode=0o700)
+            outside = Path(tmp) / "outside"
+            outside.mkdir(mode=0o700)
+            inside = canon / ".custom-state"
+            inside.mkdir(mode=0o700)
+            escape = canon / "escape-link"
+            escape.symlink_to(outside)
+            subdir = "hearthav-desktop" if self_identity._is_desktop_install_mode() else "hearthav"
+            default_expected = (canon / ".local" / "state" / subdir,)
+            with patch.object(self_identity, "_user_home_dir", return_value=canon):
+                with patch.dict(os.environ, {"HOME": str(outside), "XDG_STATE_HOME": ""}, clear=False):
+                    self.assertEqual(self_identity.state_directories(), default_expected)
+                with patch.dict(os.environ, {"HOME": str(outside), "XDG_STATE_HOME": str(outside)}, clear=False):
+                    self.assertEqual(self_identity.state_directories(), default_expected)
+                with patch.dict(os.environ, {"XDG_STATE_HOME": str(canon / ".." / "outside")}, clear=False):
+                    self.assertEqual(self_identity.state_directories(), default_expected)
+                with patch.dict(os.environ, {"XDG_STATE_HOME": str(escape)}, clear=False):
+                    self.assertEqual(self_identity.state_directories(), default_expected)
+                with patch.dict(os.environ, {"XDG_STATE_HOME": str(inside)}, clear=False):
+                    self.assertEqual(self_identity.state_directories(), (inside / subdir,))
+            # Fail closed to /nonexistent when neither passwd nor Path.home() is available
+            with patch.object(self_identity, "_user_home_dir", return_value=None):
+                self.assertEqual(self_identity.state_directories(), (Path("/nonexistent") / ".local" / "state" / subdir,))
 
 
 if __name__ == "__main__":

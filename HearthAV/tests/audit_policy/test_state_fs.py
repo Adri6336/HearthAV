@@ -150,6 +150,29 @@ class StateFsTests(unittest.TestCase):
             with patch.object(state_fs, "_is_personal_upg", return_value=True):
                 state_fs._verify_lib_ancestors(lib_file, is_root=False, allow_upg=True)
 
+    def test_resolve_canonical_home_anchors_to_passwd_and_falls_back(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        pw = SimpleNamespace(pw_dir="/home/canonical")
+        with patch.dict(os.environ, {"HOME": "/tmp/spoofed-home"}, clear=False), \
+                patch.object(state_fs.pwd, "getpwuid", return_value=pw):
+            self.assertEqual(state_fs._resolve_canonical_home(), Path("/home/canonical"))
+
+        with patch.object(state_fs.pwd, "getpwuid", side_effect=KeyError("missing")), \
+                patch.object(Path, "home", return_value=Path("/home/fallback")):
+            self.assertEqual(state_fs._resolve_canonical_home(), Path("/home/fallback"))
+
+        for exc in (KeyError("missing"), OSError("no passwd"), RuntimeError("no home")):
+            with patch.object(state_fs.pwd, "getpwuid", side_effect=exc), \
+                    patch.object(Path, "home", side_effect=RuntimeError("no home")):
+                self.assertEqual(state_fs._resolve_canonical_home(), Path("/nonexistent"))
+
+        self.assertEqual(
+            state_fs.STATE,
+            state_fs.HOME / ".local/state" / ("hearthav-desktop" if state_fs.DESKTOP_INSTALL else "hearthav"),
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

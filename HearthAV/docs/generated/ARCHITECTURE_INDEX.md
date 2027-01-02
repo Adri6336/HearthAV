@@ -24,12 +24,12 @@ When orienting in this repository, follow this strict authority order:
 | Metric | Measured Value |
 | :--- | :--- |
 | Classified Subsystems | **12** (0 unclassified files) |
-| Root Python Modules (non-test / test) | **183** (163,185 LOC) / **216** test suites |
-| Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (162,335 LOC across 227 `.rs` files) |
+| Root Python Modules (non-test / test) | **183** (163,191 LOC) / **216** test suites |
+| Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (162,525 LOC across 227 `.rs` files) |
 | Systemd Units / Privileged-Cap Units | **27** total / **13** holding Linux capabilities |
 | eBPF Kernel Hooks / C `_Static_assert` Contracts | **117** `SEC(...)` hooks / **525** ABI static asserts |
 | Python `ctypes` FFI Bridges | **16** modules |
-| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **183/183** (100%) / **45.0%** / **56.1%** |
+| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **183/183** (100%) / **45.0%** / **56.0%** |
 
 ### Architecture Health (HearthScale v1)
 
@@ -38,11 +38,11 @@ When orienting in this repository, follow this strict authority order:
 | Composite AHI (`DL_DRH` / `DL_undir`) | **66.29** / **56.57** (0–100) |
 | Python Root DSM (`PC` / `DL_DRH` / `DL_undir`) | **9.21%** / **0.6045** / **0.1342** |
 | Subsystem Python DSM (`PC` / max SCC / `Q` / upward edges) | **37.50%** / **1** / **0.4397** / **0** |
-| Rust Workspace DSM (`PC` / `DL_DRH` / `DL_undir`) | **11.98%** / **0.3438** / **0.5035** |
+| Rust Workspace DSM (`PC` / `DL_DRH` / `DL_undir`) | **12.33%** / **0.3438** / **0.5035** |
 | Python Complexity (`CogC > 50` / nest `>= 6` / params `> 7` / orphans) | **260** / **163** / **127** / **0** |
 | Rust Hygiene (`fn >= 300` / `unsafe` tokens / non-test `.unwrap(`) | **39** / **164** / **280** |
 | C11/eBPF & Shell LOC (`C/H` total / `> 2500` / `.sh` total / largest `.sh`) | **24,500** / **1** / **6,596** / **719** |
-| Privileged-Kernel TCB LOC (Py / Rust / C / Total) | **9,742** / **126,710** / **10,330** / **146,782** |
+| Privileged-Kernel TCB LOC (Py / Rust / C / Total) | **9,742** / **126,900** / **10,330** / **146,972** |
 
 ## 3. Subsystem Context Graph
 
@@ -176,9 +176,9 @@ Static drift gates in [`python_graph.py`](../../tools/python_graph.py) and [`gen
 | Module | LOC | Subsystem | Longest Functions (>= 300 LOC) |
 | :--- | :---: | :--- | :--- |
 | [`behavior.py`](../../src/monitoring/behavior.py) | **1,997** | `monitoring_response` | — |
-| [`guard.py`](../../src/audit_policy/guard.py) | **1,994** | `integrity_substrate` | — |
 | [`monitor.py`](../../src/monitoring/monitor.py) | **1,990** | `monitoring_response` | — |
 | [`hearthprobe_acg_rules.py`](../../src/scanning/hearthprobe_acg_rules.py) | **1,988** | `scanning_engines` | — |
+| [`guard.py`](../../src/audit_policy/guard.py) | **1,985** | `integrity_substrate` | — |
 | [`hearthshell_translate_commands.py`](../../src/hearthshell/hearthshell_translate_commands.py) | **1,984** | `bash_inspector` | — |
 | [`setup_desktop.py`](../../src/setup/setup_desktop.py) | **1,982** | `desktop_ux` | — |
 | [`hearthshell_polyglot_rt.py`](../../src/hearthshell/hearthshell_polyglot_rt.py) | **1,975** | `bash_inspector` | — |
@@ -199,7 +199,7 @@ Static drift gates in [`python_graph.py`](../../tools/python_graph.py) and [`gen
 | [`crates/hearth-fusion/src/mesh/mod.rs`](../../core/crates/hearth-fusion/src/mesh/mod.rs) | **2,149** | `hearth-fusion` | `unified_core_bpf` |
 | [`crates/hearth-probe/src/stage2/extract.rs`](../../core/crates/hearth-probe/src/stage2/extract.rs) | **2,139** | `hearth-probe` | `scanning_engines` |
 | [`crates/hearth-probe/src/stage3/elf.rs`](../../core/crates/hearth-probe/src/stage3/elf.rs) | **2,125** | `hearth-probe` | `scanning_engines` |
-| [`bins/hearthd/src/wall.rs`](../../core/bins/hearthd/src/wall.rs) | **2,024** | `hearthd` | `unified_core_bpf` |
+| [`crates/hearth-provenance/src/apt_anchor.rs`](../../core/crates/hearth-provenance/src/apt_anchor.rs) | **2,042** | `hearth-provenance` | `offline_boot_rescue` |
 
 ## 7. Canonical Verification & Doc Commands
 

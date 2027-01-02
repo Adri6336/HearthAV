@@ -18,12 +18,23 @@ import sys
 
 _HERE = Path(__file__).resolve().parent
 HERE = _HERE.parents[1] if _HERE.parent.name == "src" and (_HERE.parents[1] / "hearthav").is_file() else _HERE
-try:
-    HOME = Path.home()
-except RuntimeError:
-    # Confined workers (e.g. hs_sandbox_launcher with empty env and no /etc/passwd)
-    # import state_fs strictly for verified shared-library loading; fail closed on state I/O.
-    HOME = Path("/nonexistent")
+def _resolve_canonical_home() -> Path:
+    """Anchor HOME to passwd pw_dir, ignoring untrusted $HOME; fail closed in empty sandboxes."""
+    try:
+        pw_dir = pwd.getpwuid(os.getuid()).pw_dir
+        if isinstance(pw_dir, str) and pw_dir.startswith("/"):
+            return Path(pw_dir)
+    except (KeyError, OSError, RuntimeError):
+        pass
+    try:
+        return Path.home()
+    except (KeyError, OSError, RuntimeError):
+        # Confined workers (e.g. hs_sandbox_launcher with empty env and no /etc/passwd)
+        # import state_fs strictly for verified shared-library loading; fail closed on state I/O.
+        return Path("/nonexistent")
+
+
+HOME = _resolve_canonical_home()
 # A desktop preview must never migrate the history of a signed installation.
 DESKTOP_INSTALL = HERE != Path("/usr/lib/hearthav") and (HERE / ".desktop-install").is_file()
 STATE = HOME / ".local/state" / ("hearthav-desktop" if DESKTOP_INSTALL else "hearthav")
