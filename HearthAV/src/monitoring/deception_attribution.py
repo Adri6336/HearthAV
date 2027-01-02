@@ -283,6 +283,26 @@ def _has_root_bwrap_ancestor(proc_dir: Path) -> bool:
     return False
 
 
+def _has_root_flatpak_info(proc_dir: Path) -> bool:
+    """Safely check /.flatpak-info under /proc/<pid>/root via dir_fd without following symlinks."""
+    dir_flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_CLOEXEC", 0)
+    try:
+        root_fd = os.open(proc_dir / "root", dir_flags)
+    except OSError:
+        return False
+    try:
+        fi_st = os.stat(".flatpak-info", dir_fd=root_fd, follow_symlinks=False)
+    except OSError:
+        return False
+    finally:
+        os.close(root_fd)
+    return (
+        stat.S_ISREG(fi_st.st_mode)
+        and fi_st.st_uid in (0, os.getuid())
+        and not (fi_st.st_mode & 0o002)
+    )
+
+
 def _is_verified_flatpak(proc_dir: Path, exe: str, exe_st: os.stat_result) -> bool:
     """Verify /app/... process runs inside a genuine Flatpak sandbox with anchored mount root."""
     if not exe.startswith("/app/"):
@@ -300,7 +320,10 @@ def _is_verified_flatpak(proc_dir: Path, exe: str, exe_st: os.stat_result) -> bo
                 is_sys_flatpak = is_sys_flatpak or is_sys
     if not valid_app_mount:
         return False
-    has_flatpak_info = any(mp == "/.flatpak-info" for _mroot, mp, _opts, _ft in mounts)
+    has_flatpak_info = (
+        any(mp == "/.flatpak-info" for _mroot, mp, _opts, _ft in mounts)
+        or _has_root_flatpak_info(proc_dir)
+    )
     if not has_flatpak_info:
         return False
     if _in_flatpak_cgroup(proc_dir):
@@ -311,7 +334,7 @@ def _is_verified_flatpak(proc_dir: Path, exe: str, exe_st: os.stat_result) -> bo
 def _is_verified_appimage_mount(
     proc_dir: Path, exe: str, exe_st: os.stat_result | None = None
 ) -> bool:
-    """Verify /tmp/.mount_<app>/... is backed by a read-only, root-owned FUSE mount in mountinfo."""
+    """Verify /tmp/.mount_<app>/... is backed by a read-only FUSE mount with safe owner/mode."""
     if not exe.startswith("/tmp/.mount_"):
         return False
     parts = exe.split("/")
@@ -319,7 +342,11 @@ def _is_verified_appimage_mount(
         return False
     mount_prefix = f"/tmp/{parts[2]}"
     if exe_st is not None:
-        if not stat.S_ISREG(exe_st.st_mode) or exe_st.st_uid != 0 or (exe_st.st_mode & 0o022):
+        if (
+            not stat.S_ISREG(exe_st.st_mode)
+            or exe_st.st_uid not in (0, os.getuid())
+            or (exe_st.st_mode & 0o002)
+        ):
             return False
     for mp, opts, fstype in _mountinfo_entries(proc_dir):
         if mp == mount_prefix and "ro" in opts and fstype.startswith("fuse."):
@@ -406,7 +433,7 @@ def _verify_interpreter_wrapper(proc_dir: Path, comm: str, exe_base: str) -> boo
             continue
         key_b, _sep, _val = item.partition(b"=")
         key = key_b.decode("ascii", errors="ignore")
-        if key in ("LD_PRELOAD", "LD_AUDIT", "LD_LIBRARY_PATH"):
+        if key.startswith("LD_"):
             return False
         if is_python and key.startswith("PYTHON"):
             return False
@@ -454,16 +481,15 @@ def _verify_proc_exe_matches_comm(proc_dir: Path, comm: str, exe: str | None = N
     if not name_matches:
         return False, exe_base
     if _is_interpreter_base(exe_base):
-        # Never grant benign/GUI exemptions purely via mutable /proc/<pid>/cmdline.
-        _verify_interpreter_wrapper(proc_dir, comm, exe_base)
-        return False, exe_base
+        return _verify_interpreter_wrapper(proc_dir, comm, exe_base), exe_base
     if exe.startswith("/app/"):
         if comm not in INTERACTIVE_GUI_NAMES:
             return False, exe_base
         return _is_verified_flatpak(proc_dir, exe, st), exe_base
     if exe.startswith("/tmp/.mount_"):
-        # Never grant benign/GUI auto-disarm exemptions to user-mounted AppImages.
-        return False, exe_base
+        if comm not in INTERACTIVE_GUI_NAMES:
+            return False, exe_base
+        return _is_verified_appimage_mount(proc_dir, exe, st), exe_base
     if exe.startswith(_TRUSTED_EXE_PREFIXES) and st.st_uid == 0 and not (st.st_mode & 0o022):
         return True, exe_base
     if comm in _HEARTH_READER_NAMES and st.st_uid in (0, os.getuid()):
@@ -568,6 +594,11 @@ def _describe_opener(pid: int, proc_dir: Path) -> tuple[int, str, bool]:
                     trusted_sys = (
                         comm in INTERACTIVE_GUI_NAMES
                         and _is_verified_flatpak(proc_dir, exe, exe_st)
+                    )
+                elif is_appimage:
+                    trusted_sys = (
+                        comm in INTERACTIVE_GUI_NAMES
+                        and _is_verified_appimage_mount(proc_dir, exe, exe_st)
                     )
                 elif exe.startswith(_TRUSTED_EXE_PREFIXES) and exe_st is not None:
                     trusted_sys = (
