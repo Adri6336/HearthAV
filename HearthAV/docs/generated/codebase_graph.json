@@ -4781,9 +4781,9 @@
         },
         "service-sandboxed": {
           "c_loc": 4798,
-          "py_loc": 64447,
+          "py_loc": 64452,
           "rust_loc": 0,
-          "total_loc": 69245
+          "total_loc": 69250
         },
         "unprivileged-user": {
           "c_loc": 3178,
@@ -17031,8 +17031,8 @@
     "self_identity": {
       "deep_nest_fns": [
         {
-          "end_line": 1218,
-          "line": 1165,
+          "end_line": 1223,
+          "line": 1170,
           "max_nesting": 6,
           "name": "_load_sdir_decoy_records",
           "qualname": "_load_sdir_decoy_records"
@@ -17045,8 +17045,8 @@
         {
           "cc": 32,
           "cog_c": 57,
-          "end_line": 1218,
-          "line": 1165,
+          "end_line": 1223,
+          "line": 1170,
           "loc": 54,
           "max_nesting": 6,
           "name": "_load_sdir_decoy_records",
@@ -17067,7 +17067,7 @@
         "ssh_sk_migrate"
       ],
       "imports": [],
-      "loc": 1462,
+      "loc": 1467,
       "long_functions": [],
       "max_cog_c": 57,
       "max_nesting": 6,
@@ -17096,8 +17096,8 @@
         "tests/setup/test_v2_reverify_py.py",
         "tests/vm/monitored_desktop.py"
       ],
-      "total_cc": 518,
-      "total_cog_c": 579,
+      "total_cc": 520,
+      "total_cog_c": 581,
       "uses_ctypes": false,
       "uses_subprocess": false
     },

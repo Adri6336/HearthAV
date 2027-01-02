@@ -134,7 +134,7 @@ _SCAN_LEASE_SCRIPTS = frozenset({"hearthav", "preservation.py"})
 # Kernel-enforced HearthAV systemd service unit names allowed in /proc/<pid>/cgroup.
 _HEARTHAV_SYSTEM_UNIT_RE = re.compile(
     r"^(?:hearth-(?:managed|managed-early|gate|recovery|feedd)\.service"
-    r"|hearthav-(?:offline|guard|exec-gate|managed|managed-early)\.service"
+    r"|hearthav-(?:offline|guard|exec-gate)\.service"
     r"|hearthav-(?:monitor|verify|job|input|lsm|protect|sensor|shield)@[A-Za-z0-9._:\\x-]+\.service)$"
 )
 _HEARTHAV_USER_UNIT_RE = re.compile(
@@ -142,10 +142,12 @@ _HEARTHAV_USER_UNIT_RE = re.compile(
 )
 _HEARTHAV_SYSTEMD_UNIT_RE = re.compile(
     r"^(?:hearth-(?:managed|managed-early|gate|recovery|feedd)\.service"
-    r"|hearthav-(?:desktop|notify|bash-inspector|offline|guard|exec-gate|managed|managed-early)\.service"
+    r"|hearthav-(?:desktop|notify|bash-inspector|offline|guard|exec-gate)\.service"
     r"|hearthav-(?:monitor|verify|job|input|lsm|protect|sensor|shield)@[A-Za-z0-9._:\\x-]+\.service)$"
 )
-_SYSTEM_SLICE_UNIT_RE = re.compile(r"^/system\.slice/([^/]+)$")
+_SYSTEM_SLICE_UNIT_RE = re.compile(
+    r"^/system\.slice/(?:system-hearthav\\x2d([a-z]+)\.slice/)?([^/]+)$"
+)
 _USER_SLICE_UNIT_RE = re.compile(
     r"^/user\.slice/user-(\d+)\.slice/user@(\d+)\.service/(?:[^/]+/)*([^/]+)$"
 )
@@ -158,8 +160,8 @@ _SYSTEM_UNIT_SCRIPTS: dict[str, frozenset[str]] = {
     "hearth-managed.service": frozenset({"managed.py"}),
     "hearthav-guard.service": frozenset({"guard.py"}),
     "hearthav-offline.service": frozenset({"host.py", "offline.py"}),
-    "hearthav-monitor@": frozenset({"monitor.py", "hearthav"}),
-    "hearthav-verify@": frozenset({"response.py", "hearthav"}),
+    "hearthav-monitor@": frozenset({"monitor.py", "hearthav", "guard.py"}),
+    "hearthav-verify@": frozenset({"response.py", "hearthav", "guard.py"}),
 }
 
 # Deterministic managed decoy path patterns (must match deception.provision()).
@@ -628,8 +630,11 @@ def _in_verified_hearthav_cgroup(
         if not segs or any(seg in ("", ".", "..") for seg in segs):
             continue
         m_sys = _SYSTEM_SLICE_UNIT_RE.fullmatch(norm)
-        if m_sys and _HEARTHAV_SYSTEM_UNIT_RE.fullmatch(m_sys.group(1)):
-            if script_name is None or _system_unit_allows_script(m_sys.group(1), script_name):
+        if m_sys and _HEARTHAV_SYSTEM_UNIT_RE.fullmatch(m_sys.group(2)):
+            stem, unit = m_sys.group(1), m_sys.group(2)
+            if (stem is None or unit.startswith(f"hearthav-{stem}@")) and (
+                script_name is None or _system_unit_allows_script(unit, script_name)
+            ):
                 return True
         if allow_user_units:
             m_usr = _USER_SLICE_UNIT_RE.fullmatch(norm)
