@@ -372,6 +372,8 @@ def verify_core(root=Path("/"), owner=0):
         if (inventory == UNIFIED_FILES and GATE_UNIT not in expected
                 and expected.get("usr/lib/systemd/system/hearthd.service") == PRE_GATE_UNIT_SHA):
             inventory = UNIFIED_FILES - {GATE_UNIT, CORE_LIB+"/hearthboot-guardian", CONTROL_POLICY}
+        elif inventory == UNIFIED_FILES and expected.keys() == UNIFIED_FILES - {CONTROL_POLICY}:
+            inventory = UNIFIED_FILES - {CONTROL_POLICY}
         if expected.keys() != inventory:
             raise ValueError("incomplete inventory")
     except (ValueError, OSError):

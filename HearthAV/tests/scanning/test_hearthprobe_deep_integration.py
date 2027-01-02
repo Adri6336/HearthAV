@@ -157,6 +157,33 @@ class TestHearthProbeDeepIntegration(unittest.TestCase):
                 self.assertIn("MicroVM", text)
                 self.assertNotIn("\x1b", text)
 
+    def test_multilingual_docs_not_chameleon_and_mixed_binary_still_caught(self) -> None:
+        import hashlib
+        import hearthprobe_deep
+
+        samples = (
+            ("report.csv", ("姓名,城市,部门,备注\n张伟,北京,研发部,负责后端系统开发与维护\n李娜,上海,产品部,用户增长与体验优化\n" * 40).encode("utf-8")),
+            ("notes.md", ("# プロジェクト概要\n\nこのドキュメントでは、日々の業務手順と会議メモをまとめています。\n- 設計書の確認とレビュー\n" * 40).encode("utf-8")),
+            ("bom.csv", b"\xef\xbb\xbf" + ("姓名,城市,金额\n张伟,北京,100\n" * 80).encode("utf-8")),
+            ("u16.md", b"\xff\xfe" + ("# 日本語タイトル\nテスト文書です。\n" * 60).encode("utf-16-le")),
+        )
+        with tempfile.TemporaryDirectory() as td:
+            for name, raw in samples:
+                p = Path(td) / name
+                p.write_bytes(raw)
+                res = hearthprobe_deep.deep_probe_file(p)
+                with self.subTest(name=name):
+                    self.assertFalse(res["chameleon"], res)
+                    self.assertEqual(res["tier"], "T0", res)
+                    self.assertNotIn("nature:chameleon_masquerade", res["findings"])
+                    self.assertNotIn("quarantine", res["plain_english"].lower())
+
+            evil = Path(td) / "mixed.md"
+            evil.write_bytes(b"# Hello\n" * 600 + b"".join(hashlib.sha256(str(i).encode()).digest() for i in range(400)))
+            ev_res = hearthprobe_deep.deep_probe_file(evil)
+            self.assertTrue(ev_res["chameleon"], ev_res)
+            self.assertIn("nature:chameleon_masquerade", ev_res["findings"])
+
     def test_line_count_budgets(self) -> None:
         hm_loc = len((ROOT / "src/monitoring/hearth_mesh.py").read_text(encoding="utf-8").splitlines())
         gd_loc = len((ROOT / "src/audit_policy/guard.py").read_text(encoding="utf-8").splitlines())

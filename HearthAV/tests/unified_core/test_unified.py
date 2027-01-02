@@ -465,6 +465,25 @@ class IndependentGuard(unittest.TestCase):
             (root/guard.CORE_LIB/"hearthd").write_bytes(b"changed")
             self.assertIn("content", [row["cause"] for row in guard.verify_core(root, os.getuid())["failures"]])
 
+    @patch.object(core_alerts.time, "monotonic_ns", return_value=100)
+    def test_fusion_ai_cadence_factor_delivers_all_alerts(self, clock):
+        rows = [
+            [1, "sensor.credential_egress", 42, 90],
+            [2, "sensor.persistence_write", 42, 91],
+            [3, "fw.uncategorized", 42, 92],
+            [4, "fusion.major", 42, 94],
+        ]
+        latest = [4, [["transition", 4.2], ["cadence", 3.1], ["fusion.ai_cadence", 1.0]]]
+        packet = [1, "lsm", "strict", False, False, True, rows, 0, latest, False, True]
+        core_alerts.validate_unified(packet, 100)
+        stream, emit = core_alerts.Unified(), Mock()
+        with patch.object(core_alerts, "unified_snapshot", return_value=packet):
+            stream.poll(emit)
+        self.assertEqual(emit.call_count, 4)
+        self.assertEqual([c.kwargs["rule_id"] for c in emit.call_args_list], [r[1] for r in rows])
+        self.assertIn("fusion.ai_cadence", stream.status["factors"])
+        self.assertIn("fusion.ai_cadence", core_alerts.FACTORS)
+
 
 if __name__ == "__main__":
     unittest.main()

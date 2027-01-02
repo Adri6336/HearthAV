@@ -937,74 +937,68 @@ def _score_text_nature(txt_low: str, scores: dict[str, float]) -> None:
         scores["config_text"] += 0.30
 
 
-def _score_stripped_nature(combined: bytes, head: bytes, tail: bytes) -> dict[str, float]:
+def _trim_utf8_bounds(w: bytes, is_first: bool, is_last: bool) -> bytes:
+    s, e = 0, len(w)
+    while not is_first and s < min(3, e) and (w[s] & 0xC0) == 0x80: s += 1
+    for back in range(1, 4 if (not is_last and e - s > 3) else 1):
+        b = w[e - back]
+        if b < 0x80: break
+        if (b & 0xC0) != 0x80:
+            return w[s : e - back] if back < (2 if b < 0xE0 else (3 if b < 0xF0 else 4)) else w[s:e]
+    return w[s:e]
+
+
+def _decode_utf_window(w: bytes, is_first: bool, is_last: bool, bom16: bytes | None) -> str | None:
+    enc = ("utf-16" if is_first else ("utf-16-le" if bom16 == b"\xff\xfe" else "utf-16-be")) if bom16 else "utf-8"
+    chunk = w[: len(w) - (len(w) % 2)] if bom16 else _trim_utf8_bounds(w, is_first, is_last)
+    try:
+        txt = chunk.decode(enc, errors="strict")
+    except UnicodeDecodeError:
+        return None
+    bad_ctrl = sum(1 for c in txt if ord(c) < 32 and c not in "\t\n\r\x0b\x0c")
+    return None if ("\x00" in txt or bad_ctrl > max(1, len(txt) // 50)) else txt.lower()
+
+
+def _decode_multilingual_text(head: bytes, mid: bytes, tail: bytes) -> str | None:
+    """Strictly decode all non-empty windows as UTF-8 or UTF-16 BOM text."""
+    wins = [w for w in (head[:4096], mid[:4096], tail[-4096:]) if w]
+    bom16 = wins[0][:2] if wins and wins[0][:2] in (b"\xff\xfe", b"\xfe\xff") else None
+    out = [_decode_utf_window(w, i == 0, i == len(wins) - 1, bom16) for i, w in enumerate(wins)]
+    return "\n".join(p for p in out if p is not None) if out and all(p is not None for p in out) else None
+
+
+def _score_stripped_nature(combined: bytes, head: bytes, tail: bytes, mid: bytes = b"") -> dict[str, float]:
     """Combine structural grammar markers + 256-bin JS-divergence across 3 windows."""
     prof = _byte_profile(combined)
-    # Higher score = stronger match
-    scores: dict[str, float] = {
-        fam: 1.0 - _js_divergence(prof, _NATURE_CENTROIDS[fam]) for fam in NATURE_FAMILIES
-    }
+    scores: dict[str, float] = {fam: 1.0 - _js_divergence(prof, _NATURE_CENTROIDS[fam]) for fam in NATURE_FAMILIES}
     n = max(1, len(combined))
     ascii_ratio = sum(1 for b in combined if 32 <= b <= 126 or b in (9, 10, 13)) / n
-    zero_ratio = combined.count(0) / n
-    h1 = _shannon_stats(combined)[1]
+    zero_ratio, h1 = combined.count(0) / n, _shannon_stats(combined)[1]
     txt_low = combined.decode("latin-1", errors="ignore").lower()
-
-    # 1. Machine code markers (x86-64 / ELF stripped)
-    x86_hits = (
-        combined.count(b"\x48\x89")
-        + combined.count(b"\x48\x8b")
-        + combined.count(b"\x48\x83")
-        + combined.count(b"\x0f\x1f")
-        + combined.count(b"\x48\x85\xc0")
-        + combined.count(b"\x55\x48\x89\xe5")
-        + combined.count(b"\x5d\xc3")
-    )
+    x86_hits = sum(combined.count(m) for m in (b"\x48\x89", b"\x48\x8b", b"\x48\x83", b"\x0f\x1f", b"\x48\x85\xc0", b"\x55\x48\x89\xe5", b"\x5d\xc3"))
     if x86_hits >= 3 and ascii_ratio < 0.75:
         scores["elf_bin"] += 0.55
         scores["shared_lib"] += 0.50
-        if b".dynsym" in combined or b".so." in combined or b"_init" in combined:
-            scores["shared_lib"] += 0.25
-        else:
-            scores["elf_bin"] += 0.12
-
-    # 2. ML artifact markers (stripped safetensors / GGUF / pickle)
-    ml_markers = sum(1 for tok in (
-        b"tokenizer.chat_template", b"general.name", b"general.architecture",
-        b"data_offsets", b"__metadata__", b"\"dtype\"", b"\"shape\"",
-        b"add_generation_prompt", b"data.pkl",
-    ) if tok in combined)
-    # Pickle binary stream indicators (protocol 2..5 float/memo/stop/string opcodes)
+        scores["shared_lib" if (b".dynsym" in combined or b".so." in combined or b"_init" in combined) else "elf_bin"] += 0.25
+    ml_markers = sum(1 for tok in (b"tokenizer.chat_template", b"general.name", b"general.architecture", b"data_offsets", b"__metadata__", b'"dtype"', b'"shape"', b"add_generation_prompt", b"data.pkl") if tok in combined)
     pkl_tail_ok = tail.endswith(b".") and (b"\x94" in combined or b"\x8c" in combined or b"G" in combined)
     pkl_double_hits = combined.count(b"G\x3f") + combined.count(b"G\x40") + combined.count(b"G\x00")
-    if ml_markers >= 1:
-        scores["ml_artifact"] += 0.75 + 0.15 * ml_markers
-    elif pkl_tail_ok and (pkl_double_hits >= 3 or (combined.count(b"\x94") >= 5 and ascii_ratio < 0.55)):
-        scores["ml_artifact"] += 0.80
-    elif zero_ratio < 0.15 and 0.45 <= ascii_ratio <= 0.75 and b"weights" in combined:
-        scores["ml_artifact"] += 0.65
-
-    # 3. Media/font structural tail markers (PNG IEND+CRC, JPEG FFD9, PDF %%EOF, TTF tables)
-    if (
-        b"IEND\xaeB`\x82" in tail[-16:]
-        or (b"IEND" in tail and (b"IDAT" in combined or len(tail) <= 32))
-        or b"IDAT" in head
-        or b"IHDR" in head
-    ):
-        scores["media_font"] += 0.95
-    elif b"\xff\xd9" in tail[-16:] and (b"\xff\xc0" in combined or b"\xff\xda" in combined):
-        scores["media_font"] += 0.90
-    elif b"%%EOF" in tail[-128:] or b"endobj" in combined or b"endstream" in combined:
-        scores["media_font"] += 0.90
-    elif b"glyf" in combined and b"cmap" in combined and b"head" in combined:
-        scores["media_font"] += 0.90
-
-    # 4. Printable text: script vs config_text
+    if ml_markers >= 1: scores["ml_artifact"] += 0.75 + 0.15 * ml_markers
+    elif pkl_tail_ok and (pkl_double_hits >= 3 or (combined.count(b"\x94") >= 5 and ascii_ratio < 0.55)): scores["ml_artifact"] += 0.80
+    elif zero_ratio < 0.15 and 0.45 <= ascii_ratio <= 0.75 and b"weights" in combined: scores["ml_artifact"] += 0.65
+    if b"IEND\xaeB`\x82" in tail[-16:] or (b"IEND" in tail and (b"IDAT" in combined or len(tail) <= 32)) or b"IDAT" in head or b"IHDR" in head: scores["media_font"] += 0.95
+    elif b"\xff\xd9" in tail[-16:] and (b"\xff\xc0" in combined or b"\xff\xda" in combined): scores["media_font"] += 0.90
+    elif b"%%EOF" in tail[-128:] or b"endobj" in combined or b"endstream" in combined: scores["media_font"] += 0.90
+    elif b"glyf" in combined and b"cmap" in combined and b"head" in combined: scores["media_font"] += 0.90
+    utf_txt = _decode_multilingual_text(head, mid, tail) if (ascii_ratio < 0.85 and ml_markers == 0 and x86_hits < 3) else None
     if ascii_ratio >= 0.85 and ml_markers == 0:
         _score_text_nature(txt_low, scores)
+    elif utf_txt is not None and scores["media_font"] < 1.2:
+        scores["config_text"] += 0.65
+        scores["script"] += 0.55
+        _score_text_nature(utf_txt, scores)
     elif h1 >= 7.35 and ascii_ratio < 0.45 and scores["media_font"] < 1.2 and scores["ml_artifact"] < 1.1:
         scores["archive_comp"] += 0.55
-
     return scores
 
 
@@ -1035,7 +1029,7 @@ def classify_file_nature(
             "scores": {magic_nat: 1.0},
         }
 
-    scores = _score_stripped_nature(combined, head, tail)
+    scores = _score_stripped_nature(combined, head, tail, mid)
     ranked = sorted(scores.items(), key=lambda kv: kv[1], reverse=True)
     best_fam, best_sc = ranked[0]
     second_sc = ranked[1][1] if len(ranked) > 1 else 0.0

@@ -61,7 +61,7 @@ from hearth_mesh_rules import (
     TAU_DECEPTION_SLOW_SECS, TAU_FAST_SECS,
     TAU_SLOW_SECS, TELEMETRY_LOSS_RECOVERY_NS, UNVERIFIED_PID_TTL_NS,
     VALID_EDGE_KINDS, VALID_MESH_MODES, VALID_POWER_PROFILES, VALID_TACTICS,
-    CueCommand, MeshObservation, MeshVerdict, PowerTelemetry, _sanitize_temp, can_grant_esys,
+    CueCommand, MeshObservation, MeshVerdict, PowerTelemetry, _sanitize_temp, apply_ai_cadence_boost, can_grant_esys,
     classify_verified_benign_role, compute_deep_probe_voi, compute_evsi_cue,
     convex_mixture_log_e, detect_mesh_power_profile, eval_cluster_summary,
     find_pid_entities, find_spawn_parent,
@@ -725,11 +725,12 @@ class HearthMeshEngine:
         if self._last_global_ts > 0 and ts_ns > self._last_global_ts + 86_400_000_000_000:
             ts_ns = self._last_global_ts
         role = "" if pid != 1 else sanitize_raw_benign_role(raw.get("benign_role", ""), pid)
+        ev, tf = apply_ai_cadence_boost(plane, tactic, sanitize_e_value(raw.get("e_value", 1.0)), sanitize_u64(raw.get("taint_flags", 0), maximum=0xFFFF_FFFF), raw.get("factors"))
         obs = MeshObservation(
             ts_ns=ts_ns,
             plane=plane,
             tactic=tactic,
-            e_value=sanitize_e_value(raw.get("e_value", 1.0)),
+            e_value=ev,
             pid=pid,
             start_ns=sanitize_u64(raw.get("start_ns", 0)),
             lineage_id=sanitize_u64(raw.get("lineage_id", 0)),
@@ -748,7 +749,7 @@ class HearthMeshEngine:
             delta_u_exp=sanitize_unit_opt(raw.get("delta_u_exp", -1.0)),
             dissonance=sanitize_unit(raw.get("dissonance", 0.0), 0.0),
             session_key=sanitize_u64(raw.get("session_key", 0)),
-            taint_flags=sanitize_u64(raw.get("taint_flags", 0), maximum=0xFFFF_FFFF),
+            taint_flags=tf,
             out_of_envelope=bool(raw.get("out_of_envelope", False)),
         )
         return self.ingest(obs) if pid != 0 else self._ingest_desktop(obs)

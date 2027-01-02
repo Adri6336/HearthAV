@@ -47,7 +47,7 @@ from hearth_mesh_rules import (
     PLANE_INTENT, PLANE_KERNEL, PLANE_MEMORY, PLANE_NETWORK, PLANE_STATIC,
     TAC_CREDENTIAL, TAC_DEFENSE_EVASION, TAC_EXECUTION, TAC_EXFIL_C2, TAC_IMPACT,
     TAC_INITIAL_ACCESS, TAC_PERSISTENCE, TAC_PRIV_ESC, VALID_TACTICS,
-    CueCommand, MeshObservation, MeshVerdict, detect_mesh_power_profile,
+    CueCommand, MeshObservation, MeshVerdict, apply_ai_cadence_boost, detect_mesh_power_profile,
     execute_deep_probe_cue, mesh_boottime_ns, read_power_telemetry,
     read_verified_proc_exe, sanitize_alert_role, sanitize_e_value,
     sanitize_unit, sanitize_unit_opt, wall_alert_evidence,
@@ -819,12 +819,18 @@ def observation_from_alert(
     benign_role: str = "",
     ts_ns: int | None = None,
     read_proc_exe_fn: Any = None,
+    factors: Any = None,
 ) -> MeshObservation | None:
     """Translate a HearthAV alert into a sanitized MeshObservation (zero-echo on `cue.*`)."""
-    return _enrich_obs_proc_context(_observation_from_alert_raw(
+    obs = _enrich_obs_proc_context(_observation_from_alert_raw(
         rule_id, reason, pid=pid, start_ns=start_ns, lineage_id=lineage_id,
         exe=exe, benign_role=benign_role, ts_ns=ts_ns, read_proc_exe_fn=read_proc_exe_fn,
     ))
+    if obs is not None and factors:
+        ev, tf = apply_ai_cadence_boost(obs.plane, obs.tactic, obs.e_value, obs.taint_flags, factors)
+        if ev != obs.e_value or tf != obs.taint_flags:
+            obs = replace(obs, e_value=ev, taint_flags=tf)
+    return obs
 
 
 def _observation_from_alert_raw(
@@ -1528,7 +1534,12 @@ def dispatch_monitor_signal(
         _execute_desktop_cue(monitor, rule_id, _trusted_cue_pid(reason, trusted_pid))
         return None
 
-    obs = observation_from_alert(rule_id, str(reason or ""), pid=trusted_pid, start_ns=start_ticks, exe=exe_str)
+    factors = context.get("factors") if isinstance(context, dict) else None
+    if not factors and rule_id.startswith(("sensor.", "fusion.", "protect.", "fw.", "agent.")):
+        u_factors = getattr(getattr(monitor, "unified", None), "status", {}).get("factors")
+        if u_factors and "fusion.ai_cadence" in u_factors:
+            factors = u_factors
+    obs = observation_from_alert(rule_id, str(reason or ""), pid=trusted_pid, start_ns=start_ticks, exe=exe_str, factors=factors)
     if obs is None:
         return None
     verdict = mesh.ingest(obs)

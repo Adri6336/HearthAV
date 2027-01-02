@@ -1049,6 +1049,53 @@ class TestHearthMeshV2BridgeAndDesktop(unittest.TestCase):
         clamped = eng._try_emit_cue(rules.CUE_MEM_INSPECT, 4.0, ent, obs, 12 * SEC, critical=True)
         self.assertIsNone(clamped)
 
+    def test_ai_cadence_boost_wired_into_bridge_and_ingest_raw(self) -> None:
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        t0 = 1_000_000_000_000
+        with patch.object(bridge, "_derive_proc_session_and_spawn", return_value=(0xD202, "", 0)):
+            o1 = bridge.observation_from_alert(
+                "sensor.credential_egress", "cred", pid=4201, start_ns=1, lineage_id=42001,
+                exe="/usr/bin/cargo", ts_ns=t0, factors=[("fusion.ai_cadence", 1.0)],
+            )
+            o2 = bridge.observation_from_alert(
+                "fw.uncategorized", "fw", pid=4202, start_ns=2, lineage_id=42002,
+                exe="/usr/bin/cargo", ts_ns=t0 + SEC,
+            )
+            o_exec = bridge.observation_from_alert(
+                "fusion.sigma", "sig", pid=4401, start_ns=1, lineage_id=44001,
+                ts_ns=t0, factors=[("fusion.ai_cadence", 1.0)],
+            )
+        self.assertAlmostEqual(o1.e_value, 6.25)
+        self.assertTrue(o1.taint_flags & rules.TAINT_AGENT)
+        self.assertAlmostEqual(o_exec.e_value, 4.4)
+        self.assertEqual(o_exec.taint_flags & rules.TAINT_AGENT, 0)
+        eng = hearth_mesh.HearthMeshEngine(mode="adaptive", power="battery")
+        eng.ingest(o1)
+        self.assertEqual(eng.ingest(o2).response_level, 3)
+
+        mon = SimpleNamespace(
+            mesh=hearth_mesh.HearthMeshEngine(mode="adaptive", power="battery"),
+            unified=SimpleNamespace(status={"factors": ["transition", "cadence", "fusion.ai_cadence"]}),
+        )
+        with patch.object(bridge, "_derive_proc_session_and_spawn", return_value=(0xD203, "", 0)), \
+                patch.object(bridge, "read_proc_start_ticks", return_value=1), \
+                patch.object(bridge, "_alert_actor", side_effect=lambda _m, _r, _s, rsn, _c, _op: (4301, 1, "/usr/bin/cargo", rsn)):
+            bridge.dispatch_monitor_signal(mon, "review", "", "cred", "sensor.credential_egress", allow_response=False)
+        ents = list(mon.mesh._latch.values()) + list(mon.mesh._cold.values())
+        self.assertEqual(len(ents), 1)
+        self.assertAlmostEqual(ents[0].plane_effective_e(rules.PLANE_KERNEL, ents[0].last_seen_ns)[0], 6.25, places=6)
+
+        raw_eng = hearth_mesh.HearthMeshEngine(mode="adaptive", power="battery")
+        raw_eng.ingest_raw({
+            "ts_ns": t0, "plane": rules.PLANE_KERNEL, "tactic": rules.TAC_CREDENTIAL,
+            "e_value": 5.0, "pid": 4501, "start_ns": 1, "lineage_id": 45001,
+            "cause_key": 45001, "factors": [("fusion.ai_cadence", 1.0)],
+        })
+        ent_r = raw_eng._latch.get(45001) or raw_eng._cold.get(45001)
+        self.assertAlmostEqual(ent_r.plane_effective_e(rules.PLANE_KERNEL, t0)[0], 6.25, places=6)
+
 
 if __name__ == "__main__":
     unittest.main()

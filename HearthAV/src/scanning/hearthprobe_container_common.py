@@ -1028,7 +1028,7 @@ def _is_unsafe_onnx_location(loc: str) -> bool:
         "\x00" in loc
         or loc.startswith(("/", "\\", "~"))
         or has_drive
-        or ".." in loc
+        or ".." in loc.replace("\\", "/").split("/")
         or "%2e%2e" in low
         or "%252e" in low
         or "%2f" in low
@@ -1078,10 +1078,10 @@ def _looks_like_onnx_proto(data: bytes | memoryview) -> bool:
 
 def _onnx_is_container_field(depth: int, fnum: int) -> bool:
     if depth == 0:
-        return fnum in (3, 7, 8, 14, 20, 25)
+        return fnum in (7, 8, 20, 25)
     if depth == 1:
-        return fnum in (1, 5, 10, 15, 16)
-    return fnum in (1, 5, 6, 7, 13, 14, 15)
+        return fnum in (1, 5, 10, 15)
+    return fnum in (1, 5, 6, 7, 10, 11, 13)
 
 
 def _scan_onnx_proto_frame(
@@ -1104,7 +1104,7 @@ def _scan_onnx_proto_frame(
             continue
         s0, s1 = span
         slen = s1 - s0
-        is_entry = (depth == 0 and fnum in (3, 14)) or (depth >= 2 and fnum == 13)
+        is_entry = depth >= 2 and fnum == 13
         if is_entry and slen <= 8192:
             kv = _parse_string_entry_proto(mv, s0, s1)
             if kv is not None:

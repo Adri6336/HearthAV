@@ -24,8 +24,8 @@ When orienting in this repository, follow this strict authority order:
 | Metric | Measured Value |
 | :--- | :--- |
 | Classified Subsystems | **12** (0 unclassified files) |
-| Root Python Modules (non-test / test) | **184** (167,013 LOC) / **219** test suites |
-| Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (166,795 LOC across 233 `.rs` files) |
+| Root Python Modules (non-test / test) | **184** (167,090 LOC) / **219** test suites |
+| Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (166,861 LOC across 233 `.rs` files) |
 | Systemd Units / Privileged-Cap Units | **27** total / **13** holding Linux capabilities |
 | eBPF Kernel Hooks / C `_Static_assert` Contracts | **117** `SEC(...)` hooks / **525** ABI static asserts |
 | Python `ctypes` FFI Bridges | **16** modules |
@@ -176,15 +176,15 @@ Static drift gates in [`python_graph.py`](../../tools/python_graph.py) and [`gen
 | Module | LOC | Subsystem | Longest Functions (>= 300 LOC) |
 | :--- | :---: | :--- | :--- |
 | [`behavior.py`](../../src/monitoring/behavior.py) | **1,999** | `monitoring_response` | — |
-| [`hearthprobe_deep_rules.py`](../../src/scanning/hearthprobe_deep_rules.py) | **1,990** | `scanning_engines` | — |
 | [`monitor.py`](../../src/monitoring/monitor.py) | **1,990** | `monitoring_response` | — |
 | [`hearthshell_polyglot_rt.py`](../../src/hearthshell/hearthshell_polyglot_rt.py) | **1,989** | `bash_inspector` | — |
-| [`guard.py`](../../src/audit_policy/guard.py) | **1,985** | `integrity_substrate` | — |
+| [`guard.py`](../../src/audit_policy/guard.py) | **1,987** | `integrity_substrate` | — |
+| [`hearthprobe_deep_rules.py`](../../src/scanning/hearthprobe_deep_rules.py) | **1,984** | `scanning_engines` | — |
 | [`hearthshell_translate_commands.py`](../../src/hearthshell/hearthshell_translate_commands.py) | **1,984** | `bash_inspector` | — |
 | [`setup_desktop.py`](../../src/setup/setup_desktop.py) | **1,982** | `desktop_ux` | — |
-| [`hearth_mesh.py`](../../src/monitoring/hearth_mesh.py) | **1,967** | `monitoring_response` | — |
+| [`hearth_mesh.py`](../../src/monitoring/hearth_mesh.py) | **1,968** | `monitoring_response` | — |
 | [`hearthprobe_binary_elf.py`](../../src/scanning/hearthprobe_binary_elf.py) | **1,963** | `scanning_engines` | — |
-| [`scanner.py`](../../src/scanning/scanner.py) | **1,954** | `scanning_engines` | — |
+| [`hearthprobe_acg_rules.py`](../../src/scanning/hearthprobe_acg_rules.py) | **1,956** | `scanning_engines` | — |
 
 ### Largest Rust Source Files (`HearthAV/core`)
 
@@ -196,7 +196,7 @@ Static drift gates in [`python_graph.py`](../../tools/python_graph.py) and [`gen
 | [`crates/hearth-probe/src/stage3/slicers.rs`](../../core/crates/hearth-probe/src/stage3/slicers.rs) | **2,335** | `hearth-probe` | `scanning_engines` |
 | [`crates/hearth-kernel-forensics/src/initramfs.rs`](../../core/crates/hearth-kernel-forensics/src/initramfs.rs) | **2,268** | `hearth-kernel-forensics` | `offline_boot_rescue` |
 | [`bins/hearthd/src/service.rs`](../../core/bins/hearthd/src/service.rs) | **2,229** | `hearthd` | `unified_core_bpf` |
-| [`crates/hearth-probe/src/stage2/extract.rs`](../../core/crates/hearth-probe/src/stage2/extract.rs) | **2,160** | `hearth-probe` | `scanning_engines` |
+| [`crates/hearth-probe/src/stage2/extract.rs`](../../core/crates/hearth-probe/src/stage2/extract.rs) | **2,225** | `hearth-probe` | `scanning_engines` |
 | [`crates/hearth-fusion/src/mesh/mod.rs`](../../core/crates/hearth-fusion/src/mesh/mod.rs) | **2,149** | `hearth-fusion` | `unified_core_bpf` |
 | [`crates/hearth-probe/src/stage3/elf.rs`](../../core/crates/hearth-probe/src/stage3/elf.rs) | **2,125** | `hearth-probe` | `scanning_engines` |
 | [`crates/hearth-provenance/src/apt_anchor.rs`](../../core/crates/hearth-provenance/src/apt_anchor.rs) | **2,042** | `hearth-provenance` | `offline_boot_rescue` |
