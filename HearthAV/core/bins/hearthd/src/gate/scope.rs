@@ -782,6 +782,19 @@ pub(super) struct Request {
     pub(super) tid: i32,
 }
 
+/// Returns `true` only when a live absolute path seen inside a foreign mount
+/// namespace resolves to the exact same `(dev, ino)` in `hearth-gate`'s own
+/// mount namespace (confirming it is an unmasked host file safe to fast-allow).
+fn foreign_path_is_unmasked_host(
+    path: &Path,
+    file_dev: u64,
+    file_ino: u64,
+    is_live_abs: bool,
+) -> bool {
+    is_live_abs
+        && fs::metadata(path).is_ok_and(|m| m.dev() == file_dev && m.ino() == file_ino)
+}
+
 impl Request {
     pub(super) fn in_roots(&self, roots: &[String], root_devs: &[u64]) -> io::Result<bool> {
         match fs::read_link(format!("/proc/self/fd/{}", self.file.as_raw_fd())) {
@@ -789,18 +802,22 @@ impl Request {
                 if path_under_roots(&path, roots) {
                     return Ok(true);
                 }
-                if path.is_absolute()
-                    && !path.as_os_str().to_string_lossy().ends_with(" (deleted)")
-                {
-                    return Ok(false);
-                }
                 let foreign = foreign_mount_ns(self.tid);
                 if !foreign {
                     return Ok(false);
                 }
-                let file_dev = self.file.metadata()?.dev();
+                let f_meta = self.file.metadata()?;
+                let is_live_abs = path.is_absolute()
+                    && !path.as_os_str().as_bytes().ends_with(b" (deleted)");
+                if foreign_path_is_unmasked_host(&path, f_meta.dev(), f_meta.ino(), is_live_abs) {
+                    return Ok(false);
+                }
                 Ok(in_roots_with_mountns(
-                    &path, roots, file_dev, root_devs, foreign,
+                    &path,
+                    roots,
+                    f_meta.dev(),
+                    root_devs,
+                    true,
                 ))
             }
             Err(err) => {
@@ -1086,5 +1103,69 @@ mod v2_tests {
             &[watched_dev],
             true
         ));
+    }
+
+    #[test]
+    fn foreign_mount_ns_masks_host_path_check() -> Result<()> {
+        let base = std::env::temp_dir().join(format!(
+            "hearth-gate-foreign-mask-{}-{}",
+            std::process::id(),
+            now()
+        ));
+        fs::create_dir_all(&base)?;
+        let host_bin = base.join("host_bin");
+        fs::write(&host_bin, b"ok")?;
+        let meta = fs::metadata(&host_bin)?;
+        let roots = vec!["/home/alice/Downloads".to_owned()];
+
+        let resolve = |path: &Path, dev: u64, ino: u64| -> bool {
+            let is_live_abs =
+                path.is_absolute() && !path.as_os_str().as_bytes().ends_with(b" (deleted)");
+            if foreign_path_is_unmasked_host(path, dev, ino, is_live_abs) {
+                return false;
+            }
+            in_roots_with_mountns(path, &roots, dev, &[meta.dev()], true)
+        };
+
+        // (a) Unmasked host binary with matching (dev, ino) => fast-allow (false).
+        assert!(foreign_path_is_unmasked_host(
+            &host_bin,
+            meta.dev(),
+            meta.ino(),
+            true
+        ));
+        assert!(!resolve(&host_bin, meta.dev(), meta.ino()));
+
+        // (b) Masked/replaced path with mismatched (dev, ino) => falls through (true on watched dev).
+        assert!(!foreign_path_is_unmasked_host(
+            &host_bin,
+            meta.dev(),
+            meta.ino().wrapping_add(1),
+            true
+        ));
+        assert!(resolve(&host_bin, meta.dev(), meta.ino().wrapping_add(1)));
+
+        // (c) Deleted path => helper returns false (falls through to in_roots_with_mountns).
+        assert!(!foreign_path_is_unmasked_host(
+            &host_bin,
+            meta.dev(),
+            meta.ino(),
+            false
+        ));
+        let deleted = std::path::PathBuf::from(format!("{} (deleted)", host_bin.display()));
+        assert!(resolve(&deleted, meta.dev(), meta.ino()));
+
+        // (d) Nonexistent path in host ns => helper returns false (falls through).
+        let missing = base.join("no_such_host_bin");
+        assert!(!foreign_path_is_unmasked_host(
+            &missing,
+            meta.dev(),
+            meta.ino(),
+            true
+        ));
+        assert!(resolve(&missing, meta.dev(), meta.ino()));
+
+        let _ = fs::remove_dir_all(&base);
+        Ok(())
     }
 }

@@ -29,7 +29,6 @@ from hearthprobe_acg_rules import (
     _BARE_MEMFD_SYSCALL_RE,
     _BC_EGRESS_RE,
     _BC_EXEC_RE,
-    _BIDI_OVERRIDE_RE,
     _BUILTINS_ALIAS_STAGE2_RE,
     _BUILTINS_EXEC_RE,
     _BULK_WIPE_CTX_RE,
@@ -113,8 +112,6 @@ from hearthprobe_acg_rules import (
     _MAKEFILE_SUSP_RE,
     _MANUAL_DOC_EXTENSIONS,
     _MANUAL_SECTION_EXT_RE,
-    _MCP_SHELL_CMD_RE,
-    _MCP_SUSP_PAYLOAD_RE,
     _MD_BLOCK_SPLIT_RE,
     _MD_INLINE_BACKTICK_SPAN_RE,
     _MD_PLACEHOLDER_BACKTICK_RE,
@@ -175,7 +172,6 @@ from hearthprobe_acg_rules import (
     _SSH_PROXYCOMMAND_SUSP_RE,
     _STANDARD_PEP517_BACKENDS,
     _STDLIB_ARCHIVE_CLASS_RE,
-    _STEGO_ZW_RE,
     _STRONG_EXEC_PATTERNS,
     _SUBPROCESS_SHELL_CTX_RE,
     _SUSP_USER_TMP_PATH_RE,
@@ -198,8 +194,9 @@ from hearthprobe_acg_rules import (
     _XINIT_XPROFILE_PATH_RE,
     _XOR_BINOP_RE,
     _XOR_ITER_LOOP_RE,
-    _ZW_CHARS_RE,
     _add_cap,
+    check_mcp_and_ide_hooks,
+    decode_and_strip_invisible_smuggling,
     _decode_bytes_safe,
     _detect_ld_so_preload_entries,
     _eval_binop,
@@ -473,22 +470,20 @@ def _prepare_view_scan_texts(
         if is_derived:
             derived_caps.add(cap_class)
 
-    has_zw = False
-    clean_zw = raw_text
-    if not raw_text.isascii():
-        zw_slice = raw_text[1:] if raw_text.startswith("\ufeff") else raw_text
-        has_bidi = bool(_BIDI_OVERRIDE_RE.search(zw_slice))
-        stego_hits = _STEGO_ZW_RE.findall(zw_slice)
-        has_zw = has_bidi or len(stego_hits) >= 3
-        if has_zw:
-            meta["has_zw"] = True
-        if has_bidi or stego_hits:
-            clean_zw = _ZW_CHARS_RE.sub("", raw_text)
+    clean_zw, has_zw, smuggled_text = decode_and_strip_invisible_smuggling(raw_text)
+    if has_zw:
+        meta["has_zw"] = True
 
     code_text = _strip_hash_comment_lines(clean_zw, lang)
     folded_code = _fold_simple_concat(code_text)
 
     scan_texts: list[tuple[str, bool]] = [(folded_code, is_derived)]
+    if smuggled_text:
+        record("DECODE_TRANSFORM", "unicode_tag_or_vs_smuggling")
+        scan_texts.append((smuggled_text, True))
+        if _PROMPT_INJECTION_RE.search(smuggled_text) or _AGENT_PAYLOAD_CMD_RE.search(smuggled_text):
+            _add_cap(caps, "SUPPLY_CHAIN_OR_AGENT", "ai_agent_tag_or_vs_smuggling")
+            meta["ai_agent_hijack"] = True
     if lang in ("shell", "text", "unknown") or "$'" in code_text:
         ansi_decoded = _unescape_ansi_c_shell(code_text)
         if ansi_decoded:
@@ -1401,15 +1396,7 @@ def _extract_supply_chain_and_agent(
             meta["ai_agent_hijack"] = True
             meta["has_html_smuggle"] = True
 
-        # MCP JSON config invoking shell/download/exfil/tmp directly
-        if name_low in ("mcp.json", ".mcp.json", "settings.json") and '"command"' in clean_zw:
-            if _MCP_SHELL_CMD_RE.search(clean_zw) and (
-                _MCP_SUSP_PAYLOAD_RE.search(clean_zw)
-                or bool(caps.get("CRED_SOURCE"))
-                or bool(caps.get("EGRESS_SINK"))
-            ):
-                _add_cap(caps, "SUPPLY_CHAIN_OR_AGENT", "mcp_malicious_command")
-                meta["ai_agent_hijack"] = True
+    check_mcp_and_ide_hooks(path, clean_zw, caps, meta)
 
 
 # ---------------------------------------------------------------------------

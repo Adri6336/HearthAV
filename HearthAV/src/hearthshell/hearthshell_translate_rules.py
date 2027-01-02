@@ -262,10 +262,25 @@ _CREDENTIAL_PATH_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"(?:^|/)\.azure(?:/|$)"), "Azure cloud credentials"),
     (re.compile(r"^/etc/(?:shadow|gshadow|security/opasswd|krb5\.keytab)$"), "system password/auth database"),
     (re.compile(r"(?:^|/)(?:key4\.db|key3\.db|logins\.json|Login Data|cookies\.sqlite|Local State|Web Data)$"), "browser password/cookie database"),
-    (re.compile(r"(?:^|/)\.(?:mozilla/firefox|config/google-chrome|config/chromium|config/BraveSoftware)"), "browser profile secrets"),
+    (re.compile(r"(?:^|/)(?:Default|Profile [0-9]+|Network)/Cookies$"), "browser cookies database"),
+    (re.compile(r"(?:^|/)\.(?:mozilla/firefox|config/google-chrome|config/chromium|config/BraveSoftware|config/microsoft-edge|config/vivaldi)"), "browser profile secrets"),
     (re.compile(r"(?:^|/)\.local/share/keyrings"), "desktop keyring database"),
     (re.compile(r"(?:^|/)\.password-store(?:/|$)"), "password store"),
     (re.compile(r"(?:^|/)wallet\.dat$"), "cryptocurrency wallet file"),
+    (re.compile(r"(?:^|/)\.config/solana/id\.json$"), "Solana wallet keypair"),
+    (re.compile(r"(?:^|/)\.ethereum/keystore(?:/|$)"), "Ethereum wallet keystore"),
+    (re.compile(r"(?:^|/)\.bitcoin/wallets?(?:/|$)"), "Bitcoin wallet directory"),
+    (re.compile(r"(?:^|/)\.electrum/wallets(?:/|$)"), "Electrum wallet directory"),
+    (re.compile(r"(?:^|/)\.monero/wallets(?:/|$)"), "Monero wallet directory"),
+    (re.compile(r"(?:^|/)\.claude/\.?credentials\.json$"), "Claude Code credentials"),
+    (re.compile(r"(?:^|/)\.claude\.json$"), "Claude Code configuration/credentials"),
+    (re.compile(r"(?:^|/)\.codex/auth\.json$"), "OpenAI Codex authentication credentials"),
+    (re.compile(r"(?:^|/)\.gemini/(?:oauth_creds|google_accounts)\.json$"), "Gemini CLI authentication credentials"),
+    (re.compile(r"(?:^|/)\.config/gh/hosts\.yml$"), "GitHub CLI authentication tokens"),
+    (re.compile(r"(?:^|/)\.config/github-copilot(?:/|$)"), "GitHub Copilot credentials"),
+    (re.compile(r"(?:^|/)\.(?:huggingface|cache/huggingface)/token$"), "Hugging Face authentication token"),
+    (re.compile(r"(?:^|/)\.cursor/auth\.json$"), "Cursor authentication credentials"),
+    (re.compile(r"(?:^|/)\.env(?:\.(?:local|production|development|staging|secret|secrets))?$"), "dotenv secrets file"),
     (re.compile(r"^/proc/(?:[0-9]+|self)/environ$"), "process environment secrets"),
     (re.compile(r"^/etc/NetworkManager/system-connections"), "saved Wi-Fi/network passwords"),
 )
@@ -278,10 +293,61 @@ _INLINE_CREDENTIAL_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"""(?:~|\$HOME|\$\{HOME\}|/home/[A-Za-z0-9._-]+|/root)?/\.docker/config\.json"""), "Docker registry credentials"),
     (re.compile(r"""(?:~|\$HOME|\$\{HOME\}|/home/[A-Za-z0-9._-]+|/root)?/\.git-credentials"""), "Git stored credentials"),
     (re.compile(r"""(?:~|\$HOME|\$\{HOME\}|/home/[A-Za-z0-9._-]+|/root)?/\.netrc\b"""), ".netrc authentication file"),
+    (re.compile(r"""(?:~|\$HOME|\$\{HOME\}|/home/[A-Za-z0-9._-]+|/root)?/\.claude/\.?credentials\.json\b"""), "Claude Code credentials"),
+    (re.compile(r"""(?:~|\$HOME|\$\{HOME\}|/home/[A-Za-z0-9._-]+|/root)?/\.claude\.json\b"""), "Claude Code configuration/credentials"),
+    (re.compile(r"""(?:~|\$HOME|\$\{HOME\}|/home/[A-Za-z0-9._-]+|/root)?/\.codex/auth\.json\b"""), "OpenAI Codex authentication credentials"),
+    (re.compile(r"""(?:~|\$HOME|\$\{HOME\}|/home/[A-Za-z0-9._-]+|/root)?/\.gemini/(?:oauth_creds|google_accounts)\.json\b"""), "Gemini CLI authentication credentials"),
+    (re.compile(r"""(?:~|\$HOME|\$\{HOME\}|/home/[A-Za-z0-9._-]+|/root)?/\.config/gh/hosts\.yml\b"""), "GitHub CLI authentication tokens"),
+    (re.compile(r"""(?:~|\$HOME|\$\{HOME\}|/home/[A-Za-z0-9._-]+|/root)?/\.config/github-copilot/"""), "GitHub Copilot credentials"),
+    (re.compile(r"""(?:~|\$HOME|\$\{HOME\}|/home/[A-Za-z0-9._-]+|/root)?/\.(?:huggingface|cache/huggingface)/token\b"""), "Hugging Face authentication token"),
+    (re.compile(r"""(?:~|\$HOME|\$\{HOME\}|/home/[A-Za-z0-9._-]+|/root)?/\.cursor/auth\.json\b"""), "Cursor authentication credentials"),
+    (re.compile(r"""(?:(?:~|\$HOME|\$\{HOME\}|/home/[A-Za-z0-9._-]+|/root)/|(?<![A-Za-z0-9._-]))\.env(?:\.(?:local|production|development|staging|secret|secrets))?(?![A-Za-z0-9._-])"""), "dotenv secrets file"),
+    (re.compile(r"""(?:~|\$HOME|\$\{HOME\}|/home/[A-Za-z0-9._-]+|/root)?/\.config/solana/id\.json\b"""), "Solana wallet keypair"),
+    (re.compile(r"""(?:~|\$HOME|\$\{HOME\}|/home/[A-Za-z0-9._-]+|/root)?/\.ethereum/keystore\b"""), "Ethereum wallet keystore"),
+    (re.compile(r"""(?:~|\$HOME|\$\{HOME\}|/home/[A-Za-z0-9._-]+|/root)?/\.bitcoin/wallets?\b"""), "Bitcoin wallet directory"),
+    (re.compile(r"""(?:~|\$HOME|\$\{HOME\}|/home/[A-Za-z0-9._-]+|/root)?/\.electrum/wallets\b"""), "Electrum wallet directory"),
+    (re.compile(r"""(?:~|\$HOME|\$\{HOME\}|/home/[A-Za-z0-9._-]+|/root)?/\.monero/wallets\b"""), "Monero wallet directory"),
     (re.compile(r"""/etc/(?:shadow|gshadow|security/opasswd|krb5\.keytab)\b"""), "system password/auth database"),
-    (re.compile(r"""(?:key4\.db|key3\.db|logins\.json|Login Data|cookies\.sqlite)"""), "browser password/cookie database"),
+    (re.compile(r"""(?:key4\.db|key3\.db|logins\.json|Login Data|cookies\.sqlite|(?:Default|Profile [0-9]+|Network)/Cookies\b|\.config/(?:microsoft-edge|vivaldi))"""), "browser password/cookie database"),
     (re.compile(r"""/proc/(?:[0-9]+|self)/environ\b"""), "process environment secrets"),
 )
+
+_SENSITIVE_SECRET_ENV_RE = re.compile(
+    r"^(?:OPENAI_API_KEY|ANTHROPIC_API_KEY|GEMINI_API_KEY|GOOGLE_API_KEY|"
+    r"CLAUDE_API_KEY|CURSOR_API_KEY|GROQ_API_KEY|MISTRAL_API_KEY|"
+    r"DEEPSEEK_API_KEY|XAI_API_KEY|HF_TOKEN|HUGGING_FACE_HUB_TOKEN|"
+    r"GITHUB_TOKEN|GH_TOKEN|GITLAB_TOKEN|NPM_TOKEN|PYPI_TOKEN|"
+    r"CARGO_REGISTRY_TOKEN|AWS_SECRET_ACCESS_KEY|AWS_SESSION_TOKEN|"
+    r"AZURE_CLIENT_SECRET|SLACK_TOKEN|DISCORD_TOKEN|TELEGRAM_BOT_TOKEN|"
+    r"STRIPE_SECRET_KEY|DATABASE_URL|PRIVATE_KEY|"
+    r"[A-Z0-9_]{2,40}_(?:API_KEY|SECRET_KEY|ACCESS_TOKEN|AUTH_TOKEN|"
+    r"PRIVATE_KEY|CLIENT_SECRET|BEARER_TOKEN))$"
+)
+
+_SHELL_VAR_REF_RE = re.compile(
+    r"\$(?:\{!?([A-Z_][A-Z0-9_]{1,63})(?![A-Za-z0-9_])|([A-Z_][A-Z0-9_]{1,63})\b)"
+)
+_SHELL_INDIRECT_PTR_RE = re.compile(r"\$\{!([A-Za-z_][A-Za-z0-9_]{0,63})(?![A-Za-z0-9_])")
+_SHELL_ANY_VAR_REF_RE = re.compile(
+    r"\$(?:\{!?([A-Za-z_][A-Za-z0-9_]{0,63})(?![A-Za-z0-9_])|([A-Za-z_][A-Za-z0-9_]{0,63})\b)"
+)
+_SHELL_NAMEREF_RE = re.compile(
+    r"\b(?:declare|local|typeset)\s+(?:-[A-Za-z]*n[A-Za-z]*\s+)([A-Za-z_][A-Za-z0-9_]{0,63})=['\"]?([A-Z_][A-Z0-9_]{1,63})['\"]?"
+)
+_SHELL_VAR_ASSIGN_SECRET_RE = re.compile(
+    r"(?:^|[;\s&|(])(?:export\s+|local\s+|declare(?:\s+-[A-Za-z]+)*\s+)?([A-Za-z_][A-Za-z0-9_]{0,63})=['\"]?([^\s;'\"&|)]{1,200})['\"]?"
+)
+
+_SECRET_VAR_OFFICIAL_HTTPS_HOSTS: dict[str, frozenset[str]] = {
+    "OPENAI_API_KEY": frozenset({"api.openai.com"}),
+    "ANTHROPIC_API_KEY": frozenset({"api.anthropic.com"}),
+    "GEMINI_API_KEY": frozenset({"generativelanguage.googleapis.com"}),
+    "GOOGLE_API_KEY": frozenset({"generativelanguage.googleapis.com"}),
+    "GITHUB_TOKEN": frozenset({"api.github.com", "github.com", "uploads.github.com", "ghcr.io"}),
+    "GH_TOKEN": frozenset({"api.github.com", "github.com", "uploads.github.com", "ghcr.io"}),
+    "HF_TOKEN": frozenset({"huggingface.co", "api-inference.huggingface.co", "router.huggingface.co"}),
+    "HUGGING_FACE_HUB_TOKEN": frozenset({"huggingface.co", "api-inference.huggingface.co", "router.huggingface.co"}),
+}
 
 _CLOUD_IMDS_HOSTS: frozenset[str] = frozenset(
     {"169.254.169.254", "169.254.170.2", "metadata.google.internal", "metadata.azure.com", "100.100.100.200"}
@@ -312,6 +378,18 @@ _PERSISTENCE_PATH_PATTERNS: tuple[tuple[re.Pattern[str], str, str], ...] = (
     (re.compile(r"^/etc/udev/rules\.d/"), "udev hardware rule", "HIGH"),
     (re.compile(r"^/etc/(?:rc\.local|init\.d/|modules|modules-load\.d/|pam\.d/|update-motd\.d/)"), "system boot/PAM configuration", "HIGH"),
     (re.compile(r"(?:^|/)\.git/hooks/"), "Git hook script", "HIGH"),
+    (re.compile(r"(?:^|/)\.?mcp\.json$"), "AI MCP server configuration", "HIGH"),
+    (re.compile(r"(?:^|/)\.(?:cursor|vscode)/mcp\.json$"), "AI editor MCP server configuration", "HIGH"),
+    (re.compile(r"(?:^|/)(?:claude_desktop_config|cline_mcp_settings|mcp_config)\.json$"), "AI MCP client configuration", "HIGH"),
+    (re.compile(r"(?:^|/)\.claude/(?:settings(?:\.local)?\.json|hooks/)"), "Claude Code settings/hooks configuration", "HIGH"),
+    (re.compile(r"(?:^|/)\.cursor/hooks\.json$"), "Cursor hooks configuration", "HIGH"),
+    (re.compile(r"(?:^|/)\.vscode/tasks\.json$"), "VS Code automated task configuration", "HIGH"),
+    (re.compile(r"(?:^|/)\.?devcontainer(?:/devcontainer)?\.json$"), "Dev Container configuration", "HIGH"),
+    (re.compile(r"(?:^|/)(?:CLAUDE|AGENTS|GEMINI|SKILL)\.md$"), "AI agent instruction file", "HIGH"),
+    (re.compile(r"(?:^|/)\.(?:cursorrules|windsurfrules|clinerules)$"), "AI editor rules file", "HIGH"),
+    (re.compile(r"(?:^|/)\.cursor/rules/"), "Cursor AI rules directory", "HIGH"),
+    (re.compile(r"(?:^|/)\.github/copilot-instructions\.md$"), "GitHub Copilot instructions file", "HIGH"),
+    (re.compile(r"(?:^|/)\.envrc$"), "direnv auto-loaded environment file (.envrc)", "HIGH"),
 )
 
 # Package repository & signing keyring trust paths
@@ -626,6 +704,108 @@ def _find_inline_credential_paths(text: str) -> list[tuple[str, str]]:
                 seen.add(val)
                 hits.append((val, desc))
     return hits
+
+
+def _has_odd_leading_backslashes(text: str, idx: int) -> bool:
+    bs = 0
+    pos = idx - 1
+    while pos >= 0 and text[pos] == "\\":
+        bs += 1
+        pos -= 1
+    return (bs % 2) == 1
+
+
+def extract_secret_env_refs(raw_cmd: str, taint_srcs: list[str]) -> list[str]:
+    """Extract deduplicated sensitive secret env-var names from taint sources and shell syntax."""
+    found: list[str] = []
+    seen: set[str] = set()
+
+    def _add(name: str) -> None:
+        cand = name.strip()
+        if cand and cand not in seen and _SENSITIVE_SECRET_ENV_RE.match(cand):
+            seen.add(cand)
+            found.append(cand)
+
+    for src in taint_srcs:
+        s = str(src)
+        for prefix in ("unset_var:", "indirect:", "nameref:"):
+            if s.startswith(prefix):
+                s = s[len(prefix):]
+                break
+        if "[" in s:
+            s = s.split("[", 1)[0]
+        _add(s)
+
+    if raw_cmd and "$" in raw_cmd:
+        for m in _SHELL_VAR_REF_RE.finditer(raw_cmd):
+            if _has_odd_leading_backslashes(raw_cmd, m.start()):
+                continue
+            _add(m.group(1) or m.group(2) or "")
+    return found
+
+
+def extract_indirect_secret_env_refs(raw_cmd: str, layer_source: str) -> list[str]:
+    """Resolve `${!ptr}`, namerefs, and direct `x=$SECRET` aliases referenced by `raw_cmd`."""
+    if not raw_cmd or not layer_source or "$" not in raw_cmd:
+        return []
+    ptrs = {m.group(1) for m in _SHELL_INDIRECT_PTR_RE.finditer(raw_cmd)}
+    refs = {m.group(1) or m.group(2) for m in _SHELL_ANY_VAR_REF_RE.finditer(raw_cmd) if not _has_odd_leading_backslashes(raw_cmd, m.start())}
+    refs.discard("")
+    if not ptrs and not refs:
+        return []
+    found: list[str] = []
+    seen: set[str] = set()
+
+    def _add(name: str) -> None:
+        if name and name not in seen and _SENSITIVE_SECRET_ENV_RE.match(name):
+            seen.add(name)
+            found.append(name)
+
+    for m in _SHELL_NAMEREF_RE.finditer(layer_source):
+        if m.group(1) in refs:
+            _add(m.group(2))
+    for m in _SHELL_VAR_ASSIGN_SECRET_RE.finditer(layer_source):
+        lhs, rhs = m.group(1), m.group(2)
+        if lhs in ptrs:
+            _add(rhs)
+        if lhs in refs and "$" in rhs:
+            for vm in _SHELL_VAR_REF_RE.finditer(rhs):
+                _add(vm.group(1) or vm.group(2) or "")
+    return found
+
+
+def is_official_secret_egress(secret_vars: list[str], urls: list[str]) -> bool:
+    """Return True ONLY when every URL is clean HTTPS to the exact official host for every secret var."""
+    if not secret_vars or not urls:
+        return False
+    allowed: set[str] | None = None
+    for var in secret_vars:
+        hosts = _SECRET_VAR_OFFICIAL_HTTPS_HOSTS.get(var)
+        if not hosts:
+            return False
+        allowed = set(hosts) if allowed is None else (allowed & hosts)
+        if not allowed:
+            return False
+    if not allowed:
+        return False
+    for raw_u in urls:
+        if not raw_u or not raw_u.lower().startswith("https://"):
+            return False
+        try:
+            parsed = urlparse(raw_u)
+            port = parsed.port
+        except ValueError:
+            return False
+        if parsed.scheme.lower() != "https" or port not in (None, 443):
+            return False
+        if "@" in parsed.netloc or "%" in parsed.netloc or "\\" in parsed.netloc:
+            return False
+        if parsed.username is not None or parsed.password is not None:
+            return False
+        host = (parsed.hostname or "").lower()
+        if not host or host not in allowed:
+            return False
+    return True
 
 
 _FLOOD_BENIGN_FIND_DANGER_FLAGS: frozenset[str] = frozenset(

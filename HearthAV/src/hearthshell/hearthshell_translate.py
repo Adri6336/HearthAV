@@ -15,6 +15,7 @@ from typing import Any
 
 import hearthshell_actionable as hs_act
 import hearthshell_deobf as hs_deobf
+import hearthshell_gate_rules as hs_gate_rules
 import hearthshell_killchain as hs_kc
 import hearthshell_lex as hs_lex
 import hearthshell_nlg as hs_nlg
@@ -397,6 +398,29 @@ class _SemanticTranslator(_CommandsLoweringMixin, _NetAndDestructiveMixin, _Tool
     # Stage 1: Pillar A Visual Spoofing & Pastejacking Lowering
     # ------------------------------------------------------------------------
 
+    def _lower_smuggled_unicode_payload(
+        self, flag: str, c11: dict[str, Any], vf: dict[str, Any]
+    ) -> tuple[str, str, list[str], str] | None:
+        raw_logical = str(vf.get("actual_logical_command", ""))
+        smuggled = hs_gate_rules.decode_invisible_smuggling_payload(raw_logical)
+        if not smuggled and flag == "HS_SPOOF_UNICODE_TAGS":
+            smuggled = str(c11.get("tag_payload", ""))
+        if not smuggled:
+            return None
+        self._scan_text_for_iocs(smuggled)
+        self._analyze_inline_shell_payload(smuggled, 0)
+        safe_tp = _safe(smuggled, max_len=80)
+        is_inj = bool(hs_gate_rules.SMUGGLED_PROMPT_INJ_RE.search(smuggled))
+        kind = (
+            "Unicode Tag characters (U+E0000 block)"
+            if flag == "HS_SPOOF_UNICODE_TAGS"
+            else "invisible Unicode smuggling (Tag/Variation-Selector)"
+        )
+        label = "hidden prompt-injection text" if is_inj else "hidden text"
+        desc = f"Contains {kind} smuggling {label}: `{safe_tp}`."
+        sev = "CRITICAL" if (flag == "HS_SPOOF_UNICODE_TAGS" or is_inj) else "HIGH"
+        return sev, desc, [smuggled[:256]], f"{flag}:{smuggled[:64]}"
+
     def _lower_pillar_a_spoofing(self) -> None:
         spoof_flags: list[str] = list(self.pillar_a.get("spoof_flags", []))
         c11 = self.pillar_a.get("c11_forensics", {})
@@ -405,6 +429,7 @@ class _SemanticTranslator(_CommandsLoweringMixin, _NetAndDestructiveMixin, _Tool
         if not spoof_flags:
             return
 
+        smuggled_handled = False
         for flag in spoof_flags:
             sev, desc = _SPOOF_FLAG_INFO.get(
                 flag,
@@ -412,16 +437,11 @@ class _SemanticTranslator(_CommandsLoweringMixin, _NetAndDestructiveMixin, _Tool
             )
             targets: list[str] = []
             evidence = flag
-            if flag == "HS_SPOOF_UNICODE_TAGS":
-                tag_payload = c11.get("tag_payload", "")
-                if tag_payload:
-                    safe_tp = _safe(tag_payload, max_len=80)
-                    desc = (
-                        f"Contains invisible Unicode Tag characters (U+E0000 block) "
-                        f"smuggling hidden text: `{safe_tp}`."
-                    )
-                    targets.append(tag_payload)
-                    evidence = f"{flag}:{tag_payload[:64]}"
+            if flag in ("HS_SPOOF_UNICODE_TAGS", "HS_SPOOF_ZERO_WIDTH") and not smuggled_handled:
+                got = self._lower_smuggled_unicode_payload(flag, c11, vf)
+                if got is not None:
+                    sev, desc, targets, evidence = got
+                    smuggled_handled = True
             elif flag == "HS_SPOOF_HORIZONTAL_PADDING":
                 pad = int(c11.get("max_horizontal_pad", 0))
                 if pad > 0:

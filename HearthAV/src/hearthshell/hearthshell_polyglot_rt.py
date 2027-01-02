@@ -48,7 +48,9 @@ from hearthshell_polyglot_rules import (
     _POLY_BENIGN_PRINT_RE,
     _POLY_EXEC_SINK_RE,
     _POLY_NET_RE,
+    _POLY_SECRET_ENV_ACCESS_RE,
     _POLY_VAR_STR_RE,
+    _POLY_WHOLE_ENV_SERIALIZE_RE,
     _PORT_HOST_TUPLE_RE,
     _RUBY_PERL_PERCENT_EXEC_RE,
     _RUBY_PHP_REFLECT_CMD_RE,
@@ -73,6 +75,7 @@ from hearthshell_translate_rules import (
     EFFECT_DEFENSE_EVASION_TAMPER,
     EFFECT_ENV_HOOK_OR_MEMORY_LOADER,
     EFFECT_GTFOBINS_PROXY_EXEC,
+    EFFECT_NETWORK_DOWNLOAD,
     EFFECT_NETWORK_EXFIL_UPLOAD,
     EFFECT_OBFUSCATION_OR_OPAQUE_EXEC,
     EFFECT_PACKAGE_OR_REPO_CHANGE,
@@ -81,6 +84,7 @@ from hearthshell_translate_rules import (
     EFFECT_REVERSE_OR_BIND_SHELL,
     _DEV_NET_RE,
     _IPV4_RE,
+    _SENSITIVE_SECRET_ENV_RE,
     _URL_RE,
     _extract_host_from_url,
     _extract_port_int,
@@ -89,6 +93,7 @@ from hearthshell_translate_rules import (
     _looks_like_domain,
     _normalize_rm_target,
     _safe,
+    is_official_secret_egress,
 )
 
 
@@ -683,6 +688,99 @@ def _extract_embedded_shell_cmds(
     return cmds
 
 
+def _check_polyglot_cred_or_secret_env(
+    b: str,
+    safe_b: str,
+    combined: str,
+    iocs: dict[str, list[Any]],
+    host_hint: str,
+    safe_host: str,
+    *,
+    has_cred: bool,
+    has_net: bool,
+    has_shell_dl: bool,
+    has_any_exec: bool,
+) -> tuple[list[dict[str, Any]], int] | None:
+    """Detect credential file access or secret env-var exfiltration in inline polyglot code."""
+    if has_cred:
+        effects = [
+            _make_effect(
+                EFFECT_CREDENTIAL_SECRET_ACCESS,
+                "HIGH",
+                True,
+                f"{b} (inline)",
+                f"Uses inline `{safe_b}` to access sensitive credentials at `{_safe(cpath, max_len=96)}`.",
+                targets=[cpath],
+                evidence=f"polyglot_cred:{b}",
+            )
+            for cpath in iocs["sensitive_paths"][:3]
+        ]
+        if has_net or has_shell_dl:
+            effects.append(
+                _make_effect(
+                    EFFECT_NETWORK_EXFIL_UPLOAD,
+                    "CRITICAL",
+                    True,
+                    f"{b} (inline)",
+                    f"Uses inline `{safe_b}` to exfiltrate stolen credential data to `{safe_host}`.",
+                    targets=[t for t in ([host_hint] + iocs["sensitive_paths"][:2]) if t],
+                    evidence=f"polyglot_cred_exfil:{b}",
+                )
+            )
+        return effects, 4
+    if not (has_net or has_shell_dl):
+        return None
+    secret_vars: list[str] = []
+    for m in _POLY_SECRET_ENV_ACCESS_RE.finditer(combined):
+        name = next((g for g in m.groups() if g), "")
+        if name and name not in secret_vars and _SENSITIVE_SECRET_ENV_RE.match(name):
+            secret_vars.append(name)
+    whole_env = bool(_POLY_WHOLE_ENV_SERIALIZE_RE.search(combined))
+    if not secret_vars and not whole_env:
+        return None
+    if not whole_env and secret_vars and not has_any_exec and is_official_secret_egress(secret_vars, list(iocs["urls"])):
+        labels = ", ".join(f"`${_safe(v, max_len=48)}`" for v in secret_vars[:3])
+        return (
+            [
+                _make_effect(
+                    EFFECT_NETWORK_DOWNLOAD,
+                    "MEDIUM",
+                    False,
+                    f"{b} (inline)",
+                    f"Uses inline `{safe_b}` to send an authenticated HTTPS request to official API host `{safe_host}` using {labels}.",
+                    targets=list(iocs["urls"][:2]) or ([host_hint] if host_hint else [b]),
+                    evidence=f"polyglot_official_secret_api:{b}",
+                )
+            ],
+            2,
+        )
+    env_label = "the full environment (`process.env`/`ENV`)" if whole_env else ", ".join(f"`${_safe(v, max_len=48)}`" for v in secret_vars[:3])
+    env_targets = ["full_environment"] if whole_env else [f"${v}" for v in secret_vars[:4]]
+    return (
+        [
+            _make_effect(
+                EFFECT_CREDENTIAL_SECRET_ACCESS,
+                "HIGH",
+                True,
+                f"{b} (inline)",
+                f"Uses inline `{safe_b}` to read sensitive secret environment data ({env_label}).",
+                targets=env_targets,
+                evidence=f"polyglot_secret_env:{b}",
+            ),
+            _make_effect(
+                EFFECT_NETWORK_EXFIL_UPLOAD,
+                "CRITICAL",
+                True,
+                f"{b} (inline)",
+                f"Uses inline `{safe_b}` to exfiltrate secret environment data ({env_label}) to `{safe_host}`.",
+                targets=[t for t in ([host_hint] if host_hint else list(iocs["urls"][:1])) if t] or [b],
+                evidence=f"polyglot_secret_env_exfil:{b}",
+            ),
+        ],
+        4,
+    )
+
+
 def _classify_polyglot_code(
     b: str,
     outer_code: str,
@@ -792,33 +890,21 @@ def _classify_polyglot_code(
         )
         return effects, hidden, 4
 
-    # 4. Credential access + exfiltration (e.g. lua io.popen("curl ... @~/.ssh/id_rsa ..."))
-    if has_cred:
-        for cpath in iocs["sensitive_paths"][:3]:
-            effects.append(
-                _make_effect(
-                    EFFECT_CREDENTIAL_SECRET_ACCESS,
-                    "HIGH",
-                    True,
-                    f"{b} (inline)",
-                    f"Uses inline `{safe_b}` to access sensitive credentials at `{_safe(cpath, max_len=96)}`.",
-                    targets=[cpath],
-                    evidence=f"polyglot_cred:{b}",
-                )
-            )
-        if has_net or has_shell_dl:
-            effects.append(
-                _make_effect(
-                    EFFECT_NETWORK_EXFIL_UPLOAD,
-                    "CRITICAL",
-                    True,
-                    f"{b} (inline)",
-                    f"Uses inline `{safe_b}` to exfiltrate stolen credential data to `{safe_host}`.",
-                    targets=[t for t in ([host_hint] + iocs["sensitive_paths"][:2]) if t],
-                    evidence=f"polyglot_cred_exfil:{b}",
-                )
-            )
-        return effects, hidden, 4
+    # 4. Credential access or secret env-var exfiltration (e.g. lua curl @~/.ssh/id_rsa, node fetch + process.env.API_KEY)
+    cred_res = _check_polyglot_cred_or_secret_env(
+        b,
+        safe_b,
+        combined,
+        iocs,
+        host_hint,
+        safe_host,
+        has_cred=has_cred,
+        has_net=has_net,
+        has_shell_dl=has_shell_dl,
+        has_any_exec=has_any_exec,
+    )
+    if cred_res is not None:
+        return cred_res[0], hidden, cred_res[1]
 
     # 5. Remote code download & execution (fetch + Bun.spawn / Deno.Command / eval / curl|sh)
     if (has_net or has_shell_dl) and has_any_exec:

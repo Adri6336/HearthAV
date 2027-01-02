@@ -673,48 +673,27 @@ impl MeshEngine {
             }
         }
         let new_esys = pid == 1 || (role.is_esys() && allow_esys);
-        let new_benign = if role.is_esys() {
-            BenignRole::None
-        } else {
-            role
-        };
-        let sync_ent = |ent: &mut EntityState| {
+        let new_benign = if role.is_esys() { BenignRole::None } else { role };
+        self.sync_pid_entities(pid, start_ns, |ent| {
             if ent.last_pid == pid && ent.last_start_ns == start_ns {
-                ent.esys_protected = if new_esys {
-                    Self::can_grant_esys(ent, pid)
-                } else {
-                    false
-                };
+                ent.esys_protected = new_esys && Self::can_grant_esys(ent, pid);
                 ent.benign_role = new_benign;
-                // Strictly monotonic: NEVER clear `ent.discount_revoked` on re-exec (`RC-03`).
             }
-        };
-        let mut updated = false;
-        if let Some(ek) = mapped_key {
-            if let Some(ent) = self.latch.get_mut(&ek) {
-                sync_ent(ent);
-                updated = true;
-            } else if let Some(ent) = self.cold.get_mut(&ek) {
-                sync_ent(ent);
-                updated = true;
-            }
-        }
-        if !updated {
-            if let Some(ent) = self.latch.get_mut(&sk) {
-                sync_ent(ent);
-                updated = true;
-            } else if let Some(ent) = self.cold.get_mut(&sk) {
-                sync_ent(ent);
-                updated = true;
+        });
+    }
+
+    fn sync_pid_entities(&mut self, pid: u32, start_ns: u64, f: impl Fn(&mut EntityState)) {
+        let pk = (pid, start_ns);
+        let mapped = self.pid_index_latch.get(&pk).map(|&(ek, _)| ek)
+            .or_else(|| self.pid_index_cold.get(&pk).map(|&(ek, _)| ek));
+        for key in [mapped, Some(Self::synthetic_pid_key(pid, start_ns))].into_iter().flatten() {
+            if let Some(ent) = self.latch.get_mut(&key).or_else(|| self.cold.get_mut(&key)) {
+                f(ent);
+                return;
             }
         }
-        if !updated {
-            for ent in self.latch.values_mut() {
-                sync_ent(ent);
-            }
-            for ent in self.cold.values_mut() {
-                sync_ent(ent);
-            }
+        for ent in self.latch.values_mut().chain(self.cold.values_mut()) {
+            f(ent);
         }
     }
 
@@ -729,24 +708,12 @@ impl MeshEngine {
         if pid == 1 {
             return;
         }
-        let mapped_key = self
-            .pid_index_latch
-            .get(&pk)
-            .map(|&(ek, _)| ek)
-            .or_else(|| self.pid_index_cold.get(&pk).map(|&(ek, _)| ek));
-        if let Some(ek) = mapped_key {
-            if let Some(ent) = self.latch.get_mut(&ek) {
-                if ent.last_pid == pid && ent.last_start_ns == start_ns {
-                    ent.esys_protected = false;
-                    ent.benign_role = BenignRole::None;
-                }
-            } else if let Some(ent) = self.cold.get_mut(&ek) {
-                if ent.last_pid == pid && ent.last_start_ns == start_ns {
-                    ent.esys_protected = false;
-                    ent.benign_role = BenignRole::None;
-                }
+        self.sync_pid_entities(pid, start_ns, |ent| {
+            if ent.last_pid == pid && ent.last_start_ns == start_ns {
+                ent.esys_protected = false;
+                ent.benign_role = BenignRole::None;
             }
-        }
+        });
     }
 
     /// Look up cached verified executing-binary role, refreshing LRU recency on hit (`RC-29`).
@@ -1353,12 +1320,20 @@ impl MeshEngine {
             } else {
                 HOP_ATTENUATION
             };
-            // Pure read of parent planes: preserve parent's OWN tactics_mask (never child obs.tactic!).
-            let parent_snap = self
-                .latch
-                .get(&obs.target_lineage)
-                .or_else(|| self.cold.get(&obs.target_lineage))
-                .copied();
+            // Pure read of parent planes: direct key lookup, else zero-ABI `(ppid, pstart)` fallback.
+            let target = obs.target_lineage;
+            let parent_key = if self.latch.contains_key(&target) || self.cold.map.contains_key(&target) {
+                Some(target)
+            } else {
+                self.pid_index_latch.iter()
+                    .find(|&(&(p, s), _)| s > 0 && (s ^ (u64::from(p) << 32)) == target)
+                    .map(|(_, &(ek, _))| ek)
+                    .or_else(|| self.pid_index_cold.map.iter()
+                        .find(|&(&(p, s), _)| s > 0 && (s ^ (u64::from(p) << 32)) == target)
+                        .map(|(_, &(_, (ek, _)))| ek))
+            };
+            let parent_snap = parent_key.filter(|&pk| pk != ent.entity_key)
+                .and_then(|pk| self.latch.get(&pk).or_else(|| self.cold.get(&pk)).copied());
             if let Some(parent) = parent_snap {
                 for plane in Plane::ALL {
                     let (ev_val, ptmask) = parent.plane_effective_e(plane, mono_ts);
@@ -1674,13 +1649,15 @@ impl MeshEngine {
             && Self::has_strong_prior_tactic(&ent, obs.plane, Tactic::Credential, role, ent_ts);
         let strong_prior_persist = is_cred_revocable
             && Self::has_strong_prior_tactic(&ent, obs.plane, Tactic::Persistence, role, ent_ts);
+        let sibling_cred_pers = is_cred_revocable
+            && self.clusters.has_sibling_tactic(obs.session_key, obs.pid, ent_ts);
         let persist_revoke =
             is_persist_revocable && matches!(obs.tactic, Tactic::Persistence) && e_raw >= 3.5;
         let corroborated_exfil_revoke = is_cred_revocable
             && e_raw >= 3.2
             && is_new_plane
             && matches!(obs.tactic, Tactic::ExfilC2)
-            && (strong_prior_cred || strong_prior_persist);
+            && (strong_prior_cred || strong_prior_persist || sibling_cred_pers);
         let cred_exfil_revoke = corroborated_exfil_revoke
             || (is_cred_revocable
                 && e_raw >= 3.5
@@ -1776,17 +1753,10 @@ impl MeshEngine {
         // CTEG-2 SessionCluster swarm projection (high-salience tactics only, e_eff >= 2.2,
         // never projecting `pid <= 1` or `esys_protected` processes `RC-02`).
         if obs.session_key != 0 && obs.pid > 1 && !ent.esys_protected {
+            let ent_lineage = if obs.lineage_id != 0 { obs.lineage_id } else { ent.entity_key };
             if let Some(summary) = self.clusters.record_and_evaluate(
-                obs.session_key,
-                obs.plane,
-                obs.tactic,
-                e_eff,
-                obs.pid,
-                obs.start_ns,
-                obs.lineage_id,
-                obs.cause_key,
-                ent_ts,
-                r3_thresh,
+                obs.session_key, obs.plane, obs.tactic, e_eff, obs.pid, obs.start_ns,
+                ent_lineage, obs.cause_key, ent_ts, r3_thresh,
             ) {
                 if matches!(self.mode, MeshMode::Adaptive | MeshMode::Strict)
                     && !ent.hard_integrity
@@ -1952,6 +1922,13 @@ impl MeshEngine {
             EdgeKind::FileWrite
         } else {
             EdgeKind::None
+        };
+        let ai_salient = matches!(tactic, Tactic::Credential | Tactic::Persistence | Tactic::ExfilC2 | Tactic::DefenseEvasion)
+            || matches!(plane, Plane::Memory);
+        let (e_val, taint_flags) = if ai_salient && card.factors.iter().any(|&(k, _)| k == "fusion.ai_cadence") {
+            ((e_val * 1.25).min(efuse::MAX_PLANE_E), taint_flags | TAINT_AGENT)
+        } else {
+            (e_val, taint_flags)
         };
         let obs = MeshObservation {
             ts_ns: card.ts,

@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from collections import deque
 from contextlib import ExitStack, suppress
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import hashlib
 import hmac
 import importlib
@@ -656,8 +656,64 @@ def _validate_checkpoint_entity_row(row: Any) -> bool:
     return True
 
 
-def _is_kernel_out_of_envelope(role: str, tactic: str) -> bool:
-    return role in CONFUSED_DEPUTY_ROLES and tactic in (TAC_CREDENTIAL, TAC_PERSISTENCE)
+def _read_proc_text(path: str, limit: int = _PROC_STAT_MAX_BYTES) -> str:
+    """Read bounded ASCII text from a regular /proc entry via O_NOFOLLOW."""
+    flags = os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_CLOEXEC", 0)
+    try:
+        fd = os.open(path, flags)
+    except OSError:
+        return ""
+    try:
+        return os.read(fd, limit).decode("ascii", errors="ignore") if stat.S_ISREG(os.fstat(fd).st_mode) else ""
+    except OSError:
+        return ""
+    finally:
+        os.close(fd)
+
+
+def _derive_proc_session_and_spawn(pid: int) -> tuple[int, str, int]:
+    """Derive zero-PII session_key from /proc/<pid>/cgroup (leaf user scope/service) with SID + spawn fallback."""
+    if pid <= 1:
+        return 0, "", 0
+    session_key = 0
+    for line in _read_proc_text(f"/proc/{pid}/cgroup").splitlines():
+        if line.startswith("0::"):
+            cg = line[3:].strip()
+            leaf = cg.rsplit("/", 1)[-1]
+            if cg not in ("", "/") and leaf and leaf != "init.scope" and (
+                leaf.endswith((".scope", ".service")) or "/user.slice/" in cg
+            ):
+                session_key = keyed_token_u64("cg_sess", cg)
+            break
+    raw_stat = _read_proc_text(f"/proc/{pid}/stat")
+    rparen = raw_stat.rfind(")")
+    fields = raw_stat[rparen + 2:].split() if rparen >= 0 else []
+    if session_key == 0 and len(fields) >= 4 and fields[3].isdigit() and int(fields[3]) > 1:
+        session_key = keyed_token_u64("sid_sess", fields[3])
+    if len(fields) >= 2 and fields[1].isdigit():
+        ppid = int(fields[1])
+        if ppid > 1:
+            pstart = read_proc_start_ticks(ppid)
+            if pstart > 0:
+                return session_key, "spawn", pstart ^ ((ppid & 0xFFFF_FFFF) << 32)
+    return session_key, "", 0
+
+
+def _enrich_obs_proc_context(obs: MeshObservation | None) -> MeshObservation | None:
+    if obs is None or obs.pid <= 1:
+        return obs
+    sk, ek, tl = _derive_proc_session_and_spawn(obs.pid)
+    updates: dict[str, Any] = {}
+    if obs.session_key == 0 and sk > 0:
+        updates["session_key"] = sk
+    if not obs.edge_kind and ek and tl > 0 and tl != obs.lineage_id:
+        updates["edge_kind"] = ek
+        updates["target_lineage"] = tl
+    return replace(obs, **updates) if updates else obs
+
+
+def _is_kernel_out_of_envelope(rule_id: str) -> bool:
+    return rule_id in ("sensor.credential_egress", "sensor.persistence_write")
 
 
 def _make_extra_alert_obs(
@@ -751,6 +807,24 @@ def observation_from_alert(
     read_proc_exe_fn: Any = None,
 ) -> MeshObservation | None:
     """Translate a HearthAV alert into a sanitized MeshObservation (zero-echo on `cue.*`)."""
+    return _enrich_obs_proc_context(_observation_from_alert_raw(
+        rule_id, reason, pid=pid, start_ns=start_ns, lineage_id=lineage_id,
+        exe=exe, benign_role=benign_role, ts_ns=ts_ns, read_proc_exe_fn=read_proc_exe_fn,
+    ))
+
+
+def _observation_from_alert_raw(
+    rule_id: str,
+    reason: str,
+    *,
+    pid: int = 0,
+    start_ns: int = 0,
+    lineage_id: int = 0,
+    exe: str = "",
+    benign_role: str = "",
+    ts_ns: int | None = None,
+    read_proc_exe_fn: Any = None,
+) -> MeshObservation | None:
     if (
         not isinstance(rule_id, str)
         or not rule_id
@@ -882,7 +956,7 @@ def observation_from_alert(
             start_ns=start_ns,
             lineage_id=lineage_id,
             benign_role=role,
-            out_of_envelope=_is_kernel_out_of_envelope(role, tac),
+            out_of_envelope=_is_kernel_out_of_envelope(rule_id),
             cause_key=keyed_token_u64("kern", f"{rule_id}:{pid}:{bucket_s}"),
         )
     if rule_id.startswith(("process.", "mem.")):

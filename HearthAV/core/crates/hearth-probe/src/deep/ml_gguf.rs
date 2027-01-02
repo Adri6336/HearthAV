@@ -7,7 +7,7 @@ use std::path::Path;
 use crate::types::Signal;
 
 use super::ml_artifacts::{
-    is_pickle_stream_head, read_le_u32, read_le_u64, scan_pickle_opcodes,
+    is_pickle_stream_head, read_le_u32, read_le_u64, scan_pickle_opcodes_mode,
     scan_safetensors_header, GgufScanResult, MlArtifactFinding,
 };
 
@@ -234,19 +234,39 @@ fn scan_malformed_gguf_tail(tail: &[u8]) -> bool {
     false
 }
 
+/// Validate GGUF binary framing (require u32 version in `1..=3` when tentatively sniffing).
+pub(super) fn is_gguf_header(data: &[u8], known_gguf: bool) -> bool {
+    if data.len() < 24 || data.get(..4) != Some(b"GGUF") {
+        return false;
+    }
+    known_gguf
+        || (data.get(5..8) == Some(b"\x00\x00\x00")
+            && data.get(4).is_some_and(|&v| (1..=3).contains(&v)))
+}
+
 /// Inspect GGUF v2/v3 header sanity and scan bounded KV string Jinja2 expressions for SSTI.
 #[must_use]
 pub fn scan_gguf_header(data: &[u8]) -> GgufScanResult {
+    scan_gguf_header_mode(data, true)
+}
+
+/// Two-mode GGUF scanner suppressing `unexpected_version` on non-`.gguf` ASCII prose.
+#[must_use]
+pub fn scan_gguf_header_mode(data: &[u8], known_gguf: bool) -> GgufScanResult {
     let mut result = GgufScanResult::default();
-    if data.get(..4) != Some(b"GGUF") { return result; }
+    if !is_gguf_header(data, known_gguf) {
+        return result;
+    }
     let Some(version) = read_le_u32(data, 4) else { return result; };
     result.version = Some(version);
     if !matches!(version, 2 | 3) {
-        result.findings.push(MlArtifactFinding {
-            code: "ml.gguf.unexpected_version",
-            severity: 4.5,
-            detail: "GGUF header reports an unsupported format version.".to_string(),
-        });
+        if known_gguf || data.get(6..8) == Some(b"\x00\x00") {
+            result.findings.push(MlArtifactFinding {
+                code: "ml.gguf.unexpected_version",
+                severity: 4.5,
+                detail: "GGUF header reports an unsupported format version.".to_string(),
+            });
+        }
         return result;
     }
     let kv_count = read_le_u64(data, 16).unwrap_or(0);
@@ -305,16 +325,46 @@ pub(crate) fn run_ml_artifact_checks(
 ) {
     let ext = path.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase).unwrap_or_default();
     let is_zip = data.starts_with(b"PK\x03\x04");
-    let is_gguf = ext == "gguf" || data.starts_with(b"GGUF");
-    let is_pickle = !is_zip && (matches!(ext.as_str(), "pkl" | "pickle") || is_pickle_stream_head(data));
+    if let Some((code, sev, mitre, detail)) =
+        crate::stage2::cross_file::audit_python_pth_hook(path.to_str().unwrap_or(""), data)
+    {
+        collector.push(Signal::new(code, sev, mitre, detail, "stage2"));
+    }
+    if is_zip {
+        for f in super::ml_keras_onnx::scan_keras_zip(data, &ext) {
+            collector.push(Signal::new(f.code, f.severity, "T1059", f.detail, "stage3"));
+        }
+    }
+    if ext == "onnx" {
+        for f in super::ml_keras_onnx::scan_onnx_bytes(data, &ext) {
+            collector.push(Signal::new(f.code, f.severity, "T1083", f.detail, "stage3"));
+        }
+    }
+    if data.len() >= 4096 && super::infotheory::detect_entropy_camouflaged_loader(data) {
+        collector.push(Signal::new(
+            "obf.entropy_camouflaged_loader",
+            7.8,
+            "T1027",
+            "Buffer combines entropy-camouflaged statistical distribution with dynamic loader/exec sink.",
+            "stage4b",
+        ));
+    }
+    let known_gguf = ext == "gguf";
+    let is_gguf = known_gguf || is_gguf_header(data, false);
+    let is_bin_pkl = data.len() >= 2 && data.first() == Some(&0x80) && data.get(1).is_some_and(|&v| v <= 5);
+    let known_pickle = matches!(ext.as_str(), "pkl" | "pickle" | "ckp") || (matches!(ext.as_str(), "pt" | "ckpt") && is_bin_pkl);
+    let is_pickle = !is_zip && (known_pickle || is_pickle_stream_head(data));
     let is_safetensors = ext == "safetensors"
         || (data.len() >= 24
             && data.get(8) == Some(&b'{')
-            && read_le_u64(data, 0).is_some_and(|l| (16..=64 * 1024 * 1024).contains(&l))
-            && data.get(8..data.len().min(4096)).is_some_and(|h| h.windows(14).any(|w| w == b"\"data_offsets\"")));
+            && read_le_u64(data, 0).is_some_and(|l| (16..=100 * 1024 * 1024).contains(&l))
+            && data.get(8..data.len().min(4096)).is_some_and(|h| {
+                memchr::memmem::find(h, b"\"data_offsets\"").is_some()
+                    || memchr::memmem::find(h, b"\"__metadata__\"").is_some()
+            }));
     let is_ml_container = matches!(ext.as_str(), "pt" | "pth" | "ckpt" | "bin");
     let pkl_res = if is_pickle {
-        Some(scan_pickle_opcodes(data, 16_384))
+        Some(scan_pickle_opcodes_mode(data, 16_384, known_pickle))
     } else if is_zip {
         super::ml_artifacts::scan_pytorch_zip_pickle_inner(data, is_ml_container)
     } else {
@@ -336,12 +386,12 @@ pub(crate) fn run_ml_artifact_checks(
         }
     }
     if is_gguf {
-        for f in scan_gguf_header(data).findings {
+        for f in scan_gguf_header_mode(data, known_gguf).findings {
             collector.push(Signal::new(f.code, f.severity, "T1059", f.detail, "stage3"));
         }
     }
     if is_safetensors {
-        for f in scan_safetensors_header(data, 64 * 1024 * 1024, total_file_size).findings {
+        for f in scan_safetensors_header(data, 100 * 1024 * 1024, total_file_size).findings {
             collector.push(Signal::new(f.code, f.severity, "T1203", f.detail, "stage3"));
         }
     }

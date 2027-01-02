@@ -98,6 +98,58 @@ class StateFsTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "could not be verified"):
                     preferences_store.read()
 
+    def test_exclusive_upg_validation_rejects_shared_groups_and_accepts_private_upg(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        alice = SimpleNamespace(pw_name="alice", pw_uid=1000, pw_gid=1000)
+        bob_other_gid = SimpleNamespace(pw_name="bob", pw_uid=1001, pw_gid=1001)
+        carol_same_gid = SimpleNamespace(pw_name="carol", pw_uid=1002, pw_gid=1000)
+        gr_private = SimpleNamespace(gr_name="alice", gr_gid=1000, gr_mem=[])
+        gr_private_self = SimpleNamespace(gr_name="alice", gr_gid=1000, gr_mem=["alice"])
+        gr_multi = SimpleNamespace(gr_name="alice", gr_gid=1000, gr_mem=["alice", "bob"])
+        gr_wrong_name = SimpleNamespace(gr_name="devs", gr_gid=1000, gr_mem=[])
+
+        with patch.object(state_fs.pwd, "getpwuid", return_value=alice), \
+                patch.object(state_fs.pwd, "getpwall", return_value=[alice, bob_other_gid]), \
+                patch.object(state_fs.grp, "getgrgid", return_value=gr_private):
+            self.assertTrue(state_fs._is_personal_upg(1000, 1000))
+            # Shared system group `users` (gid=100) is always rejected.
+            self.assertFalse(state_fs._is_personal_upg(1000, 100))
+
+        with patch.object(state_fs.pwd, "getpwuid", return_value=alice), \
+                patch.object(state_fs.pwd, "getpwall", return_value=[alice, bob_other_gid]), \
+                patch.object(state_fs.grp, "getgrgid", return_value=gr_private_self):
+            self.assertTrue(state_fs._is_personal_upg(1000, 1000))
+
+        with patch.object(state_fs.pwd, "getpwuid", return_value=alice), \
+                patch.object(state_fs.pwd, "getpwall", return_value=[alice, bob_other_gid]), \
+                patch.object(state_fs.grp, "getgrgid", return_value=gr_multi):
+            self.assertFalse(state_fs._is_personal_upg(1000, 1000))
+
+        with patch.object(state_fs.pwd, "getpwuid", return_value=alice), \
+                patch.object(state_fs.pwd, "getpwall", return_value=[alice, bob_other_gid]), \
+                patch.object(state_fs.grp, "getgrgid", return_value=gr_wrong_name):
+            self.assertFalse(state_fs._is_personal_upg(1000, 1000))
+
+        with patch.object(state_fs.pwd, "getpwuid", return_value=alice), \
+                patch.object(state_fs.pwd, "getpwall", return_value=[alice, carol_same_gid]), \
+                patch.object(state_fs.grp, "getgrgid", return_value=gr_private):
+            self.assertFalse(state_fs._is_personal_upg(1000, 1000))
+
+        # _verify_lib_ancestors rejects group-writable ancestor when _is_personal_upg returns False.
+        with tempfile.TemporaryDirectory() as tmp:
+            parent = Path(tmp) / "gw"
+            parent.mkdir(mode=0o775)
+            os.chmod(parent, 0o775)
+            lib_file = parent / "libtest.so"
+            lib_file.write_bytes(b"")
+            with patch.object(state_fs, "_is_personal_upg", return_value=False):
+                with self.assertRaisesRegex(PermissionError, "Group-writable library ancestor"):
+                    state_fs._verify_lib_ancestors(lib_file, is_root=False, allow_upg=True)
+            with patch.object(state_fs, "_is_personal_upg", return_value=True):
+                state_fs._verify_lib_ancestors(lib_file, is_root=False, allow_upg=True)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -394,7 +394,7 @@ class TestAuditRegressions(unittest.TestCase):
         legacy.mkdir(mode=0o700)
         os.chmod(legacy, 0o700)
         leg_lines = []
-        for item in sorted(guard.UNIFIED_FILES - {guard.GATE_UNIT, f"{guard.CORE_LIB}/hearthboot-guardian"}):
+        for item in sorted(guard.UNIFIED_FILES - {guard.GATE_UNIT, f"{guard.CORE_LIB}/hearthboot-guardian", guard.CONTROL_POLICY}):
             fpath = legacy / item
             fpath.parent.mkdir(parents=True, exist_ok=True)
             fpath.write_bytes(b"legacy")

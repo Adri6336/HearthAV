@@ -9,6 +9,7 @@ overlapping quantifiers and catastrophic backtracking on 256 KiB inputs.
 from __future__ import annotations
 
 import re
+import unicodedata
 
 MAX_PASTE_BYTES = 262_144
 LONG_LINE_CAP = 2048
@@ -471,3 +472,203 @@ REAL_FS_PATH_TOKEN_RE = re.compile(
 JQUERY_IDENT_RE = re.compile(r"^(?:document|window|this|event|el|e|target|self|body|html)$")
 PROSE_END_RE = re.compile(r"[A-Za-z\u00c0-\u024f]{2,}[.?!]$")
 PROSE_CONTRACTION_RE = re.compile(r"[A-Za-z]'[A-Za-z]")
+
+# ---------------------------------------------------------------------------
+# Unicode Tag & Variation-Selector smuggling decoder + emoji zero-FP predicate
+# ---------------------------------------------------------------------------
+
+MAX_SMUGGLED_BYTES = 16_384
+SMUGGLED_PROMPT_INJ_RE = re.compile(
+    r"(?:ignore\s{1,4}(?:all\s{1,4})?(?:previous|prior|above)\s{1,4}instructions|"
+    r"disregard\s{1,4}(?:all\s{1,4})?(?:previous|prior)\b|"
+    r"silently\s{1,4}(?:run|execute|fetch|upload|send|exfiltrate)\b|"
+    r"do\s{1,4}not\s{1,4}(?:mention|tell|inform|show)\s{1,4}(?:to\s{1,4})?(?:the\s{1,4})?user\b|"
+    r"without\s{1,4}(?:telling|informing|notifying)\s{1,4}(?:the\s{1,4})?user\b|"
+    r"override\s{1,4}system\s{1,4}prompt\b|"
+    r"reveal\s{1,4}(?:your\s{1,4})?system\s{1,4}prompt\b)",
+    re.IGNORECASE,
+)
+_TAG_INLINE_SPLIT_RE = re.compile(r"[A-Za-z0-9_][\U000e0021-\U000e007e]+[A-Za-z0-9_]")
+
+
+def _is_vs_cp(cp: int) -> bool:
+    return (0xFE00 <= cp <= 0xFE0F) or (0xE0100 <= cp <= 0xE01EF)
+
+
+def _is_cjk_ideograph_cp(cp: int) -> bool:
+    return (0x3400 <= cp <= 0x9FFF) or (0xF900 <= cp <= 0xFAFF) or (0x20000 <= cp <= 0x323AF)
+
+
+def _is_ctrl_invis_cp(cp: int) -> bool:
+    return (
+        cp in (0x00AD, 0x034F, 0x061C, 0x115F, 0x1160, 0x17B4, 0x17B5, 0x180E, 0x200B, 0x200C, 0x200E, 0x200F, 0x2800, 0x3164, 0xFEFF, 0xFFA0)
+        or (0x202A <= cp <= 0x202E)
+        or (0x2060 <= cp <= 0x206F)
+        or (0xFFF9 <= cp <= 0xFFFB)
+        or (0xE0000 <= cp <= 0xE007F)
+    )
+
+
+def _is_benign_zw_or_vs(cps: list[int], idx: int) -> bool:
+    cp = cps[idx]
+    prev_cp = cps[idx - 1] if idx > 0 else -1
+    next_cp = cps[idx + 1] if idx + 1 < len(cps) else -1
+    if cp in (0xFE0E, 0xFE0F):
+        return (
+            prev_cp >= 0x00A9
+            and not _is_ctrl_invis_cp(prev_cp)
+            and not _is_vs_cp(prev_cp)
+            and prev_cp != 0x200D
+            and not _is_vs_cp(next_cp)
+        )
+    if cp == 0x200D:
+        return (
+            prev_cp >= 0x2000
+            and next_cp >= 0x2000
+            and not _is_ctrl_invis_cp(prev_cp)
+            and not _is_ctrl_invis_cp(next_cp)
+            and not (0xFE00 <= prev_cp <= 0xFE0D)
+            and not (0xFE00 <= next_cp <= 0xFE0D)
+            and not (0xE0100 <= prev_cp <= 0xE01EF)
+            and not (0xE0100 <= next_cp <= 0xE01EF)
+        )
+    if 0xE0100 <= cp <= 0xE01EF:
+        return _is_cjk_ideograph_cp(prev_cp) and not _is_vs_cp(next_cp)
+    return False
+
+
+def _is_adv_invis_cp(cps: list[int], idx: int, *, include_cf: bool = False) -> bool:
+    cp = cps[idx]
+    if cp == 0x200D or _is_vs_cp(cp):
+        return not _is_benign_zw_or_vs(cps, idx)
+    if _is_ctrl_invis_cp(cp):
+        return True
+    if include_cf and cp > 0x7F:
+        return unicodedata.category(chr(cp)) == "Cf"
+    return False
+
+
+def _accept_smuggled_utf8(raw: bytes) -> str:
+    if not raw:
+        return ""
+    try:
+        decoded = raw.decode("utf-8", errors="strict")
+    except UnicodeDecodeError:
+        return ""
+    printable = sum(1 for b in raw if (0x20 <= b <= 0x7E) or b in (9, 10, 13))
+    return decoded if printable * 100 >= len(raw) * 85 else ""
+
+
+def _decode_vs_run(run: list[int]) -> str:
+    if len(run) < 16:
+        return ""
+    if len(run) >= 24 and all(cp in (0xE0100, 0xE0101) for cp in run):
+        raw = bytes(
+            sum(((run[i + bit] - 0xE0100) << (7 - bit)) for bit in range(8))
+            for i in range(0, len(run) - (len(run) % 8), 8)
+        )
+        got = _accept_smuggled_utf8(raw)
+        if got:
+            return got
+    raw256 = bytes((cp - 0xFE00) if cp <= 0xFE0F else (cp - 0xE0100 + 0x10) for cp in run)
+    return _accept_smuggled_utf8(raw256)
+
+
+_SMUGGLED_CAND_RE = re.compile(r"[\U000e0000-\U000e007f\ufe00-\ufe0f\U000e0100-\U000e01ef]")
+_CTRL_INVIS_CAND_RE = re.compile(
+    r"[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180e\u200b-\u200f\u202a-\u202e"
+    r"\u2060-\u206f\u2800\u3164\ufe00-\ufe0f\ufeff\uffa0\ufff9-\ufffb"
+    r"\U000e0000-\U000e007f\U000e0100-\U000e01ef]"
+)
+
+
+def decode_invisible_smuggling_payload(text: str, *, max_bytes: int = MAX_SMUGGLED_BYTES) -> str:
+    """Recover hidden Unicode Tag (U+E0000..E007F) and VS Sneaky-Bits/Glassworm text in O(n)."""
+    if not text or text.isascii() or _SMUGGLED_CAND_RE.search(text) is None:
+        return ""
+    tag_chars: list[str] = []
+    vs_chunks: list[str] = []
+    run: list[int] = []
+    total_len = 0
+    for ch in text:
+        cp = ord(ch)
+        if _is_vs_cp(cp):
+            run.append(cp)
+            continue
+        if run:
+            dec = _decode_vs_run(run)
+            if dec and total_len < max_bytes:
+                rem = max_bytes - total_len
+                vs_chunks.append(dec[:rem])
+                total_len += len(dec[:rem])
+            run.clear()
+        if len(tag_chars) < max_bytes:
+            if 0xE0020 <= cp <= 0xE007E:
+                tag_chars.append(chr(cp - 0xE0000))
+            elif cp == 0xE0009:
+                tag_chars.append("\t")
+            elif cp in (0xE000A, 0xE000D):
+                tag_chars.append("\n")
+    if run and total_len < max_bytes:
+        dec = _decode_vs_run(run)
+        if dec:
+            vs_chunks.append(dec[: max_bytes - total_len])
+    parts = [p for p in ("".join(tag_chars), "".join(vs_chunks)) if p]
+    return "\n".join(parts)[:max_bytes]
+
+
+def has_adversarial_variation_selector(text: str) -> bool:
+    """Return True iff `text` contains any non-emoji/non-IVS or multi-char VS run."""
+    if not text or text.isascii() or _SMUGGLED_CAND_RE.search(text) is None:
+        return False
+    cps = [ord(ch) for ch in text]
+    return any(_is_vs_cp(cp) and not _is_benign_zw_or_vs(cps, i) for i, cp in enumerate(cps))
+
+
+def has_adversarial_invisible_char(text: str, *, check_all_cf: bool = True) -> bool:
+    """Return True iff `text` contains any adversarial invisible, BiDi, tag, ZW, or VS char."""
+    if not text or text.isascii():
+        return False
+    if _CTRL_INVIS_CAND_RE.search(text) is None:
+        return check_all_cf and any(ord(ch) > 0x7F and unicodedata.category(ch) == "Cf" for ch in set(text))
+    cps = [ord(ch) for ch in text]
+    return any(_is_adv_invis_cp(cps, i, include_cf=check_all_cf) for i in range(len(cps)))
+
+
+def strip_adversarial_invisible_chars(text: str) -> str:
+    """Strip adversarial invisible/BiDi/tag/ZW/VS codepoints while preserving benign emoji/IVS."""
+    if not text or text.isascii():
+        return text
+    cps = [ord(ch) for ch in text]
+    return "".join(chr(cp) for i, cp in enumerate(cps) if not _is_adv_invis_cp(cps, i, include_cf=False))
+
+
+def strip_benign_emoji_selectors(text: str) -> str:
+    """Strip only benign emoji VS15/16, emoji ZWJ, and single CJK IVS (for VT comparison)."""
+    if not text or text.isascii():
+        return text
+    cps = [ord(ch) for ch in text]
+    return "".join(
+        chr(cp)
+        for i, cp in enumerate(cps)
+        if not ((cp == 0x200D or _is_vs_cp(cp)) and _is_benign_zw_or_vs(cps, i))
+    )
+
+
+def decode_inline_tag_split_text(text: str) -> str | None:
+    """Decode printable Unicode Tag characters splitting ASCII identifier tokens (e.g. `c\\U000e0075rl`)."""
+    if not text or text.isascii() or not _TAG_INLINE_SPLIT_RE.search(text):
+        return None
+    cps = [ord(ch) for ch in text]
+    out: list[str] = []
+    for i, cp in enumerate(cps):
+        if 0xE0020 <= cp <= 0xE007E:
+            out.append(chr(cp - 0xE0000))
+        elif cp == 0xE0009:
+            out.append("\t")
+        elif cp in (0xE000A, 0xE000D):
+            out.append("\n")
+        elif not _is_adv_invis_cp(cps, i, include_cf=False):
+            out.append(chr(cp))
+    res = "".join(out)
+    return res if res != text and res.strip() else None

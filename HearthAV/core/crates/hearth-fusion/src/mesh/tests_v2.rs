@@ -724,3 +724,90 @@ fn c1_1_ville_convex_mixture_and_out_of_envelope_parity() {
     assert_eq!(v_esys.response_level, 0);
     assert!(v_esys.cues.is_empty());
 }
+
+#[test]
+fn wave3_parity_1a_to_1h_and_defenses_d1_to_d4() {
+    let (t0, mk) = (10_000 * SECOND, |cause_key, ts_ns, log_e, pid, pl: Plane, tac: Tactic| ClusterContrib { cause_key, ts_ns, log_e, pid, plane: pl as u8, tactic: tac as u8, reserved: 0 });
+    // 1A/1B: 0.0301 residual dropped & deterministic slot-expiry ordering.
+    let mut cl_res = SessionCluster::new(0x3101, t0);
+    for (i, (pl, tac, le)) in [(Plane::Kernel, Tactic::Credential, 0.70), (Plane::Network, Tactic::ExfilC2, 0.65), (Plane::Static, Tactic::Persistence, 0.6199), (Plane::Memory, Tactic::DefenseEvasion, 0.50)].into_iter().enumerate() {
+        cl_res.contribs[i] = mk(9100 + i as u64, t0 + i as u64 * SECOND, le, 5001, pl, tac);
+    }
+    let s_res = cl_res.evaluate(t0 + 4 * SECOND);
+    assert_eq!((s_res.plane_count, s_res.tactic_count), (3, 3), "0.0301 residual dropped");
+    let (mut cl_a, mut cl_b) = (SessionCluster::new(0x3102, t0), SessionCluster::new(0x3102, t0));
+    let items = [mk(11, t0 + SECOND, 1.1, 5002, Plane::Kernel, Tactic::Credential), mk(12, t0 + 2 * SECOND, 1.3, 5002, Plane::Network, Tactic::ExfilC2), mk(13, t0 + 3 * SECOND, 1.2, 5003, Plane::Static, Tactic::Persistence)];
+    (cl_a.contribs[0], cl_a.contribs[2], cl_a.contribs[5]) = (items[0], items[1], items[2]);
+    (cl_b.contribs[15], cl_b.contribs[7], cl_b.contribs[1]) = (items[2], items[0], items[1]);
+    let (sa, sb) = (cl_a.evaluate(t0 + 4 * SECOND), cl_b.evaluate(t0 + 4 * SECOND));
+    assert_eq!((sa.planes_mask, sa.tactics_mask, sa.distinct_pids), (sb.planes_mask, sb.tactics_mask, sb.distinct_pids));
+    assert!((sa.cluster_log_e - sb.cluster_log_e).abs() < 1e-12);
+    // 1A/1C: cause_key cross-PID guard, RT2_06 dedup, ts==0 & <=0.05 floor.
+    let mut cl_cap = SessionCluster::new(0x3103, t0);
+    assert!(cl_cap.record(Plane::Kernel, Tactic::Credential, 1.0_f64.exp(), 5010, 10, 10, 777, t0));
+    assert!(cl_cap.record(Plane::Network, Tactic::ExfilC2, 1.8_f64.exp(), 5011, 11, 11, 778, t0 + SECOND));
+    assert!(!cl_cap.record(Plane::Kernel, Tactic::Credential, 1.8_f64.exp(), 5011, 11, 11, 777, t0 + 2 * SECOND));
+    assert!(!cl_cap.record(Plane::Kernel, Tactic::Credential, 1.0_f64.exp(), 5010, 10, 10, 777, t0 + 50 * SECOND));
+    assert_eq!((cl_cap.contribs[0].pid, cl_cap.last_seen_ns), (5010, t0 + SECOND));
+    assert_eq!((ClusterContrib { pid: 5, ts_ns: 0, log_e: 1.5, ..Default::default() }).effective_log_e(t0), 0.0);
+    assert_eq!((ClusterContrib { pid: 5, ts_ns: t0, log_e: 0.04, ..Default::default() }).effective_log_e(t0), 0.0);
+    // 1E: Empty-tactic spacer preserves BETA_FWD.
+    let mut ent_sp = EntityState::new(3105, t0);
+    ent_sp.merge_plane_with_tmask_and_primary(Plane::Kernel, 4.0, t0, 1, Tactic::Credential.bit(), Tactic::Credential as u8);
+    ent_sp.merge_plane_with_tmask_and_primary(Plane::Kernel, 1.5, t0 + SECOND, 2, 0, 0xFF);
+    ent_sp.merge_plane_with_tmask_and_primary(Plane::Kernel, 4.0, t0 + 2 * SECOND, 3, Tactic::ExfilC2.bit(), Tactic::ExfilC2 as u8);
+    assert!(ent_sp.plane_effective_e(Plane::Kernel, t0 + 2 * SECOND).0 > 7.5);
+    // 1F: AcPower -> Battery clamps soc_frac = 0.80.
+    let mut gov = VoiGovernor::new(MeshPower::AcPower);
+    assert!((gov.power_telemetry().soc_frac - 1.0).abs() < 1e-12);
+    gov.set_power(MeshPower::Battery);
+    assert!((gov.power_telemetry().soc_frac - 0.80).abs() < 1e-12);
+    // 1G: Deception 72h slow decay & unregister_exec_role fallback after pid_index eviction.
+    let (mut ent_d, t_24h) = (EntityState::new(3106, t0), t0 + 86_400 * SECOND);
+    ent_d.merge_plane_evidence(Plane::Deception, 10.0, t0, 0, Tactic::Credential);
+    ent_d.merge_plane_evidence(Plane::Deception, 1.1, t_24h, 0, Tactic::Credential);
+    assert!((ent_d.plane_effective_e(Plane::Deception, t_24h).0 - (1.0 + 9.0 * (-86_400.0_f64 / efuse::TAU_DECEPTION_SLOW_SECS).exp())).abs() < 1e-9);
+    let mut e_unreg = MeshEngine::new(MeshMode::Adaptive, MeshPower::Battery);
+    e_unreg.register_exec_role(3111, 311, "/usr/bin/gnome-shell");
+    let _ = e_unreg.ingest(&MeshObservation { ts_ns: t0, plane: Plane::Kernel, tactic: Tactic::Execution, e_value: 1.5, pid: 3111, start_ns: 311, lineage_id: 31_111, cause_key: 31_111, ..Default::default() });
+    e_unreg.pid_index_cold.clear(); e_unreg.pid_index_latch.clear(); e_unreg.unregister_exec_role(3111, 311);
+    assert!(e_unreg.cold.get(&31_111).is_some_and(|e| !e.esys_protected));
+    // 1H: Trailing calibrator checkpoint round-trip + stray 0x00 rejection (no .expect).
+    let (key, mut src_c, mut dst_c) = (b"wave3-cal-ckpt-key-32-bytes-0001", MeshEngine::new(MeshMode::Adaptive, MeshPower::Battery), MeshEngine::new(MeshMode::Adaptive, MeshPower::Battery));
+    src_c.record_confirmed_tp(3, t0); src_c.record_benign_feedback(7, t0);
+    let Ok(blob_c) = src_c.export_checkpoint(key, 0, t0 + SECOND) else { panic!("cal export") };
+    assert!(dst_c.import_checkpoint(&blob_c, key, t0 + 2 * SECOND).is_ok());
+    assert!((dst_c.rule_multiplier(3) - src_c.rule_multiplier(3)).abs() < 1e-12 && (dst_c.rule_multiplier(7) - src_c.rule_multiplier(7)).abs() < 1e-12);
+    let mut env = Vec::from(CHECKPOINT_MAGIC);
+    env.extend_from_slice(&CHECKPOINT_VERSION.to_le_bytes()); env.extend_from_slice(&0u64.to_le_bytes());
+    env.extend_from_slice(&t0.to_le_bytes()); env.extend_from_slice(&7u32.to_le_bytes()); env.extend_from_slice(&[0u8; 7]);
+    let mac = checkpoint::hmac_sha256(key, &env); env.extend_from_slice(&mac);
+    assert!(dst_c.import_checkpoint(&env, key, t0 + SECOND).is_err());
+    // D1: 3-PID Sybil fork-split -> R3.
+    let mut sybil = MeshEngine::new(MeshMode::Adaptive, MeshPower::Battery);
+    for (i, (pl, tac)) in [(Plane::Kernel, Tactic::Credential), (Plane::Kernel, Tactic::Persistence), (Plane::Network, Tactic::ExfilC2)].into_iter().enumerate() {
+        let v = sybil.ingest(&MeshObservation { ts_ns: t0 + i as u64 * SECOND, plane: pl, tactic: tac, e_value: 4.0, pid: 4101 + i as u32, start_ns: 1 + i as u64, lineage_id: 41_001 + i as u64, session_key: 0x57B1, cause_key: 41_001 + i as u64, ..Default::default() });
+        if i == 2 { assert_eq!(v.response_level, 3); assert!(v.log_e_total >= 2.65); }
+    }
+    // D2: 2-child hijacked Build split -> R3 (Strict & Adaptive w/ ai_cadence).
+    let c_cred = crate::Card { pid: 4201, start: 1, ts: t0, lineage: 42_001, rule: "sensor.credential_egress", ..Default::default() };
+    let c_fw = crate::Card { pid: 4202, start: 2, ts: t0 + SECOND, lineage: 42_002, rule: "fw.uncategorized", ..Default::default() };
+    let (mut d2_s, mut d2_a) = (MeshEngine::new(MeshMode::Strict, MeshPower::Battery), MeshEngine::new(MeshMode::Adaptive, MeshPower::Battery));
+    let _ = d2_s.ingest_fusion_card_with_context(&c_cred, Some("/usr/bin/cargo"), 0, 0, 0xD201, 0, true);
+    assert_eq!(d2_s.ingest_fusion_card_with_context(&c_fw, Some("/usr/bin/cargo"), 0, 0, 0xD201, 0, false).response_level, 3);
+    assert!(d2_s.latch.get(&42_002).is_some_and(|e| e.discount_revoked));
+    let _ = d2_a.ingest_fusion_card_with_context(&crate::Card { factors: [("fusion.ai_cadence", 1.0), ("", 0.0), ("", 0.0)], ..c_cred }, Some("/usr/bin/cargo"), 0, 0, 0xD202, 0, true);
+    assert_eq!(d2_a.ingest_fusion_card_with_context(&c_fw, Some("/usr/bin/cargo"), 0, 0, 0xD202, 0, false).response_level, 3);
+    // D3: Graph::serial parent -> (ppid, pstart) Spawn bridge; D4: ai_cadence ignores Execution; 64-child make -j16 <= R1.
+    let (mut sp, ppid, pstart) = (MeshEngine::new(MeshMode::Adaptive, MeshPower::Battery), 4300u32, 999_123u64);
+    let _ = sp.ingest(&MeshObservation { ts_ns: t0, plane: Plane::Static, tactic: Tactic::Execution, e_value: 5.5, pid: ppid, start_ns: pstart, lineage_id: 42, cause_key: 430001, ..Default::default() });
+    let _ = sp.ingest(&MeshObservation { ts_ns: t0 + SECOND, plane: Plane::Kernel, tactic: Tactic::Execution, e_value: 1.5, pid: 4301, start_ns: 999_456, lineage_id: 43, edge_kind: EdgeKind::Spawn, target_lineage: pstart ^ (u64::from(ppid) << 32), cause_key: 430101, ..Default::default() });
+    assert!(sp.latch.get(&43).or_else(|| sp.cold.get(&43)).is_some_and(|c| c.plane_effective_e(Plane::Static, t0 + SECOND).0 > 4.0));
+    let mut d4 = MeshEngine::new(MeshMode::Adaptive, MeshPower::Battery);
+    let v_exec = d4.ingest_fusion_card_with_context(&crate::Card { pid: 4401, start: 1, ts: t0, lineage: 44_001, rule: "fusion.sigma", factors: [("fusion.ai_cadence", 1.0), ("", 0.0), ("", 0.0)], ..Default::default() }, None, 0, 0, 0, 0, false);
+    assert!((v_exec.log_e_total.exp() - 4.4).abs() < 0.8 && d4.latch.get(&44_001).is_some_and(|e| (e.plane_effective_e(Plane::Kernel, t0).0 - 4.4).abs() < 1e-9));
+    let mut make_eng = MeshEngine::new(MeshMode::Adaptive, MeshPower::Battery);
+    for i in 0..64u32 {
+        assert!(make_eng.ingest(&MeshObservation { ts_ns: t0 + u64::from(i) * 10 * MS, plane: if i % 2 == 0 { Plane::Kernel } else { Plane::Static }, tactic: if i % 3 == 0 { Tactic::Recon } else { Tactic::Execution }, e_value: 2.5, pid: 14000 + i, start_ns: 1400 + u64::from(i), lineage_id: 140_000 + u64::from(i), session_key: 0x1616, cause_key: 140_000 + u64::from(i), benign_role: BenignRole::Build, ..Default::default() }).response_level <= 1);
+    }
+}

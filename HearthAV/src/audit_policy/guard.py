@@ -29,13 +29,13 @@ CORE_MANIFEST = CORE_DOC+"/SHA256SUMS"
 CORE_TRANSITION = "run/hearthav-core-transition"
 PKG_TRANSITION = "run/hearthav-pkg-transition"
 CORE_COMMANDS = {CORE_LIB+"/hearth-sensor", CORE_LIB+"/hearth-gate", "usr/bin/hearth-sandbox"}
-CORE_FILES = CORE_COMMANDS | {CORE_LIB+"/core.py", CORE_LIB+"/correlation.py",
-                              CORE_DOC+"/README", CORE_DOC+"/copyright"} | {
+CORE_FILES = CORE_COMMANDS | {CORE_LIB+"/core.py", CORE_LIB+"/correlation.py", CORE_DOC+"/README", CORE_DOC+"/copyright"} | {
     f"usr/lib/systemd/system/hearthav-{role}@.service" for role in ("sensor", "protect", "job")}
 UNIFIED_COMMANDS = {"usr/bin/hearth-sandbox", "usr/bin/hearth-ctl"} | {
     CORE_LIB+"/"+name for name in ("hearthd", "hearth-recovery", "hearth-feedd", "hearth-scan-worker", "hearth-desk", "hearthboot-guardian")}
-UNIFIED_FILES = UNIFIED_COMMANDS | {CORE_DOC+"/README", CORE_DOC+"/copyright",
-    "usr/lib/sysusers.d/hearthd.conf"} | {"usr/lib/systemd/system/"+name for name in (
+CONTROL_POLICY = "usr/share/polkit-1/actions/org.hearthav.control.policy"
+UNIFIED_FILES = UNIFIED_COMMANDS | {CORE_DOC+"/README", CORE_DOC+"/copyright", "usr/lib/sysusers.d/hearthd.conf", CONTROL_POLICY} | {
+    "usr/lib/systemd/system/"+name for name in (
     "hearthav-job@.service", "hearthd.service", "hearth-recovery.service", "hearth-gate.service", "hearth-feedd.service",
     "hearth-feedd.timer", "hearth-agent.slice", "hearth-journal.socket", "hearth-journal@.service", "hearth-online@.service")}
 GATE_UNIT = "usr/lib/systemd/system/hearth-gate.service"
@@ -389,7 +389,7 @@ def verify_core(root=Path("/"), owner=0):
         inventory = UNIFIED_FILES if CORE_LIB+"/hearthd" in expected else CORE_FILES
         if (inventory == UNIFIED_FILES and GATE_UNIT not in expected
                 and expected.get("usr/lib/systemd/system/hearthd.service") == PRE_GATE_UNIT_SHA):
-            inventory = UNIFIED_FILES - {GATE_UNIT, CORE_LIB+"/hearthboot-guardian"}
+            inventory = UNIFIED_FILES - {GATE_UNIT, CORE_LIB+"/hearthboot-guardian", CONTROL_POLICY}
         if expected.keys() != inventory:
             raise ValueError("incomplete inventory")
     except (ValueError, OSError):

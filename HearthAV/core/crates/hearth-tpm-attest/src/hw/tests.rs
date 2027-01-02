@@ -1190,61 +1190,28 @@ fn test_v2_050_open_device_rejects_regular_files_symlinks_ptys_and_non_root() {
 
 #[test]
 fn test_v2_050_rejects_short_zero_nonce_missing_pcr_spoofed_latch_and_bad_tag() {
-    let mut mock_short = MockWireTpm::new();
-    mock_short.override_nonce = Some(vec![0x11; 8]);
-    let mut client = HardwareTpmClient::new(mock_short);
-    assert!(matches!(
-        probe_hardware_tpm_with_client(&mut client, "/dev/tpmrm0", true),
-        Err(TpmError::HardwareProtocol(_))
-    ));
-
-    let mut mock_empty = MockWireTpm::new();
-    mock_empty.override_nonce = Some(Vec::new());
-    let mut client = HardwareTpmClient::new(mock_empty);
-    assert!(matches!(
-        probe_hardware_tpm_with_client(&mut client, "/dev/tpmrm0", true),
-        Err(TpmError::HardwareProtocol(_))
-    ));
-
-    let mut mock_zero = MockWireTpm::new();
-    mock_zero.override_nonce = Some(vec![0u8; 16]);
-    let mut client = HardwareTpmClient::new(mock_zero);
-    assert!(matches!(
-        probe_hardware_tpm_with_client(&mut client, "/dev/tpmrm0", true),
-        Err(TpmError::HardwareProtocol(_))
-    ));
-
-    let mut mock_missing_pcr = MockWireTpm::new();
-    mock_missing_pcr.omit_pcr = Some(7);
-    let mut client = HardwareTpmClient::new(mock_missing_pcr);
-    assert!(matches!(
-        probe_hardware_tpm_with_client(&mut client, "/dev/tpmrm0", true),
-        Err(TpmError::HardwareProtocol(_))
-    ));
-
-    let mut mock_bad_latch = MockWireTpm::new();
-    mock_bad_latch.corrupt_pcr11_extend = true;
-    let mut client = HardwareTpmClient::new(mock_bad_latch);
-    assert!(matches!(
-        probe_hardware_tpm_with_client(&mut client, "/dev/tpmrm0", true),
-        Err(TpmError::HardwareProtocol(_))
-    ));
-
-    let mut mock_bad_tag = MockWireTpm::new();
-    mock_bad_tag.override_resp_tag = Some(0x9999);
-    let mut client = HardwareTpmClient::new(mock_bad_tag);
-    assert!(matches!(
-        probe_hardware_tpm_with_client(&mut client, "/dev/tpmrm0", true),
-        Err(TpmError::HardwareProtocol(_))
-    ));
-
-    let mut mock_wrong_tag = MockWireTpm::new();
-    mock_wrong_tag.override_resp_tag = Some(TPM_ST_SESSIONS);
-    let mut client = HardwareTpmClient::new(mock_wrong_tag);
-    assert!(matches!(
-        probe_hardware_tpm_with_client(&mut client, "/dev/tpmrm0", true),
-        Err(TpmError::HardwareProtocol(_))
-    ));
+    let cases: [(&str, fn(&mut MockWireTpm)); 8] = [
+        ("short_nonce", |m| m.override_nonce = Some(vec![0x11; 8])),
+        ("empty_nonce", |m| m.override_nonce = Some(Vec::new())),
+        ("zero_nonce", |m| m.override_nonce = Some(vec![0u8; 16])),
+        ("missing_pcr7", |m| m.omit_pcr = Some(7)),
+        ("corrupt_pcr11_latch", |m| m.corrupt_pcr11_extend = true),
+        ("bad_resp_tag", |m| m.override_resp_tag = Some(0x9999)),
+        ("wrong_resp_tag", |m| m.override_resp_tag = Some(TPM_ST_SESSIONS)),
+        ("nv_protocol_err", |m| m.inject_nv_protocol_err = true),
+    ];
+    for (label, mutate) in cases {
+        let mut mock = MockWireTpm::new();
+        mutate(&mut mock);
+        let mut client = HardwareTpmClient::new(mock);
+        assert!(
+            matches!(
+                probe_hardware_tpm_with_client(&mut client, "/dev/tpmrm0", true),
+                Err(TpmError::HardwareProtocol(_))
+            ),
+            "{label} should return HardwareProtocol"
+        );
+    }
 
     let mut mock_eintr = MockWireTpm::new();
     mock_eintr.inject_eintr_reads = 2;
@@ -1268,14 +1235,6 @@ fn test_v2_050_rejects_short_zero_nonce_missing_pcr_spoofed_latch_and_bad_tag() 
         .nv_scan_epoch_error
         .as_deref()
         .is_some_and(|e| e.contains("0x0000018b")));
-
-    let mut mock_nv_corrupt = MockWireTpm::new();
-    mock_nv_corrupt.inject_nv_protocol_err = true;
-    let mut client = HardwareTpmClient::new(mock_nv_corrupt);
-    assert!(matches!(
-        probe_hardware_tpm_with_client(&mut client, "/dev/tpmrm0", true),
-        Err(TpmError::HardwareProtocol(_))
-    ));
 }
 
 #[test]
@@ -1353,77 +1312,64 @@ fn test_hw_attestation_rejects_plaintext_unseal_tampered_pcr_bad_ticket_replay_a
         assert!(matches!(err_no_cfb, Err(TpmError::PlaintextUnsealDenied(PROOF_SEED_HANDLE))));
     }
 
-    // 2. Tampered platform PCR 0 fails closed
-    {
+    fn run_faulted_attest(
+        mutate: impl FnOnce(&mut MockWireTpm, &mut HardwareEnrollmentPolicy),
+    ) -> (
+        Result<HardwareTpmAttestation, TpmError>,
+        HardwareTpmClient<MockWireTpm>,
+        Vec<u8>,
+    ) {
         let mut mock = MockWireTpm::new();
-        let (policy, secret_seed) = mock.provision_enrollment(2);
+        let (mut policy, secret_seed) = mock.provision_enrollment(2);
+        mutate(&mut mock, &mut policy);
+        let mut client = HardwareTpmClient::new(mock);
+        let res = attest_hardware_tpm_with_client(&mut client, "/dev/tpmrm0", &policy);
+        (res, client, secret_seed)
+    }
+
+    // 2. Tampered platform PCR 0 fails closed
+    let (err, client, secret_seed) = run_faulted_attest(|mock, _| {
         if let Some(p0) = mock.pcrs.get_mut(0) {
             *p0 = sha256_bytes(b"ROGUE-SPI-FLASH");
         }
-        let mut client = HardwareTpmClient::new(mock);
-        let err = attest_hardware_tpm_with_client(&mut client, "/dev/tpmrm0", &policy);
-        assert!(matches!(err, Err(TpmError::PolicyMismatch(_))));
-        assert!(!client.transport().wire_contains_secret(&secret_seed));
-    }
+    });
+    assert!(matches!(err, Err(TpmError::PolicyMismatch(_))));
+    assert!(!client.transport().wire_contains_secret(&secret_seed));
 
     // 3. Invalid PolicyAuthorize signature/ticket fails closed (and flushes handles!)
-    {
-        let mut mock = MockWireTpm::new();
-        let (mut policy, secret_seed) = mock.provision_enrollment(2);
+    let (err, client, secret_seed) = run_faulted_attest(|_, policy| {
         if let TpmSignature::EcdsaP256Sha256 { ref mut r, .. } = policy.subpolicy_signature {
             if let Some(b) = r.first_mut() {
                 *b ^= 0x5A;
             }
         }
-        let mut client = HardwareTpmClient::new(mock);
-        let err = attest_hardware_tpm_with_client(&mut client, "/dev/tpmrm0", &policy);
-        assert!(matches!(err, Err(TpmError::PolicyAuthorizeFailed(_))));
-        assert!(client.transport().sessions.is_empty());
-        assert!(client.transport().transient_objects.is_empty());
-        assert!(!client.transport().wire_contains_secret(&secret_seed));
-    }
+    });
+    assert!(matches!(err, Err(TpmError::PolicyAuthorizeFailed(_))));
+    assert!(client.transport().sessions.is_empty());
+    assert!(client.transport().transient_objects.is_empty());
+    assert!(!client.transport().wire_contains_secret(&secret_seed));
 
     // 4. Replayed session nonceTPM fails closed
-    {
-        let mut mock = MockWireTpm::new();
-        let (policy, _) = mock.provision_enrollment(2);
-        mock.replay_session_nonce_tpm = true;
-        let mut client = HardwareTpmClient::new(mock);
-        let err = attest_hardware_tpm_with_client(&mut client, "/dev/tpmrm0", &policy);
-        assert!(matches!(err, Err(TpmError::SessionNonceReplay)));
-    }
+    let (err, _, _) = run_faulted_attest(|mock, _| mock.replay_session_nonce_tpm = true);
+    assert!(matches!(err, Err(TpmError::SessionNonceReplay)));
 
     // 5. Replayed/mismatched Quote extraData (qualifyingData) fails closed
-    {
-        let mut mock = MockWireTpm::new();
-        let (policy, _) = mock.provision_enrollment(2);
-        mock.override_quote_extra_data = Some(vec![0x99; 32]);
-        let mut client = HardwareTpmClient::new(mock);
-        let err = attest_hardware_tpm_with_client(&mut client, "/dev/tpmrm0", &policy);
-        assert!(matches!(err, Err(TpmError::HardwareProtocol(_))));
-    }
+    let (err, _, _) =
+        run_faulted_attest(|mock, _| mock.override_quote_extra_data = Some(vec![0x99; 32]));
+    assert!(matches!(err, Err(TpmError::HardwareProtocol(_))));
 
     // 6. Wrong / corrupted AK signature on TPM2_Quote fails closed
-    {
-        let mut mock = MockWireTpm::new();
-        let (policy, _) = mock.provision_enrollment(2);
-        mock.corrupt_quote_signature = true;
-        let mut client = HardwareTpmClient::new(mock);
-        let err = attest_hardware_tpm_with_client(&mut client, "/dev/tpmrm0", &policy);
-        assert!(matches!(err, Err(TpmError::HardwareProtocol(_))));
-    }
+    let (err, _, _) = run_faulted_attest(|mock, _| mock.corrupt_quote_signature = true);
+    assert!(matches!(err, Err(TpmError::HardwareProtocol(_))));
 
     // 7. UKI SVN rollback (NV_MIN_VER = 5 > uki_svn = 2) fails closed via PolicyNV!
-    {
-        let mut mock = MockWireTpm::new();
-        let (policy, secret_seed) = mock.provision_enrollment(2);
-        mock.nv.insert(NV_MIN_VER_INDEX, 5);
-        let mut client = HardwareTpmClient::new(mock);
-        let err = attest_hardware_tpm_with_client(&mut client, "/dev/tpmrm0", &policy);
-        assert!(matches!(err, Err(TpmError::PolicyNvDenied { .. })));
-        assert!(client.transport().sessions.is_empty());
-        assert!(!client.transport().wire_contains_secret(&secret_seed));
-    }
+    let (err, client, secret_seed) =
+        run_faulted_attest(|mock, _| {
+            mock.nv.insert(NV_MIN_VER_INDEX, 5);
+        });
+    assert!(matches!(err, Err(TpmError::PolicyNvDenied { .. })));
+    assert!(client.transport().sessions.is_empty());
+    assert!(!client.transport().wire_contains_secret(&secret_seed));
 }
 
 #[test]

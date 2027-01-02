@@ -37,12 +37,20 @@ _SAFE_MANIFEST_BASENAMES: dict[str, str] = {
     "mcp.json": "mcp.json",
     ".mcp.json": ".mcp.json",
     "settings.json": "settings.json",
+    "settings.local.json": "settings.local.json",
+    ".claude.json": ".claude.json",
     "tasks.json": "tasks.json",
     "claude_desktop_config.json": "claude_desktop_config.json",
+    "cline_mcp_settings.json": "cline_mcp_settings.json",
+    "mcp_config.json": "mcp_config.json",
     "claude.md": "CLAUDE.md",
     "agents.md": "AGENTS.md",
+    "gemini.md": "GEMINI.md",
     ".cursorrules": ".cursorrules",
     "skill.md": "SKILL.md",
+    "devcontainer.json": "devcontainer.json",
+    ".devcontainer.json": ".devcontainer.json",
+    ".envrc": ".envrc",
     "cargo.toml": "Cargo.toml",
     "build.rs": "build.rs",
     "dockerfile": "Dockerfile",
@@ -200,8 +208,15 @@ def _infer_manifest_from_content(data: bytes) -> str | None:
 
     # 1. JSON supply-chain / AI-agent manifests
     if stripped.startswith("{"):
-        if re.search(r'"mcpServers"\s*:', stripped):
+        if re.search(r'"(?:mcpServers|mcp_servers)"\s*:', stripped):
             return "mcp.json"
+        if re.search(r'"(?:PreToolUse|PostToolUse|UserPromptSubmit|SessionStart)"\s*:', stripped):
+            return "settings.json"
+        if re.search(
+            r'"(?:postCreateCommand|initializeCommand|postStartCommand|postAttachCommand|onCreateCommand)"\s*:',
+            stripped,
+        ):
+            return "devcontainer.json"
         if re.search(r'"tasks"\s*:', stripped) and re.search(r'"runOn"\s*:\s*"folderOpen"', stripped):
             return "tasks.json"
         if re.search(r'"scripts"\s*:', stripped) and re.search(

@@ -52,6 +52,9 @@ class TestTierCUiTuiRegressions(unittest.TestCase):
                 sess._validate_session_sock_path(sock_dir / "tui.sock")
 
     def test_steam_rejects_root_and_unsafe_xauthority(self) -> None:
+        from types import SimpleNamespace
+        import stat
+
         with patch.object(os, "geteuid", return_value=0):
             with self.assertRaises(ValueError):
                 steam.launch()
@@ -65,12 +68,28 @@ class TestTierCUiTuiRegressions(unittest.TestCase):
                 self.assertIsNone(steam._verified_xauthority(home))
             with patch.dict(os.environ, {"XAUTHORITY": f"{home}/a,b"}):
                 self.assertIsNone(steam._verified_xauthority(home))
+            other = home / "other.auth"
+            other.write_bytes(b"fixture")
+            real_lstat = Path.lstat
+
+            def lstat_wrong_uid(self):
+                if self == other:
+                    return SimpleNamespace(st_mode=stat.S_IFREG | 0o600, st_uid=os.getuid() + 1)
+                return real_lstat(self)
+
+            with patch.dict(os.environ, {"XAUTHORITY": str(other)}), \
+                 patch.object(Path, "lstat", lstat_wrong_uid):
+                self.assertIsNone(steam._verified_xauthority(home))
 
     def test_steam_rejects_symlink_and_non_socket_display_paths(self) -> None:
         import stat
         from types import SimpleNamespace
 
         image = "a" * 64
+        uid = os.getuid()
+        other_uid = uid + 1
+        wl_dir = f"/run/user/{uid}"
+        wl_sock = f"{wl_dir}/wayland-9"
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             target = root / "real"
@@ -78,54 +97,89 @@ class TestTierCUiTuiRegressions(unittest.TestCase):
             sym = root / "sym"
             sym.symlink_to(target)
             real_lstat = Path.lstat
-            real_lexists = os.path.lexists
 
-            def fake_lexists(p):
-                if str(p) in ("/tmp/.X11-unix", "/tmp/.X11-unix/X9", f"/run/user/{os.getuid()}/wayland-9"):
-                    return True
-                return real_lexists(p)
+            def base_map():
+                return {
+                    "/tmp": SimpleNamespace(st_mode=stat.S_IFDIR | 0o1777, st_uid=0),
+                    "/tmp/.X11-unix": SimpleNamespace(st_mode=stat.S_IFDIR | 0o1777, st_uid=0),
+                    "/tmp/.X11-unix/X9": SimpleNamespace(st_mode=stat.S_IFSOCK | 0o660, st_uid=0),
+                    "/run": SimpleNamespace(st_mode=stat.S_IFDIR | 0o0755, st_uid=0),
+                    "/run/user": SimpleNamespace(st_mode=stat.S_IFDIR | 0o0755, st_uid=0),
+                    wl_dir: SimpleNamespace(st_mode=stat.S_IFDIR | 0o0700, st_uid=uid),
+                    wl_sock: SimpleNamespace(st_mode=stat.S_IFSOCK | 0o0600, st_uid=uid),
+                }
 
-            # Symlinked /tmp/.X11-unix must fail closed.
-            def lstat_x11_dir_sym(self):
-                if str(self) == "/tmp/.X11-unix":
-                    return SimpleNamespace(st_mode=stat.S_IFLNK | 0o777)
-                return real_lstat(self)
+            def run_with_map(env, entries):
+                def fake_lstat(self):
+                    key = str(self)
+                    if key in entries:
+                        value = entries[key]
+                        if value is None:
+                            raise FileNotFoundError(2, "No such file or directory", key)
+                        return value
+                    return real_lstat(self)
 
-            with patch.dict(os.environ, {"WAYLAND_DISPLAY": "", "DISPLAY": ":9", "XAUTHORITY": "/missing"}), \
-                 patch.object(os.path, "lexists", side_effect=fake_lexists), \
-                 patch.object(Path, "lstat", lstat_x11_dir_sym):
-                with self.assertRaises(ValueError):
-                    steam.run(image, "hearthav", "gui", app=root, display=True)
+                with patch.dict(os.environ, env), patch.object(Path, "lstat", fake_lstat):
+                    return steam.run(image, "hearthav", "gui", app=root, display=True)
 
-            # Symlink, regular file, FIFO, or dir at X11 socket path must fail closed.
-            for mode in (stat.S_IFLNK | 0o777, stat.S_IFREG | 0o600, stat.S_IFIFO | 0o600, stat.S_IFDIR | 0o755):
-                with self.subTest(mode=oct(mode)):
-                    def lstat_x11_bad(self, _mode=mode):
-                        if str(self) == "/tmp/.X11-unix":
-                            return SimpleNamespace(st_mode=stat.S_IFDIR | 0o1777)
-                        if str(self) == "/tmp/.X11-unix/X9":
-                            return SimpleNamespace(st_mode=_mode)
-                        return real_lstat(self)
+            x11_env = {"WAYLAND_DISPLAY": "", "DISPLAY": ":9", "XAUTHORITY": "/missing"}
+            wl_env = {"WAYLAND_DISPLAY": "wayland-9", "DISPLAY": "", "XAUTHORITY": "/missing"}
 
-                    with patch.dict(os.environ, {"WAYLAND_DISPLAY": "", "DISPLAY": ":9", "XAUTHORITY": "/missing"}), \
-                         patch.object(os.path, "lexists", side_effect=fake_lexists), \
-                         patch.object(Path, "lstat", lstat_x11_bad):
-                        with self.assertRaises(ValueError):
-                            steam.run(image, "hearthav", "gui", app=root, display=True)
+            # Positive controls: valid X11 (socket uid 0 and uid) and valid Wayland (0700, uid).
+            for sock_uid in (0, uid):
+                with self.subTest(case="x11_valid", sock_uid=sock_uid):
+                    entries = base_map()
+                    entries["/tmp/.X11-unix/X9"] = SimpleNamespace(st_mode=stat.S_IFSOCK | 0o660, st_uid=sock_uid)
+                    cmd = run_with_map(x11_env, entries)
+                    self.assertIn("/tmp/.X11-unix/X9:/tmp/.X11-unix/X9:ro", cmd)
+                    self.assertIn("GDK_BACKEND=x11", cmd)
 
-            # Symlinked Wayland socket must NOT be accepted (falls through to X11/ValueError).
-            def lstat_wl_sym(self):
-                if str(self) == f"/run/user/{os.getuid()}/wayland-9":
-                    return SimpleNamespace(st_mode=stat.S_IFLNK | 0o777)
-                if str(self) == f"/run/user/{os.getuid()}":
-                    return SimpleNamespace(st_mode=stat.S_IFDIR | 0o700)
-                return real_lstat(self)
+            cmd = run_with_map(wl_env, base_map())
+            self.assertIn(f"{wl_sock}:/tmp/wayland-9:ro", cmd)
+            self.assertIn("GDK_BACKEND=wayland", cmd)
 
-            with patch.dict(os.environ, {"WAYLAND_DISPLAY": "wayland-9", "DISPLAY": "", "XAUTHORITY": "/missing"}), \
-                 patch.object(os.path, "lexists", side_effect=fake_lexists), \
-                 patch.object(Path, "lstat", lstat_wl_sym):
-                with self.assertRaises(ValueError):
-                    steam.run(image, "hearthav", "gui", app=root, display=True)
+            # Fail-closed X11 directory/socket checks.
+            x11_bad = (
+                ("missing_x11_dir", "/tmp/.X11-unix", None),
+                ("missing_x11_sock", "/tmp/.X11-unix/X9", None),
+                ("symlink_tmp", "/tmp", SimpleNamespace(st_mode=stat.S_IFLNK | 0o777, st_uid=0)),
+                ("symlink_x11_dir", "/tmp/.X11-unix", SimpleNamespace(st_mode=stat.S_IFLNK | 0o777, st_uid=0)),
+                ("nonsticky_x11_dir", "/tmp/.X11-unix", SimpleNamespace(st_mode=stat.S_IFDIR | 0o0777, st_uid=0)),
+                ("wrong_uid_x11_dir", "/tmp/.X11-unix", SimpleNamespace(st_mode=stat.S_IFDIR | 0o1777, st_uid=other_uid)),
+                ("wrong_uid_x11_sock", "/tmp/.X11-unix/X9", SimpleNamespace(st_mode=stat.S_IFSOCK | 0o660, st_uid=other_uid)),
+                ("x11_sock_symlink", "/tmp/.X11-unix/X9", SimpleNamespace(st_mode=stat.S_IFLNK | 0o777, st_uid=0)),
+                ("x11_sock_reg", "/tmp/.X11-unix/X9", SimpleNamespace(st_mode=stat.S_IFREG | 0o600, st_uid=0)),
+                ("x11_sock_fifo", "/tmp/.X11-unix/X9", SimpleNamespace(st_mode=stat.S_IFIFO | 0o600, st_uid=0)),
+                ("x11_sock_dir", "/tmp/.X11-unix/X9", SimpleNamespace(st_mode=stat.S_IFDIR | 0o755, st_uid=0)),
+            )
+            for label, key, value in x11_bad:
+                with self.subTest(case=label):
+                    entries = base_map()
+                    entries[key] = value
+                    with self.assertRaises(ValueError):
+                        run_with_map(x11_env, entries)
+
+            # Fail-closed Wayland directory/socket checks.
+            wl_bad = (
+                ("missing_wl_dir", wl_dir, None),
+                ("symlink_run", "/run", SimpleNamespace(st_mode=stat.S_IFLNK | 0o777, st_uid=0)),
+                ("symlink_run_user", "/run/user", SimpleNamespace(st_mode=stat.S_IFLNK | 0o777, st_uid=0)),
+                ("symlink_wl_dir", wl_dir, SimpleNamespace(st_mode=stat.S_IFLNK | 0o777, st_uid=uid)),
+                ("group_writable_wl_dir", wl_dir, SimpleNamespace(st_mode=stat.S_IFDIR | 0o0775, st_uid=uid)),
+                ("world_writable_wl_dir", wl_dir, SimpleNamespace(st_mode=stat.S_IFDIR | 0o0777, st_uid=uid)),
+                ("wrong_uid_wl_dir", wl_dir, SimpleNamespace(st_mode=stat.S_IFDIR | 0o0700, st_uid=other_uid)),
+                ("wrong_uid_wl_sock", wl_sock, SimpleNamespace(st_mode=stat.S_IFSOCK | 0o0600, st_uid=other_uid)),
+                ("wl_sock_symlink", wl_sock, SimpleNamespace(st_mode=stat.S_IFLNK | 0o777, st_uid=uid)),
+                ("wl_sock_reg", wl_sock, SimpleNamespace(st_mode=stat.S_IFREG | 0o600, st_uid=uid)),
+                ("wl_sock_fifo", wl_sock, SimpleNamespace(st_mode=stat.S_IFIFO | 0o600, st_uid=uid)),
+                ("wl_sock_dir", wl_sock, SimpleNamespace(st_mode=stat.S_IFDIR | 0o755, st_uid=uid)),
+            )
+            for label, key, value in wl_bad:
+                with self.subTest(case=label):
+                    entries = base_map()
+                    entries[key] = value
+                    with self.assertRaises(ValueError):
+                        run_with_map(wl_env, entries)
 
             # Real symlink on disk is directly rejected by _is_socket_nofollow.
             self.assertFalse(steam._is_socket_nofollow(sym))

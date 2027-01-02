@@ -37,7 +37,7 @@ const EFI_GLOBAL_GUID: &str = "8be4df61-93ca-11d2-aa0d-00e098032b8c";
 const EFI_IMAGE_SECURITY_DB_GUID: &str = "d719b2cb-3d3a-4596-a3bc-dad00e67656f";
 
 /// Configuration options for a complete end-to-end Guardian scan.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct GuardianConfig {
     pub disk_path: PathBuf,
     pub tpm_ctx_path: Option<PathBuf>,
@@ -63,21 +63,7 @@ impl GuardianConfig {
     pub fn for_disk(disk_path: PathBuf) -> Self {
         Self {
             disk_path,
-            tpm_ctx_path: None,
-            tpm_device_path: None,
-            tpm_policy_path: None,
-            tpm_latch_pcr11: false,
-            live_snap_path: None,
-            prev_baseline_path: None,
-            live_verify_key: None,
-            expected_release: None,
-            require_live_snapshot: false,
-            hearth_recovery_service_path: None,
-            hearth_recovery_main_rs_path: None,
-            efivars_dir: None,
-            apt_anchor_dir: None,
-            apt_keyring_path: None,
-            export_v_off: false,
+            ..Self::default()
         }
     }
 }

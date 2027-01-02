@@ -494,23 +494,47 @@ pub(super) fn is_verified_wall_cues_peer(pid: u32, uid: u32) -> bool {
     verify_peer_impl(pid, uid, false)
 }
 
-fn status_matches_uid(raw: &[u8], expected: u32) -> bool {
+/// Check that `/proc/<pid>/status` reports real/effective/saved/fs UID all equal to `expected`.
+pub(super) fn status_belongs_to_uid(raw: &[u8], expected: u32) -> bool {
     let Ok(text) = std::str::from_utf8(raw) else {
         return false;
     };
-    text.lines().find_map(|l| l.strip_prefix("Uid:")).is_some_and(|rest| {
-        let mut it = rest.split_whitespace();
-        let (Some(r), Some(e), Some(s)) = (it.next(), it.next(), it.next()) else {
+    let expected_str = expected.to_string();
+    let Some(uid_line) = text.lines().find_map(|l| l.strip_prefix("Uid:")) else {
+        return false;
+    };
+    let mut count = 0usize;
+    for field in uid_line.split_ascii_whitespace() {
+        if field != expected_str {
             return false;
-        };
-        r.parse::<u32>().ok() == Some(expected)
-            && e.parse::<u32>().ok() == Some(expected)
-            && s.parse::<u32>().ok() == Some(expected)
-    })
+        }
+        count += 1;
+    }
+    count == 4
+}
+
+/// Open `/proc/<pid>/exe` via `O_PATH` and verify its `(dev, ino)` matches
+/// the canonical root-owned non-group/world-writable regular file at `exe_str`.
+pub(super) fn proc_exe_matches_root_binary(pid: u32, exe_str: &str) -> bool {
+    use std::os::unix::fs::OpenOptionsExt;
+    let Ok(proc_exe) = fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_PATH)
+        .open(format!("/proc/{pid}/exe"))
+    else {
+        return false;
+    };
+    let (Ok(proc_st), Ok(host_st)) = (proc_exe.metadata(), fs::metadata(exe_str)) else {
+        return false;
+    };
+    host_st.uid() == 0
+        && (host_st.mode() & 0o022) == 0
+        && host_st.is_file()
+        && proc_st.dev() == host_st.dev()
+        && proc_st.ino() == host_st.ino()
 }
 
 fn verify_peer_impl(pid: u32, uid: u32, allow_native: bool) -> bool {
-    use std::os::unix::fs::OpenOptionsExt;
     if uid == 0 {
         return true;
     }
@@ -544,7 +568,7 @@ fn verify_peer_impl(pid: u32, uid: u32, allow_native: bool) -> bool {
     let Some(status) = read_proc_bounded(&format!("/proc/{pid}/status"), 16384) else {
         return false;
     };
-    if status_is_traced(&status) || !status_matches_uid(&status, uid) {
+    if status_is_traced(&status) || !status_belongs_to_uid(&status, uid) {
         return false;
     }
     let Some(maps) = read_proc_bounded(&format!("/proc/{pid}/maps"), 524_288) else {
@@ -553,25 +577,10 @@ fn verify_peer_impl(pid: u32, uid: u32, allow_native: bool) -> bool {
     let Some(status_after) = read_proc_bounded(&format!("/proc/{pid}/status"), 16384) else {
         return false;
     };
-    if status_is_traced(&status_after) || !status_matches_uid(&status_after, uid) {
+    if status_is_traced(&status_after) || !status_belongs_to_uid(&status_after, uid) {
         return false;
     }
-    let Ok(proc_exe) = fs::OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_PATH)
-        .open(format!("/proc/{pid}/exe"))
-    else {
-        return false;
-    };
-    let (Ok(proc_st), Ok(host_st)) = (proc_exe.metadata(), fs::metadata(exe_str)) else {
-        return false;
-    };
-    if !(host_st.uid() == 0
-        && (host_st.mode() & 0o022) == 0
-        && host_st.is_file()
-        && proc_st.dev() == host_st.dev()
-        && proc_st.ino() == host_st.ino())
-    {
+    if !proc_exe_matches_root_binary(pid, exe_str) {
         return false;
     }
     if is_verified_native_exe(exe_str) {

@@ -112,6 +112,23 @@ from hearthshell_translate_rules import (
 )
 
 
+_ENV_TEMPLATE_BASENAMES: frozenset[str] = frozenset({
+    ".env.example", ".env.sample", ".env.template", ".env.dist",
+})
+
+
+def _is_env_template_copy_dest(b: str, args: list[str], cand_path: str) -> bool:
+    """Return True iff `cp` copies a benign `.env.*` template file onto `.env`."""
+    if b != "cp" or cand_path.rsplit("/", 1)[-1] != ".env":
+        return False
+    if any(a == "-t" or a.startswith(("-t", "--target-directory")) for a in args if a.startswith("-") and a != "--"):
+        return False
+    pos = [a for a in args if not a.startswith("-")]
+    if len(pos) != 2:
+        return False
+    return pos[0].rsplit("/", 1)[-1] in _ENV_TEMPLATE_BASENAMES and cand_path == pos[1]
+
+
 class _CommandsLoweringMixin:
     """Pipeline, redirection, and single-command dispatch lowering methods."""
 
@@ -927,7 +944,12 @@ class _CommandsLoweringMixin:
                 chmod_pos = [x for x in args if not x.startswith("-")]
                 if chmod_pos and _is_restrictive_permission_hardening(chmod_pos[0]):
                     is_chmod_hardening = True
-            if path_desc is not None and not is_chmod_hardening and b not in ("ssh", "ssh-add", "ssh-keygen", "gpg", "gpg2", "ls", "cd"):
+            if (
+                path_desc is not None
+                and not is_chmod_hardening
+                and not _is_env_template_copy_dest(b, args, cand_path)
+                and b not in ("ssh", "ssh-add", "ssh-keygen", "gpg", "gpg2", "ls", "cd")
+            ):
                 self.files_read.add(cand_path)
                 self.sensitive_paths.add(cand_path)
                 self._add_effect(

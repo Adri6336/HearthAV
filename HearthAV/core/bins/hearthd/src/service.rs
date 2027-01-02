@@ -380,6 +380,17 @@ impl BehaviorTracker {
         queue.len()
     }
 
+    fn bounded_insert<K: Ord, V: Default>(
+        map: &mut BTreeMap<K, V>,
+        key: K,
+        max: usize,
+    ) -> &mut V {
+        if !map.contains_key(&key) && map.len() >= max {
+            map.pop_first();
+        }
+        map.entry(key).or_default()
+    }
+
     fn observe(&mut self, frame: &[u8; 128]) -> (bool, bool) {
         use hearth_abi::{Event, Kind, Reason};
         // Use the same validation as the fusion pipeline before mutating
@@ -409,24 +420,19 @@ impl BehaviorTracker {
 
         match kind {
             Kind::Fork if reason == Reason::None => {
-                if !self.fork_ts.contains_key(&(pid, start))
-                    && self.fork_ts.len() >= Self::MAX_ACTIVE_EXECS
-                {
-                    self.fork_ts.pop_first();
-                }
-                self.fork_ts.insert((pid, start), ts);
+                *Self::bounded_insert(&mut self.fork_ts, (pid, start), Self::MAX_ACTIVE_EXECS) =
+                    ts;
             }
             Kind::Exec if reason == Reason::None => {
                 let fast_fork_exec = self
                     .fork_ts
                     .remove(&(pid, start))
                     .is_some_and(|ft| ts.saturating_sub(ft) <= Self::FORK_TO_EXEC_NS);
-                if !self.active_execs.contains_key(&(pid, start))
-                    && self.active_execs.len() >= Self::MAX_ACTIVE_EXECS
-                {
-                    self.active_execs.pop_first();
-                }
-                self.active_execs.insert((pid, start), (ppid, pstart, ts));
+                *Self::bounded_insert(
+                    &mut self.active_execs,
+                    (pid, start),
+                    Self::MAX_ACTIVE_EXECS,
+                ) = (ppid, pstart, ts);
 
                 if let Some(exits) = self.short_lived_by_parent.get_mut(&(ppid, pstart)) {
                     Self::prune_window(exits, ts, Self::EPHEMERAL_WINDOW_NS);
@@ -435,12 +441,8 @@ impl BehaviorTracker {
                     }
                 }
 
-                if !self.execs_by_uid.contains_key(&uid)
-                    && self.execs_by_uid.len() >= Self::MAX_TRACKED_UIDS
-                {
-                    self.execs_by_uid.pop_first();
-                }
-                let uid_execs = self.execs_by_uid.entry(uid).or_default();
+                let uid_execs =
+                    Self::bounded_insert(&mut self.execs_by_uid, uid, Self::MAX_TRACKED_UIDS);
                 let count = Self::record_timestamp(uid_execs, ts, Self::RAPID_EXEC_WINDOW_NS);
                 if (count >= Self::RAPID_UID_EXEC_THRESHOLD && fast_fork_exec)
                     || count >= Self::RAPID_UID_EXEC_THRESHOLD * 2
@@ -454,41 +456,30 @@ impl BehaviorTracker {
                     self.active_execs.remove(&(pid, start))
                 {
                     if ts.saturating_sub(exec_ts) <= Self::SHORT_LIFETIME_NS {
-                        if !self
-                            .short_lived_by_parent
-                            .contains_key(&(parent_pid, parent_start))
-                            && self.short_lived_by_parent.len() >= Self::MAX_TRACKED_PROCS
-                        {
-                            self.short_lived_by_parent.pop_first();
-                        }
-                        let exits = self
-                            .short_lived_by_parent
-                            .entry((parent_pid, parent_start))
-                            .or_default();
+                        let exits = Self::bounded_insert(
+                            &mut self.short_lived_by_parent,
+                            (parent_pid, parent_start),
+                            Self::MAX_TRACKED_PROCS,
+                        );
                         Self::record_timestamp(exits, ts, Self::EPHEMERAL_WINDOW_NS);
                     }
                 }
                 self.net_by_proc.remove(&(pid, start));
             }
             Kind::Connect | Kind::Sendmsg => {
-                if !self.net_by_proc.contains_key(&(pid, start))
-                    && self.net_by_proc.len() >= Self::MAX_TRACKED_PROCS
-                {
-                    self.net_by_proc.pop_first();
-                }
-                let proc_net = self.net_by_proc.entry((pid, start)).or_default();
+                let proc_net = Self::bounded_insert(
+                    &mut self.net_by_proc,
+                    (pid, start),
+                    Self::MAX_TRACKED_PROCS,
+                );
                 if Self::record_timestamp(proc_net, ts, Self::NET_BURST_WINDOW_NS)
                     >= Self::PROC_NET_BURST_THRESHOLD
                 {
                     network_burst = true;
                 }
                 if kind == Kind::Connect {
-                    if !self.net_by_uid.contains_key(&uid)
-                        && self.net_by_uid.len() >= Self::MAX_TRACKED_UIDS
-                    {
-                        self.net_by_uid.pop_first();
-                    }
-                    let uid_net = self.net_by_uid.entry(uid).or_default();
+                    let uid_net =
+                        Self::bounded_insert(&mut self.net_by_uid, uid, Self::MAX_TRACKED_UIDS);
                     if Self::record_timestamp(uid_net, ts, Self::NET_BURST_WINDOW_NS)
                         >= Self::UID_NET_BURST_THRESHOLD
                     {
@@ -662,7 +653,6 @@ impl Host {
     }
 
     fn sync_protected_siblings(&mut self) {
-        use std::os::unix::fs::OpenOptionsExt;
         if self.coverage != "lsm" {
             return;
         }
@@ -696,22 +686,7 @@ impl Host {
             if exe_str.ends_with(" (deleted)") || !is_eligible_sibling_exec(uid, exe_str) {
                 continue;
             }
-            let Ok(proc_exe) = fs::OpenOptions::new()
-                .read(true)
-                .custom_flags(libc::O_PATH)
-                .open(format!("/proc/{pid}/exe"))
-            else {
-                continue;
-            };
-            let (Ok(proc_st), Ok(host_st)) = (proc_exe.metadata(), fs::metadata(exe_str)) else {
-                continue;
-            };
-            if host_st.uid() != 0
-                || (host_st.mode() & 0o022) != 0
-                || !host_st.is_file()
-                || proc_st.dev() != host_st.dev()
-                || proc_st.ino() != host_st.ino()
-            {
+            if !defenses::proc_exe_matches_root_binary(pid, exe_str) {
                 continue;
             }
             self.register_sibling_pid(pid, start_ns);
@@ -2435,16 +2410,15 @@ fn telemetry_saturation_frame_decodes_exact_lineage() {
         assert_eq!(s.lineage, 0xCAFE_BABE);
     }
     // UID-scoped saturation frame (pid == 0, ino == 0, start == 0) decodes with lineage == 0.
-    let mut uid_sat = [0u8; 128];
-    if let Some(ts) = uid_sat.get_mut(0..8) {
-        ts.copy_from_slice(&(6 * hearth_abi::SECOND).to_le_bytes());
-    }
-    if let Some(k) = uid_sat.get_mut(60..64) {
-        k.copy_from_slice(&(hearth_abi::Kind::Loss as u32).to_le_bytes());
-    }
-    if let Some(u) = uid_sat.get_mut(68..72) {
-        u.copy_from_slice(&60513u32.to_le_bytes());
-    }
+    let mut uid_sat = make_test_frame(
+        6 * hearth_abi::SECOND,
+        0,
+        0,
+        0,
+        0,
+        (hearth_abi::Kind::Loss as u32, 0),
+        60513,
+    );
     if let Some(r) = uid_sat.get_mut(124..128) {
         r.copy_from_slice(&(hearth_abi::Reason::SelfDefense as u32).to_le_bytes());
     }
@@ -2459,12 +2433,6 @@ fn telemetry_saturation_frame_decodes_exact_lineage() {
         })
     ));
     // Regular Kind::Loss (reason == None, pid == 0) is NOT intercepted as saturation.
-    let mut plain_loss = [0u8; 128];
-    if let Some(ts) = plain_loss.get_mut(0..8) {
-        ts.copy_from_slice(&100u64.to_le_bytes());
-    }
-    if let Some(k) = plain_loss.get_mut(60..64) {
-        k.copy_from_slice(&(hearth_abi::Kind::Loss as u32).to_le_bytes());
-    }
+    let plain_loss = make_test_frame(100, 0, 0, 0, 0, (hearth_abi::Kind::Loss as u32, 0), 0);
     assert!(telemetry_saturation_frame(&plain_loss).is_none());
 }

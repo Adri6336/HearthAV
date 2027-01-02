@@ -830,6 +830,55 @@ pub fn analyze_archive_cross_file(members: &[(String, Vec<u8>)]) -> Vec<(String,
     out
 }
 
+/// Audit text `.pth` files (top-level or inside `.whl`/`.zip`) for startup-execution backdoors.
+pub fn audit_python_pth_hook(raw_path: &str, data: &[u8]) -> Option<(String, f64, String, String)> {
+    static PTH_LINE_RE: OnceLock<Option<Regex>> = OnceLock::new();
+    static PTH_SINK_RE: OnceLock<Option<Regex>> = OnceLock::new();
+    let norm = normalize_rel_path(raw_path).to_ascii_lowercase();
+    if !norm.ends_with(".pth") || data.is_empty() {
+        return None;
+    }
+    if data.starts_with(b"PK\x03\x04")
+        || (data.len() >= 2 && data.first() == Some(&0x80) && data.get(1).is_some_and(|&v| v <= 5))
+        || data.get(..data.len().min(512)).is_some_and(|h| h.contains(&0))
+    {
+        return None;
+    }
+    let sample = data.get(..data.len().min(MAX_MEMBER_BYTES)).unwrap_or(data);
+    let text = std::str::from_utf8(sample).ok()?;
+    let printable = sample
+        .iter()
+        .filter(|&&b| (0x20..=0x7E).contains(&b) || matches!(b, b'\t' | b'\n' | b'\r'))
+        .count();
+    if printable.saturating_mul(10) < sample.len().saturating_mul(9) {
+        return None;
+    }
+    let line_re = PTH_LINE_RE
+        .get_or_init(|| Regex::new(r"^import[ \t]").ok())
+        .as_ref()?;
+    let sink_re = PTH_SINK_RE
+        .get_or_init(|| {
+            Regex::new(
+                r"(?:\b(?:exec|eval|compile)\s*\(|__import__\s*\([^)]*\)\s*\.\s*(?:system|popen|Popen)\b|\b(?:subprocess|socket|urllib|requests|ctypes)\b|\bos\s*\.\s*(?:system|popen|exec\w*|spawn\w*)\b|\bbase64\b[^\n]*decode\b|\bmarshal\s*\.\s*loads\b|\bzlib\s*\.\s*decompress\b)",
+            )
+            .ok()
+        })
+        .as_ref()?;
+    for line in text.split('\n') {
+        let line = line.strip_suffix('\r').unwrap_or(line);
+        if line_re.is_match(line) && sink_re.is_match(line) {
+            let tail = norm.get(norm.len().saturating_sub(64)..).unwrap_or(&norm);
+            return Some((
+                "supply_chain.python_pth_exec_hook".to_string(),
+                8.8,
+                "T1195.002".to_string(),
+                format!("Python .pth startup hook ({tail}) invokes dynamic execution or process/network sink."),
+            ));
+        }
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

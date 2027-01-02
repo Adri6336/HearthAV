@@ -63,7 +63,8 @@ from hearth_mesh_rules import (
     VALID_EDGE_KINDS, VALID_MESH_MODES, VALID_POWER_PROFILES, VALID_TACTICS,
     CueCommand, MeshObservation, MeshVerdict, PowerTelemetry, _sanitize_temp, can_grant_esys,
     classify_verified_benign_role, compute_deep_probe_voi, compute_evsi_cue,
-    convex_mixture_log_e, detect_mesh_power_profile, find_pid_entities,
+    convex_mixture_log_e, detect_mesh_power_profile, eval_cluster_summary,
+    find_pid_entities, find_spawn_parent,
     has_strong_prior_tactic, hop_attenuation_for_taint, is_forward_tactic_pair,
     mesh_boottime_ns, mode_thresholds, read_verified_proc_exe,
     redact_mesh_summary, repoint_pid_indices, restore_discounted_entity_evidence,
@@ -250,6 +251,9 @@ class _EntityState:
             if ev > 1.15:
                 tactics.update(slot.tactics)
             tac = slot.primary_tactic or (next(iter(sorted(slot.tactics)), ""))
+            if not tac:
+                unkeyed_e = max(unkeyed_e, ev)
+                continue
             prev = by_tactic.get(tac)
             if prev is None:
                 by_tactic[tac] = (ev, slot.last_ts_ns)
@@ -316,55 +320,51 @@ class _SessionCluster:
 
     @staticmethod
     def _eff_log_e(rec: _ClusterRecord, now_ns: int) -> float:
-        if rec.ts_ns <= 0:
+        if rec.pid == 0 or rec.ts_ns <= 0 or not math.isfinite(rec.log_e) or rec.log_e <= 0.0:
             return 0.0
-        dt_ns = max(0, now_ns - rec.ts_ns)
-        if dt_ns > CLUSTER_TTL_NS:
-            return 0.0
-        dt_s = dt_ns * 1e-9
-        ev = math.exp(min(rec.log_e, MAX_CLUSTER_CONTRIB_PER_PID))
-        decayed = 1.0 + max(0.0, ev - 1.0) * math.exp(-dt_s / TAU_SLOW_SECS)
-        return math.log(decayed) if decayed > 1.0 else 0.0
+        if now_ns <= rec.ts_ns:
+            val = min(rec.log_e, MAX_CLUSTER_CONTRIB_PER_PID)
+        else:
+            dt_ns = now_ns - rec.ts_ns
+            if dt_ns > CLUSTER_TTL_NS:
+                return 0.0
+            decayed = 1.0 + max(0.0, math.exp(min(rec.log_e, MAX_CLUSTER_CONTRIB_PER_PID)) - 1.0) * math.exp(
+                -(dt_ns * 1e-9) / TAU_SLOW_SECS
+            )
+            val = math.log(decayed) if decayed > 1.0 else 0.0
+        return 0.0 if val <= 0.05 else min(val, MAX_CLUSTER_CONTRIB_PER_PID)
+
+    def _other_pid_used(self, skip_idx: int, pid: int, ts_ns: int) -> float:
+        return sum(self._eff_log_e(r, ts_ns) for j, r in enumerate(self.records) if j != skip_idx and r.pid == pid)
+
+    def _touch_meta(self, pid: int, start_ns: int, lineage_id: int, ts_ns: int) -> None:
+        self.last_seen_ns = max(self.last_seen_ns, ts_ns)
+        self.last_suspect_pid, self.last_suspect_start_ns, self.last_suspect_lineage = pid, start_ns, lineage_id
 
     def prune(self, now_ns: int) -> None:
-        self.records = [
-            rec for rec in self.records
-            if self._eff_log_e(rec, now_ns) > 0.05
-        ]
+        self.records = [rec for rec in self.records if self._eff_log_e(rec, now_ns) > 0.05]
 
-    def record(
-        self,
-        cause_key: int,
-        pid: int,
-        start_ns: int,
-        lineage_id: int,
-        plane: str,
-        tactic: str,
-        e_eff: float,
-        ts_ns: int,
-    ) -> None:
+    def record(self, cause_key: int, pid: int, start_ns: int, lineage_id: int, plane: str, tactic: str, e_eff: float, ts_ns: int) -> None:
         self.prune(ts_ns)
-        if tactic not in CLUSTER_HIGH_SALIENCE_TACTICS or e_eff < 2.2 or pid <= 1:
+        if tactic not in CLUSTER_HIGH_SALIENCE_TACTICS or not math.isfinite(e_eff) or e_eff < 2.2 or pid <= 1:
             return
         log_e = min(math.log(max(e_eff, 1.0)), MAX_CLUSTER_CONTRIB_PER_PID)
-        # Global cause_key deduplication across the entire cluster.
         if cause_key > 0:
             for idx, rec in enumerate(self.records):
                 if rec.cause_key == cause_key:
-                    if log_e > rec.log_e:
-                        self.records[idx] = _ClusterRecord(
-                            cause_key, pid, plane, tactic, log_e, ts_ns
-                        )
-                    self.last_seen_ns = max(self.last_seen_ns, ts_ns)
+                    capped = min(log_e, max(0.0, MAX_CLUSTER_CONTRIB_PER_PID - self._other_pid_used(idx, pid, ts_ns)))
+                    if capped > rec.log_e:
+                        self.records[idx] = _ClusterRecord(cause_key, pid, plane, tactic, capped, ts_ns)
+                        self._touch_meta(pid, start_ns, lineage_id, ts_ns)
                     return
-        # Enforce strict per-PID contribution cap (<= 2.0 log-e) matching Rust (`cluster.rs`).
-        pid_sum = sum(self._eff_log_e(r, ts_ns) for r in self.records if r.pid == pid)
-        room = MAX_CLUSTER_CONTRIB_PER_PID - pid_sum
+        room = MAX_CLUSTER_CONTRIB_PER_PID - self._other_pid_used(-1, pid, ts_ns)
         if room <= 0.02:
             for idx, rec in enumerate(self.records):
-                if rec.pid == pid and rec.plane == plane and rec.tactic == tactic and log_e > self._eff_log_e(rec, ts_ns):
-                    self.records[idx] = _ClusterRecord(cause_key, pid, plane, tactic, log_e, ts_ns)
-                    self.last_seen_ns = max(self.last_seen_ns, ts_ns)
+                if rec.pid == pid and rec.plane == plane and rec.tactic == tactic:
+                    capped = min(log_e, max(0.0, MAX_CLUSTER_CONTRIB_PER_PID - self._other_pid_used(idx, pid, ts_ns)))
+                    if capped > rec.log_e:
+                        self.records[idx] = _ClusterRecord(cause_key, pid, plane, tactic, capped, ts_ns)
+                        self._touch_meta(pid, start_ns, lineage_id, ts_ns)
                     return
             return
         bounded_log_e = min(log_e, room)
@@ -372,42 +372,15 @@ class _SessionCluster:
         if len(self.records) < MAX_CLUSTER_RECORDS:
             self.records.append(entry)
         else:
-            victim_idx = min(
-                range(len(self.records)),
-                key=lambda i: (self._eff_log_e(self.records[i], ts_ns), self.records[i].ts_ns),
-            )
-            if bounded_log_e > self._eff_log_e(self.records[victim_idx], ts_ns):
-                self.records[victim_idx] = entry
-            else:
+            victim_idx = min(range(len(self.records)), key=lambda i: (self._eff_log_e(self.records[i], ts_ns), self.records[i].ts_ns))
+            if bounded_log_e <= self._eff_log_e(self.records[victim_idx], ts_ns):
                 return
-        self.last_seen_ns = max(self.last_seen_ns, ts_ns)
-        self.last_suspect_pid = pid
-        self.last_suspect_start_ns = start_ns
-        self.last_suspect_lineage = lineage_id
+            self.records[victim_idx] = entry
+        self._touch_meta(pid, start_ns, lineage_id, ts_ns)
 
     def summary(self, now_ns: int) -> tuple[float, int, int, int, tuple[str, ...]]:
         self.prune(now_ns)
-        plane_log: dict[str, float] = {}
-        tactics: set[str] = set()
-        pids: set[int] = set()
-        pid_used: dict[int, float] = {}
-        for rec in self.records:
-            if rec.pid <= 1:
-                continue
-            eff_le = self._eff_log_e(rec, now_ns)
-            if eff_le <= 0.05:
-                continue
-            used = pid_used.get(rec.pid, 0.0)
-            contrib = min(eff_le, max(0.0, MAX_CLUSTER_CONTRIB_PER_PID - used))
-            if contrib <= 0.0:
-                continue
-            pid_used[rec.pid] = used + contrib
-            plane_log[rec.plane] = max(plane_log.get(rec.plane, 0.0), contrib)
-            tactics.add(rec.tactic)
-            pids.add(rec.pid)
-        plane_e = {p: math.exp(min(lp, PER_PLANE_LOG_CAP)) for p, lp in plane_log.items()}
-        log_e = convex_mixture_log_e(plane_e) if plane_e else 0.0
-        return log_e, len(plane_log), len(tactics), len(pids), tuple(sorted(plane_log))
+        return eval_cluster_summary(self.records, lambda r: self._eff_log_e(r, now_ns))
 
 
 @dataclass(frozen=True, slots=True)
@@ -479,6 +452,7 @@ class HearthMeshEngine:
             soc_frac=1.0 if resolved_power == "ac" else 0.80,
         )
         self._cold: OrderedDict[int, _EntityState] = OrderedDict()
+        self._desktop: OrderedDict[int, _EntityState] = OrderedDict()
         self._latch: dict[int, _EntityState] = {}
         self._clusters_cold: OrderedDict[int, _SessionCluster] = OrderedDict()
         self._clusters_hot: dict[int, _SessionCluster] = {}
@@ -724,7 +698,7 @@ class HearthMeshEngine:
             return {
                 "total_events": self._total_events,
                 "fastpath_skipped": self._fastpath_skipped,
-                "cold_entities": len(self._cold),
+                "cold_entities": len(self._cold) + len(self._desktop),
                 "latch_entities": len(self._latch),
                 "clusters": len(self._clusters_hot) + len(self._clusters_cold),
                 "cues_emitted": self._cues_emitted,
@@ -777,7 +751,50 @@ class HearthMeshEngine:
             taint_flags=sanitize_u64(raw.get("taint_flags", 0), maximum=0xFFFF_FFFF),
             out_of_envelope=bool(raw.get("out_of_envelope", False)),
         )
-        return self.ingest(obs)
+        return self.ingest(obs) if pid != 0 else self._ingest_desktop(obs)
+
+    def _store_desktop(self, ent: _EntityState) -> None:
+        if len(self._cold) + len(self._desktop) >= MAX_COLD_ENTITIES:
+            if not self._desktop:
+                return
+            self._desktop.pop(min(self._desktop, key=lambda k: self._desktop[k].last_seen_ns), None)
+        self._desktop[ent.entity_key] = ent
+
+    def _ingest_desktop(self, obs: MeshObservation) -> MeshVerdict:
+        with self._lock:
+            self._total_events += 1
+            if self._mode == "off":
+                return MeshVerdict(skipped_fastpath=True, learning_frozen=self.learning_frozen)
+            raw_ts = obs.ts_ns if obs.ts_ns > 0 else max(self._last_global_ts, 1)
+            self._last_global_ts = max(raw_ts, self._last_global_ts, 1)
+            if not obs.independent_physical:
+                self._fastpath_skipped += 1
+                return MeshVerdict(rule_id="mesh.echo_rejected", skipped_fastpath=True, learning_frozen=self.learning_frozen)
+            e_raw = sanitize_e_value(obs.e_value)
+            if e_raw <= 1.25 and not obs.hard_invariant and obs.edge_kind in ("", "none") and not obs.telemetry_loss and not obs.out_of_envelope:
+                self._fastpath_skipped += 1
+                return MeshVerdict(skipped_fastpath=True, learning_frozen=self.learning_frozen)
+            ekey, _ = self._resolve_entity_key(obs, raw_ts)
+            if ekey == 0:
+                self._fastpath_skipped += 1
+                return MeshVerdict(skipped_fastpath=True, learning_frozen=self.learning_frozen)
+            ent = self._desktop.pop(ekey, None) or _EntityState(entity_key=ekey, last_seen_ns=raw_ts)
+            ent_ts = max(raw_ts, ent.last_seen_ns, 1)
+            role, obs_has_role, third_plane, confused_deputy, pre_lt2 = self._resolve_roles_and_revocation(obs, ent, e_raw, ent_ts)
+            exempt = obs.plane == PLANE_INTEGRITY or role not in ROLE_DISCOUNT or ent.discount_revoked or third_plane
+            e_base = (1.0 + max(0.0, e_raw - 1.0) * ROLE_DISCOUNT[role]) if (not exempt and (obs_has_role or pre_lt2)) else e_raw
+            mult = self._calibrator.get(_ORDERED_PLANES.index(obs.plane), 1.0) if e_base > 1.0 and obs.plane in _ORDERED_PLANES else 1.0
+            e_eff = (1.0 + (e_base - 1.0) * min(max(mult, CALIBRATOR_MIN), CALIBRATOR_MAX)) if e_base > 1.0 else e_base
+            obs_tacs = {obs.tactic} if math.isfinite(e_eff) and min(e_eff, MAX_PLANE_E) >= 2.2 else set()
+            self._merge_plane_tactics(ent, obs.plane, e_eff, ent_ts, obs.cause_key, obs_tacs, primary_tactic=obs.tactic)
+            log_e, active_planes, n_tactics = self._compute_fusion(ent, ent_ts)
+            lvl, rule_id = self._select_response(ent, log_e, active_planes)
+            if confused_deputy and self._mode in ("adaptive", "strict") and not ent.esys_protected and lvl < 2:
+                lvl, rule_id = 2, "mesh.r2_defensive_prep"
+            ent.active_planes_cached = len(active_planes)
+            ent.peak_log_e_q = max(ent.peak_log_e_q, int(min(max(log_e, 0.0), 60.0) * 1000.0))
+            self._store_desktop(ent)
+            return MeshVerdict(response_level=lvl, log_e_total=round(log_e, 4), active_planes=active_planes, tactic_count=n_tactics, rule_id=rule_id, cues=(), learning_frozen=self.learning_frozen)
 
     @staticmethod
     def _bridge_ts_valid(raw_ts: int, src_ts: int, ttl_ns: int) -> bool:
@@ -1026,6 +1043,8 @@ class HearthMeshEngine:
             self._push_cold(ent)
 
     def _push_cold(self, ent: _EntityState) -> None:
+        while len(self._cold) + len(self._desktop) >= MAX_COLD_ENTITIES and self._desktop:
+            self._desktop.pop(min(self._desktop, key=lambda k: self._desktop[k].last_seen_ns), None)
         self._cold[ent.entity_key] = ent
         self._cold.move_to_end(ent.entity_key)
         while len(self._cold) > MAX_COLD_ENTITIES:
@@ -1060,7 +1079,7 @@ class HearthMeshEngine:
 
         if cause_key <= 0:
             pe = ent.planes.setdefault(plane, _PlaneEvidence())
-            pe.decay_to(mono_ts)
+            pe.decay_to(mono_ts, tau_slow=(TAU_DECEPTION_SLOW_SECS if plane == PLANE_DECEPTION else TAU_SLOW_SECS))
             if pe.last_ts_ns == 0:
                 pe.fast_e = pe.slow_e = e_clamped
                 pe.last_ts_ns = mono_ts
@@ -1186,7 +1205,10 @@ class HearthMeshEngine:
             if pb is not None and pb.src_entity != ent.entity_key and self._bridge_ts_valid(raw_ts, pb.ts_ns, PEER_BRIDGE_TTL_NS):
                 self._merge_plane(ent, pb.plane, 1.0 + (pb.e_val - 1.0) * HOP_ATTENUATION, mono_ts, pb.cause_key, pb.tactic)
         if obs.edge_kind == "spawn" and obs.target_lineage > 0 and obs.target_lineage != ent.entity_key:
-            parent = self._latch.get(obs.target_lineage) or self._cold.get(obs.target_lineage)
+            parent = find_spawn_parent(
+                obs.target_lineage, ent.entity_key, self._latch, self._cold,
+                self._pid_index_latch, self._pid_index_cold,
+            )
             if parent is not None:
                 for p_name in _ORDERED_PLANES:
                     ev_val, ptactics = parent.plane_effective_e(p_name, mono_ts)
@@ -1262,6 +1284,15 @@ class HearthMeshEngine:
             self._clusters_hot[sk] = cl
         elif sk not in self._clusters_hot:
             self._insert_cluster_cold(cl, now_ns)
+
+    def _cluster_has_sibling_tactic(self, session_key: int, exclude_pid: int, now_ns: int) -> bool:
+        sk = sanitize_u64(session_key)
+        cl = self._clusters_hot.get(sk) or self._clusters_cold.get(sk) if sk else None
+        return cl is not None and any(
+            r.pid > 1 and r.pid != exclude_pid and r.tactic in (TAC_CREDENTIAL, TAC_PERSISTENCE)
+            and cl._eff_log_e(r, now_ns) > 0.50
+            for r in cl.records
+        )
 
     def _update_session_cluster(
         self, obs: MeshObservation, ent: _EntityState, e_eff: float, ent_ts: int
@@ -1552,6 +1583,7 @@ class HearthMeshEngine:
         prior_kcred = kern_e >= 2.25 and TAC_CREDENTIAL in kern_tacs
         strong_cred = role in ROLE_DISCOUNT and has_strong_prior_tactic(ent, obs.plane, TAC_CREDENTIAL, role, ent_ts)
         strong_pers = role in ROLE_DISCOUNT and has_strong_prior_tactic(ent, obs.plane, TAC_PERSISTENCE, role, ent_ts)
+        sib_cred_pers = role in ROLE_DISCOUNT and self._cluster_has_sibling_tactic(obs.session_key, obs.pid, ent_ts)
         third_plane = is_new_plane and pre_planes >= 2 and e_raw >= 3.5
 
         taint_flags = sanitize_u64(obs.taint_flags, maximum=0xFFFF_FFFF)
@@ -1570,6 +1602,7 @@ class HearthMeshEngine:
             or should_revoke_benign_discount(
                 role, obs.plane, obs.tactic, e_raw, pre_tactics, pre_planes, is_new_plane, prior_kcred,
                 strong_prior_cred=strong_cred, strong_prior_persist=strong_pers,
+                sibling_cred_persist=sib_cred_pers,
             )
             or (third_plane and role in ROLE_DISCOUNT)
         ):

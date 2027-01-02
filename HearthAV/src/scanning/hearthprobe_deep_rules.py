@@ -161,8 +161,6 @@ _SAFE_SAFETENSORS_DTYPES: frozenset[str] = frozenset({
     "BOOL", "U8", "I8", "I16", "U16", "F16", "BF16", "I32", "U32", "F32", "F64",
     "I64", "U64", "F8_E4M3", "F8_E5M2", "F8_E8M0", "C64",
 })
-import unicodedata
-
 _JINJA_SSTI_RE = re.compile(
     r"(?:__class__|__mro__|__subclasses__|__globals__|__builtins__|__init__|__import__|"
     r"(?:cycler|lipsum|namespace|joiner)(?:\.__init__|\.__globals__|\s*\|\s*attr)|"
@@ -184,7 +182,30 @@ _HEX_ESC_RE = re.compile(r"\\x([0-9a-fA-F]{2})")
 _UNI_ESC_RE = re.compile(r"\\u([0-9a-fA-F]{4})")
 _UNI8_ESC_RE = re.compile(r"\\U([0-9a-fA-F]{8})")
 _OCT_ESC_RE = re.compile(r"\\([0-7]{1,3})")
-_PICKLE_PROTO0_GLOBAL_RE = re.compile(rb"(?:^|[\x00-\x1f(])(?:c|i)[A-Za-z_][A-Za-z0-9_.]*\n[A-Za-z_][A-Za-z0-9_.]*\n")
+_PKL_IDENT_RE = re.compile(rb"^[A-Za-z_][A-Za-z0-9_.]{0,127}$")
+_VALID_PKL_OPS: frozenset[int] = frozenset(
+    b"().012BCFGILMNPRSTUVXabcdefghijlopqrstu]}"
+    + bytes(range(0x80, 0x99))
+)
+_POST_GLOBAL_OPS: frozenset[int] = frozenset(
+    b"().02BCFGILNPSTUVXchjpqrs]}"
+    + bytes((0x82, 0x83, 0x84, 0x88, 0x89, 0x8A, 0x8B, 0x8C, 0x8D, 0x8E, 0x8F, 0x94, 0x95))
+)
+_POST_MARK_OPS: frozenset[int] = frozenset(
+    b"()BCFGILNPSTUVXcdghjlt]}"
+    + bytes((0x82, 0x83, 0x84, 0x88, 0x89, 0x8A, 0x8B, 0x8C, 0x8D, 0x8E, 0x8F, 0x91))
+)
+_POST_CONT_OPS: frozenset[int] = frozenset(b"qrp(suae.\x94")
+_POST_STR_OPS: frozenset[int] = frozenset(b"SVUXTpqrQ.\x8c\x8d\x93\x94")
+_POST_PERSID_OPS: frozenset[int] = frozenset(b"().02NRabdelqrstu]}\x94")
+_POST_EXT_OPS: frozenset[int] = frozenset(b".()Rqpr" + bytes((0x81, 0x85, 0x86, 0x87, 0x92, 0x94)))
+_PERSID_BODY_RE = re.compile(rb"^[A-Za-z0-9_.:/=-]{1,64}$")
+_PKL_CONFIRMED_PREFIXES = (
+    "ml.pickle.unsafe_callable_exec", "pickle.build_setstate_tamper", "pickle.persid",
+)
+_CAMO_SINK_RE = re.compile(rb"(?:ctypes|memfd_create|mprotect|dlopen|Function\(|(?<![A-Za-z0-9_])(?:exec|eval)(?![A-Za-z0-9_]))")
+_JSON_KEY_RE = re.compile(r'^\s*"[^"]+"\s*:', re.MULTILINE)
+_CFG_LINE_RE = re.compile(r'^\s*(?:\[[^\]]+\]|"[^"]+"\s*:|[a-z0-9_.-]+\s*[:=]\s*[^=]|#{1,6}\s+\S|[-*+]\s+\S)')
 GGUF_MAX_STR_ARRAY_ELEMS: int = 4_096
 GGUF_MAX_STR_ARRAY_BYTES: int = 4 * 1024 * 1024
 
@@ -197,6 +218,7 @@ _EXT_TO_NATURE: dict[str, str] = {
     ".conf": "config_text", ".cfg": "config_text", ".ini": "config_text",
     ".yaml": "config_text", ".yml": "config_text", ".toml": "config_text",
     ".json": "config_text", ".xml": "config_text", ".txt": "config_text",
+    ".csv": "config_text", ".tsv": "config_text", ".md": "config_text",
     ".gz": "archive_comp", ".xz": "archive_comp", ".bz2": "archive_comp",
     ".zip": "archive_comp", ".zst": "archive_comp", ".tar": "archive_comp",
     ".whl": "archive_comp", ".rar": "archive_comp", ".7z": "archive_comp",
@@ -832,7 +854,7 @@ def _magic_nature(head: bytes, combined: bytes, low_name: str, file_size: int = 
         if e_type == 3 and (".so" in low_name or b".dynsym" in combined or b".so." in combined):
             return "shared_lib"
         return "elf_bin"
-    if head.startswith(b"GGUF") and len(head) >= 24:
+    if _is_gguf_header(head, known_gguf=False):
         return "ml_artifact"
     if len(head) >= 12 and head[8:9] == b"{":
         hdr_len = struct.unpack_from("<Q", head, 0)[0]
@@ -888,6 +910,30 @@ def _combine_windows(head: bytes, mid: bytes, tail: bytes) -> bytes:
         if not seen or p != seen[-1]:
             seen.append(p)
     return b"".join(seen)
+
+
+_CODE_SYNTAX_TOKENS = (
+    "def ", "function ", "import ", "#include", "=>", ";", "elif ", "except ",
+    "lambda ", "subprocess", "socket.", "$(", "const ", "print(", "echo ", "curl ", "wget ",
+)
+
+
+def _score_text_nature(txt_low: str, scores: dict[str, float]) -> None:
+    is_json_doc = txt_low.lstrip().startswith(("{", "[")) and bool(_JSON_KEY_RE.search(txt_low[:4096]))
+    code_kw = sum(1 for tok in _CODE_SYNTAX_TOKENS if tok in txt_low) + (0 if is_json_doc else int("{" in txt_low))
+    lines = [ln for ln in txt_low.splitlines()[:64] if ln.strip()]
+    cfg_lines = sum(1 for ln in lines if _CFG_LINE_RE.match(ln))
+    if len(lines) >= 3 and any(
+        (c0 := lines[0].count(d)) >= 2 and all(ln.count(d) == c0 for ln in lines[1:min(len(lines), 8)])
+        for d in (",", "\t")
+    ):
+        cfg_lines += 6
+    scores["script"] += 0.35 + 0.08 * min(code_kw, 8)
+    scores["config_text"] += 0.35 + 0.06 * min(cfg_lines, 10)
+    if code_kw >= 3 and code_kw * 1.4 >= cfg_lines:
+        scores["script"] += 0.25
+    elif cfg_lines >= 3 and code_kw <= 1:
+        scores["config_text"] += 0.30
 
 
 def _score_stripped_nature(combined: bytes, head: bytes, tail: bytes) -> dict[str, float]:
@@ -954,21 +1000,7 @@ def _score_stripped_nature(combined: bytes, head: bytes, tail: bytes) -> dict[st
 
     # 4. Printable text: script vs config_text
     if ascii_ratio >= 0.85 and ml_markers == 0:
-        code_kw = sum(1 for tok in (
-            "def ", "import ", "return ", "class ", "elif ", "except ", "lambda ",
-            "function ", "for ", "while ", "print(", "echo ", "curl ", "wget ",
-            "subprocess", "socket.", "os.", "if val", "in enumerate", "$(", "const ",
-        ) if tok in txt_low)
-        cfg_lines = sum(
-            1 for ln in txt_low.splitlines()[:64]
-            if re.match(r"^\s*(?:\[[^\]]+\]|[a-z0-9_.-]+\s*[:=]\s*[^=])", ln)
-        )
-        scores["script"] += 0.35 + 0.08 * min(code_kw, 8)
-        scores["config_text"] += 0.35 + 0.06 * min(cfg_lines, 10)
-        if code_kw >= 3 and code_kw * 1.4 >= cfg_lines:
-            scores["script"] += 0.25
-        elif cfg_lines >= 3 and code_kw <= 1:
-            scores["config_text"] += 0.30
+        _score_text_nature(txt_low, scores)
     elif h1 >= 7.35 and ascii_ratio < 0.45 and scores["media_font"] < 1.2 and scores["ml_artifact"] < 1.1:
         scores["archive_comp"] += 0.55
 
@@ -1010,10 +1042,11 @@ def classify_file_nature(
     conf = round(min(0.98, 0.50 + margin), 3)
 
     # Disagreement between statistical body nature and spoofed extension = Chameleon
+    # Never flag passive text vs script purely from statistics (magic_nat above catches #!/binary).
     chameleon = bool(
         ext_nat is not None
         and ext_nat != best_fam
-        and {ext_nat, best_fam} != {"elf_bin", "shared_lib"}
+        and {ext_nat, best_fam} not in ({"elf_bin", "shared_lib"}, {"config_text", "script"})
     )
     return {
         "nature": best_fam,
@@ -1130,29 +1163,61 @@ def _decompress_zip_member_bounded(raw: bytes, method: int, cap: int) -> bytes |
     return None
 
 
-def audit_pickle_bytes(data: bytes) -> dict[str, Any]:
+def _pkl_check_depth(name: str, stack_len: int, mark_depth: int) -> bool:
+    if name in ("OBJ", "INST"):
+        return mark_depth >= 1
+    if name in ("REDUCE", "NEWOBJ", "BUILD", "STACK_GLOBAL"):
+        return stack_len >= 2
+    if name == "NEWOBJ_EX":
+        return stack_len >= 3
+    return True
+
+
+def _finalize_pickle_result(
+    findings: set[str], globals_seen: list[str], ops_count: int,
+    sleepy: bool, valid: bool, error: str, known_pickle: bool,
+) -> dict[str, Any]:
+    if not known_pickle:
+        findings = {f for f in findings if f != "pickle.unknown_opcode"}
+    if not valid and not known_pickle and not any(f.startswith(_PKL_CONFIRMED_PREFIXES) for f in findings):
+        return {
+            "valid_pickle": False, "threat": False, "risk_score": 0.0,
+            "findings": [], "ops_count": ops_count, "globals_seen": [], "sleepy_pickle": False,
+        }
+    sorted_findings = sorted(findings)
+    threat = bool(sorted_findings)
+    risk = min(10.0, 2.5 + 2.0 * len(sorted_findings)) if threat else 0.0
+    out: dict[str, Any] = {
+        "valid_pickle": valid, "threat": threat, "risk_score": round(risk, 2),
+        "findings": sorted_findings, "ops_count": ops_count,
+        "globals_seen": globals_seen[:32], "sleepy_pickle": sleepy,
+    }
+    if error:
+        out["error"] = error
+    return out
+
+
+def audit_pickle_bytes(data: bytes, *, known_pickle: bool = True) -> dict[str, Any]:
     """Bounded zero-execution abstract stack & memo interpreter over pickletools.genops."""
     findings: set[str] = set()
     globals_seen: list[str] = []
     stack: list[Any] = []
     memo: dict[int, Any] = {}
-    sleepy = False
-    ops_count = 0
-    valid = True
-    error = ""
+    sleepy, ops_count, mark_depth, valid, error = False, 0, 0, True, ""
 
     def _memo_set(idx: int, val: Any) -> None:
         if len(memo) < PICKLE_MAX_MEMO or idx in memo:
             memo[idx] = val
         else:
-            # Fail closed on adversarial memo flooding that could blind STACK_GLOBAL resolution.
             findings.add("pickle.memo_limit_exceeded")
 
     def _resolve_arg_to_mark() -> list[Any]:
+        nonlocal mark_depth
         items: list[Any] = []
         while stack:
             v = stack.pop()
             if v is _MARK_SENTINEL:
+                mark_depth = max(0, mark_depth - 1)
                 break
             items.append(v)
         items.reverse()
@@ -1165,8 +1230,13 @@ def audit_pickle_bytes(data: bytes) -> dict[str, Any]:
                 findings.add("pickle.op_limit_exceeded")
                 break
             name = op.name
+            if not _pkl_check_depth(name, len(stack), mark_depth):
+                valid, error = False, f"stack_underflow:{name}"
+                findings.add("pickle.unknown_opcode")
+                break
             if name == "MARK":
                 _stack_push(stack, _MARK_SENTINEL, findings)
+                mark_depth += 1
             elif name in ("SHORT_BINUNICODE", "BINUNICODE", "BINUNICODE8", "UNICODE", "STRING", "BINSTRING", "SHORT_BINSTRING"):
                 if isinstance(arg, str):
                     _stack_push(stack, arg, findings)
@@ -1179,14 +1249,9 @@ def audit_pickle_bytes(data: bytes) -> dict[str, Any]:
                 _stack_push(stack, arg, findings)
             elif _handle_pickle_extra_op(name, stack, findings, _resolve_arg_to_mark):
                 pass
-            elif name == "TUPLE1":
-                _stack_pop(stack)
-                _stack_push(stack, (), findings)
-            elif name == "TUPLE2":
-                _stack_pop(stack); _stack_pop(stack)
-                _stack_push(stack, (), findings)
-            elif name == "TUPLE3":
-                _stack_pop(stack); _stack_pop(stack); _stack_pop(stack)
+            elif name in ("TUPLE1", "TUPLE2", "TUPLE3"):
+                for _ in range(int(name[-1])):
+                    _stack_pop(stack)
                 _stack_push(stack, (), findings)
             elif name in ("TUPLE", "LIST", "DICT"):
                 _resolve_arg_to_mark()
@@ -1209,26 +1274,19 @@ def audit_pickle_bytes(data: bytes) -> dict[str, Any]:
             elif name == "GLOBAL" and isinstance(arg, str):
                 qual = arg.replace(" ", ".")
                 globals_seen.append(qual)
-                if _check_pickle_qualname(qual, findings):
-                    sleepy = True
+                sleepy = _check_pickle_qualname(qual, findings) or sleepy
                 _stack_push(stack, f"<global:{qual}>", findings)
             elif name == "STACK_GLOBAL":
-                attr = _stack_pop(stack)
-                mod = _stack_pop(stack)
-                if isinstance(mod, str) and isinstance(attr, str):
-                    qual = f"{mod}.{attr}"
-                else:
-                    qual = f"{mod}.{attr}"
+                attr, mod = _stack_pop(stack), _stack_pop(stack)
+                qual = f"{mod}.{attr}"
                 globals_seen.append(qual)
-                if _check_pickle_qualname(qual, findings):
-                    sleepy = True
+                sleepy = _check_pickle_qualname(qual, findings) or sleepy
                 _stack_push(stack, f"<global:{qual}>", findings)
             elif name == "INST" and isinstance(arg, str):
                 _resolve_arg_to_mark()
                 qual = arg.replace(" ", ".")
                 globals_seen.append(qual)
-                if _check_pickle_qualname(qual, findings):
-                    sleepy = True
+                sleepy = _check_pickle_qualname(qual, findings) or sleepy
                 if not _is_safe_pickle_qualname(qual):
                     findings.add("ml.pickle.unsafe_callable_exec")
                 findings.add(f"pickle.inst_call:{qual[:80]}")
@@ -1247,49 +1305,74 @@ def audit_pickle_bytes(data: bytes) -> dict[str, Any]:
                 _check_pickle_call_sink(name, _stack_pop(stack), findings)
                 _stack_push(stack, f"<res:{name}>", findings)
             elif name == "BUILD":
-                state = _stack_pop(stack)
+                _stack_pop(stack)
                 if sleepy or any(f.startswith("pickle.dangerous_global:") for f in findings):
                     findings.add("pickle.build_setstate_tamper")
-                del state
-            elif name in ("APPEND",):
+            elif name == "APPEND":
                 _stack_pop(stack)
             elif name in ("APPENDS", "SETITEMS"):
                 _resolve_arg_to_mark()
             elif name == "SETITEM":
                 _stack_pop(stack); _stack_pop(stack)
     except Exception as exc:
-        valid = False
-        error = str(exc)[:120]
+        valid, error = False, str(exc)[:120]
         findings.add("pickle.unknown_opcode")
-
-    sorted_findings = sorted(findings)
-    threat = bool(sorted_findings)
-    risk = min(10.0, 2.5 + 2.0 * len(sorted_findings)) if threat else 0.0
-    out: dict[str, Any] = {
-        "valid_pickle": valid,
-        "threat": threat,
-        "risk_score": round(risk, 2),
-        "findings": sorted_findings,
-        "ops_count": ops_count,
-        "globals_seen": globals_seen[:32],
-        "sleepy_pickle": sleepy,
-    }
-    if error:
-        out["error"] = error
-    return out
+    return _finalize_pickle_result(findings, globals_seen, ops_count, sleepy, valid, error, known_pickle)
 
 
 _MARK_SENTINEL = object()
 
 
-def _looks_like_pickle_stream(head: bytes) -> bool:
-    """Return True if leading bytes match pickle protocol 0-5 header/opcode patterns."""
-    if not head:
+def _valid_proto0_global_at(buf: bytes, pos: int) -> bool:
+    if pos >= len(buf) or buf[pos] != ord("c"):
         return False
-    if head[:2] in (b"\x80\x00", b"\x80\x01", b"\x80\x02", b"\x80\x03", b"\x80\x04", b"\x80\x05"):
-        return True
-    sample = head[:256]
-    return bool(_PICKLE_PROTO0_GLOBAL_RE.search(sample)) or sample.startswith((b"(S'", b"(V", b"}q", b"]q"))
+    nl1 = buf.find(b"\n", pos + 1, min(len(buf), pos + 130))
+    if nl1 == -1:
+        return False
+    nl2 = buf.find(b"\n", nl1 + 1, min(len(buf), nl1 + 130))
+    if nl2 == -1 or nl2 + 1 >= len(buf):
+        return False
+    return bool(_PKL_IDENT_RE.match(buf[pos + 1 : nl1]) and _PKL_IDENT_RE.match(buf[nl1 + 1 : nl2]) and buf[nl2 + 1] in _POST_GLOBAL_OPS)
+
+
+def _valid_framed_str_head(buf: bytes) -> bool:
+    b0 = buf[0]
+    if b0 == ord("S") and len(buf) >= 4 and buf[1] in (39, 34):
+        nl = buf.find(b"\n", 2, min(len(buf), 260))
+        return nl > 2 and buf[nl - 1] == buf[1] and nl + 1 < len(buf) and buf[nl + 1] in _POST_STR_OPS
+    if b0 in (ord("U"), 0x8C) and len(buf) >= 3:
+        end = 2 + buf[1]
+        return end < len(buf) and buf[end] in _POST_STR_OPS
+    return False
+
+
+def _looks_like_pickle_stream(head: bytes) -> bool:
+    """Strict offset-0, zero-whitespace-skip, 2-opcode-continuity Pickle proto 0-5 gate."""
+    if len(head) < 2:
+        return False
+    b0 = head[0]
+    if b0 == 0x80:
+        return len(head) >= 3 and head[1] <= 5 and head[2] in _VALID_PKL_OPS
+    if b0 == ord("c"):
+        return _valid_proto0_global_at(head, 0)
+    if b0 == ord("("):
+        nxt = head[1]
+        if nxt == ord("c"):
+            return _valid_proto0_global_at(head, 1)
+        if nxt == ord("S"):
+            return len(head) >= 3 and head[2] in (39, 34)
+        return nxt in _POST_MARK_OPS
+    if b0 in (ord("}"), ord("]"), ord(")")):
+        return head[1] in _POST_CONT_OPS
+    if b0 in (ord("S"), ord("U"), 0x8C):
+        return _valid_framed_str_head(head)
+    if b0 == ord("P"):
+        nl = head.find(b"\n", 1, min(len(head), 66))
+        return nl > 1 and nl + 1 < len(head) and bool(_PERSID_BODY_RE.match(head[1:nl])) and head[nl + 1] in _POST_PERSID_OPS
+    if b0 in (0x82, 0x83, 0x84):
+        arg_len = {0x82: 1, 0x83: 2, 0x84: 4}[b0]
+        return len(head) >= 2 + arg_len and head[1 + arg_len] in _POST_EXT_OPS and b"." in head[1 + arg_len : 256]
+    return False
 
 
 def _find_valid_zip_eocd(data: bytes) -> tuple[int, int, int, int, int] | None:
@@ -1311,7 +1394,9 @@ def _find_valid_zip_eocd(data: bytes) -> tuple[int, int, int, int, int] | None:
     return None
 
 
-def _manual_scan_pytorch_cd(data: bytes, pk0: int, eocd_info: tuple[int, int, int, int, int]) -> tuple[list[str], list[str]]:
+def _manual_scan_pytorch_cd(
+    data: bytes, pk0: int, eocd_info: tuple[int, int, int, int, int], *, is_ml_container: bool = True,
+) -> tuple[list[str], list[str]]:
     """Bounded manual Central Directory reader mirroring Rust `scan_pytorch_zip_pickle`."""
     eocd, total, cd_sz, cd_off, _cmt = eocd_info
     delta = min(max(0, eocd - (cd_off + cd_sz)), pk0)
@@ -1338,7 +1423,8 @@ def _manual_scan_pytorch_cd(data: bytes, pk0: int, eocd_info: tuple[int, int, in
         low = name.lower()
         is_pkl_ext = low.endswith(".pkl") or low.endswith(".pickle") or low == "data.pkl" or low.endswith("/data.pkl")
         if flags & 0x1:
-            findings.append(f"pytorch.encrypted_member:{name[:64]}")
+            if is_ml_container or is_pkl_ext:
+                findings.append(f"pytorch.encrypted_member:{name[:64]}")
             continue
         l_nlen, l_xlen = struct.unpack_from("<HH", data, lfh_off + 26)
         b_start = lfh_off + 30 + l_nlen + l_xlen
@@ -1354,7 +1440,7 @@ def _manual_scan_pytorch_cd(data: bytes, pk0: int, eocd_info: tuple[int, int, in
             if is_pkl_ext:
                 findings.append(f"pytorch.pkl_bomb:{name[:64]}")
             continue
-        res = audit_pickle_bytes(blob)
+        res = audit_pickle_bytes(blob, known_pickle=is_pkl_ext)
         if is_pkl_ext or res["valid_pickle"] or res["threat"]:
             pkl_members.append(name)
         if res["threat"]:
@@ -1378,14 +1464,11 @@ def _prepare_pytorch_zip_slice(data: bytes) -> tuple[int, tuple[int, int, int, i
 
 
 def _fallback_manual_pytorch_zip(
-    data: bytes,
-    pk0: int,
-    eocd_info: tuple[int, int, int, int, int] | None,
-    findings: list[str],
-    exc: Exception,
+    data: bytes, pk0: int, eocd_info: tuple[int, int, int, int, int] | None,
+    findings: list[str], exc: Exception, *, is_ml_container: bool = True,
 ) -> dict[str, Any]:
     if pk0 >= 0 and eocd_info is not None:
-        m_findings, m_pkls = _manual_scan_pytorch_cd(data, pk0, eocd_info)
+        m_findings, m_pkls = _manual_scan_pytorch_cd(data, pk0, eocd_info, is_ml_container=is_ml_container)
         findings.extend(m_findings)
         if m_pkls or m_findings:
             uniq = sorted(set(findings))
@@ -1393,65 +1476,68 @@ def _fallback_manual_pytorch_zip(
     return {"valid_zip": False, "threat": False, "findings": [f"pytorch.invalid_zip:{str(exc)[:64]}"], "pkl_members": []}
 
 
-def audit_pytorch_zip(data: bytes) -> dict[str, Any]:
+def _inspect_pytorch_zip_member(
+    zf: zipfile.ZipFile, info: zipfile.ZipInfo, is_ml_container: bool,
+    findings: list[str], pkl_members: list[str],
+) -> None:
+    if info.is_dir():
+        return
+    name, low = info.filename, info.filename.lower()
+    is_pkl_ext = low.endswith((".pkl", ".pickle")) or low == "data.pkl" or low.endswith("/data.pkl")
+    if is_pkl_ext:
+        pkl_members.append(name)
+    if info.file_size > PYTORCH_MAX_PKL_BYTES:
+        if is_pkl_ext:
+            findings.append(f"pytorch.pkl_oversized:{name[:64]}")
+        return
+    if info.compress_size > 0 and info.file_size > 65536 and (info.file_size / info.compress_size) > 200:
+        if is_pkl_ext:
+            findings.append(f"pytorch.pkl_bomb:{name[:64]}")
+        return
+    if info.flag_bits & 0x1:
+        if is_ml_container or is_pkl_ext:
+            findings.append(f"pytorch.encrypted_member:{name[:64]}")
+        return
+    try:
+        with zf.open(info, "r") as fh:
+            if is_pkl_ext:
+                blob = fh.read(PYTORCH_MAX_PKL_BYTES + 1)
+            else:
+                peek = fh.read(256)
+                if not _looks_like_pickle_stream(peek):
+                    return
+                blob = peek + fh.read(max(0, PYTORCH_MAX_PKL_BYTES + 1 - len(peek)))
+    except (RuntimeError, ValueError, OSError, zipfile.BadZipFile, zlib.error, EOFError):
+        if is_ml_container or is_pkl_ext:
+            findings.append(f"pytorch.unreadable_member:{name[:64]}")
+        return
+    if len(blob) > PYTORCH_MAX_PKL_BYTES:
+        if is_pkl_ext:
+            findings.append(f"pytorch.pkl_bomb:{name[:64]}")
+        return
+    res = audit_pickle_bytes(blob, known_pickle=is_pkl_ext)
+    if not is_pkl_ext and (res["valid_pickle"] or res["threat"]):
+        pkl_members.append(name)
+    findings.extend(f"pytorch.{name}:{f}" for f in res["findings"])
+
+
+def audit_pytorch_zip(data: bytes, *, is_ml_container: bool = True) -> dict[str, Any]:
     """Prefixed/CD-validated zipfile inspection of pickle & disguised members."""
     pkl_members: list[str] = []
     pk0, eocd_info, zip_slice, findings = _prepare_pytorch_zip_slice(data)
-
     try:
         zf = zipfile.ZipFile(io.BytesIO(zip_slice), "r")
     except Exception as exc:
-        return _fallback_manual_pytorch_zip(data, pk0, eocd_info, findings, exc)
-
+        return _fallback_manual_pytorch_zip(data, pk0, eocd_info, findings, exc, is_ml_container=is_ml_container)
     with zf:
         infos = zf.infolist()
         if len(infos) > PYTORCH_MAX_MEMBERS:
             findings.append("pytorch.member_count_limit")
             infos = infos[:PYTORCH_MAX_MEMBERS]
         for info in infos:
-            if info.is_dir():
-                continue
-            name = info.filename
-            low = name.lower()
-            is_pkl_ext = low.endswith(".pkl") or low.endswith(".pickle")
-            if is_pkl_ext:
-                pkl_members.append(name)
-            if info.file_size > PYTORCH_MAX_PKL_BYTES:
-                if is_pkl_ext:
-                    findings.append(f"pytorch.pkl_oversized:{name[:64]}")
-                continue
-            if info.compress_size > 0 and info.file_size > 65536 and (info.file_size / info.compress_size) > 200:
-                if is_pkl_ext:
-                    findings.append(f"pytorch.pkl_bomb:{name[:64]}")
-                continue
-            if info.flag_bits & 0x1:
-                findings.append(f"pytorch.encrypted_member:{name[:64]}")
-                continue
-            try:
-                with zf.open(info, "r") as fh:
-                    if is_pkl_ext:
-                        blob = fh.read(PYTORCH_MAX_PKL_BYTES + 1)
-                    else:
-                        peek = fh.read(256)
-                        if not _looks_like_pickle_stream(peek):
-                            continue
-                        blob = peek + fh.read(max(0, PYTORCH_MAX_PKL_BYTES + 1 - len(peek)))
-            except (RuntimeError, ValueError, OSError, zipfile.BadZipFile, zlib.error, EOFError):
-                findings.append(f"pytorch.unreadable_member:{name[:64]}")
-                continue
-            if len(blob) > PYTORCH_MAX_PKL_BYTES:
-                if is_pkl_ext:
-                    findings.append(f"pytorch.pkl_bomb:{name[:64]}")
-                continue
-            res = audit_pickle_bytes(blob)
-            if not is_pkl_ext and (res["valid_pickle"] or res["threat"]):
-                pkl_members.append(name)
-            if res["threat"]:
-                for f in res["findings"]:
-                    findings.append(f"pytorch.{name}:{f}")
+            _inspect_pytorch_zip_member(zf, info, is_ml_container, findings, pkl_members)
         if len(pkl_members) > 1:
             findings.append(f"pytorch.multiple_pkl_members:{len(pkl_members)}")
-
     uniq = sorted(set(findings))
     return {"valid_zip": True, "threat": bool(uniq), "findings": uniq, "pkl_members": pkl_members}
 
@@ -1461,8 +1547,13 @@ def audit_safetensors_bytes(data: bytes, *, total_file_size: int | None = None) 
     if len(data) < 8:
         return {"valid": False, "threat": False, "findings": ["safetensors.truncated"], "tensor_count": 0}
     hdr_len = struct.unpack_from("<Q", data, 0)[0]
-    if hdr_len > SAFETENSORS_MAX_HEADER_BYTES or 8 + hdr_len > len(data):
+    effective_len = max(len(data), int(total_file_size)) if total_file_size is not None else len(data)
+    if hdr_len == 0:
+        return {"valid": False, "threat": False, "findings": [], "tensor_count": 0}
+    if hdr_len > SAFETENSORS_MAX_HEADER_BYTES or 8 + hdr_len > effective_len:
         return {"valid": False, "threat": True, "findings": ["safetensors.header_oob"], "tensor_count": 0}
+    if 8 + hdr_len > len(data):
+        return {"valid": False, "incomplete": True, "threat": False, "findings": [], "tensor_count": 0}
     try:
         meta = json.loads(data[8: 8 + hdr_len].decode("utf-8"))
     except Exception:
@@ -1470,7 +1561,6 @@ def audit_safetensors_bytes(data: bytes, *, total_file_size: int | None = None) 
     if not isinstance(meta, dict):
         return {"valid": False, "threat": True, "findings": ["safetensors.non_object_header"], "tensor_count": 0}
 
-    effective_len = max(len(data), int(total_file_size)) if total_file_size is not None else len(data)
     body_len = effective_len - (8 + hdr_len)
     in_slice_body_len = len(data) - (8 + hdr_len)
     findings: list[str] = []
@@ -1518,7 +1608,7 @@ def audit_safetensors_bytes(data: bytes, *, total_file_size: int | None = None) 
         trailing = data[8 + hdr_len + max_end:]
         if _looks_like_embedded_trailing_payload(trailing):
             findings.append(f"safetensors.trailing_payload:{len(trailing)}")
-        elif len(trailing) > 16 or any(trailing):
+        elif any(trailing):
             findings.append(f"safetensors.trailing_unreferenced_data:{len(trailing)}")
 
     uniq = sorted(set(findings))
@@ -1527,22 +1617,17 @@ def audit_safetensors_bytes(data: bytes, *, total_file_size: int | None = None) 
 
 def _looks_like_embedded_trailing_payload(buf: bytes) -> bool:
     """Return True when unreferenced trailing safetensors bytes contain a pickle/ZIP/ELF header."""
-    if not buf:
-        return False
     stripped = buf.lstrip(b"\x00")
-    if not stripped:
+    return bool(stripped) and (
+        stripped[:4] in (b"PK\x03\x04", b"\x7fELF") or _looks_like_pickle_stream(stripped[:256])
+    )
+
+
+def _is_gguf_header(data: bytes, *, known_gguf: bool = False) -> bool:
+    """Validate GGUF binary framing (require u32 version in 1..=3 when tentatively sniffing)."""
+    if len(data) < 24 or data[:4] != b"GGUF":
         return False
-    if stripped[:2] in (b"\x80\x02", b"\x80\x03", b"\x80\x04", b"\x80\x05"):
-        return True
-    if stripped[:4] in (b"PK\x03\x04", b"\x7fELF"):
-        return True
-    if stripped.startswith(b"c") and b"\n" in stripped[1:128]:
-        nl1 = stripped.find(b"\n", 1, 128)
-        if nl1 != -1 and b"\n" in stripped[nl1 + 1 : nl1 + 129]:
-            nl2 = stripped.find(b"\n", nl1 + 1, nl1 + 129)
-            if nl2 != -1 and any(op in stripped[nl2 + 1 :] for op in (b"R", b"o", b"(")):
-                return True
-    return False
+    return known_gguf or (data[5:8] == b"\x00\x00\x00" and data[4] in (1, 2, 3))
 
 
 _GGUF_SCALAR_SIZES: dict[int, int] = {
@@ -1667,15 +1752,17 @@ def _scan_malformed_gguf_tail(data: bytes) -> bool:
     return ("{{" in tail or "{%" in tail) and any(_JINJA_SSTI_RE.search(e) for e in _extract_jinja_expressions(tail))
 
 
-def audit_gguf_bytes(data: bytes) -> dict[str, Any]:
+def audit_gguf_bytes(data: bytes, *, known_gguf: bool = True) -> dict[str, Any]:
     """Bounded zero-execution GGUF v2/v3 parser checking chat_template Jinja2 SSTI."""
-    if len(data) < 24 or data[:4] != b"GGUF":
+    if not _is_gguf_header(data, known_gguf=known_gguf):
         return {"valid": False, "threat": False, "findings": [], "version": 0}
     ver, n_tensors, n_kv = struct.unpack_from("<IQQ", data, 4)
     findings: list[str] = []
     if ver not in (2, 3):
-        findings.append(f"gguf.unexpected_version:{ver}")
-        return {"valid": False, "version": ver, "n_tensors": n_tensors, "n_kv": n_kv, "threat": True, "findings": findings}
+        if known_gguf or data[6:8] == b"\x00\x00":
+            findings.append(f"gguf.unexpected_version:{ver}")
+            return {"valid": False, "version": ver, "n_tensors": n_tensors, "n_kv": n_kv, "threat": True, "findings": findings}
+        return {"valid": False, "version": ver, "n_tensors": n_tensors, "n_kv": n_kv, "threat": False, "findings": []}
     if n_tensors > 1_000_000 or n_kv > 1_000_000:
         findings.append("gguf.header_count_anomaly")
 
@@ -1854,3 +1941,33 @@ def render_plain_english_report(result: dict[str, Any]) -> str:
             text = re.sub(re.escape(phrase), "needs review", text, flags=re.IGNORECASE)
             low = text.lower()
     return text
+
+
+def _bigram_mi_mm_64bin(data: bytes) -> float:
+    """Miller-Madow lag-1 bigram MI using 64-bin `(b >> 2)` alphabet matching Rust."""
+    view = data[:65_536]
+    if len(view) < 4:
+        return 0.0
+    m = len(view) - 1
+    mx, my, joint = Counter(b >> 2 for b in view[:-1]), Counter(b >> 2 for b in view[1:]), Counter()
+    for i in range(m):
+        joint[((view[i] >> 2) << 6) | (view[i + 1] >> 2)] += 1
+    log2 = math.log2
+    mi = sum((c / m) * log2((c * m) / (mx[k >> 6] * my[k & 63])) for k, c in joint.items())
+    bias = (len(joint) - len(mx) - len(my) + 1) / (2.0 * m * math.log(2.0))
+    return max(0.0, mi - bias)
+
+
+def detect_entropy_camouflaged_loader(data: bytes) -> bool:
+    """Dual-gated adversarial entropy-camouflaged loader detector (>= 4096 B + sink)."""
+    if len(data) < 4096 or not _CAMO_SINK_RE.search(data[:262_144]):
+        return False
+    view = data[:262_144]
+    n = len(view)
+    _, h1, h2, _, _, _, _ = _shannon_stats(view)
+    printable = sum(1 for b in view if 32 <= b <= 126 or b in (9, 10, 13)) / n
+    if printable >= 0.92 and 4.2 <= h1 <= 5.6 and h1 > 0.0 and (h2 / h1) >= 0.94 and _bigram_mi_mm_64bin(view) < 0.035:
+        return True
+    nz = bytes(b for b in view if b != 0)
+    zero_ratio = 1.0 - (len(nz) / n)
+    return zero_ratio >= 0.30 and h1 <= 5.8 and len(nz) >= 256 and _shannon_stats(nz)[1] >= 7.45

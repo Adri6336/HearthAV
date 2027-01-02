@@ -33,8 +33,14 @@ def flat_module_index(paths):
 
 def _source_directories(root: Path):
     """Standalone discovery for callers without the documentation tool's inventory."""
+    root_str = str(root)
     for folder, dirs, files in os.walk(root):
-        dirs[:] = [d for d in dirs if d not in {"target", "__pycache__", "docs"}]
+        is_top = folder == root_str
+        skip_target = is_top or os.path.isfile(os.path.join(folder, "Cargo.toml"))
+        dirs[:] = [
+            d for d in dirs
+            if d != "__pycache__" and not (is_top and d == "docs") and not (skip_target and d == "target")
+        ]
         yield Path(folder), files
 
 

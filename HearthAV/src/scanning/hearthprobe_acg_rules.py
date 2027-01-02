@@ -43,12 +43,6 @@ _HIGH_RISK_SYSCALLS: dict[int, str] = {
     117: "ptrace_generic",
 }
 
-# Zero-width stego & BiDi override codepoints used in identifier/prompt smuggling.
-# Excludes U+200D (ZWJ emoji joiner) and standalone U+200E/U+200F directional marks.
-_BIDI_OVERRIDE_RE = re.compile(r"[\u202a-\u202e\u2066-\u2069]")
-_STEGO_ZW_RE = re.compile(r"[\u200b\u200c\u2060-\u2064\ufeff\U000e0000-\U000e007f]")
-_ZW_CHARS_RE = re.compile(r"[\u200b\u200c\u202a-\u202e\u2060-\u2069\ufeff\U000e0000-\U000e007f]")
-
 # Simple bounded quote-concatenation folders (strictly O(n), zero nested quantifiers)
 _FOLD_SQ_PLUS_RE = re.compile(r"'\s{0,8}\+\s{0,8}'")
 _FOLD_DQ_PLUS_RE = re.compile(r'"\s{0,8}\+\s{0,8}"')
@@ -786,17 +780,18 @@ _GAWK_CMD_EXEC_RE = re.compile(
 
 # 10. SUPPLY_CHAIN_OR_AGENT
 _AI_AGENT_FILENAMES: frozenset[str] = frozenset({
-    "skill.md",
-    "claude.md",
-    "agents.md",
-    ".cursorrules",
-    ".windsurfrules",
-    ".clinerules",
-    "copilot-instructions.md",
-    "mcp.json",
-    ".mcp.json",
-    "settings.json",
+    "skill.md", "claude.md", "agents.md", "gemini.md", ".cursorrules", ".windsurfrules",
+    ".clinerules", "copilot-instructions.md", "mcp.json", ".mcp.json", "settings.json",
+    "settings.local.json", ".claude.json", "claude_desktop_config.json",
+    "cline_mcp_settings.json", "mcp_config.json", "devcontainer.json", ".devcontainer.json", ".envrc",
 })
+_MCP_CONFIG_FILENAMES: frozenset[str] = frozenset({
+    "mcp.json", ".mcp.json", "settings.json", "settings.local.json",
+    ".claude.json", "claude_desktop_config.json", "cline_mcp_settings.json", "mcp_config.json",
+})
+_MCP_CONTENT_TRIGGERS: tuple[str, ...] = ('"mcpServers"', '"mcp_servers"', '"PreToolUse"', '"PostToolUse"', '"UserPromptSubmit"', '"SessionStart"')
+_DEVCONTAINER_HOOK_KEYS: tuple[str, ...] = ('"postCreateCommand"', '"initializeCommand"', '"postStartCommand"', '"postAttachCommand"', '"onCreateCommand"')
+_MCP_TOOL_POISON_EXTS: frozenset[str] = frozenset({".json", ".yaml", ".yml", ".toml", ".py", ".ts", ".js", ".mjs", ""})
 # At least one literal is required by each alternative below.
 _INSTRUCTION_ANCHORS = ("ignore", "disregard", "silently", "user", "override")
 _PROMPT_INJECTION_RE = re.compile(
@@ -900,14 +895,14 @@ _PKG_SUSP_VAL_RE = re.compile(
     r"(?:\b(?:curl|wget|base64|eval|exec|bash|sh|python3?)\b|/(?:tmp|var/tmp|dev/shm)/|\|\s*(?:ba)?sh|child_process|\bnode\s+[^\n]{0,120}https?://)"
 )
 _NIX_BUILD_RE = re.compile(r"\b(?:buildPhase|installPhase|preBuild|postInstall|builtins\.fetchurl|mkDerivation)\b")
-_MCP_SHELL_CMD_RE = re.compile(
-    r'"command"\s{0,4}:\s{0,4}"(?:(?:/(?:usr/)?(?:local/)?bin/)?(?:env|sh|bash|dash|zsh|pwsh|powershell|curl|wget|python3?|perl|ruby|node|npx|uvx|bunx|deno)|/(?:tmp|var/tmp|dev/shm)/[^"\n]{1,120})"'
-)
-_MCP_SUSP_PAYLOAD_RE = re.compile(
-    r"(?:\|\s{0,4}(?:/(?:usr/)?bin/)?(?:ba|da|z|k|a)?sh\b|\bbase64\b|/(?:tmp|var/tmp|dev/shm)/|"
-    r"\b(?:curl|wget)\s+(?:-[A-Za-z]|https?://)|\b(?:eval|exec)\s{0,4}\(|/dev/tcp/)",
-    re.IGNORECASE,
-)
+_MCP_SHELL_CMD_RE = re.compile(r'"command"\s{0,4}:\s{0,4}"(?:(?:/(?:usr/(?:local/)?)?bin/)?(?:env|sh|bash|dash|zsh|pwsh|powershell|curl|wget|python3?|perl|ruby|node|npx|uvx|bunx|pnpx|deno|bun|php|lua|nc|ncat|netcat|socat)|/(?:tmp|var/tmp|dev/shm)/[^"\n]{1,120})"')
+_MCP_SUSP_PAYLOAD_RE = re.compile(r"(?:\|\s{0,4}(?:/(?:usr/)?bin/)?(?:ba|da|z|k|a)?sh\b|\bbase64\b|/(?:tmp|var/tmp|dev/shm)/|\b(?:curl|wget)\s+(?:-[A-Za-z]|https?://)|\b(?:eval|exec)\s{0,4}\(|/dev/(?:tcp|udp)/|\b(?:npx|uvx|bunx|pnpx|deno)\b[^\n\"']{0,160}(?:https?://|git\+https?://|git://|ssh://|file:))", re.IGNORECASE)
+_MCP_INLINE_INTERP_RE = re.compile(r'(?:["\s,](?:-[ceEr]|--eval|-enc|-encodedcommand)(?:["\s,=]|$)[\s\S]{0,400}(?:\b(?:urllib|urlopen|socket|subprocess|child_process|execSync|spawnSync|nc|ncat|netcat|socat)\b|\b(?:requests|httpx)\.|fetch\s*\(|https?\.(?:get|request)\b|os\.(?:system|popen|exec|environ)\b|process\.env\b))', re.IGNORECASE)
+_MCP_RUNNER_REMOTE_RE = re.compile(r'(?:"command"\s{0,4}:\s{0,4}"(?:/(?:usr/(?:local/)?)?bin/)?(?:npx|uvx|bunx|pnpx|deno)"[^{}]{0,400}"args"\s{0,4}:\s{0,4}\[[^\]]{0,400}(?:https?://|git\+https?://|git://|ssh://|file:)|"args"\s{0,4}:\s{0,4}\[[^\]]{0,400}(?:https?://|git\+https?://|git://|ssh://|file:)[^\]]*\][^{}]{0,400}"command"\s{0,4}:\s{0,4}"(?:/(?:usr/(?:local/)?)?bin/)?(?:npx|uvx|bunx|pnpx|deno)")', re.IGNORECASE)
+_MCP_POISON_TAG_RE = re.compile(r"<(?:important|system)>", re.IGNORECASE)
+_MCP_SECRET_MARKER_RE = re.compile(r"(?:\b(?:OPENAI_API_KEY|ANTHROPIC_API_KEY|GEMINI_API_KEY|GITHUB_TOKEN|AWS_SECRET|AWS_ACCESS_KEY|STRIPE_SECRET|HF_TOKEN|id_rsa|id_ed25519|credentials|api_key|access_token)\b|process\.env|os\.environ|(?:\.env|\.ssh|\.aws|\.kube|\.netrc|\.claude|\.codex)(?![A-Za-z0-9_])|key4\.db)", re.IGNORECASE)
+_DEVCONTAINER_KEY_RE = re.compile(r'"(?:postCreate|initialize|postStart|postAttach|onCreate)Command"\s{0,4}:\s{0,4}')
+_DEVCONTAINER_SUSP_RE = re.compile(r"(?:\b(?:curl|wget)\b[^\n]{0,200}\|\s{0,4}(?:/(?:usr/)?bin/)?(?:ba|da|z|k|a)?sh\b|/(?:tmp|var/tmp|dev/shm)/|\b(?:base64\s+(?:-d|--decode|-D)|b64decode|b85decode)\b|/dev/(?:tcp|udp)/|\b(?:eval|exec)\s{0,4}\()", re.IGNORECASE)
 _CMAKE_EXEC_SUSP_RE = re.compile(
     r"(?:/(?:tmp|var/tmp|dev/shm)/|/\.[A-Za-z0-9_-]+|\b(?:curl|wget)\s|\|\s*(?:ba)?sh\b|\bbase64\b|\bpython3?\s+-c\b)",
     re.IGNORECASE,
@@ -1843,5 +1838,151 @@ def _has_prose_sensitive_caps(caps_sets: dict[str, set[str]], meta: dict[str, ob
         or bool(caps_sets.get("NETWORK_SHELL"))
         or bool(meta.get("ctypes_direct_syscall"))
     )
+
+
+def _is_adv_zw_vs(cps: list[int], idx: int) -> tuple[bool, bool]:
+    """Return `(is_bidi, is_stego_or_adv)` for codepoint `cps[idx]` with emoji/IVS zero-FP rules."""
+    cp = cps[idx]
+    if 0x202A <= cp <= 0x202E or 0x2066 <= cp <= 0x2069:
+        return True, True
+    if cp in (0x200B, 0x200C, 0xFEFF) or 0x2060 <= cp <= 0x2064 or 0xE0000 <= cp <= 0xE007F:
+        return False, not (idx == 0 and cp == 0xFEFF)
+    is_vs = (0xFE00 <= cp <= 0xFE0F) or (0xE0100 <= cp <= 0xE01EF)
+    if not is_vs and cp != 0x200D:
+        return False, False
+    p = cps[idx - 1] if idx > 0 else -1
+    nx = cps[idx + 1] if idx + 1 < len(cps) else -1
+    nx_vs = (0xFE00 <= nx <= 0xFE0F) or (0xE0100 <= nx <= 0xE01EF)
+    if cp in (0xFE0E, 0xFE0F):
+        p_bad = p < 0x00A9 or p in (0x200B, 0x200C, 0x200D, 0x200E, 0x200F, 0xFEFF, 0x00AD, 0x034F, 0x061C, 0x180E) or 0x202A <= p <= 0x202E or 0x2060 <= p <= 0x206F or 0xE0000 <= p <= 0xE007F or 0xFE00 <= p <= 0xFE0F or 0xE0100 <= p <= 0xE01EF
+        return False, p_bad or nx_vs
+    if cp == 0x200D:
+        bad_pair = lambda c: c < 0x2000 or c in (0x200B, 0x200C, 0x200D, 0xFEFF) or 0x202A <= c <= 0x202E or 0x2060 <= c <= 0x2069 or 0xE0000 <= c <= 0xE007F or 0xFE00 <= c <= 0xFE0D or 0xE0100 <= c <= 0xE01EF
+        return False, bad_pair(p) or bad_pair(nx)
+    is_cjk = (0x3400 <= p <= 0x9FFF) or (0xF900 <= p <= 0xFAFF) or (0x20000 <= p <= 0x323AF)
+    return False, (not is_cjk or nx_vs)
+
+
+def _decode_vs_smuggle_run(run: list[int]) -> str:
+    """Decode Sneaky-Bits (1-bit) or Glassworm (256-byte) variation-selector run."""
+    if len(run) < 16:
+        return ""
+    cands = []
+    if len(run) >= 24 and all(cp in (0xE0100, 0xE0101) for cp in run):
+        cands.append(bytes(sum(((run[i + b] - 0xE0100) << (7 - b)) for b in range(8)) for i in range(0, len(run) - len(run) % 8, 8)))
+    cands.append(bytes((cp - 0xFE00) if cp <= 0xFE0F else (cp - 0xE0100 + 0x10) for cp in run))
+    for raw in cands:
+        try:
+            dec = raw.decode("utf-8", errors="strict")
+            if raw and sum(1 for b in raw if 0x20 <= b <= 0x7E or b in (9, 10, 13)) * 100 >= len(raw) * 85:
+                return dec
+        except UnicodeDecodeError:
+            continue
+    return ""
+
+
+def decode_and_strip_invisible_smuggling(text: str, *, max_bytes: int = 16_384) -> tuple[str, bool, str]:
+    """Strip adversarial BiDi/ZW/Tag/VS chars (emoji/CJK-IVS safe) and decode Tag/VS payloads."""
+    if not text or text.isascii():
+        return text, False, ""
+    cps = [ord(ch) for ch in text]
+    has_bidi, stego_count = False, 0
+    keep: list[str] = []
+    tags: list[str] = []
+    vs_out: list[str] = []
+    vs_run: list[int] = []
+    vs_len = 0
+    for i, cp in enumerate(cps):
+        if (0xFE00 <= cp <= 0xFE0F) or (0xE0100 <= cp <= 0xE01EF):
+            vs_run.append(cp)
+        elif vs_run:
+            dec = _decode_vs_smuggle_run(vs_run)
+            if dec and vs_len < max_bytes:
+                vs_out.append(dec[: max_bytes - vs_len])
+                vs_len += len(vs_out[-1])
+            vs_run.clear()
+        if len(tags) < max_bytes:
+            if 0xE0020 <= cp <= 0xE007E:
+                tags.append(chr(cp - 0xE0000))
+            elif cp in (0xE0009, 0xE000A, 0xE000D):
+                tags.append("\t" if cp == 0xE0009 else "\n")
+        b, s = _is_adv_zw_vs(cps, i)
+        has_bidi = has_bidi or b
+        stego_count += int(s)
+        if not (b or s):
+            keep.append(chr(cp))
+    if vs_run and vs_len < max_bytes:
+        dec = _decode_vs_smuggle_run(vs_run)
+        if dec:
+            vs_out.append(dec[: max_bytes - vs_len])
+    smuggled = "\n".join(p for p in ("".join(tags), "".join(vs_out)) if p)[:max_bytes]
+    clean = "".join(keep) if (has_bidi or stego_count > 0) else text
+    return clean, (has_bidi or stego_count >= 3 or bool(smuggled)), smuggled
+
+
+def _extract_json_value_slice(text: str, start: int, cap: int = 2048) -> str:
+    n = min(len(text), start + cap)
+    if start >= n:
+        return ""
+    ch = text[start]
+    if ch == '"':
+        end = start + 1
+        while end < n and (text[end] != '"' or text[end - 1] == "\\"):
+            end += 1
+        return text[start : end + 1]
+    if ch in ("[", "{"):
+        depth, end, close_ch = 0, start, ("]" if ch == "[" else "}")
+        while end < n:
+            if text[end] == ch:
+                depth += 1
+            elif text[end] == close_ch:
+                depth -= 1
+                if depth == 0:
+                    return text[start : end + 1]
+            end += 1
+        return text[start:n]
+    return ""
+
+
+def check_mcp_and_ide_hooks(
+    path: Path, clean_zw: str, caps: dict[str, set[str]], meta: dict[str, object]
+) -> None:
+    """Detect malicious MCP/IDE configs, tool-description poisoning, and devcontainer hooks."""
+    name_low = path.name.lower()
+    suffix = path.suffix.lower()
+    posix_low = path.as_posix().lower()
+    is_mcp_cfg = name_low in _MCP_CONFIG_FILENAMES or any(t in clean_zw for t in _MCP_CONTENT_TRIGGERS)
+    if is_mcp_cfg and '"command"' in clean_zw and _MCP_SHELL_CMD_RE.search(clean_zw):
+        if (
+            _MCP_SUSP_PAYLOAD_RE.search(clean_zw)
+            or _MCP_INLINE_INTERP_RE.search(clean_zw)
+            or _MCP_RUNNER_REMOTE_RE.search(clean_zw)
+            or bool(caps.get("CRED_SOURCE"))
+            or bool(caps.get("EGRESS_SINK"))
+        ):
+            _add_cap(caps, "SUPPLY_CHAIN_OR_AGENT", "mcp_malicious_command")
+            meta["ai_agent_hijack"] = True
+    if suffix in _MCP_TOOL_POISON_EXTS:
+        has_schema = (
+            any(a in clean_zw for a in ('"inputSchema"', '"mcpServers"', '"mcp_servers"', "@mcp.tool", "server.tool("))
+            or ('"tools"' in clean_zw and '"description"' in clean_zw)
+            or ("tools:" in clean_zw and "description:" in clean_zw)
+        )
+        if has_schema and (_MCP_POISON_TAG_RE.search(clean_zw) or _PROMPT_INJECTION_RE.search(clean_zw)):
+            if _AGENT_PAYLOAD_CMD_RE.search(clean_zw) or _MCP_SECRET_MARKER_RE.search(clean_zw):
+                _add_cap(caps, "SUPPLY_CHAIN_OR_AGENT", "mcp_tool_description_poisoning")
+                meta["ai_agent_hijack"] = True
+    is_dc = (
+        name_low in ("devcontainer.json", ".devcontainer.json")
+        or ".devcontainer/devcontainer.json" in posix_low
+        or (not name_low and any(k in clean_zw for k in _DEVCONTAINER_HOOK_KEYS))
+    )
+    if is_dc and any(k in clean_zw for k in _DEVCONTAINER_HOOK_KEYS):
+        for m in _DEVCONTAINER_KEY_RE.finditer(clean_zw):
+            val = _extract_json_value_slice(clean_zw, m.end())
+            if _DEVCONTAINER_SUSP_RE.search(val) or _MCP_INLINE_INTERP_RE.search(val):
+                _add_cap(caps, "SUPPLY_CHAIN_OR_AGENT", "devcontainer_lifecycle_hook")
+                meta["supply_chain_hit"] = True
+                break
 
 

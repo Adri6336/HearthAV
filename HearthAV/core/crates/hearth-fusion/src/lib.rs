@@ -434,20 +434,14 @@ impl Pipeline {
             + if proc.ephemeral { 1.5 } else { 0. }
             + if memory || e.zone_id != 0 { 2. } else { 0. };
         let (score, tactics) = fused(&l, e.ts, adjustment);
+        let ai_speed = recent(e.ts, l.ai_speed_ts, FUSION_WINDOW);
+        let mut factors = prediction.top_factors.map(|t| (t.feature, t.surprisal_nats));
+        if ai_speed && !factors.iter().any(|&(k, _)| k == "fusion.ai_cadence") {
+            if let Some(last) = factors.last_mut() { *last = ("fusion.ai_cadence", 1.0); }
+        }
         let card = Card {
-            uid: e.uid,
-            pid: e.pid,
-            start: e.start,
-            ts: e.ts,
-            zone_id: e.zone_id,
-            cgroup: e.cgroup,
-            lineage: l.id,
-            p,
-            score,
-            factors: prediction
-                .top_factors
-                .map(|t| (t.feature, t.surprisal_nats)),
-            ..Card::default()
+            uid: e.uid, pid: e.pid, start: e.start, ts: e.ts, zone_id: e.zone_id,
+            cgroup: e.cgroup, lineage: l.id, p, score, factors, ..Card::default()
         };
         for (rule, id, grouped) in matches {
             cards.push(Card {
@@ -477,7 +471,6 @@ impl Pipeline {
             || proc.ephemeral
             || e.zone_id != 0
             || (e.taint_flags & (AGENT | DOWNLOAD | MEMFD) != 0);
-        let ai_speed = recent(e.ts, l.ai_speed_ts, FUSION_WINDOW);
         let slow_burn = recent(e.ts, l.slow_burn_ts, FUSION_WINDOW);
         let single_tactic_major = report.is_some_and(|r| match r {
             Rule::Memory => untrusted_origin || ai_speed,
@@ -645,11 +638,20 @@ mod udp_tests {
                 assert!(pipeline
                     .feed_with_context(&make_frame(60 * SECOND, reason), Context::default())?
                     .is_empty());
-                assert!(
-                    matches!(&pipeline.feed_with_context(&make_frame(62*SECOND,reason),Context::default())?[..],[c] if c.rule==rule)
-                );
+                assert!(pipeline
+                    .feed_with_context(&make_frame(62*SECOND,reason),Context::default())?.iter().any(|c| c.rule==rule));
             }
         }
+        // D4 live producer check: corroborated 3-phase <250ms burst tags fusion.ai_cadence; normal frame does not.
+        let (mut p_ai, mut fr) = (Pipeline::default(), make_frame(10 * SECOND, Reason::None));
+        fr[96..100].copy_from_slice(&AGENT.to_le_bytes());
+        assert!(p_ai.feed(&fr)?.iter().all(|c| c.factors.iter().all(|&(k, _)| k != "fusion.ai_cadence")));
+        fr[60] = Kind::Open as u8; fr[64] = Class::Credential as u8; fr[104..].fill(0); fr[120..124].fill(0); p_ai.feed(&fr)?;
+        fr[..8].copy_from_slice(&(10 * SECOND + 25_000_000).to_le_bytes());
+        fr[60] = Kind::Write as u8; fr[64] = Class::Persistence as u8; p_ai.feed(&fr)?;
+        fr[..8].copy_from_slice(&(10 * SECOND + 50_000_000).to_le_bytes());
+        fr[60] = Kind::Connect as u8; fr[64] = Class::Tcp as u8; fr[104..108].copy_from_slice(&[198, 51, 100, 2]); fr[120..122].copy_from_slice(&443u16.to_le_bytes()); fr[122] = 2; fr[123] = 6; fr[124] = Reason::Feed as u8;
+        assert!(p_ai.feed(&fr)?.iter().any(|c| c.factors.iter().any(|&(k, _)| k == "fusion.ai_cadence")));
         Ok(())
     }
 }

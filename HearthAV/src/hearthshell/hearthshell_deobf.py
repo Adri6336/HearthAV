@@ -17,6 +17,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
+import hearthshell_gate_rules as hs_gate_rules
 import hearthshell_parser as hs_parser
 import hearthshell_powershell as hs_ps
 import hearthshell_python_ast as hs_py
@@ -1209,6 +1210,7 @@ _DESPOOF_TRIGGER_FLAGS: frozenset[str] = frozenset(
         "HS_SPOOF_ANSI_DCS_APC_SOS_PM",
         "HS_SPOOF_BRACKETED_PASTE_BREAK",
         "HS_SPOOF_BIDI_OVERRIDE",
+        "HS_SPOOF_UNICODE_TAGS",
         "HS_SPOOF_ZERO_WIDTH",
         "HS_SPOOF_NONSTANDARD_NEWLINE",
         "HS_SPOOF_HOMOGLYPH",
@@ -1311,7 +1313,7 @@ def _despoof_text_for_recovery(logical_text: str, spoof_flags: list[str]) -> str
     txt = _ANSI_DCS_RE.sub("", txt)
     txt = _ANSI_CSI_RE.sub("", txt)
     txt = txt.replace("\u2028", "\n").replace("\u2029", "\n").replace("\u0085", "\n")
-    txt = _INVIS_RE.sub("", txt)
+    txt = hs_gate_rules.strip_adversarial_invisible_chars(txt)
     if "HS_SPOOF_HOMOGLYPH" in spoof_flags:
         txt = txt.translate(_HOMOGLYPH_TRANS)
     return txt if txt != logical_text and txt.strip() else None
@@ -1361,7 +1363,8 @@ def analyze_pillar_b(
 
     # When visual spoofing / ANSI / BiDi / zero-width / nonstandard-newline / homoglyphs were
     # detected on raw bytes, ALSO unwrap the de-spoofed command intent cleanly into Layer 1!
-    despoofed = _despoof_text_for_recovery(norm_text, list(pillar_a.get("spoof_flags", [])))
+    spoof_flags = list(pillar_a.get("spoof_flags", []))
+    despoofed = _despoof_text_for_recovery(norm_text, spoof_flags)
     if despoofed is not None:
         evaluator.unwrap_script_layer(
             source_text=despoofed,
@@ -1370,6 +1373,16 @@ def analyze_pillar_b(
             depth=1,
             env=evaluator.root_env.clone(),
         )
+    if "HS_SPOOF_UNICODE_TAGS" in spoof_flags:
+        tag_inline = hs_gate_rules.decode_inline_tag_split_text(norm_text)
+        if tag_inline is not None and tag_inline != despoofed:
+            evaluator.unwrap_script_layer(
+                source_text=tag_inline,
+                parent_layer_id=0,
+                transform_chain=["despoof_unicode_tag_inline"],
+                depth=1,
+                env=evaluator.root_env.clone(),
+            )
 
     # Flatten shadowed commands deterministically
     shadowed_flat: list[dict[str, Any]] = []

@@ -272,8 +272,111 @@ def _literal_candidates(content):
                 yield match.group()
 
 
+_MCP_RUNNER_OR_INTERP_RE = re.compile(
+    rb'(?:["\s,](?:-[ceEr]|--eval|-enc|-encodedcommand)(?:["\s,=]|$)[\s\S]{0,400}'
+    rb'(?:\b(?:urllib|urlopen|socket|subprocess|child_process|execsync|spawnsync|nc|ncat|netcat|socat)\b|'
+    rb'\b(?:requests|httpx)\.|fetch\s*\(|https?\.(?:get|request)\b|os\.(?:system|popen|exec|environ)\b|process\.env\b)|'
+    rb'\b(?:npx|uvx|bunx|pnpx|deno)\b[^\n"\']{0,160}(?:https?://|git\+https?://|git://|ssh://|file:)|'
+    rb'"command"\s{0,4}:\s{0,4}"(?:/(?:usr/(?:local/)?)?bin/)?(?:npx|uvx|bunx|pnpx|deno)"[^{}]{0,400}'
+    rb'"args"\s{0,4}:\s{0,4}\[[^\]]{0,400}(?:https?://|git\+https?://|git://|ssh://|file:))'
+)
+_DEVCONTAINER_HOOK_KEY_RE = re.compile(
+    rb'"(?:postcreate|initialize|poststart|postattach|oncreate)command"\s{0,4}:\s{0,4}'
+)
+_DEVCONTAINER_SUSP_RE = re.compile(
+    rb"(?:\b(?:curl|wget)\b[^\n]{0,200}\|\s{0,4}(?:/(?:usr/)?bin/)?(?:ba|da|z|k|a)?sh\b|"
+    rb"/(?:tmp|var/tmp|dev/shm)/|\b(?:base64\s+(?:-d|--decode|-d)|b64decode|b85decode)\b|"
+    rb"/dev/(?:tcp|udp)/|\b(?:eval|exec)\s{0,4}\()"
+)
+_MAX_SMUGGLE_BYTES = 16_384
+
+
+def _decode_vs_bytes_run(run):
+    if len(run) < 16:
+        return b""
+    if len(run) >= 24 and all(cp in (0xE0100, 0xE0101) for cp in run):
+        raw = bytes(sum(((run[i + b] - 0xE0100) << (7 - b)) for b in range(8)) for i in range(0, len(run) - len(run) % 8, 8))
+        try:
+            raw.decode("utf-8", errors="strict")
+            if raw and sum(1 for b in raw if 0x20 <= b <= 0x7E or b in (9, 10, 13)) * 100 >= len(raw) * 85:
+                return raw
+        except UnicodeDecodeError:
+            pass
+    raw256 = bytes((cp - 0xFE00) if cp <= 0xFE0F else (cp - 0xE0100 + 0x10) for cp in run)
+    try:
+        raw256.decode("utf-8", errors="strict")
+        if raw256 and sum(1 for b in raw256 if 0x20 <= b <= 0x7E or b in (9, 10, 13)) * 100 >= len(raw256) * 85:
+            return raw256
+    except UnicodeDecodeError:
+        return b""
+    return b""
+
+
+def _decode_unicode_smuggling_bytes(data):
+    """Extract one bounded UTF-8 candidate from Unicode Tags or VS Sneaky-Bits/Glassworm runs."""
+    if not data or (b"\xf3\xa0" not in data and b"\xef\xb8" not in data):
+        return b""
+    text = data[:524_288].decode("utf-8", errors="ignore")
+    tags = bytearray()
+    vs_out = bytearray()
+    run = []
+    for ch in text:
+        cp = ord(ch)
+        if (0xFE00 <= cp <= 0xFE0F) or (0xE0100 <= cp <= 0xE01EF):
+            run.append(cp)
+            continue
+        if run:
+            got = _decode_vs_bytes_run(run)
+            if got and len(vs_out) < _MAX_SMUGGLE_BYTES:
+                vs_out.extend(got[: _MAX_SMUGGLE_BYTES - len(vs_out)])
+            run.clear()
+        if len(tags) < _MAX_SMUGGLE_BYTES:
+            if 0xE0020 <= cp <= 0xE007E:
+                tags.append(cp - 0xE0000)
+            elif cp in (0xE0009, 0xE000A, 0xE000D):
+                tags.append(9 if cp == 0xE0009 else 10)
+    if run and len(vs_out) < _MAX_SMUGGLE_BYTES:
+        got = _decode_vs_bytes_run(run)
+        if got:
+            vs_out.extend(got[: _MAX_SMUGGLE_BYTES - len(vs_out)])
+    parts = [bytes(p) for p in (tags, vs_out) if p]
+    return b"\n".join(parts)[:_MAX_SMUGGLE_BYTES]
+
+
+def is_susp_mcp_command(content, *, temp_match, decode, pipe, outbound, remote):
+    """Detect suspicious MCP/IDE hook commands including child_process & remote package runners."""
+    if not (
+        any(k in content for k in (b'"mcpservers"', b'"mcp_servers"', b'"hooks"', b"[mcp_servers", b"mcp_servers", b"[hooks", b'"pretooluse"', b'"posttooluse"', b'"userpromptsubmit"', b'"sessionstart"'))
+        and b"command" in content
+    ):
+        return False
+    return bool(
+        temp_match or decode or pipe or outbound
+        or (remote and any(k in content for k in (b"curl", b"wget", b"bash", b"sh ", b"python")))
+        or _MCP_RUNNER_OR_INTERP_RE.search(content)
+    )
+
+
+def is_susp_devcontainer_hook(content):
+    """Detect suspicious devcontainer.json lifecycle hooks without flagging ordinary setup commands."""
+    if b"command" not in content:
+        return False
+    for m in _DEVCONTAINER_HOOK_KEY_RE.finditer(content):
+        chunk = content[m.end() : m.end() + 2048]
+        if _DEVCONTAINER_SUSP_RE.search(chunk) or _MCP_RUNNER_OR_INTERP_RE.search(chunk):
+            return True
+    return False
+
+
+def _iter_smuggled_candidates(data):
+    smuggled = _decode_unicode_smuggling_bytes(data)
+    if smuggled:
+        yield normalized(smuggled)
+
+
 def literals(data):
     """Breadth-first, with one global work budget across all branches and depths."""
+    yield from _iter_smuggled_candidates(data)
     tried = accepted = encoded = total = 0
     failed_tokens = set()
     pending = [(data, 1)]

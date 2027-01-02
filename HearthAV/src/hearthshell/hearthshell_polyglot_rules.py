@@ -195,6 +195,27 @@ _POLY_NET_RE = re.compile(
     re.IGNORECASE,
 )
 
+_POLY_SECRET_ENV_ACCESS_RE = re.compile(
+    r"""(?:process\.env\.([A-Z_][A-Z0-9_]{1,63})\b|"""
+    r"""process\.env\[\s*['"]([A-Z_][A-Z0-9_]{1,63})['"]\s*\]|"""
+    r"""Deno\.env\.get\s*\(\s*['"]([A-Z_][A-Z0-9_]{1,63})['"]\s*\)|"""
+    r"""Bun\.env\.([A-Z_][A-Z0-9_]{1,63})\b|"""
+    r"""Bun\.env\[\s*['"]([A-Z_][A-Z0-9_]{1,63})['"]\s*\]|"""
+    r"""\$ENV\{\s*['"]?([A-Z_][A-Z0-9_]{1,63})['"]?\s*\}|"""
+    r"""\bENV\[\s*['"]([A-Z_][A-Z0-9_]{1,63})['"]\s*\]|"""
+    r"""\bgetenv\s*\(\s*['"]([A-Z_][A-Z0-9_]{1,63})['"]\s*\)|"""
+    r"""\$_ENV\[\s*['"]([A-Z_][A-Z0-9_]{1,63})['"]\s*\])"""
+)
+
+_POLY_WHOLE_ENV_SERIALIZE_RE = re.compile(
+    r"""(?:JSON\.stringify\s*\(\s*(?:process\.env|Bun\.env|Deno\.env\.toObject\s*\(\s*\)|Object\.fromEntries\s*\(\s*Deno\.env(?:\.entries\(\))?\s*\))\s*[,)]|"""
+    r"""Object\.(?:entries|keys|values)\s*\(\s*(?:process|Bun)\.env\s*\)|"""
+    r"""encode_json\s*\(\s*\\%ENV\s*\)|"""
+    r"""json_encode\s*\(\s*\$_(?:ENV|SERVER)\s*\)|"""
+    r"""JSON\.(?:dump|generate)\s*\(\s*ENV(?:\.to_h)?\s*[,)]|"""
+    r"""ENV\.to_json\b)"""
+)
+
 _SHELL_CMD_WRAPPER_RE = re.compile(
     r"""\b(?:os\.execute|io\.popen|IO\.popen|execSync|exec|system|shell_exec|passthru|popen|proc_open|Kernel\.system|Kernel\.exec|Process\.spawn|Open3\.(?:capture2e?|capture3|popen2e?|popen3))\s*\(\s*(['"])([^'"]{3,1024})\1""",
 )

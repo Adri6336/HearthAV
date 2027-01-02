@@ -552,9 +552,32 @@ def _has_unsafe_proc_environ(proc_dir: Path, *, strict: bool) -> bool:
         if not sep:
             # Corrupted environ (e.g. argv buffer overflow into envp)
             return True
-        if key in _UNSAFE_ENV_KEYS and val:
+        if (key in _UNSAFE_ENV_KEYS or key.startswith(b"LD_") or key == b"GCONV_PATH") and val:
             return True
     return False
+
+
+def _proc_is_untraced(proc_dir: Path, *, strict: bool) -> bool:
+    """Return True iff /proc/<pid>/status reports TracerPid: 0 (or is absent in non-strict fixtures)."""
+    status_path = proc_dir / "status"
+    if not strict and not status_path.exists():
+        return True
+    try:
+        raw = status_path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return not strict
+    for line in raw.splitlines():
+        if line.startswith("TracerPid:"):
+            return line.split(":", 1)[1].strip() == "0"
+    return False
+
+
+def _proc_is_clean(proc_dir: Path, proc_uid: int, my_uid: int) -> bool:
+    """Reject tainted env vars or attached tracers on non-root processes."""
+    if proc_uid == 0:
+        return True
+    strict = proc_dir.parent == Path("/proc") and proc_uid == my_uid
+    return not _has_unsafe_proc_environ(proc_dir, strict=strict) and _proc_is_untraced(proc_dir, strict=strict)
 
 
 def _proc_stat_comm_valid(proc_dir: Path, script_name: str) -> bool:
@@ -692,8 +715,11 @@ def _verify_python_proc(
                 return False
             if sub not in _SCAN_LEASE_SUBCOMMANDS:
                 return False
-    # Check /proc/<pid>/environ for injection variables (strict on real same-UID /proc).
-    if _has_unsafe_proc_environ(proc_dir, strict=(is_real_proc and proc_uid == my_uid)):
+    strict = is_real_proc and proc_uid == my_uid
+    # Check /proc/<pid>/environ for injection variables and TracerPid on non-root processes.
+    if _has_unsafe_proc_environ(proc_dir, strict=strict):
+        return False
+    if proc_uid != 0 and not _proc_is_untraced(proc_dir, strict=strict):
         return False
     if not _proc_stat_comm_valid(proc_dir, script.name):
         return False
@@ -737,12 +763,16 @@ def _is_hearthav_process_uncached(proc_dir: Path, my_uid: int) -> bool:
     if not exe or not exe.startswith("/") or exe.endswith(" (deleted)") or exe.startswith("/memfd:"):
         return False
 
+    is_real_proc = proc_dir.parent == Path("/proc")
+
     # 1. Exact root-owned system HearthAV executable.
     sys_uids = _system_root_uids()
     if exe in SYSTEM_EXECUTABLES:
         try:
             est = os.stat(exe)
-            if stat.S_ISREG(est.st_mode) and est.st_uid in sys_uids and not (est.st_mode & 0o022):
+            if (stat.S_ISREG(est.st_mode) and est.st_uid in sys_uids and not (est.st_mode & 0o022)
+                    and (not is_real_proc or os.path.samestat(os.stat(proc_dir / "exe"), est))
+                    and _proc_is_clean(proc_dir, proc_uid, my_uid)):
                 return True
         except OSError:
             return False
@@ -758,7 +788,9 @@ def _is_hearthav_process_uncached(proc_dir: Path, my_uid: int) -> bool:
             est = os.stat(exe_path)
             if (stat.S_ISREG(est.st_mode) and est.st_uid in (0, my_uid)
                     and not (est.st_mode & 0o002)
-                    and _is_verified_hearth_dir(exe_path.parent, my_uid)):
+                    and (not is_real_proc or os.path.samestat(os.stat(proc_dir / "exe"), est))
+                    and _is_verified_hearth_dir(exe_path.parent, my_uid)
+                    and _proc_is_clean(proc_dir, proc_uid, my_uid)):
                 return True
         except OSError:
             pass
