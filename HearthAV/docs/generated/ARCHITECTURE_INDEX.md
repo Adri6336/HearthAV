@@ -24,8 +24,8 @@ When orienting in this repository, follow this strict authority order:
 | Metric | Measured Value |
 | :--- | :--- |
 | Classified Subsystems | **12** (0 unclassified files) |
-| Root Python Modules (non-test / test) | **182** (159,865 LOC) / **203** test suites |
-| Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (162,207 LOC across 225 `.rs` files) |
+| Root Python Modules (non-test / test) | **182** (159,932 LOC) / **203** test suites |
+| Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (162,187 LOC across 225 `.rs` files) |
 | Systemd Units / Privileged-Cap Units | **27** total / **13** holding Linux capabilities |
 | eBPF Kernel Hooks / C `_Static_assert` Contracts | **117** `SEC(...)` hooks / **525** ABI static asserts |
 | Python `ctypes` FFI Bridges | **16** modules |
@@ -39,10 +39,10 @@ When orienting in this repository, follow this strict authority order:
 | Python Root DSM (`PC` / `DL_DRH` / `DL_undir`) | **9.17%** / **0.6058** / **0.1347** |
 | Subsystem Python DSM (`PC` / max SCC / `Q` / upward edges) | **37.50%** / **1** / **0.4381** / **0** |
 | Rust Workspace DSM (`PC` / `DL_DRH` / `DL_undir`) | **11.98%** / **0.3438** / **0.5035** |
-| Python Complexity (`CogC > 50` / nest `>= 6` / params `> 7` / orphans) | **272** / **167** / **116** / **1** |
+| Python Complexity (`CogC > 50` / nest `>= 6` / params `> 7` / orphans) | **270** / **167** / **116** / **1** |
 | Rust Hygiene (`fn >= 300` / `unsafe` tokens / non-test `.unwrap(`) | **40** / **165** / **280** |
 | C11/eBPF & Shell LOC (`C/H` total / `> 2500` / `.sh` total / largest `.sh`) | **24,423** / **1** / **6,596** / **719** |
-| Privileged-Kernel TCB LOC (Py / Rust / C / Total) | **9,768** / **127,429** / **10,259** / **147,456** |
+| Privileged-Kernel TCB LOC (Py / Rust / C / Total) | **9,768** / **127,409** / **10,259** / **147,436** |
 
 ## 3. Subsystem Context Graph
 
@@ -184,8 +184,8 @@ Static drift gates in [`python_graph.py`](../../tools/python_graph.py) and [`gen
 | [`hearthprobe_acg.py`](../../src/scanning/hearthprobe_acg.py) | **1,964** | `scanning_engines` | — |
 | [`hearthshell_translate_commands.py`](../../src/hearthshell/hearthshell_translate_commands.py) | **1,962** | `bash_inspector` | — |
 | [`scanner.py`](../../src/scanning/scanner.py) | **1,942** | `scanning_engines` | — |
+| [`hearth_mesh.py`](../../src/monitoring/hearth_mesh.py) | **1,935** | `monitoring_response` | — |
 | [`hearthprobe_binary_cpu.py`](../../src/scanning/hearthprobe_binary_cpu.py) | **1,916** | `scanning_engines` | — |
-| [`hearth_mesh.py`](../../src/monitoring/hearth_mesh.py) | **1,907** | `monitoring_response` | — |
 
 ### Largest Rust Source Files (`HearthAV/core`)
 
@@ -198,8 +198,8 @@ Static drift gates in [`python_graph.py`](../../tools/python_graph.py) and [`gen
 | [`crates/hearth-bpf/src/live.rs`](../../core/crates/hearth-bpf/src/live.rs) | **2,339** | `hearth-bpf` | `unified_core_bpf` |
 | [`crates/hearth-kernel-forensics/src/initramfs.rs`](../../core/crates/hearth-kernel-forensics/src/initramfs.rs) | **2,268** | `hearth-kernel-forensics` | `offline_boot_rescue` |
 | [`crates/hearth-netlink/src/tests.rs`](../../core/crates/hearth-netlink/src/tests.rs) | **2,205** | `hearth-netlink` | `unified_core_bpf` |
-| [`crates/hearth-fusion/src/mesh/mod.rs`](../../core/crates/hearth-fusion/src/mesh/mod.rs) | **2,191** | `hearth-fusion` | `unified_core_bpf` |
 | [`crates/hearth-probe/src/stage3/slicers.rs`](../../core/crates/hearth-probe/src/stage3/slicers.rs) | **2,179** | `hearth-probe` | `scanning_engines` |
+| [`crates/hearth-fusion/src/mesh/mod.rs`](../../core/crates/hearth-fusion/src/mesh/mod.rs) | **2,172** | `hearth-fusion` | `unified_core_bpf` |
 | [`crates/hearth-probe/src/stage3/elf.rs`](../../core/crates/hearth-probe/src/stage3/elf.rs) | **2,125** | `hearth-probe` | `scanning_engines` |
 
 ## 7. Canonical Verification & Doc Commands

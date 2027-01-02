@@ -1036,8 +1036,6 @@
       "hearth_immune_verify.py:PostHealVerifier.verify": 102,
       "hearth_mesh.py:HearthMeshEngine._resolve_entity_key": 56,
       "hearth_mesh.py:HearthMeshEngine.ingest": 53,
-      "hearth_mesh_bridge.py:observation_from_alert": 55,
-      "hearth_mesh_bridge.py:verify_and_decode_checkpoint": 64,
       "hearth_mesh_rules.py:read_power_telemetry": 59,
       "hearthprobe_acg.py:_extract_cred_fetch_decode_exec_egress": 206,
       "hearthprobe_acg.py:_extract_persist_crypto_mem_net": 205,

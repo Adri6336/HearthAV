@@ -908,29 +908,17 @@ impl MeshEngine {
                 *d_ts = (*d_ts).max(s_ts);
             }
         }
-        // Preserve unkeyed plane evidence + exact tactics_mask (no phantom Tactic::Execution!).
         for plane in Plane::ALL {
             if let Some(pe) = src.planes.get(plane.idx()) {
-                let ev_val = pe.effective_e(merge_ts);
-                if ev_val > 1.05 {
-                    dst.merge_plane_with_tmask(plane, ev_val, merge_ts, 0, pe.tactics_mask);
-                }
+                let tau = if matches!(plane, Plane::Deception) { efuse::TAU_DECEPTION_SLOW_SECS } else { efuse::TAU_SLOW_SECS };
+                let ev_val = pe.effective_e_with_tau(merge_ts, tau);
+                if ev_val > 1.05 { dst.merge_plane_with_tmask(plane, ev_val, merge_ts, 0, pe.tactics_mask); }
             }
         }
-        // Replay ALL live CauseSlots verbatim so zero causes are dropped on merge!
         for slot in &src.cause_ring {
-            if slot.cause_key != 0 {
-                let ev_val = slot.effective_e(merge_ts);
-                if ev_val > 1.05 {
-                    if let Some(pl) = Plane::from_u8(slot.plane) {
-                        dst.merge_plane_with_tmask(
-                            pl,
-                            ev_val,
-                            merge_ts,
-                            slot.cause_key,
-                            slot.tactics_mask,
-                        );
-                    }
+            if slot.cause_key != 0 && slot.effective_e(merge_ts) > 1.05 {
+                if let Some(pl) = Plane::from_u8(slot.plane) {
+                    dst.merge_plane_with_tmask_and_primary(pl, slot.peak_e, slot.last_ts_ns.max(1), slot.cause_key, slot.tactics_mask, slot.primary_tactic);
                 }
             }
         }
@@ -2062,18 +2050,11 @@ impl MeshEngine {
     /// Ingest an untrusted observation, stripping inline `BenignRole::Esys` unless `pid == 1`
     /// or corroborated by kernel-verified `Kind::Exec` provenance (`register_exec_role`).
     pub fn ingest_untrusted_observation(&mut self, obs: &MeshObservation) -> MeshVerdict {
-        let mut sanitized = *obs;
-        sanitized.telemetry_loss = false;
-        if sanitized.pid == 0 || matches!(sanitized.plane, Plane::Integrity) {
-            sanitized.hard_invariant = false;
-        }
-        if sanitized.benign_role.is_esys() && sanitized.pid != 1
-            && !self.lookup_exec_role(sanitized.pid, sanitized.start_ns).is_esys()
-        {
-            sanitized.benign_role = BenignRole::None;
-        }
-        // Isolate all PID-less untrusted observations so they cannot touch latch/cold or emit cues.
-        self.ingest_observation(&sanitized, sanitized.pid != 0)
+        let mut s = *obs;
+        if self.last_global_ts > 0 && s.ts_ns > self.last_global_ts.saturating_add(INODE_BRIDGE_TTL_NS) { s.ts_ns = self.last_global_ts; }
+        (s.telemetry_loss, s.hard_invariant, s.verified_trap) = (false, false, false);
+        if s.pid != 1 && !(s.benign_role.is_esys() && self.lookup_exec_role(s.pid, s.start_ns).is_esys()) { s.benign_role = BenignRole::None; }
+        self.ingest_observation(&s, s.pid != 0)
     }
 
     /// Feed a `hearth-wall` `Decision` directly into `HearthMesh` (`Plane::Network`).

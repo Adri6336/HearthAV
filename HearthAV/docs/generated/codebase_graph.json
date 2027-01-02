@@ -4555,7 +4555,7 @@
       "c_total_loc": 24423,
       "largest_sh_loc": 719,
       "py_deep_nest_fns_ge_6": 167,
-      "py_high_cog_fns_gt_50": 272,
+      "py_high_cog_fns_gt_50": 270,
       "py_high_param_fns_gt_7": 116,
       "py_high_total_cog_modules": 102,
       "py_orphan_modules": 1,
@@ -4776,26 +4776,26 @@
         "privileged-kernel": {
           "c_loc": 10259,
           "py_loc": 9768,
-          "rust_loc": 127429,
-          "total_loc": 147456
+          "rust_loc": 127409,
+          "total_loc": 147436
         },
         "service-sandboxed": {
           "c_loc": 4798,
-          "py_loc": 64385,
+          "py_loc": 64386,
           "rust_loc": 0,
-          "total_loc": 69183
+          "total_loc": 69184
         },
         "unprivileged-user": {
           "c_loc": 3178,
-          "py_loc": 82718,
+          "py_loc": 82784,
           "rust_loc": 34778,
-          "total_loc": 120674
+          "total_loc": 120740
         }
       },
       "privileged_kernel_c_loc": 10259,
       "privileged_kernel_py_loc": 9768,
-      "privileged_kernel_rust_loc": 127429,
-      "privileged_kernel_total_loc": 147456
+      "privileged_kernel_rust_loc": 127409,
+      "privileged_kernel_total_loc": 147436
     }
   },
   "audit_flows": {
@@ -5621,7 +5621,7 @@
       "pub_doc": 1332,
       "pub_total": 2370,
       "rs_files": 225,
-      "rs_loc": 162207,
+      "rs_loc": 162187,
       "rs_mod_doc": 205
     },
     "rust_members": 24,
@@ -8747,8 +8747,8 @@
     "hearth_mesh": {
       "deep_nest_fns": [
         {
-          "end_line": 926,
-          "line": 849,
+          "end_line": 938,
+          "line": 861,
           "max_nesting": 6,
           "name": "_resolve_entity_key",
           "qualname": "HearthMeshEngine._resolve_entity_key"
@@ -8761,19 +8761,19 @@
         {
           "cc": 32,
           "cog_c": 56,
-          "end_line": 926,
-          "line": 849,
+          "end_line": 938,
+          "line": 861,
           "loc": 78,
           "max_nesting": 6,
           "name": "_resolve_entity_key",
           "qualname": "HearthMeshEngine._resolve_entity_key"
         },
         {
-          "cc": 80,
+          "cc": 81,
           "cog_c": 53,
-          "end_line": 1754,
-          "line": 1568,
-          "loc": 187,
+          "end_line": 1767,
+          "line": 1580,
+          "loc": 188,
           "max_nesting": 2,
           "name": "ingest",
           "qualname": "HearthMeshEngine.ingest"
@@ -8787,13 +8787,13 @@
           "qualname": "_SessionCluster.record"
         },
         {
-          "line": 1354,
+          "line": 1366,
           "name": "_try_emit_cue",
           "params": 8,
           "qualname": "HearthMeshEngine._try_emit_cue"
         },
         {
-          "line": 1432,
+          "line": 1444,
           "name": "_emit_cues",
           "params": 8,
           "qualname": "HearthMeshEngine._emit_cues"
@@ -8806,7 +8806,7 @@
         "hearth_mesh_bridge",
         "hearth_mesh_rules"
       ],
-      "loc": 1907,
+      "loc": 1935,
       "long_functions": [],
       "max_cog_c": 56,
       "max_nesting": 6,
@@ -8825,47 +8825,26 @@
         "tests/monitoring/test_tier_c_monitoring_regressions.py",
         "tests/setup/test_quiet_shield_1cde.py"
       ],
-      "total_cc": 704,
-      "total_cog_c": 732,
+      "total_cc": 718,
+      "total_cog_c": 754,
       "uses_ctypes": false,
       "uses_subprocess": false
     },
     "hearth_mesh_bridge": {
       "deep_nest_fns": [],
       "ffi_mode": "none",
-      "function_count": 59,
+      "function_count": 61,
       "has_typed_ffi": false,
-      "high_cog_fns": [
-        {
-          "cc": 93,
-          "cog_c": 64,
-          "end_line": 1578,
-          "line": 1474,
-          "loc": 105,
-          "max_nesting": 3,
-          "name": "verify_and_decode_checkpoint",
-          "qualname": "verify_and_decode_checkpoint"
-        },
-        {
-          "cc": 41,
-          "cog_c": 55,
-          "end_line": 837,
-          "line": 676,
-          "loc": 162,
-          "max_nesting": 4,
-          "name": "observation_from_alert",
-          "qualname": "observation_from_alert"
-        }
-      ],
+      "high_cog_fns": [],
       "high_param_fns": [
         {
-          "line": 676,
+          "line": 741,
           "name": "observation_from_alert",
           "params": 9,
           "qualname": "observation_from_alert"
         },
         {
-          "line": 1346,
+          "line": 1410,
           "name": "dispatch_monitor_signal",
           "params": 8,
           "qualname": "dispatch_monitor_signal"
@@ -8877,9 +8856,9 @@
       "imports": [
         "hearth_mesh_rules"
       ],
-      "loc": 1692,
+      "loc": 1730,
       "long_functions": [],
-      "max_cog_c": 64,
+      "max_cog_c": 46,
       "max_nesting": 4,
       "name": "hearth_mesh_bridge",
       "path": "HearthAV/src/monitoring/hearth_mesh_bridge.py",
@@ -8896,16 +8875,16 @@
         "tests/monitoring/test_tier_c_monitoring_regressions.py",
         "tests/monitoring/test_w3_spine_and_physics.py"
       ],
-      "total_cc": 637,
-      "total_cog_c": 580,
+      "total_cc": 649,
+      "total_cog_c": 575,
       "uses_ctypes": false,
       "uses_subprocess": false
     },
     "hearth_mesh_rules": {
       "deep_nest_fns": [
         {
-          "end_line": 1369,
-          "line": 1327,
+          "end_line": 1370,
+          "line": 1328,
           "max_nesting": 5,
           "name": "execute_deep_probe_cue",
           "qualname": "execute_deep_probe_cue"
@@ -8918,8 +8897,8 @@
         {
           "cc": 43,
           "cog_c": 59,
-          "end_line": 1138,
-          "line": 1020,
+          "end_line": 1139,
+          "line": 1021,
           "loc": 119,
           "max_nesting": 3,
           "name": "read_power_telemetry",
@@ -8928,7 +8907,7 @@
       ],
       "high_param_fns": [
         {
-          "line": 1183,
+          "line": 1184,
           "name": "compute_evsi_cue",
           "params": 12,
           "qualname": "compute_evsi_cue"
@@ -8940,13 +8919,13 @@
           "qualname": "should_revoke_benign_discount"
         },
         {
-          "line": 1228,
+          "line": 1229,
           "name": "compute_deep_probe_voi",
           "params": 9,
           "qualname": "compute_deep_probe_voi"
         },
         {
-          "line": 1261,
+          "line": 1262,
           "name": "should_emit_deep_probe",
           "params": 8,
           "qualname": "should_emit_deep_probe"
@@ -8958,7 +8937,7 @@
         "hearth_mesh_bridge"
       ],
       "imports": [],
-      "loc": 1369,
+      "loc": 1370,
       "long_functions": [],
       "max_cog_c": 59,
       "max_nesting": 5,
@@ -8987,8 +8966,8 @@
         "tests/scanning/test_hearthprobe_deep_integration.py",
         "tests/setup/test_quiet_shield_1cde.py"
       ],
-      "total_cc": 368,
-      "total_cog_c": 386,
+      "total_cc": 367,
+      "total_cog_c": 385,
       "uses_ctypes": false,
       "uses_subprocess": false
     },
@@ -22725,37 +22704,37 @@
         },
         {
           "kind": "deferred",
-          "line": 1079,
+          "line": 1143,
           "target": "src/monitoring/hearth_mesh_rules.py"
         },
         {
           "kind": "dynamic",
-          "line": 1177,
+          "line": 1241,
           "target": "src/audit_policy/self_identity.py"
         },
         {
           "kind": "dynamic",
-          "line": 1183,
+          "line": 1247,
           "target": "src/immune/hearth_immune.py"
         },
         {
           "kind": "dynamic",
-          "line": 1184,
+          "line": 1248,
           "target": "src/immune/hi_bindings.py"
         },
         {
           "kind": "dynamic",
-          "line": 1235,
+          "line": 1299,
           "target": "src/audit_policy/self_identity.py"
         },
         {
           "kind": "dynamic",
-          "line": 1237,
+          "line": 1301,
           "target": "src/immune/hearth_immune.py"
         },
         {
           "kind": "dynamic",
-          "line": 1238,
+          "line": 1302,
           "target": "src/immune/hi_bindings.py"
         }
       ],
@@ -22766,7 +22745,7 @@
       "references": [
         {
           "kind": "dynamic",
-          "line": 1345,
+          "line": 1346,
           "target": "src/scanning/hearthprobe_deep.py"
         }
       ],
@@ -32936,7 +32915,7 @@
         },
         {
           "forbid_unsafe": false,
-          "loc": 2191,
+          "loc": 2172,
           "path": "HearthAV/core/crates/hearth-fusion/src/mesh/mod.rs",
           "unsafe_tokens": 0,
           "unwrap_tokens": 0
@@ -33042,7 +33021,7 @@
       ],
       "forbid_unsafe": true,
       "kind": "crate",
-      "loc": 14721,
+      "loc": 14702,
       "long_functions": [
         {
           "end_line": 522,
@@ -34591,7 +34570,7 @@
         },
         {
           "forbid_unsafe": false,
-          "loc": 922,
+          "loc": 921,
           "path": "HearthAV/core/bins/hearthd/src/mesh_orch.rs",
           "unsafe_tokens": 1,
           "unwrap_tokens": 0
@@ -34655,7 +34634,7 @@
       ],
       "forbid_unsafe": true,
       "kind": "bin",
-      "loc": 13733,
+      "loc": 13732,
       "long_functions": [
         {
           "end_line": 2119,

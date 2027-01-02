@@ -44,7 +44,7 @@ from hearth_mesh_rules import (
     CUE_WALL_EGRESS_HOLD, CUE_WALL_EGRESS_SCRUTINY, CUE_WALL_WATCH_IOC,
     MAX_CLUSTER_COLD, MAX_CLUSTER_CONTRIB_PER_PID, MAX_CLUSTER_HOT, MAX_CLUSTER_RECORDS, MAX_PLANE_E,
     ORTHOGONAL_PLANES, PLANE_DECEPTION, PLANE_IMMUNE, PLANE_INTEGRITY,
-    PLANE_INTENT, PLANE_KERNEL, PLANE_MEMORY, PLANE_STATIC,
+    PLANE_INTENT, PLANE_KERNEL, PLANE_MEMORY, PLANE_NETWORK, PLANE_STATIC,
     TAC_CREDENTIAL, TAC_DEFENSE_EVASION, TAC_EXECUTION, TAC_EXFIL_C2, TAC_IMPACT,
     TAC_INITIAL_ACCESS, TAC_PERSISTENCE, TAC_PRIV_ESC, VALID_TACTICS,
     CueCommand, MeshObservation, MeshVerdict, detect_mesh_power_profile,
@@ -591,6 +591,71 @@ _EXACT_ALERT_SPECS: dict[str, tuple[str, str, float, str]] = {
 _CHANGE_ALERT_RULES: frozenset[str] = frozenset({"startup.change", "browser.extension"})
 
 
+_KERNEL_ALERT_MAP: dict[str, tuple[str, str, float]] = {
+    "fusion.yara": (PLANE_STATIC, TAC_EXECUTION, 5.4),
+    "protect.denied": (PLANE_STATIC, TAC_EXECUTION, 4.6),
+    "protect.quarantine": (PLANE_STATIC, TAC_EXECUTION, 4.6),
+    "fusion.sigma": (PLANE_KERNEL, TAC_EXECUTION, 4.4),
+    "fusion.eql": (PLANE_KERNEL, TAC_EXECUTION, 4.4),
+    "sensor.credential_egress": (PLANE_KERNEL, TAC_CREDENTIAL, 5.0),
+    "sensor.credential_local_dns": (PLANE_KERNEL, TAC_CREDENTIAL, 2.4),
+    "sensor.document_burst": (PLANE_KERNEL, TAC_IMPACT, 4.4),
+    "sensor.persistence_write": (PLANE_KERNEL, TAC_PERSISTENCE, 4.8),
+    "sensor.process_interference": (PLANE_KERNEL, TAC_DEFENSE_EVASION, 4.6),
+    "sensor.kernel_activity": (PLANE_KERNEL, TAC_PRIV_ESC, 3.8),
+    "fw.uncategorized": (PLANE_NETWORK, TAC_EXFIL_C2, 3.2),
+    "agent.denied": (PLANE_NETWORK, TAC_EXFIL_C2, 3.4),
+    "fusion.major": (PLANE_KERNEL, TAC_EXECUTION, 5.0),
+}
+
+
+def _kernel_alert_evidence(rule_id: str) -> tuple[str, str, float] | None:
+    if rule_id in _KERNEL_ALERT_MAP:
+        return _KERNEL_ALERT_MAP[rule_id]
+    if rule_id.startswith(("fw.", "agent.")):
+        return None
+    if "cred" in rule_id:
+        return (PLANE_KERNEL, TAC_CREDENTIAL, 3.6)
+    if "persist" in rule_id:
+        return (PLANE_KERNEL, TAC_PERSISTENCE, 3.6)
+    if "document" in rule_id:
+        return (PLANE_KERNEL, TAC_IMPACT, 3.6)
+    return (PLANE_KERNEL, TAC_DEFENSE_EVASION, 3.6)
+
+
+def _validate_checkpoint_entity_row(row: Any) -> bool:
+    if not isinstance(row, list) or len(row) not in (6, 7, 8):
+        return False
+    ek, age_ns, hc, hi, dr, slots_raw = row[:6]
+    esys_p = row[6] if len(row) >= 7 else False
+    was_latched = row[7] if len(row) == 8 else False
+    if (
+        not isinstance(ek, int) or isinstance(ek, bool) or ek <= 0
+        or not isinstance(age_ns, int) or isinstance(age_ns, bool) or age_ns < 0
+        or not isinstance(hc, bool) or not isinstance(hi, bool) or not isinstance(dr, bool)
+        or not isinstance(esys_p, bool) or not isinstance(was_latched, bool)
+    ):
+        return False
+    if not isinstance(slots_raw, list) or len(slots_raw) > CAUSE_RING_SLOTS:
+        return False
+    for sr in slots_raw:
+        if not isinstance(sr, list) or len(sr) not in (5, 6):
+            return False
+        ck, pe_v, s_age, pl, tac = sr[:5]
+        extra_tacs = sr[5] if len(sr) == 6 else []
+        if (
+            not isinstance(ck, int) or isinstance(ck, bool) or ck <= 0
+            or not isinstance(pe_v, (int, float)) or isinstance(pe_v, bool) or not math.isfinite(pe_v)
+            or pe_v < 1.0 or pe_v > MAX_PLANE_E
+            or not isinstance(s_age, int) or isinstance(s_age, bool) or s_age < 0
+            or pl not in ORTHOGONAL_PLANES or tac not in VALID_TACTICS
+            or not isinstance(extra_tacs, list) or len(extra_tacs) > len(VALID_TACTICS)
+            or any(t not in VALID_TACTICS for t in extra_tacs)
+        ):
+            return False
+    return True
+
+
 def _is_kernel_out_of_envelope(role: str, tactic: str) -> bool:
     return role in CONFUSED_DEPUTY_ROLES and tactic in (TAC_CREDENTIAL, TAC_PERSISTENCE)
 
@@ -803,17 +868,16 @@ def observation_from_alert(
             benign_role=role,
             cause_key=keyed_token_u64("mem", f"{rule_id}:{pid}:{bucket_s}"),
         )
-    if rule_id.startswith(("sensor.", "protect.", "fusion.")):
-        tac = TAC_CREDENTIAL if "cred" in rule_id else (
-            TAC_PERSISTENCE if "persist" in rule_id else (
-                TAC_IMPACT if "document" in rule_id else TAC_DEFENSE_EVASION
-            )
-        )
+    if rule_id.startswith(("sensor.", "protect.", "fusion.", "fw.", "agent.")):
+        mapped = _kernel_alert_evidence(rule_id)
+        if mapped is None:
+            return None
+        pl, tac, ev = mapped
         return MeshObservation(
             ts_ns=now,
-            plane=PLANE_KERNEL,
+            plane=pl,
             tactic=tac,
-            e_value=5.0 if rule_id in ("fusion.major", "sensor.credential_egress") else 3.6,
+            e_value=ev,
             pid=pid,
             start_ns=start_ns,
             lineage_id=lineage_id,
@@ -1486,14 +1550,14 @@ def verify_and_decode_checkpoint(
     magic, ver, _boot_off, saved_bt, plen = struct.unpack(_CHECKPOINT_HEADER_FMT, raw[:_CHECKPOINT_HEADER_SIZE])
     if magic != CHECKPOINT_MAGIC or ver != CHECKPOINT_VERSION:
         return None
-    if now_boottime_ns is not None and saved_bt > max(1, int(now_boottime_ns)) + 60_000_000_000:
-        return None
     if len(raw) != _CHECKPOINT_HEADER_SIZE + plen + _CHECKPOINT_HMAC_SIZE:
         return None
     body = raw[: _CHECKPOINT_HEADER_SIZE + plen]
     tag = raw[_CHECKPOINT_HEADER_SIZE + plen:]
     expected = hmac.new(bytes(key), body, hashlib.sha256).digest()
     if not hmac.compare_digest(tag, expected):
+        return None
+    if now_boottime_ns is not None and saved_bt > max(1, int(now_boottime_ns)) + 60_000_000_000:
         return None
     try:
         data = json.loads(
@@ -1508,34 +1572,8 @@ def verify_and_decode_checkpoint(
     if not isinstance(entities_raw, list) or len(entities_raw) > 4096:
         return None
     for row in entities_raw:
-        if not isinstance(row, list) or len(row) not in (6, 7):
+        if not _validate_checkpoint_entity_row(row):
             return None
-        if len(row) == 6:
-            ek, age_ns, hc, hi, dr, slots_raw = row
-            esys_p = False
-        else:
-            ek, age_ns, hc, hi, dr, slots_raw, esys_p = row
-        if (
-            not isinstance(ek, int) or isinstance(ek, bool) or ek <= 0
-            or not isinstance(age_ns, int) or isinstance(age_ns, bool) or age_ns < 0
-            or not isinstance(hc, bool) or not isinstance(hi, bool) or not isinstance(dr, bool)
-            or not isinstance(esys_p, bool)
-        ):
-            return None
-        if not isinstance(slots_raw, list) or len(slots_raw) > CAUSE_RING_SLOTS:
-            return None
-        for sr in slots_raw:
-            if not isinstance(sr, list) or len(sr) != 5:
-                return None
-            ck, pe_v, s_age, pl, tac = sr
-            if (
-                not isinstance(ck, int) or isinstance(ck, bool) or ck <= 0
-                or not isinstance(pe_v, (int, float)) or isinstance(pe_v, bool) or not math.isfinite(pe_v)
-                or pe_v < 1.0 or pe_v > MAX_PLANE_E
-                or not isinstance(s_age, int) or isinstance(s_age, bool) or s_age < 0
-                or pl not in ORTHOGONAL_PLANES or tac not in VALID_TACTICS
-            ):
-                return None
     if not _validate_checkpoint_inodes(data.get("inodes", [])):
         return None
     clusters_raw = data.get("clusters", [])

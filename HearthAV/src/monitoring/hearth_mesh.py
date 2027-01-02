@@ -357,10 +357,15 @@ class _SessionCluster:
                         )
                     self.last_seen_ns = max(self.last_seen_ns, ts_ns)
                     return
-        # Enforce strict per-PID contribution cap (<= 2.0 log-e) matching Rust (`RC-03`).
+        # Enforce strict per-PID contribution cap (<= 2.0 log-e) matching Rust (`cluster.rs`).
         pid_sum = sum(self._eff_log_e(r, ts_ns) for r in self.records if r.pid == pid)
         room = MAX_CLUSTER_CONTRIB_PER_PID - pid_sum
         if room <= 0.02:
+            for idx, rec in enumerate(self.records):
+                if rec.pid == pid and rec.plane == plane and rec.tactic == tactic and log_e > self._eff_log_e(rec, ts_ns):
+                    self.records[idx] = _ClusterRecord(cause_key, pid, plane, tactic, log_e, ts_ns)
+                    self.last_seen_ns = max(self.last_seen_ns, ts_ns)
+                    return
             return
         bounded_log_e = min(log_e, room)
         entry = _ClusterRecord(cause_key, pid, plane, tactic, bounded_log_e, ts_ns)
@@ -369,9 +374,9 @@ class _SessionCluster:
         else:
             victim_idx = min(
                 range(len(self.records)),
-                key=lambda i: (self.records[i].log_e, self.records[i].ts_ns),
+                key=lambda i: (self._eff_log_e(self.records[i], ts_ns), self.records[i].ts_ns),
             )
-            if bounded_log_e >= self.records[victim_idx].log_e:
+            if bounded_log_e > self._eff_log_e(self.records[victim_idx], ts_ns):
                 self.records[victim_idx] = entry
             else:
                 return
@@ -385,15 +390,21 @@ class _SessionCluster:
         plane_log: dict[str, float] = {}
         tactics: set[str] = set()
         pids: set[int] = set()
+        pid_used: dict[int, float] = {}
         for rec in self.records:
             if rec.pid <= 1:
                 continue
             eff_le = self._eff_log_e(rec, now_ns)
-            if eff_le > 0.05:
-                plane_log[rec.plane] = max(plane_log.get(rec.plane, 0.0), eff_le)
-                tactics.add(rec.tactic)
-                pids.add(rec.pid)
-        # Sum bounded per-plane contributions within the cluster (capped per plane).
+            if eff_le <= 0.05:
+                continue
+            used = pid_used.get(rec.pid, 0.0)
+            contrib = min(eff_le, max(0.0, MAX_CLUSTER_CONTRIB_PER_PID - used))
+            if contrib <= 0.0:
+                continue
+            pid_used[rec.pid] = used + contrib
+            plane_log[rec.plane] = max(plane_log.get(rec.plane, 0.0), contrib)
+            tactics.add(rec.tactic)
+            pids.add(rec.pid)
         plane_e = {p: math.exp(min(lp, PER_PLANE_LOG_CAP)) for p, lp in plane_log.items()}
         log_e = convex_mixture_log_e(plane_e) if plane_e else 0.0
         return log_e, len(plane_log), len(tactics), len(pids), tuple(sorted(plane_log))
@@ -534,6 +545,10 @@ class HearthMeshEngine:
                 c0_piggyback=bool(telemetry.c0_piggyback),
             )
             self._power = "ac" if on_ac else "battery"
+            cap = BATTERY_BUCKET_CAP if not on_ac else AC_BUCKET_CAP
+            ecap = EMERGENCY_BUCKET_CAP_BATTERY if not on_ac else EMERGENCY_BUCKET_CAP_AC
+            self._tokens = min(self._tokens, cap)
+            self._emergency_tokens = min(self._emergency_tokens, ecap)
 
     def set_mode(self, mode: str) -> None:
         with self._lock:
@@ -567,7 +582,7 @@ class HearthMeshEngine:
             self._emergency_tokens = min(self._emergency_tokens, ecap)
 
     def _update_calibrator(self, rule_slot: int, factor: float) -> float:
-        slot = max(0, min(CALIBRATOR_MAX_SLOTS - 1, int(rule_slot)))
+        slot = int(rule_slot) % CALIBRATOR_MAX_SLOTS
         if self.learning_frozen:
             return self._calibrator.get(slot, 1.0)
         cur = self._calibrator.get(slot, 1.0)
@@ -592,7 +607,7 @@ class HearthMeshEngine:
 
     def rule_multiplier(self, rule_slot: int) -> float:
         with self._lock:
-            slot = max(0, min(CALIBRATOR_MAX_SLOTS - 1, int(rule_slot)))
+            slot = int(rule_slot) % CALIBRATOR_MAX_SLOTS
             return self._calibrator.get(slot, 1.0)
 
     def resume_learning(self) -> None:
@@ -736,7 +751,6 @@ class HearthMeshEngine:
         if self._last_global_ts > 0 and ts_ns > self._last_global_ts + 86_400_000_000_000:
             ts_ns = self._last_global_ts
         role = "" if pid != 1 else sanitize_raw_benign_role(raw.get("benign_role", ""), pid)
-        hard_inv = bool(raw.get("hard_invariant", False)) and plane == PLANE_INTEGRITY
         obs = MeshObservation(
             ts_ns=ts_ns,
             plane=plane,
@@ -751,11 +765,11 @@ class HearthMeshEngine:
             edge_kind=edge,
             target_lineage=sanitize_u64(raw.get("target_lineage", 0)),
             benign_role=role,
-            hard_invariant=hard_inv,
+            hard_invariant=False,
             verified_trap=False,
             cue_nonce=sanitize_u64(raw.get("cue_nonce", 0)),
             independent_physical=bool(raw.get("independent_physical", True)),
-            telemetry_loss=bool(raw.get("telemetry_loss", False)),
+            telemetry_loss=False,
             epistemic_u=sanitize_unit_opt(raw.get("epistemic_u", -1.0)),
             delta_u_exp=sanitize_unit_opt(raw.get("delta_u_exp", -1.0)),
             dissonance=sanitize_unit(raw.get("dissonance", 0.0), 0.0),
@@ -806,13 +820,11 @@ class HearthMeshEngine:
             if ev_val > 1.05:
                 self._merge_plane_tactics(dst, p_name, ev_val, merge_ts, 0, set(pe.tactics))
         for slot in src.cause_slots:
-            if slot.cause_key > 0:
-                ev_val = slot.effective_e(merge_ts)
-                if ev_val > 1.05:
-                    self._merge_plane_tactics(
-                        dst, slot.plane, ev_val, slot.last_ts_ns or merge_ts, slot.cause_key,
-                        set(slot.tactics), primary_tactic=slot.primary_tactic,
-                    )
+            if slot.cause_key > 0 and slot.effective_e(merge_ts) > 1.05:
+                self._merge_plane_tactics(
+                    dst, slot.plane, slot.peak_e, slot.last_ts_ns or merge_ts, slot.cause_key,
+                    set(slot.tactics), primary_tactic=slot.primary_tactic,
+                )
         return merge_ts
 
     def _pin_latched_pid(self, pk: tuple[int, int], entity_key: int, owner_prio: tuple[int, int]) -> None:
@@ -1081,7 +1093,7 @@ class HearthMeshEngine:
                 slot.last_ts_ns = mono_ts
                 slot.seq = next_seq
                 slot.tactics |= eff_tactics
-                if not slot.primary_tactic and ptac:
+                if ptac:
                     slot.primary_tactic = ptac
             else:
                 dest_live, dest_victim = self._plane_quota_victim(ent, plane, mono_ts)
@@ -1727,6 +1739,7 @@ class HearthMeshEngine:
                 or lvl >= 2
                 or ent.hard_integrity
                 or ent.hard_canary
+                or confused_deputy
             )
 
             if self._mode in ("adaptive", "strict") and not ent.esys_protected and lvl >= 3 and obs.pid > 1:
@@ -1765,13 +1778,17 @@ class HearthMeshEngine:
         )
         for ent in ordered_ents[:128]:
             slots = [
-                [int(s.cause_key), round(s.peak_e, 4), _adj(s.last_ts_ns), s.plane, s.primary_tactic or TAC_EXECUTION]
+                [
+                    int(s.cause_key), round(s.peak_e, 4), _adj(s.last_ts_ns), s.plane,
+                    s.primary_tactic or TAC_EXECUTION, sorted(t for t in s.tactics if t in VALID_TACTICS),
+                ]
                 for s in ent.cause_slots
                 if s.cause_key > 0 and s.plane in ORTHOGONAL_PLANES and s.effective_e(now_ns) > 1.05
             ][:CAUSE_RING_SLOTS]
             entities.append([
                 int(ent.entity_key), _adj(ent.last_seen_ns), bool(ent.hard_canary),
                 bool(ent.hard_integrity), bool(ent.discount_revoked), slots, bool(ent.esys_protected),
+                bool(ent.entity_key in self._latch),
             ])
 
         inodes = [
@@ -1804,7 +1821,9 @@ class HearthMeshEngine:
                 raw = _encode(e_l, i_l, c_l)
                 if len(raw) <= CHECKPOINT_PAYLOAD_MAX:
                     break
-        return raw[:CHECKPOINT_PAYLOAD_MAX]
+        if len(raw) > CHECKPOINT_PAYLOAD_MAX:
+            raise ValueError("Checkpoint payload exceeds CHECKPOINT_PAYLOAD_MAX")
+        return raw
 
     def export_checkpoint(self, key: bytes, *, boot_offset_ns: int = 0, now_boottime_ns: int | None = None) -> bytes:
         """Export zero-PII HMAC-SHA256 authenticated checkpoint (`<= 32 KiB`)."""
@@ -1824,17 +1843,25 @@ class HearthMeshEngine:
             for row in data.get("entities", ()):
                 if len(row) == 6:
                     ek, age_ns, hc, hi, dr, slots_raw = row
-                    esys_p = False
-                else:
+                    esys_p, was_latched = False, None
+                elif len(row) == 7:
                     ek, age_ns, hc, hi, dr, slots_raw, esys_p = row
+                    was_latched = None
+                else:
+                    ek, age_ns, hc, hi, dr, slots_raw, esys_p, was_latched = row
                 ent = _EntityState(
                     entity_key=ek, last_seen_ns=max(1, now_ns - age_ns),
                     hard_canary=bool(hc), hard_integrity=bool(hi),
                     discount_revoked=bool(dr), esys_protected=bool(esys_p),
                 )
-                for s_idx, (ck, pe_v, s_age, pl, tac) in enumerate(slots_raw):
+                for s_idx, sr in enumerate(slots_raw):
+                    if len(sr) == 5:
+                        ck, pe_v, s_age, pl, tac = sr
+                        extra_tacs = None
+                    else:
+                        ck, pe_v, s_age, pl, tac, extra_tacs = sr
                     fpe = float(pe_v)
-                    tset = {tac} if fpe >= 2.2 else set()
+                    tset = set(extra_tacs) if extra_tacs else ({tac} if fpe >= 2.2 else set())
                     ptac = tac if fpe >= 1.75 else ""
                     ent.cause_slots.append(_CauseSlot(ck, fpe, max(1, now_ns - s_age), s_idx + 1, pl, tset, ptac))
                 le_v, ap, _ = self._compute_fusion(ent, now_ns)
@@ -1842,7 +1869,8 @@ class HearthMeshEngine:
                 ent.peak_log_e_q = int(min(max(le_v, 0.0), 60.0) * 1000.0)
                 if ent.hard_integrity:
                     self._hard_integrity_frozen = self._learning_frozen = True
-                self._store_entity(ent, bool(ent.hard_integrity or ent.hard_canary or len(ap) >= 2))
+                promote_ent = bool(was_latched) if was_latched is not None else bool(ent.hard_integrity or ent.hard_canary or len(ap) >= 2)
+                self._store_entity(ent, promote_ent)
             for ino, age_ns, src_e, ck, ev, pl, tac in data.get("inodes", ()):
                 self._inode_bridge.insert(ino, _BridgeEntry(int(src_e), max(1, now_ns - age_ns), int(ck), float(ev), pl, tac), now_ns)
             r3_t = mode_thresholds(self._mode)[2]

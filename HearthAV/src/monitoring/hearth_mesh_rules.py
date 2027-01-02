@@ -879,8 +879,6 @@ def wall_alert_evidence(rule_id: str) -> tuple[str, str, float, str] | None:
         return (PLANE_NETWORK, TAC_EXFIL_C2, 5.2, "")
     if rule_id == "wall.cloud_metadata":
         return (PLANE_NETWORK, TAC_CREDENTIAL, 4.8, "")
-    if rule_id in ("wall.asymmetric_egress", "wall.sustained_egress", "wall.dns_tunnel"):
-        return (PLANE_NETWORK, TAC_EXFIL_C2, 4.5, "")
     if rule_id in ("wall.private_network_fanout", "wall.admin_service", "wall.control_plane"):
         return (PLANE_NETWORK, TAC_LATERAL, 4.0, "")
     if rule_id in (
@@ -892,13 +890,16 @@ def wall_alert_evidence(rule_id: str) -> tuple[str, str, float, str] | None:
     ):
         return (PLANE_NETWORK, TAC_DEFENSE_EVASION, 3.8, "")
     if rule_id in (
+        "wall.asymmetric_egress",
+        "wall.sustained_egress",
+        "wall.dns_tunnel",
         "wall.interactive_cadence",
         "wall.periodic_egress",
         "wall.multi_destination_cadence",
         "wall.beacon",
         "wall.credential_egress",
     ):
-        return (PLANE_NETWORK, TAC_EXFIL_C2, 3.6, "")
+        return (PLANE_NETWORK, TAC_EXFIL_C2, 3.8, "")
     return (PLANE_NETWORK, TAC_EXFIL_C2, 3.4, "")
 
 

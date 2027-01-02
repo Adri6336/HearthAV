@@ -527,8 +527,7 @@ pub(super) fn parse_mesh_obs(payload: &[u8], fallback_ts: u64) -> Option<MeshObs
     if !f.e_value.is_finite() || f.e_value < 0.0 || f.pid > i32::MAX as u32 {
         return None;
     }
-    // Untrusted desktop replies may never claim hard_invariant on Integrity.
-    let hard_invariant = f.hard_invariant && matches!(plane, Plane::Deception) && f.verified_trap;
+    // Untrusted desktop replies may never claim hard_invariant or verified_trap.
     Some(MeshObservation {
         ts_ns: fallback_ts,
         plane,
@@ -548,8 +547,8 @@ pub(super) fn parse_mesh_obs(payload: &[u8], fallback_ts: u64) -> Option<MeshObs
         session_key: 0,
         taint_flags: f.taint_flags,
         out_of_envelope: f.out_of_envelope,
-        verified_trap: f.verified_trap,
-        hard_invariant,
+        verified_trap: false,
+        hard_invariant: false,
         independent_physical: f.independent_physical,
         ..MeshObservation::default()
     })
