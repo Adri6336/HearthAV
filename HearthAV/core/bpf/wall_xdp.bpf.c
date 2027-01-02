@@ -959,9 +959,8 @@ static __always_inline int hw_inspect(struct xdp_md *ctx, __u32 revision) {
                 if (simple_hdr && peer && peer->revision == revision &&
                     peer->expires_boot > boot_ns &&
                     peer->zwp_sent < (__u32)peer->zwp_max) {
-                    __u32 prev_zwp = peer->zwp_sent;
-                    __sync_fetch_and_add(&peer->zwp_sent, 1);
-                    if (peer->zwp_sent <= (__u32)peer->zwp_max) {
+                    __u32 prev_zwp = __sync_fetch_and_add(&peer->zwp_sent, 1);
+                    if (prev_zwp < (__u32)peer->zwp_max) {
                         __u32 mix = (meta.tcp_ack - 1U) ^ (prev_zwp * 0x9e37U);
                         __u16 ip_id = (__u16)((mix ^ (mix >> 16) ^ meta.src_port ^ meta.dst_port) & 0xffffU);
                         if (!ip_id) ip_id = 1U;
@@ -990,8 +989,7 @@ static __always_inline int hw_inspect(struct xdp_md *ctx, __u32 revision) {
                 if (simple_hdr && peer && peer->revision == revision &&
                     peer->expires_boot > boot_ns &&
                     peer->synack_sent < (__u32)peer->synack_max) {
-                    __sync_fetch_and_add(&peer->synack_sent, 1);
-                    if (peer->synack_sent <= (__u32)peer->synack_max) {
+                    if (__sync_fetch_and_add(&peer->synack_sent, 1) < (__u32)peer->synack_max) {
                         __u32 isn = hw_mirage_isn(cfg, &meta, mono_ns / 60000000000ULL,
                                                   peer->persona_id);
                         __u16 ip_id = (__u16)((isn ^ (isn >> 16) ^ meta.src_port ^ meta.dst_port) & 0xffffU);

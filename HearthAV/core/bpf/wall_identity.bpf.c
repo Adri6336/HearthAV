@@ -122,7 +122,7 @@ static __always_inline int hw_destination(struct sock *sk, const void *name, int
     if (name && len) {
         struct { __u16 family; __be16 port; } head = {};
         if (len < 4 || bpf_probe_read_kernel(&head,4,name)) return 0;
-        if (!head.family && peer.family == 2) head.family = 2;
+        if (!head.family) head.family = peer.family;
         peer.family = head.family;
         port = head.port;
         if (peer.family == 2) {
