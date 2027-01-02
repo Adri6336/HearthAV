@@ -660,7 +660,13 @@ def _fuse_rust_verdicts_into_report(
 
         if fused_tier_num == 4 and py_any_detected:
             pc_score_raw = pillar_c_block.get("risk_score", 0.0)
-            pc_score = float(pc_score_raw) if isinstance(pc_score_raw, (int, float)) and math.isfinite(float(pc_score_raw)) else 0.0
+            pc_score = (
+                float(pc_score_raw)
+                if not isinstance(pc_score_raw, bool)
+                and isinstance(pc_score_raw, (int, float))
+                and math.isfinite(float(pc_score_raw))
+                else 0.0
+            )
             fused_score = min(1.00, round(max(fused_score, pc_score + 0.02), 2))
         else:
             fused_score = min(1.00, round(fused_score, 2))
@@ -1176,7 +1182,7 @@ class HearthShellSandboxBroker:
         self._req_seq += 1
         req_obj = dict(req_obj)
         req_obj.setdefault("schema_version", "hearthshell.ipc.v1")
-        req_obj.setdefault("request_id", f"req-{self._req_seq:06d}")
+        expected_req_id = str(req_obj.setdefault("request_id", f"req-{self._req_seq:06d}"))
 
         deadline = time.monotonic() + float(timeout_s)
         try:
@@ -1184,6 +1190,11 @@ class HearthShellSandboxBroker:
             if raw_payload:
                 _write_all_with_deadline(self._req_w, raw_payload, deadline)
             resp = _read_frame_with_deadline(self._resp_r, deadline)
+            resp_req_id = str(resp.get("request_id", ""))
+            if resp_req_id != expected_req_id:
+                raise SandboxError(
+                    f"IPC request_id mismatch: got {resp_req_id!r}, expected {expected_req_id!r}"
+                )
             return resp
         except SandboxTimeoutError:
             self.timeouts_killed += 1

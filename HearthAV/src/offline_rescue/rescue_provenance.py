@@ -278,31 +278,38 @@ def _decompress_gzip_bounded(raw: bytes, max_bytes: int = MAX_MANIFEST_BYTES) ->
     decomp = zlib.decompressobj(16 + zlib.MAX_WBITS)
     out: list[bytes] = []
     total = 0
+    saw_eof = False
     pending = raw
-    while pending:
-        remaining = max_bytes - total
-        if remaining <= 0:
-            probe = decomp.decompress(pending, 1)
-            if probe or decomp.unconsumed_tail:
+    try:
+        while pending:
+            remaining = max_bytes - total
+            if remaining <= 0:
+                if decomp.decompress(pending, 1) or decomp.unconsumed_tail:
+                    raise ValueError(f"Gzip decompression exceeded {max_bytes} byte cap")
+                break
+            chunk = decomp.decompress(pending, remaining + 1)
+            total += len(chunk)
+            if total > max_bytes:
                 raise ValueError(f"Gzip decompression exceeded {max_bytes} byte cap")
-            break
-        chunk = decomp.decompress(pending, remaining + 1)
-        total += len(chunk)
-        if total > max_bytes:
-            raise ValueError(f"Gzip decompression exceeded {max_bytes} byte cap")
-        if chunk:
-            out.append(chunk)
-        if decomp.eof:
-            unused = decomp.unused_data
-            if unused:
-                if unused[:2] == b"\x1f\x8b":
-                    decomp = zlib.decompressobj(16 + zlib.MAX_WBITS)
-                    pending = unused
-                    continue
-                raise ValueError("Unexpected trailing data after gzip stream")
-            break
-        pending = decomp.unconsumed_tail
-    tail = decomp.flush(max(0, max_bytes - total + 1))
+            if chunk:
+                out.append(chunk)
+            if decomp.eof:
+                saw_eof = True
+                unused = decomp.unused_data
+                if unused:
+                    if unused[:2] == b"\x1f\x8b":
+                        decomp = zlib.decompressobj(16 + zlib.MAX_WBITS)
+                        saw_eof = False
+                        pending = unused
+                        continue
+                    raise ValueError("Unexpected trailing data after gzip stream")
+                break
+            pending = decomp.unconsumed_tail
+        tail = decomp.flush(max(0, max_bytes - total + 1))
+    except zlib.error as exc:
+        raise ValueError(f"Corrupt gzip stream: {exc}") from exc
+    if not saw_eof and not decomp.eof:
+        raise ValueError("Truncated gzip stream")
     total += len(tail)
     if total > max_bytes:
         raise ValueError(f"Gzip decompression exceeded {max_bytes} byte cap")

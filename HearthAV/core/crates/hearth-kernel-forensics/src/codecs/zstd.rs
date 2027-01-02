@@ -123,6 +123,9 @@ pub fn parse_zstd_frame_boundary(
         let last_block = (bh & 1) != 0;
         let block_type = (bh >> 1) & 3;
         let block_size = (bh >> 3) as usize;
+        if block_size > ZSTD_MAX_BLOCK_SIZE {
+            return Err(err("zstd block exceeds maximum block size"));
+        }
         let payload_len = match block_type {
             0 | 2 => block_size,
             1 => {

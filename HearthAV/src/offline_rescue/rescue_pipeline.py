@@ -35,7 +35,6 @@ import stat
 import struct
 import subprocess
 from typing import Any, Callable
-import unicodedata
 
 try:
     import rescue_provenance
@@ -74,7 +73,6 @@ _LUKS1_KEY_ENABLED = 0x00AC71F3
 SEVERITY_ORDER: tuple[str, ...] = ("CRITICAL", "HIGH", "MEDIUM", "LOW", "GAP")
 SEVERITY_RANK: dict[str, int] = {"CRITICAL": 4, "HIGH": 3, "MEDIUM": 2, "LOW": 1, "GAP": 0}
 BIDI_CONTROLS = offline_report._BIDI_CONTROLS
-_WHITESPACE_CTRLS = offline_report._WHITESPACE_CTRLS
 _DANGEROUS_CMDLINE_FLAGS = frozenset({
     "apparmor=0", "selinux=0", "enforcing=0", "nokaslr",
     "module.sig_enforce=0", "lockdown=none", "ima_appraise=off",
@@ -123,7 +121,6 @@ _APT_HOOK_RE = re.compile(r"(?i)(?:APT::Update::(?:Pre|Post)-Invoke|DPkg::(?:Pre
 _SSH_FORCECMD_RE = re.compile(r"(?i)\bforcecommand\s+\S")
 _SSH_AUTHKEYS_CMD_RE = re.compile(r"(?i)(?:^|[\s,])command\s*=")
 _PTH_EXEC_RE = re.compile(r"(?im)(?:^|;\s*)\s*(?:import\s+|exec\s*\(|eval\s*\(|__import__\s*\(|os\.system\s*\(|subprocess\.)")
-_XML_ESCAPE_TABLE = str.maketrans({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;"})
 _DEFAULT_QUEUE_LIMITS: dict[str, int] = {"CRITICAL": 512, "HIGH": 512, "MEDIUM": 512, "LOW": 256, "GAP": 256}
 
 
@@ -154,7 +151,7 @@ class NonFloodableFindingQueue:
         if limits:
             for k, v in limits.items():
                 sev = str(k).upper()
-                if sev in self._limits and isinstance(v, int) and v >= 0:
+                if sev in self._limits and type(v) is int and v >= 0:
                     self._limits[sev] = v
         self._buckets: dict[str, deque[dict[str, Any]]] = {sev: deque() for sev in SEVERITY_ORDER}
         self._dropped: dict[str, int] = {sev: 0 for sev in SEVERITY_ORDER}
@@ -350,8 +347,9 @@ def parse_luks_active_keyslots(head: bytes, full_hdr: bytes | None = None) -> li
         if isinstance(ks, dict):
             slots: list[int] = []
             for k in ks:
-                if str(k).isdigit():
-                    slots.append(int(k))
+                ks_str = str(k)
+                if ks_str.isascii() and ks_str.isdigit():
+                    slots.append(int(ks_str))
             return sorted(set(slots))
     return []
 
@@ -459,14 +457,13 @@ def _decompress_initramfs(raw: bytes, max_bytes: int) -> tuple[bytes | None, str
             return None, "bomb_or_corrupt_gzip"
     if raw[:6] == b"\xfd7zXZ\x00":
         decomp = lzma.LZMADecompressor()
-        out: list[bytes] = []
-        total = 0
-        chunk = decomp.decompress(raw, max_length=max_bytes + 1)
-        total += len(chunk)
-        if total > max_bytes or not decomp.eof:
+        try:
+            chunk = decomp.decompress(raw, max_length=max_bytes + 1)
+        except lzma.LZMAError:
             return None, "bomb_or_corrupt_xz"
-        out.append(chunk)
-        return b"".join(out), "xz"
+        if len(chunk) > max_bytes or not decomp.eof:
+            return None, "bomb_or_corrupt_xz"
+        return chunk, "xz"
     if raw[:4] == b"\x28\xb5\x2f\xfd":
         return None, "not_decompressed_zstd"
     if raw[:6] in (b"070701", b"070702"):
@@ -517,35 +514,19 @@ def scan_initramfs_bytes(raw: bytes, *, max_bytes: int = MAX_INITRAMFS_BYTES) ->
                 pos = nxt
                 continue
             break
-        entries.append(name)
+        if len(entries) < 65536:
+            entries.append(name)
         norm_raw = name.replace("\\", "/")
-        raw_parts = norm_raw.split("/")
-        if ".." in raw_parts or name.startswith(".."):
-            if "cpio_path_traversal" not in reasons:
-                reasons.append("cpio_path_traversal")
-        norm_name = _canon_posix_path(norm_raw)
-        if norm_name in _INITRAMFS_INIT_NAMES:
+        if "cpio_path_traversal" not in reasons and (".." in norm_raw.split("/") or name.startswith("..")):
+            reasons.append("cpio_path_traversal")
+        if _canon_posix_path(norm_raw) in _INITRAMFS_INIT_NAMES:
             shadow = False
             if stat.S_ISLNK(c_mode):
-                raw_target = data[data_start : min(data_end, data_start + 4096)].decode("utf-8", "replace").strip()
-                target_raw_norm = raw_target.replace("\\", "/")
-                target_norm = _canon_posix_path(target_raw_norm)
-                if (
-                    not target_raw_norm
-                    or ".." in target_raw_norm.split("/")
-                    or target_norm not in _STANDARD_INITRAMFS_EXECS
-                ):
-                    shadow = True
+                target_raw_norm = data[data_start : min(data_end, data_start + 4096)].decode("utf-8", "replace").strip().replace("\\", "/")
+                shadow = not target_raw_norm or ".." in target_raw_norm.split("/") or _canon_posix_path(target_raw_norm) not in _STANDARD_INITRAMFS_EXECS
             else:
                 body = data[data_start : min(data_end, data_start + 65536)].decode("utf-8", "replace")
-                for m in _INITRAMFS_EXEC_RE.finditer(body):
-                    target_raw = m.group(1).strip()
-                    target_norm = _canon_posix_path(target_raw)
-                    if target_norm not in _STANDARD_INITRAMFS_EXECS:
-                        shadow = True
-                        break
-                if not shadow and "/." in body and ("exec" in body or "early" in body or "stage" in body):
-                    shadow = True
+                shadow = any(_canon_posix_path(m.group(1).strip()) not in _STANDARD_INITRAMFS_EXECS for m in _INITRAMFS_EXEC_RE.finditer(body)) or ("/." in body and any(k in body for k in ("exec", "early", "stage")))
             if shadow and "initramfs_shadow_init_redirect" not in reasons:
                 reasons.append("initramfs_shadow_init_redirect")
         pos = (data_end + 3) & ~3

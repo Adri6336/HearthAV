@@ -488,7 +488,7 @@ class Log:
                 # For runtime alerts (empty sha, PID suffix, or process/sensor/deception/memory rule),
                 # keep PID distinct and cap the dedup window at 60s so one alert cannot blind the ledger.
                 is_runtime = (
-                    not sha
+                    (level != "change" and not sha)
                     or decisions.PID.search(reason) is not None
                     or bool(rule_id and rule_id.startswith(("process.", "sensor.", "deception.", "memory.")))
                 )

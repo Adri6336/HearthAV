@@ -864,7 +864,7 @@ def _compile_bash_glob(
 
 
 def _glob_tok_matches(kind: str, arg: Any, ch: str, slash_sensitive: bool) -> bool:
-    if slash_sensitive and ch == "/":
+    if slash_sensitive and ch == "/" and not (kind == "LIT" and arg == "/"):
         return False
     if kind == "LIT":
         return ch == arg
@@ -923,24 +923,33 @@ def _glob_prefix_match_len(
     slash_sensitive: bool = False,
     start: int = 0,
     max_steps: int = 131072,
+    steps_out: list[int] | None = None,
 ) -> int:
     """Return shortest or longest match length starting at `text[start:]`, or -1 if no match."""
     accept_bit = 1 << len(tokens)
     state = 1 | ((1 & star_mask) << 1)
     best = 0 if (state & accept_bit) else -1
     if not longest and best == 0:
+        if steps_out is not None:
+            steps_out[0] = 0
         return 0
     n = len(text)
     limit = min(n, start + max_steps)
+    steps = 0
     for idx in range(start, limit):
+        steps += 1
         state = _glob_nfa_step(state, tokens, star_mask, non_star_mask, text[idx], slash_sensitive)
         if state & accept_bit:
             matched_len = idx - start + 1
             if not longest:
+                if steps_out is not None:
+                    steps_out[0] = steps
                 return matched_len
             best = matched_len
         if state == 0:
             break
+    if steps_out is not None:
+        steps_out[0] = steps
     return best
 
 
@@ -1082,6 +1091,7 @@ def bash_pattern_subst(text: str, pattern: str, replacement: str, mode: str) -> 
         if budget <= 0:
             _emit_piece(text[pos:])
             break
+        steps_used = [0]
         mlen = _glob_prefix_match_len(
             tokens,
             star_mask,
@@ -1090,8 +1100,12 @@ def bash_pattern_subst(text: str, pattern: str, replacement: str, mode: str) -> 
             longest=True,
             start=pos,
             max_steps=min(4096, budget),
+            steps_out=steps_used,
         )
-        budget -= max(1, mlen if mlen > 0 else 1)
+        budget -= max(1, steps_used[0])
+        if mlen < 0 and tokens and tokens[0][0] == "STAR" and pos + steps_used[0] >= n:
+            _emit_piece(text[pos:])
+            break
         if mlen >= 0:
             if not _emit_piece(replacement):
                 break

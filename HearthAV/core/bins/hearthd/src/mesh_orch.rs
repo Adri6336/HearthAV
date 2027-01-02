@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 //! **HearthMesh v2** `hearthd` orchestration helpers:
 //! - Opportunistic Linux power/thermal reader (`read_power_telemetry()`, zero poll timer)
-//! - `CLOCK_BOOTTIME` clock source for Mesh/CTEG/bridge/checkpoint continuity
+//! - `CLOCK_MONOTONIC` clock source aligned with BPF event timestamps and `wall.expire(now())`
 //! - Reversible `R3+` Cut-the-Fuse quarantine tracker (`apply_mesh_cut_the_fuse`, `mesh-release`)
 //! - Compact zero-PII `mesh-obs` parser over the authenticated `wall-cues` listener
 //! - Keyed `(dev, ino)` artifact / `session_key` / `taint_flags` frame context extractor
@@ -28,26 +28,6 @@ const UNKNOWN_PID_QUARANTINE_TTL_NS: u64 = 1_800_000_000_000; // 1800s
 /// matching kernel BPF event timestamps and `wall.expire(now())`.
 pub(super) fn mesh_obs_now_ns() -> u64 {
     super::now()
-}
-
-/// Monotonic boot-inclusive clock (`CLOCK_BOOTTIME`) for HearthMesh v2 decay,
-/// CTEG bridges, and cross-suspend/reboot checkpoints.
-/// (`alerts-v3` freshness stays on `CLOCK_MONOTONIC` in `service::now()`.)
-pub(super) fn mesh_boottime_ns() -> u64 {
-    let mut ts = libc::timespec {
-        tv_sec: 0,
-        tv_nsec: 0,
-    };
-    // SAFETY: ts is writable and initialized by the kernel on success.
-    if unsafe { libc::clock_gettime(libc::CLOCK_BOOTTIME, &mut ts) } != 0
-        || ts.tv_sec < 0
-        || ts.tv_nsec < 0
-    {
-        return super::now();
-    }
-    (ts.tv_sec as u64)
-        .saturating_mul(1_000_000_000)
-        .saturating_add(ts.tv_nsec as u64)
 }
 
 fn read_sysfs_trimmed(path: &Path) -> Option<String> {
@@ -267,13 +247,10 @@ impl MeshQuarantines {
     {
         let mut pruned = Vec::new();
         self.lineages.retain(|&lin, entry| {
-            let alive = if entry.pid == 0 {
+            let alive = if entry.pid == 0 || entry.start_ticks == 0 {
                 now_ns.saturating_sub(entry.inserted_ns) < UNKNOWN_PID_QUARANTINE_TTL_NS
             } else {
-                match start_ticks_of(entry.pid) {
-                    None => false,
-                    Some(cur) => entry.start_ticks == 0 || cur == entry.start_ticks,
-                }
+                start_ticks_of(entry.pid).is_some_and(|cur| cur == entry.start_ticks)
             };
             if alive {
                 true
@@ -606,7 +583,7 @@ pub(super) fn honey_trap_observation(frame: &[u8; 128]) -> Option<(u32, u64, Mes
         return None;
     }
     let lin = ev.start ^ (u64::from(ev.pid) << 32);
-    let ts_ns = if ev.ts > 0 { ev.ts } else { mesh_boottime_ns() };
+    let ts_ns = if ev.ts > 0 { ev.ts } else { mesh_obs_now_ns() };
     Some((
         ev.uid,
         lin,

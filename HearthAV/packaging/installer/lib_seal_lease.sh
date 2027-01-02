@@ -136,7 +136,7 @@ try:
             with os.fdopen(fd_old, "rb") as f:
                 for line in f.read(4096).decode("ascii", errors="strict").splitlines():
                     parts = line.strip().split()
-                    if len(parts) == 2 and parts[0] in ("setup_bundle", "rescue_deb", "activator_script", "desktop_manifest", "generation_receipt") and re.fullmatch(r"[0-9a-f]{64}", parts[1]):
+                    if len(parts) == 2 and parts[0] in ("setup_bundle", "rescue_deb", "activator_script", "desktop_manifest", "generation_receipt", "owner_auth_token") and re.fullmatch(r"[0-9a-f]{64}", parts[1]):
                         entries[parts[0]] = parts[1]
         else:
             os.close(fd_old)

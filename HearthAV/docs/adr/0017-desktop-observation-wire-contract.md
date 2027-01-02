@@ -1,6 +1,6 @@
 # 0017. Limit desktop Mesh observations to evidence about opaque tokens
 
-- **Status** — Proposed
+- **Status** — Accepted
 - **Date** — 2027-01-01
 - **Scope** — Desktop monitor, hearthd, hearth-fusion and contract tooling
 - **Trigger** — CIRS Tier 3, cross-language IPC and privileged receiver

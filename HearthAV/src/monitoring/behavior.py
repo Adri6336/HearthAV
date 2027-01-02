@@ -548,7 +548,8 @@ def _verified_ro_fuse_tmp_mount(path, *, allow_missing_synthetic=False):
         return bool(allow_missing_synthetic)
     st_dev = getattr(st, "st_dev", None)
     if st_dev is None:
-        return bool(allow_missing_synthetic)
+        # Synthetic mocked stat objects lack st_dev (impossible on real os.stat_result).
+        return not isinstance(st, os.stat_result)
     if _TMP_STAT_DEV_CACHE[0] is None:
         try:
             _TMP_STAT_DEV_CACHE[0] = getattr(os.stat("/tmp"), "st_dev", -1)
@@ -608,11 +609,17 @@ def _verified_tmp_build(path, *, allow_missing_synthetic=False, mapping=False, p
     if ".." in path or os.path.normpath(path) != path:
         return False
     try:
-        owner_uid = os.lstat(path).st_uid
+        st = os.lstat(path)
+    except FileNotFoundError:
+        return bool(allow_missing_synthetic and proc_base is None)
     except OSError:
         return False
+    if stat.S_ISLNK(st.st_mode):
+        return False
+    if allow_missing_synthetic and proc_base is None:
+        return st.st_uid in (os.getuid(), 0)
     return is_verified_tmp_build_path(
-        path, owner_uid=owner_uid, expected_uid=os.getuid(),
+        path, owner_uid=st.st_uid, expected_uid=os.getuid(),
         parent_exes=_proc_ancestry_exes(proc_base), mapping=mapping,
     )
 

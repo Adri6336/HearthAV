@@ -17,9 +17,18 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-_OCTET = r"(?:25[0-5]|2[0-4]\d|1?\d?\d)"
-_DELIM_IPV4_RE = re.compile(
-    rf"(?<![0-9A-Za-z_.]){_OCTET}(?:\.{_OCTET}){{3}}(?=[ \t\r\n'\"/:;,)\]}}])".encode("ascii")
+try:
+    from _collections import _count_elements as _c_count_elements  # type: ignore[attr-defined]
+except ImportError:
+    _c_count_elements = None
+
+_IPV4_FAST_RE = re.compile(
+    rb"(?<![0-9A-Za-z_.])([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})(?=[ \t\r\n'\"/:;,)\]}])"
+)
+_BYTE_SINGLE: tuple[bytes, ...] = tuple(bytes([i]) for i in range(256))
+_CALL_BAD_PREV: bytes = bytes(
+    1 if (48 <= i <= 57 or 65 <= i <= 90 or 97 <= i <= 122 or i in (95, 46)) else 0
+    for i in range(256)
 )
 _HI_BLOB_RE = re.compile(rb"""'([A-Za-z0-9+/=_-]{64,4096})'|"([A-Za-z0-9+/=_-]{64,4096})""" + b'"')
 _ENVELOPE_CHECKPOINTS: tuple[int, ...] = (4096, 16384, 65536, 262144, 524288)
@@ -623,16 +632,18 @@ _REF_CLEN, _REF_BUF = _build_random_ref_16k()
 def eval_script_text_probability(features: list[float] | tuple[float, ...]) -> float:
     """Evaluate the 64-tree monotonic GBDT raw-logit -> sigmoid probability (f32-quantized parity)."""
     logit = BASE_LOGIT
-    for tree_idx in range(N_TREES):
-        base = tree_idx * NODES_PER_TREE
+    nodes = _NODES_F32
+    flen = len(features)
+    nan_val = math.nan
+    for base in range(0, N_TREES * NODES_PER_TREE, NODES_PER_TREE):
         idx = 0
         for _ in range(NODES_PER_TREE):
-            feat, right, miss_left, val = _NODES_F32[base + idx]
+            feat, right, miss_left, val = nodes[base + idx]
             if feat == 255:
                 logit += val
                 break
-            x = features[feat] if feat < len(features) else math.nan
-            if math.isnan(x) or x == -1.0:
+            x = features[feat] if feat < flen else nan_val
+            if x != x or x == -1.0:
                 go_left = bool(miss_left)
             else:
                 go_left = x <= val
@@ -640,9 +651,9 @@ def eval_script_text_probability(features: list[float] | tuple[float, ...]) -> f
     return 1.0 / (1.0 + math.exp(-logit))
 
 
-_DYN_CALL_RE = re.compile(rb"(?:exec|eval|compile|__import__|loadstring)\(")
-_REFL_CALL_RE = re.compile(rb"getattr\(")
-_ATOB_CALL_RE = re.compile(rb"atob\(")
+_DYN_CALL_NEEDLES: tuple[bytes, ...] = (b"exec(", b"eval(", b"compile(", b"__import__(", b"loadstring(")
+_SUBSTR_CACHE: dict[bytes, re.Pattern[bytes]] = {}
+_PRINTABLE_BYTES: tuple[int, ...] = (*range(32, 127), 9, 10, 13)
 
 
 def _strip_nuls(data: bytes) -> bytes:
@@ -650,30 +661,62 @@ def _strip_nuls(data: bytes) -> bytes:
     return data[:_MAX_SCAN_BYTES].replace(b"\x00", b"")
 
 
-def _call_match_ends(lb: bytes, rx: re.Pattern[bytes]) -> list[int]:
-    out: list[int] = []
-    for m in rx.finditer(lb):
-        s = m.start()
-        if s == 0 or not (lb[s - 1 : s].isalnum() or lb[s - 1] in (95, 46)):
-            out.append(m.end())
-    return out
+def _count_bytes(buf: bytes) -> dict[int, int]:
+    if _c_count_elements is not None:
+        d: dict[int, int] = {}
+        _c_count_elements(d, buf)
+        return d
+    return Counter(buf)
+
+
+def _add_bytes_to_hist(hist: list[int], buf: bytes) -> None:
+    if len(buf) >= 32768:
+        present: list[int] = []
+        for i in range(256):
+            if _BYTE_SINGLE[i] in buf:
+                present.append(i)
+                if len(present) > 48:
+                    break
+        if len(present) <= 48:
+            for i in present:
+                hist[i] += buf.count(_BYTE_SINGLE[i])
+            return
+    if _c_count_elements is not None:
+        d: dict[int, int] = {}
+        _c_count_elements(d, buf)
+    else:
+        d = Counter(buf)
+    for b, cnt in d.items():
+        hist[b] += cnt
+
+
+def _bounded_needle_ends(lb: bytes, needle: bytes) -> list[int]:
+    if needle not in lb:
+        return []
+    rx = _SUBSTR_CACHE.get(needle)
+    if rx is None:
+        rx = re.compile(re.escape(needle))
+        _SUBSTR_CACHE[needle] = rx
+    bad = _CALL_BAD_PREV
+    return [m.end() for m in rx.finditer(lb) if m.start() == 0 or not bad[lb[m.start() - 1]]]
 
 
 def _substr_match_ends(hay: bytes, needle: bytes) -> list[int]:
-    out: list[int] = []
-    pos = 0
-    nlen = len(needle)
-    while True:
-        idx = hay.find(needle, pos)
-        if idx == -1:
-            return out
-        out.append(idx + nlen)
-        pos = idx + nlen
+    if needle not in hay:
+        return []
+    rx = _SUBSTR_CACHE.get(needle)
+    if rx is None:
+        rx = re.compile(re.escape(needle))
+        _SUBSTR_CACHE[needle] = rx
+    return [m.end() for m in rx.finditer(hay)]
 
 
 def _hist_256(buf: bytes) -> list[int]:
-    c = Counter(buf)
-    return [c.get(i, 0) for i in range(256)]
+    c = _count_bytes(buf)
+    out = [0] * 256
+    for b, cnt in c.items():
+        out[b] = cnt
+    return out
 
 
 def _renyi_from_hist(h: list[int], n: int) -> tuple[float, float, float, float, float]:
@@ -684,11 +727,12 @@ def _renyi_from_hist(h: list[int], n: int) -> tuple[float, float, float, float, 
     p2 = 0.0
     max_c = 0
     inv_n = 1.0 / n
+    log2 = math.log2
     for c in h:
         if c:
             uniq += 1
             p = c * inv_n
-            h1 -= p * math.log2(p)
+            h1 -= p * log2(p)
             p2 += p * p
             if c > max_c:
                 max_c = c
@@ -699,46 +743,81 @@ def _renyi_from_hist(h: list[int], n: int) -> tuple[float, float, float, float, 
         for c in h[1:]:
             if c:
                 p = c * inv_nz
-                h_nz -= p * math.log2(p)
-    h0 = math.log2(uniq) if uniq > 0 else 0.0
-    h2 = -math.log2(p2) if p2 > 0.0 else 0.0
-    h_inf = -math.log2(max_c * inv_n) if max_c > 0 else 0.0
+                h_nz -= p * log2(p)
+    h0 = log2(uniq) if uniq > 0 else 0.0
+    h2 = -log2(p2) if p2 > 0.0 else 0.0
+    h_inf = -log2(max_c * inv_n) if max_c > 0 else 0.0
     return (h0, h1, h_nz, max(0.0, h1 - h2), max(0.0, h1 - h_inf))
-
-
-def _renyi_metrics(buf: bytes) -> tuple[float, float, float, float, float]:
-    n = len(buf)
-    if n == 0:
-        return (0.0, 0.0, 0.0, 0.0, 0.0)
-    return _renyi_from_hist(_hist_256(buf), n)
 
 
 def _js_div(a: list[int], na: int, b: list[int], nb: int) -> float:
     if na == 0 or nb == 0:
         return 0.0
+    inv_na = 1.0 / na
+    inv_nb = 1.0 / nb
+    log2 = math.log2
     kl_a = 0.0
     kl_b = 0.0
-    for i in range(256):
-        pa = a[i] / na
-        pb = b[i] / nb
-        m = 0.5 * (pa + pb)
-        if m > 0.0:
-            if pa > 0.0:
-                kl_a += pa * math.log2(pa / m)
-            if pb > 0.0:
-                kl_b += pb * math.log2(pb / m)
+    for ca, cb in zip(a, b):
+        if ca or cb:
+            pa = ca * inv_na
+            pb = cb * inv_nb
+            m = 0.5 * (pa + pb)
+            if ca:
+                kl_a += pa * log2(pa / m)
+            if cb:
+                kl_b += pb * log2(pb / m)
     return max(0.0, 0.5 * (kl_a + kl_b))
+
+
+_DIGIT_DOTS: tuple[bytes, ...] = tuple(f"{d}.".encode("ascii") for d in range(10))
+
+
+def _has_digit_dot_digit(buf: bytes) -> bool:
+    if not any(dd in buf for dd in _DIGIT_DOTS):
+        return False
+    n_minus_1 = len(buf) - 1
+    pos = 0
+    while True:
+        idx = buf.find(b".", pos)
+        if idx == -1:
+            return False
+        if 0 < idx < n_minus_1 and 48 <= buf[idx - 1] <= 57 and 48 <= buf[idx + 1] <= 57:
+            return True
+        pos = idx + 1
+
+
+def _collect_ipv4_ends(buf: bytes) -> list[int]:
+    if not _has_digit_dot_digit(buf):
+        return []
+    ends: list[int] = []
+    for m in _IPV4_FAST_RE.finditer(buf):
+        g1, g2, g3, g4 = m.groups()
+        if (
+            (len(g1) < 3 or g1[0] != 48)
+            and (len(g2) < 3 or g2[0] != 48)
+            and (len(g3) < 3 or g3[0] != 48)
+            and (len(g4) < 3 or g4[0] != 48)
+            and int(g1) <= 255
+            and int(g2) <= 255
+            and int(g3) <= 255
+            and int(g4) <= 255
+        ):
+            ends.append(m.end())
+    return ends
 
 
 def _collect_additive_ends(buf: bytes, lb: bytes) -> tuple[list[int], ...]:
     """Collect sorted match end-offsets for all 9 additive count features (f[19..27])."""
-    dyn = _call_match_ends(lb, _DYN_CALL_RE)
+    dyn: list[int] = []
+    for pat in _DYN_CALL_NEEDLES:
+        dyn.extend(_bounded_needle_ends(lb, pat))
     for pat in (b"system(", b"popen(", b"iex "):
         dyn.extend(_substr_match_ends(lb, pat))
-    refl = _call_match_ends(lb, _REFL_CALL_RE)
+    refl = _bounded_needle_ends(lb, b"getattr(")
     for pat in (b"__builtins__", b"import_module(", b"globals()[", b"globalthis[", b"reflect."):
         refl.extend(_substr_match_ends(lb, pat))
-    dec = _call_match_ends(lb, _ATOB_CALL_RE)
+    dec = _bounded_needle_ends(lb, b"atob(")
     for pat in (b"b64decode(", b"b85decode(", b"fromhex(", b"frombase64string", b"base64 -d"):
         dec.extend(_substr_match_ends(lb, pat))
     decomp: list[int] = []
@@ -752,24 +831,28 @@ def _collect_additive_ends(buf: bytes, lb: bytes) -> tuple[list[int], ...]:
     for pat in _BIDI_UTF8:
         bidi.extend(_substr_match_ends(buf, pat))
     urls = _substr_match_ends(lb, b"http://") + _substr_match_ends(lb, b"https://")
-    ips = [m.end() for m in _DELIM_IPV4_RE.finditer(buf)] if b"." in buf else []
+    ips = _collect_ipv4_ends(buf)
     groups = (dyn, refl, dec, decomp, blobs, zw, bidi, urls, ips)
     for g in groups:
-        g.sort()
+        if len(g) > 1:
+            g.sort()
     return groups
 
 
 def _update_max_line_len(chunk: bytes, cur_ll: int, max_ll: int) -> tuple[int, int]:
     if b"\n" not in chunk:
         cur_ll += len(chunk)
-        return cur_ll, max(max_ll, cur_ll)
+        return cur_ll, cur_ll if cur_ll > max_ll else max_ll
     parts = chunk.split(b"\n")
-    max_ll = max(max_ll, cur_ll + len(parts[0]))
-    for midp in parts[1:-1]:
-        if len(midp) > max_ll:
-            max_ll = len(midp)
+    first_ll = cur_ll + len(parts[0])
+    if first_ll > max_ll:
+        max_ll = first_ll
+    if len(parts) > 2:
+        mid_max = max(map(len, parts[1:-1]))
+        if mid_max > max_ll:
+            max_ll = mid_max
     cur_ll = len(parts[-1])
-    return cur_ll, max(max_ll, cur_ll)
+    return cur_ll, cur_ll if cur_ll > max_ll else max_ll
 
 
 def _count_call_bounded(hay: bytes, needle: bytes) -> int:
@@ -786,26 +869,48 @@ def _count_call_bounded(hay: bytes, needle: bytes) -> int:
         pos = idx + nlen
 
 
-def _friedman_ioc_probe_parity(buf: bytes) -> tuple[float, bool]:
+def _mean_col_ioc(sample: bytes, klen: int, d: dict[int, int], ce: Any) -> float:
+    sum_ioc = 0.0
+    for rem in range(klen):
+        col = sample[rem::klen]
+        n = len(col)
+        if n <= 1:
+            continue
+        if ce is not None:
+            d.clear()
+            ce(d, col)
+            vals = d.values()
+        else:
+            vals = Counter(col).values()
+        num = 0
+        for c in vals:
+            if c > 1:
+                num += c * (c - 1)
+        sum_ioc += num / (n * (n - 1))
+    return sum_ioc / klen
+
+
+def _friedman_ioc_probe_parity(buf: bytes, sample_hist: list[int] | None = None) -> tuple[float, bool]:
     """Deterministic Friedman IoC XOR probe matching `stage4_ml_trees.rs`."""
     sample = buf[:16384]
     slen = len(sample)
     if slen < 64:
         return (0.0, False)
-    best_ioc = 0.0
-    for klen in range(1, 17):
-        sum_ioc = 0.0
-        for rem in range(klen):
-            col = sample[rem::klen]
-            n = len(col)
-            if n > 1:
-                num = sum(c * (c - 1) for c in Counter(col).values() if c > 1)
-                sum_ioc += num / (n * (n - 1))
-        mean_ioc = sum_ioc / klen
+    if sample_hist is None or len(buf) > 16384:
+        sample_hist = _hist_256(sample)
+    # klen == 1 reuses sample_hist directly (zero recount)
+    num1 = 0
+    for c in sample_hist:
+        if c > 1:
+            num1 += c * (c - 1)
+    best_ioc = num1 / (slen * (slen - 1))
+    d: dict[int, int] = {}
+    ce = _c_count_elements
+    for klen in range(2, 17):
+        mean_ioc = _mean_col_ioc(sample, klen, d, ce)
         if mean_ioc > best_ioc:
             best_ioc = mean_ioc
-    c_all = Counter(sample)
-    raw_print = sum(c_all.get(b, 0) for b in (*range(32, 127), 9, 10, 13)) / slen
+    raw_print = sum(sample_hist[b] for b in _PRINTABLE_BYTES) / slen
     return (best_ioc / 0.0385, raw_print < 0.85 and best_ioc >= 0.055)
 
 
@@ -819,24 +924,38 @@ def _build_prefix_candidate(
     z_cache: dict[int, tuple[float, float, float, bool]],
 ) -> list[float]:
     h0, _, h_nz, h1_minus_h2, renyi_spread = _renyi_from_hist(hist, length)
-    if length >= _WIN_4K:
+    if length == _WIN_4K:
         h_head, hh = head_4k_info
         hlen = _WIN_4K
+        h_mid = h_tail = h_head
+        hm = ht = hh
+        mlen = tlen = hlen
+        js_hm = js_mt = js_ht = 0.0
     else:
-        h_head, hh, hlen = h_nz, hist, length
-    mid_start = max(0, (length // 2) - (_WIN_4K // 2))
-    mid = buf[mid_start : min(length, mid_start + _WIN_4K)]
-    tail = buf[max(0, length - _WIN_4K) : length]
-    _, h_mid, _, _, _ = _renyi_metrics(mid)
-    _, h_tail, _, _, _ = _renyi_metrics(tail)
+        if length >= _WIN_4K:
+            h_head, hh = head_4k_info
+            hlen = _WIN_4K
+        else:
+            h_head, hh, hlen = h_nz, hist, length
+        mid_start = max(0, (length // 2) - (_WIN_4K // 2))
+        mid = buf[mid_start : min(length, mid_start + _WIN_4K)]
+        tail = buf[max(0, length - _WIN_4K) : length]
+        mlen, tlen = len(mid), len(tail)
+        hm = _hist_256(mid)
+        ht = _hist_256(tail)
+        _, h_mid, _, _, _ = _renyi_from_hist(hm, mlen)
+        _, h_tail, _, _, _ = _renyi_from_hist(ht, tlen)
+        js_hm = _js_div(hh, hlen, hm, mlen)
+        js_mt = _js_div(hm, mlen, ht, tlen)
+        js_ht = _js_div(hh, hlen, ht, tlen)
     h_mean = (h_head + h_mid + h_tail) / 3.0
     h_var = ((h_head - h_mean) ** 2 + (h_mid - h_mean) ** 2 + (h_tail - h_mean) ** 2) / 3.0
-    hm, ht = _hist_256(mid), _hist_256(tail)
     zk = min(length, _MAX_ZLIB_SCAN_BYTES)
     cached = z_cache.get(zk)
     if cached is None:
         zs = buf[:zk]
-        ioc_ratio, xor_acc = _friedman_ioc_probe_parity(zs)
+        zs_hist = hist if zk == length else None
+        ioc_ratio, xor_acc = _friedman_ioc_probe_parity(zs, zs_hist)
         cl = len(zlib.compress(zs, level=1))
         zr = cl / max(1, len(zs))
         c_xy = len(zlib.compress(zs + _REF_BUF, level=1))
@@ -846,9 +965,7 @@ def _build_prefix_candidate(
     zr, ncd, ioc_ratio, xor_acc = cached
     f = [0.0] * N_FEATURES
     f[0], f[1], f[2], f[3], f[4], f[5] = h0, h_nz, h1_minus_h2, renyi_spread, h_head, h_var
-    f[6] = _js_div(hh, hlen, hm, len(mid))
-    f[7] = _js_div(hm, len(mid), ht, len(tail))
-    f[8] = _js_div(hh, hlen, ht, len(tail))
+    f[6], f[7], f[8] = js_hm, js_mt, js_ht
     f[10] = ioc_ratio
     f[13] = 1.0 if xor_acc else 0.0
     f[14] = 1.0 if h_nz >= 7.20 else 0.0
@@ -867,13 +984,6 @@ def extract_script_text_features(data: bytes) -> list[float]:
     n = len(buf)
     lb = buf.lower()
     add_groups = _collect_additive_ends(buf, lb)
-    base = [0.0] * N_FEATURES
-    base[0] = math.log2(max(1, len(set(buf))))
-    base[15] = float(max((len(ln) for ln in buf.split(b"\n")), default=0))
-    for off, grp in enumerate(add_groups):
-        base[19 + off] = float(len(grp))
-    best_f = base
-    best_p = eval_script_text_probability(base)
     head_4k = buf[: min(n, _WIN_4K)]
     hh = _hist_256(head_4k)
     _, h_head_4k, _, _, _ = _renyi_from_hist(hh, len(head_4k))
@@ -881,15 +991,37 @@ def extract_script_text_features(data: bytes) -> list[float]:
     hist = [0] * 256
     prev_l = cur_ll = max_ll = 0
     z_cache: dict[int, tuple[float, float, float, bool]] = {}
+    candidates: list[list[float]] = []
     for cp in _ENVELOPE_CHECKPOINTS:
         if cp > n:
             break
         chunk = buf[prev_l:cp]
-        for b, cnt in Counter(chunk).items():
-            hist[b] += cnt
+        if prev_l == 0 and cp == len(head_4k):
+            hist = list(hh)
+        else:
+            _add_bytes_to_hist(hist, chunk)
         cur_ll, max_ll = _update_max_line_len(chunk, cur_ll, max_ll)
         prev_l = cp
-        cand = _build_prefix_candidate(buf, cp, hist, max_ll, head_4k_info, add_groups, z_cache)
+        candidates.append(_build_prefix_candidate(buf, cp, hist, max_ll, head_4k_info, add_groups, z_cache))
+    if prev_l < n:
+        rem = buf[prev_l:n]
+        if prev_l == 0:
+            hist = list(hh) if n <= _WIN_4K else _hist_256(rem)
+        else:
+            _add_bytes_to_hist(hist, rem)
+        cur_ll, max_ll = _update_max_line_len(rem, cur_ll, max_ll)
+    uniq = 0
+    for c in hist:
+        if c:
+            uniq += 1
+    base = [0.0] * N_FEATURES
+    base[0] = math.log2(max(1, uniq))
+    base[15] = float(max_ll)
+    for off, grp in enumerate(add_groups):
+        base[19 + off] = float(len(grp))
+    best_f = base
+    best_p = eval_script_text_probability(base)
+    for cand in candidates:
         p = eval_script_text_probability(cand)
         if p > best_p:
             best_p = p

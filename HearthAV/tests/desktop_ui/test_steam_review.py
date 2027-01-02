@@ -41,8 +41,14 @@ class Launcher(unittest.TestCase):
         enter(patch.multiple(steam, __file__=str(self.app / "steam.py"), DATABASE=self.db))
         enter(patch.object(os, "uname", return_value=SimpleNamespace(nodename="fixture")))
         self.socket = enter(patch.object(
-            Path, "is_socket", autospec=True,
+            steam, "_is_socket_nofollow",
             side_effect=lambda p: str(p) == "/tmp/.X11-unix/X2",
+        ))
+        enter(patch.object(steam, "_is_dir_nofollow", return_value=True))
+        real_lexists = os.path.lexists
+        self.lexists = enter(patch.object(
+            os.path, "lexists",
+            side_effect=lambda p: str(p) in ("/tmp/.X11-unix/X2", f"/run/user/{os.getuid()}/wayland-3") or real_lexists(p),
         ))
         self.dialogs = {KDE, ZEN}
         original = Path.is_file
@@ -91,9 +97,24 @@ class Launcher(unittest.TestCase):
                 self.assertEqual([c.args[0][0] for c in self.run.call_args_list], expected)
                 for call in self.run.call_args_list:
                     self.assertIn("--error", call.args[0])
-                    self.assertIn("Open failed", call.args[0])
+                    if call.args[0][0] == ZEN:
+                        self.assertIn("--text=Open failed", call.args[0])
+                    else:
+                        self.assertIn("Open failed", call.args[0])
                     self.assertIsNone(call.kwargs.get("timeout"))
                 self.assertEqual(err.getvalue(), "" if 0 in codes else "Open failed\n")
+
+    def test_zenity_notify_preserves_leading_dashes_in_single_text_arg(self):
+        self.dialogs = {ZEN}
+        self.run.reset_mock()
+        self.run.side_effect = [SimpleNamespace(returncode=0)]
+        msg = "--window-icon=evil"
+        steam.notify(msg, True)
+        self.run.assert_called_once()
+        argv = self.run.call_args.args[0]
+        self.assertEqual(argv[0], ZEN)
+        self.assertIn(f"--text={msg}", argv)
+        self.assertNotIn("--", argv)
 
     def test_missing_display_or_image_never_starts_an_update(self):
         self.files[0].unlink()
@@ -132,7 +153,7 @@ class Launcher(unittest.TestCase):
             with self.subTest(wayland=wayland), patch.dict(os.environ, WAYLAND_DISPLAY="wayland-3"):
                 self.run.reset_mock()
                 self.socket.side_effect = (
-                    (lambda p: p.name == "wayland-3")
+                    (lambda p: Path(p).name == "wayland-3")
                     if wayland else (lambda p: str(p) == "/tmp/.X11-unix/X2")
                 )
                 self.image.write_text("sha256:" + IMAGE + "\n")
@@ -326,7 +347,13 @@ class SteamSetup(unittest.TestCase):
             enter(patch.object(guard, "definitions", definitions))
             enter(patch.object(steam, "__file__", str(trial.app / "steam.py")))
             enter(patch.dict(os.environ, WAYLAND_DISPLAY="wayland-0"))
-            enter(patch.object(Path, "is_socket", return_value=True))
+            enter(patch.object(steam, "_is_socket_nofollow", return_value=True))
+            enter(patch.object(steam, "_is_dir_nofollow", return_value=True))
+            real_lexists = os.path.lexists
+            enter(patch.object(
+                os.path, "lexists",
+                side_effect=lambda p: str(p).endswith("/wayland-0") or real_lexists(p),
+            ))
             notice = enter(patch.object(steam, "notify"))
             self.assertEqual(trial.perform()[0], 1)  # Updater exited zero but left an empty folder.
             self.assertFalse(trial.app.exists() or trial.menu.exists())

@@ -188,6 +188,52 @@ class Inventory:
         require(key not in self.rows and self.metadata <= MAX_MANIFEST, "Inventory size or name conflict")
         self.rows[key] = row
 
+    def _copy_regular(self, root, entry, src, st, output, key):
+        if st.st_size > MAX_FILE or self.total + st.st_size > MAX_TOTAL:
+            self.gap(key, "Size limit")
+            return
+        if output is not None:
+            free = os.fstatvfs(output)
+            if free.f_bavail * free.f_frsize < st.st_size + self.metadata + 2 * 1024**2:
+                self.gap(key, "Insufficient space")
+                return
+            with opened(entry.name, NEW, output) as dst:
+                try:
+                    private(os.fstat(dst), 0o600)
+                    digest = transfer(src, st.st_size, dst)
+                    os.fsync(dst)
+                except (OSError, ValueError):
+                    with suppress(OSError):
+                        os.unlink(entry.name, dir_fd=output)
+                    raise
+        else:
+            digest = transfer(src, st.st_size)
+        self.total += st.st_size
+        self.files += 1
+        self.record(key, type="file", bytes=st.st_size, sha256=digest)
+
+    def _walk_entry(self, root, entry, output, key, depth):
+        is_dir = entry.is_dir(follow_symlinks=False)
+        if not is_dir and self.decoy_records:
+            lst = entry.stat(follow_symlinks=False)
+            if self_identity.is_managed_decoy_stat(lst, self.decoy_records, path=Path(key)):
+                return
+        with readable(root, entry.name, is_dir) as (src, st):
+            if output is None:
+                private(st, 0o700 if is_dir else 0o600)
+            if is_dir:
+                if output is None:
+                    self.record(key, type="directory")
+                    self.walk(src, None, key + "/", depth + 1)
+                else:
+                    with fresh_dir(output, entry.name) as child:
+                        self.record(key, type="directory")
+                        self.walk(src, child, key + "/", depth + 1)
+            else:
+                self._copy_regular(root, entry, src, st, output, key)
+            if not unchanged(root, entry.name, src, st):
+                self.gap(key, "Changed while reading")
+
     def walk(self, root, output=None, prefix="", depth=0):
         start = os.fstat(root)
         with os.scandir(root) as entries:
@@ -201,48 +247,7 @@ class Inventory:
                     self.gap(key, "Depth or path limit")
                     continue
                 try:
-                    is_dir = entry.is_dir(follow_symlinks=False)
-                    if not is_dir and self.decoy_records:
-                        lst = entry.stat(follow_symlinks=False)
-                        if self_identity.is_managed_decoy_stat(lst, self.decoy_records, path=Path(key)):
-                            continue
-                    with readable(root, entry.name, is_dir) as (src, st):
-                        if output is None:
-                            private(st, 0o700 if is_dir else 0o600)
-                        if is_dir:
-                            if output is None:
-                                self.record(key, type="directory")
-                                self.walk(src, None, key + "/", depth+1)
-                            else:
-                                with fresh_dir(output, entry.name) as child:
-                                    self.record(key, type="directory")
-                                    self.walk(src, child, key + "/", depth+1)
-                        else:
-                            if st.st_size > MAX_FILE or self.total + st.st_size > MAX_TOTAL:
-                                self.gap(key, "Size limit")
-                                continue
-                            if output is not None:
-                                free = os.fstatvfs(output)
-                                if free.f_bavail * free.f_frsize < st.st_size + self.metadata + 2*1024**2:
-                                    self.gap(key, "Insufficient space")
-                                    continue
-                            if output is None:
-                                digest = transfer(src, st.st_size)
-                            else:
-                                with opened(entry.name, NEW, output) as dst:
-                                    try:
-                                        private(os.fstat(dst), 0o600)
-                                        digest = transfer(src, st.st_size, dst)
-                                        os.fsync(dst)
-                                    except (OSError, ValueError):
-                                        with suppress(OSError):
-                                            os.unlink(entry.name, dir_fd=output)
-                                        raise
-                            self.total += st.st_size
-                            self.files += 1
-                            self.record(key, type="file", bytes=st.st_size, sha256=digest)
-                        if not unchanged(root, entry.name, src, st):
-                            self.gap(key, "Changed while reading")
+                    self._walk_entry(root, entry, output, key, depth)
                 except (OSError, ValueError) as exc:
                     reason = f"I/O error {exc.errno}" if isinstance(exc, OSError) else str(exc)
                     self.gap(key, reason)

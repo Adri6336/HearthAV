@@ -34,7 +34,7 @@ _SKIP_EXTS = frozenset({
     ".desktop", ".service", ".timer", ".list", ".types", ".magic",
     ".pdf", ".png", ".jpg", ".jpeg", ".gif", ".zip", ".gz", ".xz", ".bz2",
     ".tar", ".deb", ".ar", ".cpio", ".elf", ".so", ".o", ".pyc", ".wasm",
-    ".class", ".jar", ".luac",
+    ".class", ".jar", ".luac", ".c", ".h", ".cc", ".cpp", ".rs", ".go",
 })
 
 _BINARY_MAGICS = (
@@ -64,8 +64,9 @@ _RE_REFLECTION_SINK = re.compile(
 )
 _RE_BUILTINS_ALIAS = re.compile(r"(?:\bimport\s+|,\s*)builtins\s+as\s+([A-Za-z_][A-Za-z0-9_]{0,24})\b")
 _RE_OBF_ATTR_BUILD = re.compile(
-    r"(?:\bchr\s*\(|\bfromCharCode\b|['\"][a-zA-Z]{1,4}['\"]\s*\+\s*['\"][a-zA-Z]{1,4}['\"])"
+    r"(?:\bchr\s*\(|\bfromCharCode\b|['\"][a-zA-Z]{1,4}['\"]\s*\+\s*['\"][a-zA-Z]{1,4}['\"]|(?:''|\"\")\.join\s*\()"
 )
+_RE_BITOR = re.compile(r"(?<!\|)\|(?!\|)")
 _RE_ENCODED_DECODE_CALL = re.compile(r"\b(?:b64decode|b85decode|a85decode|b32decode|fromhex|atob)\s*\(")
 _RE_DECOMPRESS_CALL = re.compile(r"\b(?:decompress|gzinflate|gunzip|inflateSync)\s*\(")
 _RE_HIGH_ENT_BLOB = re.compile(r"""['"]([A-Za-z0-9+/=_!#$%&()*+\-;<=>?@^`{|}~]{64,8192})['"]""")
@@ -340,7 +341,7 @@ def score_unknown_script_obfuscation(path: Path, data: bytes) -> dict[str, Any]:
     has_lshift = "<<" in code
     has_shift = has_rshift or has_lshift
     has_xor = "^" in code
-    has_bitor = "|" in code and "||" not in code.replace("|", "", 1) or bool(re.search(r"(?<!\|)\|(?!\|)", code))
+    has_bitor = "|" in code and bool(_RE_BITOR.search(code))
     has_mask255 = bool(_RE_MASK_255.search(code))
     has_byte_recon = bool(_RE_BYTE_RECON.search(code))
 
@@ -403,7 +404,7 @@ def score_unknown_script_obfuscation(path: Path, data: bytes) -> dict[str, Any]:
     lines = [ln for ln in code.splitlines() if ln.strip()]
     avg_line_len = len(code) / max(1, len(lines))
     is_minified_benign = (
-        (p.name.lower().endswith(".min.js") or avg_line_len > 300.0)
+        (p.name.lower().endswith((".min.js", ".bundle.js")) or avg_line_len > 300.0)
         and n_rand_idents == 0
         and n_hex_obf_idents == 0
         and not has_reflection

@@ -19,11 +19,11 @@
 use crate::bootcfg::dispatch_boot_artifact;
 use crate::macb::{analyze_directory_macb_and_inodes, MacbRecord};
 use crate::reader::{
-    crc32c, read_i32_le, read_u16_le, read_u32_le, read_u64_le, read_u8, PartitionSlice,
+    crc32c, read_u16_le, read_u32_le, read_u64_le, read_u8, PartitionSlice,
     VisitedBitSet,
 };
 use crate::types::{
-    format_uuid, hex_encode, sanitize_bytes_name, sanitize_str, RawFsError, ScanContext, Severity,
+    format_uuid, sanitize_bytes_name, sanitize_str, RawFsError, ScanContext, Severity,
     MAX_DIR_DEPTH, MAX_ENTRIES_PER_VOL, MAX_FILE_READ_BYTES,
 };
 use serde_json::{Map, Value};
@@ -1135,9 +1135,6 @@ impl<'a> BtrfsVolume<'a> {
                 Some(&format!("btrfs:unverified_csum:{label}")),
             );
         }
-
-        // Suppress unused helper warning while keeping hex/i32 tools accessible if needed
-        let _ = (hex_encode(&self.sb.fsid), read_i32_le(&[0, 0, 0, 0], 0));
     }
 }
 

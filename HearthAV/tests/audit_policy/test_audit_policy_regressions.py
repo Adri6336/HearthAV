@@ -548,7 +548,8 @@ class TestAuditPolicyRegressions(unittest.TestCase):
             encoding="utf-8",
         )
         self.assertFalse(self_identity._in_verified_hearthav_cgroup(pdir, uid=1000, script_name="hearthav", allow_user_units=False))
-        self.assertFalse(self_identity._in_verified_hearthav_cgroup(pdir, uid=1000, script_name="hearthav", allow_user_units=True))
+        self.assertTrue(self_identity._in_verified_hearthav_cgroup(pdir, uid=1000, script_name="hearthav", allow_user_units=True))
+        self.assertFalse(self_identity._in_verified_hearthav_cgroup(pdir, uid=1000, script_name="notify.py", allow_user_units=True))
         self.assertFalse(self_identity._in_verified_hearthav_cgroup(pdir, uid=1001, script_name="desktop.py", allow_user_units=True))
         self.assertTrue(self_identity._in_verified_hearthav_cgroup(pdir, uid=1000, script_name="desktop.py", allow_user_units=True))
 
@@ -610,6 +611,135 @@ class TestAuditPolicyRegressions(unittest.TestCase):
             audit.check_args("hearthav_mark_safe", {
                 "id": 1, "review_token": "a" * 64, "touch_proof": {"challenge": "c", "signature": ""},
             })
+
+    def test_hdrap_s1_real_systemd_units_and_user_slice_uid_pair(self) -> None:
+        pdir = self.root / "proc" / "9501"
+        pdir.mkdir(parents=True)
+        for good in (
+            "0::/system.slice/hearth-managed.service\n",
+            "0::/system.slice/hearth-managed-early.service\n",
+            "0::/system.slice/hearth-gate.service\n",
+            "0::/system.slice/hearth-recovery.service\n",
+            "0::/system.slice/hearth-feedd.service\n",
+            "0::/system.slice/hearthav-exec-gate.service\n",
+            "0::/system.slice/hearthav-lsm@1000.service\n",
+        ):
+            (pdir / "cgroup").write_text(good, encoding="utf-8")
+            self.assertTrue(self_identity._in_verified_hearthav_cgroup(pdir), good)
+
+        (pdir / "cgroup").write_text("0::/system.slice/hearth-managed.service\n", encoding="utf-8")
+        self.assertTrue(self_identity._in_verified_hearthav_cgroup(pdir, script_name="managed.py"))
+        self.assertFalse(self_identity._in_verified_hearthav_cgroup(pdir, script_name="desktop.py"))
+        self.assertIn("managed.py", self_identity.PYTHON_ENTRYPOINTS)
+
+        # Mismatched user-slice UID pair must always fail even when uid=None.
+        (pdir / "cgroup").write_text(
+            "0::/user.slice/user-1000.slice/user@1001.service/app.slice/hearthav-desktop.service\n",
+            encoding="utf-8",
+        )
+        self.assertFalse(self_identity._in_verified_hearthav_cgroup(pdir, uid=None))
+        self.assertFalse(self_identity._in_verified_hearthav_cgroup(pdir, uid=1000))
+
+        # Allowed scripts for user units include hearthav (validated by _SCAN_LEASE_SUBCOMMANDS).
+        for unit in ("hearthav-desktop.service", "hearthav-notify.service", "hearthav-bash-inspector.service"):
+            (pdir / "cgroup").write_text(
+                f"0::/user.slice/user-1000.slice/user@1000.service/app.slice/{unit}\n",
+                encoding="utf-8",
+            )
+            self.assertTrue(self_identity._in_verified_hearthav_cgroup(pdir, uid=1000, script_name="hearthav"), unit)
+
+    def test_hdrap_s1_state_fs_multiarch_dirs(self) -> None:
+        import state_fs
+        import types
+
+        for expected in (
+            "/usr/lib/x86_64-linux-gnu",
+            "/usr/lib/aarch64-linux-gnu",
+            "/usr/lib/powerpc64le-linux-gnu",
+            "/usr/lib/riscv64-linux-gnu",
+            "/lib/x86_64-linux-gnu",
+            "/lib/aarch64-linux-gnu",
+            "/lib/powerpc64le-linux-gnu",
+            "/lib/riscv64-linux-gnu",
+        ):
+            self.assertIn(expected, state_fs._TRUSTED_SYSTEM_LIB_DIRS)
+
+        fake_impl = types.SimpleNamespace(_multiarch="s390x-linux-gnu")
+        with patch.object(state_fs.sys, "implementation", fake_impl):
+            dirs = state_fs._build_trusted_system_lib_dirs()
+        self.assertEqual(dirs[0], "/usr/lib/s390x-linux-gnu")
+        self.assertIn("/lib/s390x-linux-gnu", dirs)
+
+        bad_impl = types.SimpleNamespace(_multiarch="../evil-linux-gnu")
+        with patch.object(state_fs.sys, "implementation", bad_impl):
+            dirs = state_fs._build_trusted_system_lib_dirs()
+        self.assertFalse(any(".." in d for d in dirs))
+
+    def test_hdrap_s1_enroll_fido2_honors_legacy_system_anchor(self) -> None:
+        sk_pub = self.root / "authority.sk.pub"
+        legacy_pub = self.root / "authority.pub"
+        pub_a = _make_sk_pub(b"\x71" * 32)
+        pub_b = _make_sk_pub(b"\x72" * 32)
+        legacy_pub.write_text(pub_a + "\n", encoding="ascii")
+        os.chmod(legacy_pub, 0o644)
+
+        gate = ag.AuthorityGate(self.root / "auth_leg", system_anchor_path=sk_pub)
+
+        def _test_anchor(p):
+            if p is None or not os.path.lexists(p):
+                return None
+            return ag.parse_sk_pubkey(Path(p).read_text(encoding="ascii").strip(), verify_required=True)
+
+        with patch.object(ag.AuthorityGate, "_anchor_candidates", return_value=(sk_pub, legacy_pub)), \
+                patch.object(ag, "_read_root_anchor_key", side_effect=_test_anchor):
+            with self.assertRaises(PermissionError):
+                gate.enroll_fido2(pub_b)
+            cfg = gate.enroll_fido2(pub_a)
+            self.assertTrue(cfg["enrolled"])
+            # Conflicting dual anchors must fail closed.
+            sk_pub.write_text(pub_b + "\n", encoding="ascii")
+            os.chmod(sk_pub, 0o644)
+            with self.assertRaises(PermissionError):
+                gate.enroll_fido2(pub_a)
+
+    def test_hdrap_s1_ssh_sk_migrate_skips_hardlinked_files(self) -> None:
+        import ssh_sk_migrate
+        import self_identity
+
+        ssh_dir = self.root / "ssh_hl"
+        ssh_dir.mkdir(mode=0o700)
+        outside = self.root / "outside_key"
+        outside.write_text("-----BEGIN OPENSSH PRIVATE KEY-----\nAAAA\n", encoding="ascii")
+        os.chmod(outside, 0o600)
+        hl = ssh_dir / "id_hardlink"
+        os.link(outside, hl)
+        self.assertEqual(os.lstat(hl).st_nlink, 2)
+        with patch.object(self_identity, "managed_decoy_records", return_value={}), \
+                patch.object(ssh_sk_migrate, "_read_bounded_head", wraps=ssh_sk_migrate._read_bounded_head) as spy:
+            inv = ssh_sk_migrate.scan_ssh_keys(ssh_dir)
+        self.assertEqual(inv["legacy_keys"], [])
+        self.assertEqual(inv["sk_keys"], [])
+        spy.assert_not_called()
+
+    def test_hdrap_s1_readonly_log_rolls_back_on_history_replace(self) -> None:
+        import preferences_store
+        import sqlite3
+
+        sdir = self.root / "ro_state"
+        sdir.mkdir(mode=0o700)
+        dbp = sdir / "history.sqlite"
+        conn = sqlite3.connect(dbp)
+        conn.execute("CREATE TABLE t(x INT)")
+        conn.commit()
+        conn.close()
+        os.chmod(dbp, 0o600)
+        ro = preferences_store._ReadOnlyLog(sdir)
+        self.addCleanup(ro.close)
+        with patch.object(preferences_store.ledger, "verify", return_value={"valid": True}), \
+                patch.object(ro, "history_current", return_value=False):
+            res = ro.begin_verified()
+        self.assertEqual(res, {"valid": False, "issue": "history_replaced"})
+        self.assertFalse(ro.db.in_transaction)
 
 
 if __name__ == "__main__":

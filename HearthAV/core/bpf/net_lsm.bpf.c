@@ -213,7 +213,7 @@ static __always_inline int check_socket(struct socket *s, void *name, int len, _
         struct { __u16 family; __be16 port; } h = {};
         if (len < 4 || bpf_probe_read_kernel(&h,4,name)) goto invalid;
         if (!h.family && kind == CONNECT) return 0; // disconnect
-        if (!h.family && kind == SENDMSG && sk->__sk_common.skc_family == 2) h.family = 2;
+        if (!h.family && kind == SENDMSG) h.family = sk->__sk_common.skc_family;
         k.family = h.family;
         port = h.port;
         if (k.family == 2) {
