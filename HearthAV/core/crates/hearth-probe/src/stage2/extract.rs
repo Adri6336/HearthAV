@@ -1757,6 +1757,71 @@ fn record_smuggled_view(
     }
 }
 
+fn is_loopback_http_url(url: &str) -> bool {
+    let rest = if url.len() >= 7 && url[..7].eq_ignore_ascii_case("http://") {
+        &url[7..]
+    } else if url.len() >= 8 && url[..8].eq_ignore_ascii_case("https://") {
+        &url[8..]
+    } else {
+        return false;
+    };
+    let host_part = if let Some(after) = rest.strip_prefix("[::1]") {
+        after
+    } else if let Some(after) = rest.get(..9).filter(|h| h.eq_ignore_ascii_case("localhost")).map(|_| &rest[9..]) {
+        after
+    } else if let Some(after) = rest.strip_prefix("127.0.0.1") {
+        after
+    } else {
+        return false;
+    };
+    let after_port = if let Some(p) = host_part.strip_prefix(':') {
+        let digits = p.bytes().take_while(|b| b.is_ascii_digit()).count();
+        if digits == 0 || digits > 5 { return false; }
+        &p[digits..]
+    } else {
+        host_part
+    };
+    after_port.is_empty() || matches!(after_port.as_bytes()[0], b'/' | b'?' | b'#')
+}
+
+fn has_non_loopback_mcp_runner_url(text: &str) -> bool {
+    let low_all = text.to_ascii_lowercase();
+    for m in s2().re_mcp_runner_remote.find_iter(text) {
+        let mut span_end = text[m.start()..].find(']').map_or(text.len(), |rel| m.start() + rel + 1);
+        while span_end < text.len() && text[m.start()..span_end].ends_with("[::1]") {
+            span_end = text[span_end..].find(']').map_or(text.len(), |rel| span_end + rel + 1);
+        }
+        span_end = span_end.max(m.end());
+        let mut idx = m.start();
+        while idx < span_end {
+            let scheme_hit = ["git+https://", "git+http://", "git://", "ssh://", "file:", "https://", "http://"]
+                .into_iter()
+                .find(|pat| low_all[idx..span_end].starts_with(pat));
+            if let Some(pat) = scheme_hit {
+                let mut rel_idx = pat.len();
+                let tail = &text[idx + rel_idx..span_end];
+                if tail.starts_with('[') {
+                    if let Some(cb) = tail.find(']') {
+                        if tail[1..cb].bytes().all(|b| b.is_ascii_hexdigit() || b == b':') {
+                            rel_idx += cb + 1;
+                        }
+                    }
+                }
+                let end = text[idx + rel_idx..span_end]
+                    .find(|c: char| c.is_ascii_whitespace() || matches!(c, '"' | '\'' | ']' | '}' | ')' | ',' | ';'))
+                    .map_or(span_end, |rel| idx + rel_idx + rel);
+                if !matches!(pat, "http://" | "https://") || !is_loopback_http_url(&text[idx..end]) {
+                    return true;
+                }
+                idx = end;
+            } else {
+                idx += text[idx..].chars().next().map_or(1, char::len_utf8);
+            }
+        }
+    }
+    false
+}
+
 pub(super) fn check_mcp_and_ide_hooks(
     path: &Path,
     clean_zw: &str,
@@ -1779,7 +1844,7 @@ pub(super) fn check_mcp_and_ide_hooks(
     if is_mcp_cfg && clean_zw.contains("\"command\"") && s2().re_mcp_shell.is_match(clean_zw) {
         if s2().re_mcp_susp_payload.is_match(clean_zw)
             || s2().re_mcp_inline_interp.is_match(clean_zw)
-            || s2().re_mcp_runner_remote.is_match(clean_zw)
+            || has_non_loopback_mcp_runner_url(clean_zw)
             || caps.contains_key("CRED_SOURCE")
             || caps.contains_key("EGRESS_SINK")
         {

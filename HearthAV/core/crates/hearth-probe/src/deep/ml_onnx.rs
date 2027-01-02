@@ -30,7 +30,7 @@ fn is_unsafe_onnx_location(loc: &str) -> bool {
         || loc.starts_with('\\')
         || loc.starts_with('~')
         || has_drive
-        || loc.contains("..")
+        || loc.split(['/', '\\']).any(|seg| seg == "..")
         || low.contains("%2e%2e")
         || low.contains("%252e")
         || low.contains("%2f")
@@ -112,7 +112,8 @@ fn walk_onnx_msg(buf: &[u8], depth: usize, steps: &mut usize, hit: &mut bool, tr
         };
         pos = p2;
         if let Some(sub) = bytes_opt {
-            let is_entry = (depth == 0 && matches!(fnum, 3 | 14)) || (depth >= 2 && fnum == 13);
+            // Only TensorProto.external_data (field 13 at depth >= 2); ignore metadata_props/producer_version.
+            let is_entry = depth >= 2 && fnum == 13;
             if is_entry && sub.len() <= 8192 {
                 if let Some((k, v)) = parse_string_entry_proto(sub) {
                     if k == b"location" && is_unsafe_onnx_location(&String::from_utf8_lossy(v)) {
@@ -125,9 +126,9 @@ fn walk_onnx_msg(buf: &[u8], depth: usize, steps: &mut usize, hit: &mut bool, tr
             // Stream past large raw tensor weight payloads (field 9 raw_data / float_data / etc.)
             // while recursing into ModelProto/GraphProto/NodeProto/TensorProto/AttributeProto containers.
             let is_container = match depth {
-                0 => matches!(fnum, 3 | 7 | 8 | 14 | 20 | 25),
-                1 => matches!(fnum, 1 | 5 | 10 | 15 | 16),
-                _ => matches!(fnum, 1 | 5 | 6 | 7 | 13 | 14 | 15),
+                0 => matches!(fnum, 7 | 8 | 20 | 25),
+                1 => matches!(fnum, 1 | 5 | 10 | 15),
+                _ => matches!(fnum, 1 | 5 | 6 | 7 | 10 | 11 | 13),
             };
             if is_container && !sub.is_empty() {
                 walk_onnx_msg(sub, depth + 1, steps, hit, truncated);

@@ -37,6 +37,7 @@ This directory stores concise, immutable Architecture Decision Records (ADRs) do
 | [0028](0028-package-headroom-and-templated-slice-identity-parity.md) | Package Headroom Release & Templated Systemd Slice Identity Parity | Accepted | CIRS T3 / Regime-3 / Packaging & Self-Identity | 2027-01-01 |
 | [0029](0029-homefront-ai-defense-parity-and-zero-fp-closure.md) | Homefront AI-Adversary Defense, Regime-3 Parity & Zero-FP Closure | Accepted | CIRS T3 / Strata 0–3 / Regime-3 / TCB Freeze / Zero-FP | 2027-01-01 |
 | [0030](0030-aegis-homefront-ai-adversary-defense.md) | Project Aegis Homefront — Autonomous AI-Adversary Defense, Stage 4B v2, Real-ISO/KVM Verification & Red-Team Closure | Accepted | CIRS T3 / Strata 0–3 / Regime-3 / KVM / Red-Team | 2027-01-02 |
+| [0031](0031-unified-release-regression-closure.md) | Unified-Release Regression Closure (2 P1, 5 P2) | Accepted | CIRS T3 / Regime-3 / Zero-FP / Compat | 2027-01-02 |
 
 ## Mandatory ADR Triggers (Pillar `O2`)
 

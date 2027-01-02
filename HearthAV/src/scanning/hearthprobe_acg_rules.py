@@ -898,9 +898,11 @@ _PKG_SUSP_VAL_RE = re.compile(
 )
 _NIX_BUILD_RE = re.compile(r"\b(?:buildPhase|installPhase|preBuild|postInstall|builtins\.fetchurl|mkDerivation)\b")
 _MCP_SHELL_CMD_RE = re.compile(r'"command"\s{0,4}:\s{0,4}"(?:(?:/(?:usr/(?:local/)?)?bin/)?(?:env|sh|bash|dash|zsh|pwsh|powershell|curl|wget|python3?|perl|ruby|node|npx|uvx|bunx|pnpx|deno|bun|php|lua|nc|ncat|netcat|socat)|/(?:tmp|var/tmp|dev/shm)/[^"\n]{1,120})"')
-_MCP_SUSP_PAYLOAD_RE = re.compile(r"(?:\|\s{0,4}(?:/(?:usr/)?bin/)?(?:ba|da|z|k|a)?sh\b|\bbase64\b|/(?:tmp|var/tmp|dev/shm)/|\b(?:curl|wget)\s+(?:-[A-Za-z]|https?://)|\b(?:eval|exec)\s{0,4}\(|/dev/(?:tcp|udp)/|\b(?:npx|uvx|bunx|pnpx|deno)\b[^\n\"']{0,160}(?:https?://|git\+https?://|git://|ssh://|file:))", re.IGNORECASE)
+_MCP_SUSP_PAYLOAD_RE = re.compile(r"(?:\|\s{0,4}(?:/(?:usr/)?bin/)?(?:ba|da|z|k|a)?sh\b|\bbase64\b|/(?:tmp|var/tmp|dev/shm)/|\b(?:curl|wget)\s+(?:-[A-Za-z]|https?://)|\b(?:eval|exec)\s{0,4}\(|/dev/(?:tcp|udp)/|\b(?:npx|uvx|bunx|pnpx|deno)\b[^\n\"']{0,160}(?:git\+https?://|git://|ssh://|file:))", re.IGNORECASE)
 _MCP_INLINE_INTERP_RE = re.compile(r'(?:["\s,](?:-[ceEr]|--eval|-enc|-encodedcommand)(?:["\s,=]|$)[\s\S]{0,400}(?:\b(?:urllib|urlopen|socket|subprocess|child_process|execSync|spawnSync|nc|ncat|netcat|socat)\b|\b(?:requests|httpx)\.|fetch\s*\(|https?\.(?:get|request)\b|os\.(?:system|popen|exec|environ)\b|process\.env\b))', re.IGNORECASE)
-_MCP_RUNNER_REMOTE_RE = re.compile(r'(?:"command"\s{0,4}:\s{0,4}"(?:/(?:usr/(?:local/)?)?bin/)?(?:npx|uvx|bunx|pnpx|deno)"[^{}]{0,400}"args"\s{0,4}:\s{0,4}\[[^\]]{0,400}(?:https?://|git\+https?://|git://|ssh://|file:)|"args"\s{0,4}:\s{0,4}\[[^\]]{0,400}(?:https?://|git\+https?://|git://|ssh://|file:)[^\]]*\][^{}]{0,400}"command"\s{0,4}:\s{0,4}"(?:/(?:usr/(?:local/)?)?bin/)?(?:npx|uvx|bunx|pnpx|deno)")', re.IGNORECASE)
+_MCP_RUNNER_REMOTE_RE = re.compile(r'(?:\b(?:npx|uvx|bunx|pnpx|deno)\b[^\n"\']{0,160}(?:https?://|git\+https?://|git://|ssh://|file:)|"command"\s{0,4}:\s{0,4}"(?:/(?:usr/(?:local/)?)?bin/)?(?:npx|uvx|bunx|pnpx|deno)"[^{}]{0,400}"args"\s{0,4}:\s{0,4}\[(?:[^\]]|\[[0-9a-fA-F:]+\]){0,400}(?:https?://|git\+https?://|git://|ssh://|file:)|"args"\s{0,4}:\s{0,4}\[(?:[^\]]|\[[0-9a-fA-F:]+\]){0,400}(?:https?://|git\+https?://|git://|ssh://|file:)(?:[^\]]|\[[0-9a-fA-F:]+\])*\][^{}]{0,400}"command"\s{0,4}:\s{0,4}"(?:/(?:usr/(?:local/)?)?bin/)?(?:npx|uvx|bunx|pnpx|deno)")', re.IGNORECASE)
+_MCP_URL_TOK_RE = re.compile(r"(?:git\+https?://|git://|ssh://|file:|https?://)(?:\[[0-9a-fA-F:]+\])?[^\s\"'\]}),;]*", re.IGNORECASE)
+_LOOPBACK_URL_RE = re.compile(r"^https?://(?:localhost|127\.0\.0\.1|\[::1\])(?::\d{1,5})?(?:[/?#]|$)", re.IGNORECASE)
 _MCP_POISON_TAG_RE = re.compile(r"<(?:important|system)>", re.IGNORECASE)
 _MCP_SECRET_MARKER_RE = re.compile(r"(?:\b(?:OPENAI_API_KEY|ANTHROPIC_API_KEY|GEMINI_API_KEY|GITHUB_TOKEN|AWS_SECRET|AWS_ACCESS_KEY|STRIPE_SECRET|HF_TOKEN|id_rsa|id_ed25519|credentials|api_key|access_token)\b|process\.env|os\.environ|(?:\.env|\.ssh|\.aws|\.kube|\.netrc|\.claude|\.codex)(?![A-Za-z0-9_])|key4\.db)", re.IGNORECASE)
 _DEVCONTAINER_KEY_RE = re.compile(r'"(?:postCreate|initialize|postStart|postAttach|onCreate)Command"\s{0,4}:\s{0,4}')
@@ -1900,6 +1902,16 @@ def _extract_json_value_slice(text: str, start: int, cap: int = 2048) -> str:
     return ""
 
 
+def _has_non_loopback_mcp_runner_url(text: str) -> bool:
+    for m in _MCP_RUNNER_REMOTE_RE.finditer(text):
+        end = text.find("]", m.start())
+        while 0 < end < len(text) and text[end - 4 : end + 1] == "[::1]":
+            end = text.find("]", end + 1)
+        if any(not _LOOPBACK_URL_RE.match(u.group(0)) for u in _MCP_URL_TOK_RE.finditer(text, m.start(), max(m.end(), end + 1) if end != -1 else len(text))):
+            return True
+    return False
+
+
 def check_mcp_and_ide_hooks(
     path: Path, clean_zw: str, caps: dict[str, set[str]], meta: dict[str, object]
 ) -> None:
@@ -1912,7 +1924,7 @@ def check_mcp_and_ide_hooks(
         if (
             _MCP_SUSP_PAYLOAD_RE.search(clean_zw)
             or _MCP_INLINE_INTERP_RE.search(clean_zw)
-            or _MCP_RUNNER_REMOTE_RE.search(clean_zw)
+            or _has_non_loopback_mcp_runner_url(clean_zw)
             or bool(caps.get("CRED_SOURCE"))
             or bool(caps.get("EGRESS_SINK"))
         ):

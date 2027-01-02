@@ -86,6 +86,7 @@ from hearthshell_translate_rules import (
     _normalize_rm_target,
     _safe,
     _sed_has_exec_flag,
+    _strip_single_quoted_spans,
     extract_indirect_secret_env_refs,
     extract_secret_env_refs,
     is_official_secret_egress,
@@ -369,7 +370,8 @@ class _NetAndDestructiveMixin:
             allow_official_medium=not (uploads_file_or_stdin or cred_hit or has_upload_flag or tainted),
         ):
             return
-        has_cmd_sub_in_raw = "$(" in raw_cmd or "`" in raw_cmd
+        scan_raw = _strip_single_quoted_spans(raw_cmd)
+        has_cmd_sub_in_raw = "$(" in scan_raw or "`" in scan_raw
         is_exfil = (
             (has_upload_flag and (uploads_file_or_stdin or tainted or cred_hit or has_cmd_sub_in_raw or not is_localhost))
             or (tainted and not is_localhost and not is_imds)

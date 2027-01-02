@@ -715,6 +715,39 @@ def _has_odd_leading_backslashes(text: str, idx: int) -> bool:
     return (bs % 2) == 1
 
 
+def _strip_single_quoted_spans(text: str) -> str:
+    """Replace Bash `'...'` and ANSI-C `$'...'` literal bodies with spaces (tracking double quotes)."""
+    if "'" not in text:
+        return text
+    out: list[str] = []
+    i, n, state = 0, len(text), 0  # 0=normal, 1=double, 2=single, 3=ansi-c
+    while i < n:
+        ch = text[i]
+        if state == 0:
+            if ch == "\\" and i + 1 < n:
+                out.append(text[i : i + 2]); i += 2; continue
+            if ch == '"': state = 1; out.append(ch)
+            elif ch == "$" and i + 1 < n and text[i + 1] == "'":
+                state = 3; out.append("  "); i += 2; continue
+            elif ch == "'": state = 2; out.append(" ")
+            else: out.append(ch)
+        elif state == 1:
+            if ch == "\\" and i + 1 < n:
+                out.append(text[i : i + 2]); i += 2; continue
+            if ch == '"': state = 0
+            out.append(ch)
+        elif state == 2:
+            if ch == "'": state = 0
+            out.append(" ")
+        else:
+            if ch == "\\" and i + 1 < n:
+                out.append("  "); i += 2; continue
+            if ch == "'": state = 0
+            out.append(" ")
+        i += 1
+    return "".join(out)
+
+
 def extract_secret_env_refs(raw_cmd: str, taint_srcs: list[str]) -> list[str]:
     """Extract deduplicated sensitive secret env-var names from taint sources and shell syntax."""
     found: list[str] = []
@@ -736,9 +769,10 @@ def extract_secret_env_refs(raw_cmd: str, taint_srcs: list[str]) -> list[str]:
             s = s.split("[", 1)[0]
         _add(s)
 
-    if raw_cmd and "$" in raw_cmd:
-        for m in _SHELL_VAR_REF_RE.finditer(raw_cmd):
-            if _has_odd_leading_backslashes(raw_cmd, m.start()):
+    scan_cmd = _strip_single_quoted_spans(raw_cmd) if raw_cmd and "$" in raw_cmd else ""
+    if scan_cmd and "$" in scan_cmd:
+        for m in _SHELL_VAR_REF_RE.finditer(scan_cmd):
+            if _has_odd_leading_backslashes(scan_cmd, m.start()):
                 continue
             _add(m.group(1) or m.group(2) or "")
     return found
@@ -748,8 +782,11 @@ def extract_indirect_secret_env_refs(raw_cmd: str, layer_source: str) -> list[st
     """Resolve `${!ptr}`, namerefs, and direct `x=$SECRET` aliases referenced by `raw_cmd`."""
     if not raw_cmd or not layer_source or "$" not in raw_cmd:
         return []
-    ptrs = {m.group(1) for m in _SHELL_INDIRECT_PTR_RE.finditer(raw_cmd)}
-    refs = {m.group(1) or m.group(2) for m in _SHELL_ANY_VAR_REF_RE.finditer(raw_cmd) if not _has_odd_leading_backslashes(raw_cmd, m.start())}
+    scan_cmd = _strip_single_quoted_spans(raw_cmd)
+    if "$" not in scan_cmd:
+        return []
+    ptrs = {m.group(1) for m in _SHELL_INDIRECT_PTR_RE.finditer(scan_cmd)}
+    refs = {m.group(1) or m.group(2) for m in _SHELL_ANY_VAR_REF_RE.finditer(scan_cmd) if not _has_odd_leading_backslashes(scan_cmd, m.start())}
     refs.discard("")
     if not ptrs and not refs:
         return []
@@ -768,8 +805,9 @@ def extract_indirect_secret_env_refs(raw_cmd: str, layer_source: str) -> list[st
         lhs, rhs = m.group(1), m.group(2)
         if lhs in ptrs:
             _add(rhs)
-        if lhs in refs and "$" in rhs:
-            for vm in _SHELL_VAR_REF_RE.finditer(rhs):
+        rhs_scan = _strip_single_quoted_spans(rhs)
+        if lhs in refs and "$" in rhs_scan:
+            for vm in _SHELL_VAR_REF_RE.finditer(rhs_scan):
                 _add(vm.group(1) or vm.group(2) or "")
     return found
 

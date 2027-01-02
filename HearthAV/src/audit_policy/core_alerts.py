@@ -423,7 +423,8 @@ def _read_unified(path, owner, cursor=None):
 
 FACTORS = {"target": "what the program accessed", "transition": "the order of actions",
            "activity_time": "the time of day", "network": "the kind of connection",
-           "cadence": "the timing between actions"}
+           "cadence": "the timing between actions",
+           "fusion.ai_cadence": "rapid multi-stage automated timing"}
 
 
 def _counter(value):

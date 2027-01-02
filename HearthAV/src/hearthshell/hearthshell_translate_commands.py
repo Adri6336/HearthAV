@@ -952,7 +952,7 @@ class _CommandsLoweringMixin:
                 path_desc is not None
                 and not is_chmod_hardening
                 and not _is_env_template_copy_dest(b, args, cand_path)
-                and b not in ("ssh", "ssh-add", "ssh-keygen", "gpg", "gpg2", "ls", "cd")
+                and b not in ("ssh", "ssh-add", "ssh-keygen", "gpg", "gpg2", "ls", "cd", "test", "[", "[[", "stat")
             ):
                 self.files_read.add(cand_path)
                 self.sensitive_paths.add(cand_path)

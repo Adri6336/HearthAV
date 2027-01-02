@@ -272,14 +272,22 @@ def _literal_candidates(content):
                 yield match.group()
 
 
+_MCP_URL_TOK_RE = re.compile(rb"(?:git\+https?://|git://|ssh://|file:|https?://)(?:\[[0-9a-fA-F:]+\])?[^\s\"'\]}),;]*", re.IGNORECASE)
+_MCP_LOOPBACK_URL_RE = re.compile(rb"^https?://(?:localhost|127\.0\.0\.1|\[::1\])(?::\d{1,5})?(?:[/?#]|$)", re.IGNORECASE)
+_MCP_RUNNER_REMOTE_SPAN_RE = re.compile(
+    rb'(?:\b(?:npx|uvx|bunx|pnpx|deno)\b[^\n"\']{0,160}(?:https?://|git\+https?://|git://|ssh://|file:)(?:\[[0-9a-fA-F:]+\])?[^\s"\'\]}),;]*|'
+    rb'"command"\s{0,4}:\s{0,4}"(?:/(?:usr/(?:local/)?)?bin/)?(?:npx|uvx|bunx|pnpx|deno)"[^{}]{0,400}'
+    rb'"args"\s{0,4}:\s{0,4}\[(?:[^\]]|\[[0-9a-fA-F:]+\]){0,400}(?:https?://|git\+https?://|git://|ssh://|file:)(?:[^\]]|\[[0-9a-fA-F:]+\])*\])'
+)
 _MCP_RUNNER_OR_INTERP_RE = re.compile(
     rb'(?:["\s,](?:-[ceEr]|--eval|-enc|-encodedcommand)(?:["\s,=]|$)[\s\S]{0,400}'
     rb'(?:\b(?:urllib|urlopen|socket|subprocess|child_process|execsync|spawnsync|nc|ncat|netcat|socat)\b|'
-    rb'\b(?:requests|httpx)\.|fetch\s*\(|https?\.(?:get|request)\b|os\.(?:system|popen|exec|environ)\b|process\.env\b)|'
-    rb'\b(?:npx|uvx|bunx|pnpx|deno)\b[^\n"\']{0,160}(?:https?://|git\+https?://|git://|ssh://|file:)|'
-    rb'"command"\s{0,4}:\s{0,4}"(?:/(?:usr/(?:local/)?)?bin/)?(?:npx|uvx|bunx|pnpx|deno)"[^{}]{0,400}'
-    rb'"args"\s{0,4}:\s{0,4}\[[^\]]{0,400}(?:https?://|git\+https?://|git://|ssh://|file:))'
+    rb'\b(?:requests|httpx)\.|fetch\s*\(|https?\.(?:get|request)\b|os\.(?:system|popen|exec|environ)\b|process\.env\b))'
 )
+
+
+def _has_non_loopback_url(blob):
+    return any(not _MCP_LOOPBACK_URL_RE.match(m.group(0)) for m in _MCP_URL_TOK_RE.finditer(blob))
 _DEVCONTAINER_HOOK_KEY_RE = re.compile(
     rb'"(?:postcreate|initialize|poststart|postattach|oncreate)command"\s{0,4}:\s{0,4}'
 )
@@ -350,9 +358,13 @@ def is_susp_mcp_command(content, *, temp_match, decode, pipe, outbound, remote):
         and b"command" in content
     ):
         return False
+    remote_hit = remote and any(k in content for k in (b"curl", b"wget", b"bash", b"sh ", b"python"))
+    if remote_hit and _MCP_URL_TOK_RE.search(content) and not _has_non_loopback_url(content):
+        remote_hit = False
+    runner_hit = any(_has_non_loopback_url(m.group(0)) for m in _MCP_RUNNER_REMOTE_SPAN_RE.finditer(content))
     return bool(
         temp_match or decode or pipe or outbound
-        or (remote and any(k in content for k in (b"curl", b"wget", b"bash", b"sh ", b"python")))
+        or remote_hit or runner_hit
         or _MCP_RUNNER_OR_INTERP_RE.search(content)
     )
 
@@ -363,7 +375,11 @@ def is_susp_devcontainer_hook(content):
         return False
     for m in _DEVCONTAINER_HOOK_KEY_RE.finditer(content):
         chunk = content[m.end() : m.end() + 2048]
-        if _DEVCONTAINER_SUSP_RE.search(chunk) or _MCP_RUNNER_OR_INTERP_RE.search(chunk):
+        if (
+            _DEVCONTAINER_SUSP_RE.search(chunk)
+            or _MCP_RUNNER_OR_INTERP_RE.search(chunk)
+            or any(_has_non_loopback_url(m.group(0)) for m in _MCP_RUNNER_REMOTE_SPAN_RE.finditer(chunk))
+        ):
             return True
     return False
 

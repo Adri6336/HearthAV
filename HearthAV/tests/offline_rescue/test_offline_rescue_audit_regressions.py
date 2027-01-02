@@ -417,6 +417,33 @@ class TestAuditRegressions(unittest.TestCase):
             [{"path": "usr/lib/systemd/system/hearthd.service", "cause": "content"}],
         )
 
+        # 5. Immediately preceding unified manifest (has GATE_UNIT & hearthboot-guardian, omits CONTROL_POLICY) passes.
+        prev_u = self.tmp / "core-prev-unified"
+        prev_u.mkdir(mode=0o700)
+        os.chmod(prev_u, 0o700)
+        prev_lines = []
+        for item in sorted(guard.UNIFIED_FILES - {guard.CONTROL_POLICY}):
+            fpath = prev_u / item
+            fpath.parent.mkdir(parents=True, exist_ok=True)
+            fpath.write_bytes(b"prev-" + item.encode("ascii"))
+            prev_lines.append(f"{hashlib.sha256(fpath.read_bytes()).hexdigest()}  {item}\n")
+        for p in sorted(prev_u.rglob("*")):
+            p.chmod(0o755 if p.is_dir() or str(p.relative_to(prev_u)) in guard.UNIFIED_COMMANDS else 0o644)
+        prev_manifest = prev_u / guard.CORE_MANIFEST
+        prev_manifest.write_text("".join(prev_lines), encoding="ascii")
+        prev_manifest.chmod(0o644)
+        prev_rep = guard.verify_core(prev_u, uid)
+        self.assertTrue(prev_rep.get("unified"))
+        self.assertEqual(prev_rep["failures"], [])
+
+        # Unmanifested CONTROL_POLICY on disk alongside previous manifest still fails unexpected_entries.
+        extra_pol = prev_u / guard.CONTROL_POLICY
+        extra_pol.parent.mkdir(parents=True, exist_ok=True)
+        extra_pol.write_bytes(b"<policyconfig/>")
+        extra_pol.chmod(0o644)
+        extra_rep = guard.verify_core(prev_u, uid)
+        self.assertIn({"path": guard.CONTROL_POLICY, "cause": "unexpected_entries"}, extra_rep["failures"])
+
 
 if __name__ == "__main__":
     unittest.main()
