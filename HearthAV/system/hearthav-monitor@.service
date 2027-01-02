@@ -3,7 +3,6 @@ Description=HearthAV boot scanner for %i
 After=local-fs.target hearthav-guard.service clamav-freshclam.service
 Wants=hearthav-guard.service clamav-freshclam.service
 RequiresMountsFor=/home/%i
-ConditionUser=!root
 StartLimitIntervalSec=0
 
 [Service]

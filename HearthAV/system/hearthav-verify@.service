@@ -2,7 +2,6 @@
 Description=Independently verify pending HearthAV detections for %i
 After=hearthav-monitor@%i.service hearthav-guard.service
 RequiresMountsFor=/home/%i
-ConditionUser=!root
 ConditionPathExists=/etc/hearthd/managed
 
 [Service]

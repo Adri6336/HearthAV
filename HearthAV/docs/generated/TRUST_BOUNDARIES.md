@@ -11,6 +11,7 @@ Extracted directly from live systemd units, Polkit XML policies, and AppArmor pr
 | Unit | Subsystem | Identity | Ambient / Bounding Capabilities | ExecStart | Hardening Flags |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | [`boot_rescue/offline_boot/hearthav-offline.service`](../../boot_rescue/offline_boot/hearthav-offline.service) | `offline_boot_rescue` | `(root/default)` | Ambient: `—` / Bounding: `CAP_CHOWN` | `/usr/bin/python3 -IBS /usr/lib/hearthav-offline/host.py collect` | `PRIVILEGED_CAPS`, `DEFAULT_UID_CHECK`, `AF_UNIX_ONLY`, `PROTECT_SYSTEM_STRICT`, `NO_NEW_PRIVS` |
+| [`boot_rescue/rescue/hearth-rescue.service`](../../boot_rescue/rescue/hearth-rescue.service) | `offline_boot_rescue` | `(root/default)` | Ambient: `—` / Bounding: `(unset)` | `/usr/lib/hearthav-rescue/session` | `PRIVILEGED_CAPS`, `DEFAULT_UID_CHECK` |
 | [`confinement/exec-gate/hearthav-exec-gate.service`](../../confinement/exec-gate/hearthav-exec-gate.service) | `legacy_kernel_confinement` | `hearthav-shield:hearthav-shield` | Ambient: `CAP_SYS_ADMIN` / Bounding: `CAP_SYS_ADMIN` | `/usr/lib/hearthav/hearth-exec-gate --manager-root` | `PRIVILEGED_CAPS`, `AF_UNIX_ONLY`, `PROTECT_SYSTEM_STRICT`, `NO_NEW_PRIVS` |
 | [`core/system/hearth-gate.service`](../../core/system/hearth-gate.service) | `unified_core_bpf` | `hearth-gate:hearth-gate` | Ambient: `CAP_SYS_ADMIN CAP_DAC_READ_SEARCH` / Bounding: `CAP_SYS_ADMIN CAP_DAC_READ_SEARCH` | `/usr/lib/hearthav-core/hearthd gate-watch` | `PRIVILEGED_CAPS`, `AF_UNIX_ONLY`, `PROTECT_SYSTEM_STRICT`, `NO_NEW_PRIVS` |
 | [`core/system/hearth-recovery.service`](../../core/system/hearth-recovery.service) | `unified_core_bpf` | `hearthd:hearthd` | Ambient: `CAP_NET_ADMIN` / Bounding: `CAP_NET_ADMIN` | `/usr/lib/hearthav-core/hearth-recovery` | `PRIVILEGED_CAPS`, `PROTECT_SYSTEM_STRICT`, `NO_NEW_PRIVS` |
@@ -61,7 +62,7 @@ The `+` prefix requests full privileges for that command (root for the system ma
 
 | Unit | Main identity | Preflight privilege | ExecStartPre |
 | --- | --- | --- | --- |
-| [`core/system/hearth-online@.service`](../../core/system/hearth-online@.service) | `%i` | **full (+)** | `+/usr/bin/hearth-ctl job-bind %i` |
+| [`core/system/hearth-online@.service`](../../core/system/hearth-online@.service) | `%i` | **full (+/!)** | `+/usr/bin/hearth-ctl job-bind %i` |
 | [`system/hearthav-monitor@.service`](../../system/hearthav-monitor@.service) | `%i` | unit defaults | `/usr/bin/python3 -I -B -S /usr/lib/hearthav/guard.py verify` |
 | [`system/hearthav-verify@.service`](../../system/hearthav-verify@.service) | `%i` | unit defaults | `/usr/bin/python3 -I -B -S /usr/lib/hearthav/guard.py verify` |
 

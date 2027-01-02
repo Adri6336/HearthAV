@@ -714,7 +714,7 @@ Named `hearth-ipc` listeners and `ipc::connect` call sites in workspace sources,
 | `alerts-v2` | [hearthd L1360](../../core/bins/hearthd/src/service.rs#L1360) | [hearth-ctl L125](../../core/bins/hearth-ctl/src/main.rs#L125) |
 | `alerts-v3` | [hearthd L1361](../../core/bins/hearthd/src/service.rs#L1361) | [hearth-ctl L118](../../core/bins/hearth-ctl/src/main.rs#L118) |
 | `apps` | [hearthd L1364](../../core/bins/hearthd/src/service.rs#L1364) | [hearth-ctl L204](../../core/bins/hearth-ctl/src/main.rs#L204) |
-| `control` | [hearthd L1565](../../core/bins/hearthd/src/service.rs#L1565) | [hearth-ctl L50](../../core/bins/hearth-ctl/src/main.rs#L50), [hearth-ctl L181](../../core/bins/hearth-ctl/src/unlock.rs#L181), [hearth-contain L213](../../core/crates/hearth-contain/src/job.rs#L213) |
+| `control` | [hearthd L1565](../../core/bins/hearthd/src/service.rs#L1565) | [hearth-ctl L50](../../core/bins/hearth-ctl/src/main.rs#L50), [hearth-ctl L170](../../core/bins/hearth-ctl/src/unlock.rs#L170), [hearth-contain L213](../../core/crates/hearth-contain/src/job.rs#L213) |
 | `feed` | [hearthd L1574](../../core/bins/hearthd/src/service.rs#L1574) | [hearth-feedd L60](../../core/bins/hearth-feedd/src/main.rs#L60) |
 | `gate` | [hearthd L259](../../core/bins/hearthd/src/gate.rs#L259) | [hearthd L604](../../core/bins/hearthd/src/gate.rs#L604) |
 | `wall-cues` | [hearthd L1362](../../core/bins/hearthd/src/service.rs#L1362) | — |

@@ -3,6 +3,7 @@ Description=HearthAV desktop alert relay
 After=graphical-session-pre.target
 PartOf=graphical-session.target
 ConditionPathExists=%h/.local/state/hearthav
+ConditionUser=!root
 StartLimitIntervalSec=0
 
 [Service]
@@ -12,5 +13,11 @@ Restart=always
 RestartSec=12
 NoNewPrivileges=yes
 RestrictAddressFamilies=AF_UNIX
+LockPersonality=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+SystemCallArchitectures=native
+MemoryMax=128M
+TasksMax=16
 UMask=0077
 LimitCORE=0

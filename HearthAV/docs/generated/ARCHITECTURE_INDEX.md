@@ -24,9 +24,9 @@ When orienting in this repository, follow this strict authority order:
 | Metric | Measured Value |
 | :--- | :--- |
 | Classified Subsystems | **12** (0 unclassified files) |
-| Root Python Modules (non-test / test) | **182** (159,707 LOC) / **203** test suites |
-| Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (162,211 LOC across 225 `.rs` files) |
-| Systemd Units / Privileged-Cap Units | **27** total / **12** holding Linux capabilities |
+| Root Python Modules (non-test / test) | **182** (159,725 LOC) / **203** test suites |
+| Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (162,200 LOC across 225 `.rs` files) |
+| Systemd Units / Privileged-Cap Units | **27** total / **13** holding Linux capabilities |
 | eBPF Kernel Hooks / C `_Static_assert` Contracts | **117** `SEC(...)` hooks / **471** ABI static asserts |
 | Python `ctypes` FFI Bridges | **15** modules |
 | Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **182/182** (100%) / **44.1%** / **56.2%** |
@@ -42,7 +42,7 @@ When orienting in this repository, follow this strict authority order:
 | Python Complexity (`CogC > 50` / nest `>= 6` / params `> 7` / orphans) | **272** / **167** / **116** / **1** |
 | Rust Hygiene (`fn >= 300` / `unsafe` tokens / non-test `.unwrap(`) | **40** / **165** / **280** |
 | C11/eBPF & Shell LOC (`C/H` total / `> 2500` / `.sh` total / largest `.sh`) | **24,306** / **1** / **6,596** / **719** |
-| Privileged-Kernel TCB LOC (Py / Rust / C / Total) | **9,768** / **127,433** / **10,259** / **147,460** |
+| Privileged-Kernel TCB LOC (Py / Rust / C / Total) | **9,768** / **127,422** / **10,259** / **147,449** |
 
 ## 3. Subsystem Context Graph
 
@@ -177,7 +177,7 @@ Static drift gates in [`python_graph.py`](../../tools/python_graph.py) and [`gen
 | Module | LOC | Subsystem | Longest Functions (>= 300 LOC) |
 | :--- | :---: | :--- | :--- |
 | [`hearthprobe_binary_elf.py`](../../src/scanning/hearthprobe_binary_elf.py) | **1,996** | `scanning_engines` | — |
-| [`guard.py`](../../src/audit_policy/guard.py) | **1,993** | `integrity_substrate` | — |
+| [`guard.py`](../../src/audit_policy/guard.py) | **1,994** | `integrity_substrate` | — |
 | [`monitor.py`](../../src/monitoring/monitor.py) | **1,990** | `monitoring_response` | — |
 | [`behavior.py`](../../src/monitoring/behavior.py) | **1,987** | `monitoring_response` | — |
 | [`setup_desktop.py`](../../src/setup/setup_desktop.py) | **1,982** | `desktop_ux` | — |

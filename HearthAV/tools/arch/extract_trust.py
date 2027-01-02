@@ -121,7 +121,9 @@ def parse_systemd_unit(path: Path, user_units: set[str], hearth_root: Path) -> d
     af = get("Service.RestrictAddressFamilies") or "unset"
 
     flags: list[str] = []
-    if amb or (bound and bound_str != "(empty — dropped all)"):
+    if amb or (bound and bound_str != "(empty — dropped all)") or (
+        path.suffix == ".service" and user == "(root/default)" and bound_str == "(unset)"
+    ):
         flags.append("PRIVILEGED_CAPS")
     elif bound_str == "(empty — dropped all)":
         flags.append("ZERO_CAPS")
@@ -134,6 +136,11 @@ def parse_systemd_unit(path: Path, user_units: set[str], hearth_root: Path) -> d
     if nnp == "yes":
         flags.append("NO_NEW_PRIVS")
 
+    exec_hooks = [
+        {"directive": name, "command": cmd}
+        for name in ("ExecCondition", "ExecStartPre", "ExecStartPost", "ExecReload", "ExecStop", "ExecStopPost")
+        for cmd in fields.get(f"Service.{name}", [])
+    ]
     return {
         "unit": rel,
         "kind": path.suffix.lstrip("."),
@@ -141,6 +148,7 @@ def parse_systemd_unit(path: Path, user_units: set[str], hearth_root: Path) -> d
         "identity": identity,
         "exec": exec_start.replace("|", "\\|"),
         "exec_pre": fields.get("Service.ExecStartPre", []),
+        "exec_hooks": exec_hooks,
         "ambient_caps": amb or "—",
         "bounding_caps": bound_str,
         "no_new_privs": nnp,

@@ -59,42 +59,26 @@ fn proc_start_ticks(pid: u32) -> crate::Result<u64> {
 }
 
 fn local_session_verified(uid: u32) -> bool {
-    if uid == 0 || uid == u32::MAX {
-        return false;
+    if uid == 0 || uid == u32::MAX { return false; }
+    let Ok(raw_sid) = fs::read_to_string("/proc/self/sessionid") else { return false };
+    let sid = raw_sid.trim();
+    if sid.is_empty() || sid == "4294967295" || !sid.bytes().all(|b| b.is_ascii_digit()) { return false; }
+    if std::env::var("XDG_SESSION_ID").ok().is_some_and(|v| !v.trim().is_empty() && v.trim() != sid) { return false; }
+    let path = Path::new("/run/systemd/sessions").join(sid);
+    let Ok(file) = fs::OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK).open(&path) else { return false };
+    let Ok(meta) = file.metadata() else { return false };
+    if !meta.is_file() || meta.uid() != 0 || meta.len() > 16_384 { return false; }
+    let mut raw = String::new();
+    if file.take(16_385).read_to_string(&mut raw).is_err() || raw.len() > 16_384 { return false; }
+    let (mut has_uid, mut active, mut remote, mut user_class) = (false, false, true, false);
+    for line in raw.lines() {
+        if let Some(v) = line.strip_prefix("UID=") { has_uid = v.trim().parse::<u32>().ok() == Some(uid); }
+        else if let Some(v) = line.strip_prefix("ACTIVE=") { active |= matches!(v.trim(), "1" | "yes"); }
+        else if let Some(v) = line.strip_prefix("STATE=") { active |= v.trim() == "active"; }
+        else if let Some(v) = line.strip_prefix("REMOTE=") { remote = !matches!(v.trim(), "0" | "no"); }
+        else if let Some(v) = line.strip_prefix("CLASS=") { user_class = v.trim() == "user"; }
     }
-    let check_file = |path: &Path| -> bool {
-        let Ok(raw) = fs::read_to_string(path) else {
-            return false;
-        };
-        let (mut has_uid, mut active, mut remote) = (false, false, true);
-        for line in raw.lines() {
-            if let Some(v) = line.strip_prefix("UID=") {
-                has_uid = v.trim().parse::<u32>().ok() == Some(uid);
-            } else if let Some(v) = line.strip_prefix("ACTIVE=") {
-                active |= v.trim() == "1" || v.trim() == "yes";
-            } else if let Some(v) = line.strip_prefix("STATE=") {
-                active |= v.trim() == "active";
-            } else if let Some(v) = line.strip_prefix("REMOTE=") {
-                remote = v.trim() != "0" && v.trim() != "no";
-            }
-        }
-        has_uid && active && !remote
-    };
-    if let Ok(sid) = std::env::var("XDG_SESSION_ID") {
-        let sid = sid.trim();
-        if !sid.is_empty()
-            && sid.len() <= 64
-            && sid.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
-        {
-            return check_file(&Path::new("/run/systemd/sessions").join(sid));
-        }
-    }
-    fs::read_dir("/run/systemd/sessions").ok().is_some_and(|rd| {
-        rd.flatten().any(|e| {
-            let p = e.path();
-            p.is_file() && check_file(&p)
-        })
-    })
+    has_uid && active && !remote && user_class
 }
 
 fn verify_local_console_polkit(uid: u32) -> crate::Result<()> {
@@ -109,13 +93,18 @@ fn verify_local_console_polkit(uid: u32) -> crate::Result<()> {
     if !local_session_verified(uid) {
         return Err("active local non-remote systemd session required for Polkit fallback".into());
     }
-    let pk_meta = fs::metadata(PKCHECK_BIN)?;
+    let pk_meta = fs::symlink_metadata(PKCHECK_BIN)?;
     if !pk_meta.is_file() || pk_meta.uid() != 0 || (pk_meta.mode() & 0o022) != 0 {
         return Err("untrusted pkcheck binary".into());
     }
     let pid = std::process::id();
     let ticks = proc_start_ticks(pid)?;
     let status = Command::new(PKCHECK_BIN)
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .env("LANG", "C")
+        .env("LC_ALL", "C")
+        .current_dir("/")
         .args([
             "--action-id",
             POLKIT_UNLOCK_ACTION,

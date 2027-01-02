@@ -1267,7 +1267,7 @@
         },
         {
           "file": "HearthAV/core/bins/hearth-ctl/src/unlock.rs",
-          "line": 181,
+          "line": 170,
           "name": "control"
         },
         {
@@ -1331,7 +1331,7 @@
         },
         {
           "file": "HearthAV/core/bins/hearth-ctl/src/unlock.rs",
-          "line": 181,
+          "line": 170,
           "name": "control"
         }
       ],
@@ -4445,33 +4445,33 @@
       "by_privilege_tier": {
         "build-release": {
           "c_loc": 0,
-          "py_loc": 2990,
+          "py_loc": 2994,
           "rust_loc": 0,
-          "total_loc": 2990
+          "total_loc": 2994
         },
         "privileged-kernel": {
           "c_loc": 10259,
           "py_loc": 9768,
-          "rust_loc": 127433,
-          "total_loc": 147460
+          "rust_loc": 127422,
+          "total_loc": 147449
         },
         "service-sandboxed": {
           "c_loc": 4798,
-          "py_loc": 64220,
+          "py_loc": 64233,
           "rust_loc": 0,
-          "total_loc": 69018
+          "total_loc": 69031
         },
         "unprivileged-user": {
           "c_loc": 3178,
-          "py_loc": 82729,
+          "py_loc": 82730,
           "rust_loc": 34778,
-          "total_loc": 120685
+          "total_loc": 120686
         }
       },
       "privileged_kernel_c_loc": 10259,
       "privileged_kernel_py_loc": 9768,
-      "privileged_kernel_rust_loc": 127433,
-      "privileged_kernel_total_loc": 147460
+      "privileged_kernel_rust_loc": 127422,
+      "privileged_kernel_total_loc": 147449
     }
   },
   "audit_flows": {
@@ -5297,7 +5297,7 @@
       "pub_doc": 1332,
       "pub_total": 2369,
       "rs_files": 225,
-      "rs_loc": 162211,
+      "rs_loc": 162200,
       "rs_mod_doc": 205
     },
     "rust_members": 24,
@@ -5686,12 +5686,12 @@
     "authority_gate": {
       "deep_nest_fns": [],
       "ffi_mode": "none",
-      "function_count": 53,
+      "function_count": 54,
       "has_typed_ffi": false,
       "high_cog_fns": [],
       "high_param_fns": [
         {
-          "line": 760,
+          "line": 761,
           "name": "verify_polkit_local_console",
           "params": 9,
           "qualname": "verify_polkit_local_console"
@@ -5705,7 +5705,7 @@
         "ssh_sk_migrate"
       ],
       "imports": [],
-      "loc": 1323,
+      "loc": 1335,
       "long_functions": [],
       "max_cog_c": 34,
       "max_nesting": 4,
@@ -5725,8 +5725,8 @@
         "tests/audit_policy/test_ssh_sk_migrate.py",
         "tests/immune/test_immune_audit_regressions.py"
       ],
-      "total_cc": 361,
-      "total_cog_c": 335,
+      "total_cc": 371,
+      "total_cog_c": 344,
       "uses_ctypes": false,
       "uses_subprocess": true
     },
@@ -6185,7 +6185,7 @@
       "high_param_fns": [],
       "imported_by": [],
       "imports": [],
-      "loc": 809,
+      "loc": 813,
       "long_functions": [],
       "max_cog_c": 86,
       "max_nesting": 4,
@@ -7659,8 +7659,8 @@
     "guard": {
       "deep_nest_fns": [
         {
-          "end_line": 1709,
-          "line": 1620,
+          "end_line": 1710,
+          "line": 1621,
           "max_nesting": 5,
           "name": "system_files",
           "qualname": "system_files"
@@ -7673,8 +7673,8 @@
         {
           "cc": 104,
           "cog_c": 168,
-          "end_line": 1350,
-          "line": 1225,
+          "end_line": 1351,
+          "line": 1226,
           "loc": 126,
           "max_nesting": 4,
           "name": "units",
@@ -7683,8 +7683,8 @@
         {
           "cc": 30,
           "cog_c": 57,
-          "end_line": 1709,
-          "line": 1620,
+          "end_line": 1710,
+          "line": 1621,
           "loc": 90,
           "max_nesting": 5,
           "name": "system_files",
@@ -7693,8 +7693,8 @@
         {
           "cc": 42,
           "cog_c": 55,
-          "end_line": 362,
-          "line": 300,
+          "end_line": 363,
+          "line": 301,
           "loc": 63,
           "max_nesting": 3,
           "name": "verify",
@@ -7703,8 +7703,8 @@
         {
           "cc": 36,
           "cog_c": 52,
-          "end_line": 1908,
-          "line": 1836,
+          "end_line": 1909,
+          "line": 1837,
           "loc": 73,
           "max_nesting": 3,
           "name": "watch",
@@ -7745,7 +7745,7 @@
         "web_reputation"
       ],
       "imports": [],
-      "loc": 1993,
+      "loc": 1994,
       "long_functions": [],
       "max_cog_c": 168,
       "max_nesting": 5,
@@ -16960,8 +16960,8 @@
         {
           "cc": 56,
           "cog_c": 67,
-          "end_line": 1350,
-          "line": 1232,
+          "end_line": 1351,
+          "line": 1233,
           "loc": 119,
           "max_nesting": 2,
           "name": "change",
@@ -16970,8 +16970,8 @@
         {
           "cc": 33,
           "cog_c": 53,
-          "end_line": 1669,
-          "line": 1609,
+          "end_line": 1670,
+          "line": 1610,
           "loc": 61,
           "max_nesting": 4,
           "name": "_invoking_uid",
@@ -16986,7 +16986,7 @@
         "setup_plan"
       ],
       "imports": [],
-      "loc": 1797,
+      "loc": 1798,
       "long_functions": [],
       "max_cog_c": 83,
       "max_nesting": 5,
@@ -17016,8 +17016,8 @@
         "tests/setup/test_v2_reverify_py.py",
         "tests/unified_core/test_core_space.py"
       ],
-      "total_cc": 704,
-      "total_cog_c": 757,
+      "total_cc": 707,
+      "total_cog_c": 760,
       "uses_ctypes": false,
       "uses_subprocess": true
     },
@@ -19317,112 +19317,112 @@
         },
         {
           "kind": "deferred",
-          "line": 242,
+          "line": 245,
           "target": "src/audit_policy/audit.py"
         },
         {
           "kind": "deferred",
-          "line": 243,
+          "line": 246,
           "target": "src/monitoring/web_reputation.py"
         },
         {
           "kind": "deferred",
-          "line": 334,
+          "line": 337,
           "target": "src/audit_policy/core_alerts.py"
         },
         {
           "kind": "deferred",
-          "line": 462,
+          "line": 465,
           "target": "src/audit_policy/ledger.py"
         },
         {
           "kind": "deferred",
-          "line": 641,
+          "line": 644,
           "target": "src/monitoring/trap_alerts.py"
         },
         {
           "kind": "deferred",
-          "line": 817,
+          "line": 820,
           "target": "src/scanning/hearthprobe_deep.py"
         },
         {
           "kind": "deferred",
-          "line": 901,
+          "line": 904,
           "target": "src/monitoring/intake.py"
         },
         {
           "kind": "deferred",
-          "line": 904,
+          "line": 907,
           "target": "src/monitoring/preservation.py"
         },
         {
           "kind": "deferred",
-          "line": 907,
+          "line": 910,
           "target": "src/audit_policy/audit.py"
         },
         {
           "kind": "deferred",
-          "line": 910,
+          "line": 913,
           "target": "src/audit_policy/investigation.py"
         },
         {
           "kind": "deferred",
-          "line": 914,
+          "line": 917,
           "target": "src/audit_policy/ssh_sk_migrate.py"
         },
         {
           "kind": "deferred",
-          "line": 917,
+          "line": 920,
           "target": "src/monitoring/deception.py"
         },
         {
           "kind": "deferred",
-          "line": 920,
-          "target": "src/immune/hearth_immune.py"
-        },
-        {
-          "kind": "deferred",
           "line": 923,
-          "target": "src/hearthshell/bash_inspector.py"
+          "target": "src/immune/hearth_immune.py"
         },
         {
           "kind": "deferred",
           "line": 926,
-          "target": "src/monitoring/proc_inspect.py"
-        },
-        {
-          "kind": "deferred",
-          "line": 979,
-          "target": "src/audit_policy/audit_mcp.py"
-        },
-        {
-          "kind": "deferred",
-          "line": 984,
-          "target": "src/audit_policy/preferences.py"
-        },
-        {
-          "kind": "deferred",
-          "line": 986,
           "target": "src/hearthshell/bash_inspector.py"
         },
         {
           "kind": "deferred",
-          "line": 988,
+          "line": 929,
+          "target": "src/monitoring/proc_inspect.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 982,
+          "target": "src/audit_policy/audit_mcp.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 987,
+          "target": "src/audit_policy/preferences.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 989,
+          "target": "src/hearthshell/bash_inspector.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 991,
           "target": "src/immune/hearth_immune.py"
         },
         {
           "kind": "deferred",
-          "line": 1022,
+          "line": 1025,
           "target": "src/monitoring/monitor.py"
         },
         {
           "kind": "deferred",
-          "line": 1026,
+          "line": 1029,
           "target": "src/desktop_ui/desktop.py"
         },
         {
           "kind": "deferred",
-          "line": 1052,
+          "line": 1055,
           "target": "src/monitoring/vault.py"
         }
       ],
@@ -32309,7 +32309,7 @@
         },
         {
           "forbid_unsafe": true,
-          "loc": 390,
+          "loc": 379,
           "path": "HearthAV/core/bins/hearth-ctl/src/unlock.rs",
           "unsafe_tokens": 0,
           "unwrap_tokens": 0
@@ -32324,7 +32324,7 @@
       ],
       "forbid_unsafe": true,
       "kind": "bin",
-      "loc": 1599,
+      "loc": 1588,
       "long_functions": [],
       "name": "hearth-ctl",
       "path": "HearthAV/core/bins/hearth-ctl",
@@ -34855,6 +34855,7 @@
         "bounding_caps": "CAP_CHOWN",
         "description": "Save the HearthAV offline report and remove temporary startup files",
         "exec": "/usr/bin/python3 -IBS /usr/lib/hearthav-offline/host.py collect",
+        "exec_hooks": [],
         "exec_pre": [],
         "flags": [
           "PRIVILEGED_CAPS",
@@ -34876,8 +34877,10 @@
         "bounding_caps": "(unset)",
         "description": "HearthAV Rescue",
         "exec": "/usr/lib/hearthav-rescue/session",
+        "exec_hooks": [],
         "exec_pre": [],
         "flags": [
+          "PRIVILEGED_CAPS",
           "DEFAULT_UID_CHECK"
         ],
         "identity": "(root/default)",
@@ -35110,6 +35113,7 @@
         "bounding_caps": "CAP_SETUID CAP_SETGID CAP_DAC_OVERRIDE",
         "description": "Verify the signed HearthAV generation before admitting ordinary sessions",
         "exec": "/usr/bin/python3 -I -B -S /usr/lib/hearthav/managed.py watch",
+        "exec_hooks": [],
         "exec_pre": [],
         "flags": [
           "PRIVILEGED_CAPS",
@@ -35130,6 +35134,7 @@
         "bounding_caps": "(unset)",
         "description": "HearthAV Bash inspector for opted-in desktop sessions",
         "exec": "/usr/bin/python3 -IB /usr/lib/hearthav/bash_inspector.py",
+        "exec_hooks": [],
         "exec_pre": [],
         "flags": [
           "AF_UNIX_ONLY",
@@ -35188,6 +35193,7 @@
         "bounding_caps": "(empty \u2014 dropped all)",
         "description": "HearthAV offline scratch job for UID %i",
         "exec": "/usr/bin/hearth-sandbox /tmp/hearthav-job-%i -- /bin/sh ./run.sh",
+        "exec_hooks": [],
         "exec_pre": [],
         "flags": [
           "ZERO_CAPS",
@@ -35228,6 +35234,12 @@
         "bounding_caps": "(empty \u2014 dropped all)",
         "description": "HearthAV boot scanner for %i",
         "exec": "/usr/bin/python3 -I -B -S /usr/lib/hearthav/hearthav monitor",
+        "exec_hooks": [
+          {
+            "command": "/usr/bin/python3 -I -B -S /usr/lib/hearthav/guard.py verify",
+            "directive": "ExecStartPre"
+          }
+        ],
         "exec_pre": [
           "/usr/bin/python3 -I -B -S /usr/lib/hearthav/guard.py verify"
         ],
@@ -35249,6 +35261,7 @@
         "bounding_caps": "(unset)",
         "description": "HearthAV desktop alert relay",
         "exec": "/usr/bin/python3 -I -B -S /usr/lib/hearthav/notify.py",
+        "exec_hooks": [],
         "exec_pre": [],
         "flags": [
           "AF_UNIX_ONLY",
@@ -35327,6 +35340,12 @@
         "bounding_caps": "(empty \u2014 dropped all)",
         "description": "Independently verify pending HearthAV detections for %i",
         "exec": "/usr/bin/python3 -I -B -S /usr/lib/hearthav/response.py --managed",
+        "exec_hooks": [
+          {
+            "command": "/usr/bin/python3 -I -B -S /usr/lib/hearthav/guard.py verify",
+            "directive": "ExecStartPre"
+          }
+        ],
         "exec_pre": [
           "/usr/bin/python3 -I -B -S /usr/lib/hearthav/guard.py verify"
         ],

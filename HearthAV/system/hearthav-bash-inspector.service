@@ -3,6 +3,7 @@ Description=HearthAV Bash inspector for opted-in desktop sessions
 After=graphical-session-pre.target
 PartOf=graphical-session.target
 ConditionPathExists=%h/.local/state/hearthav/preferences.json
+ConditionUser=!root
 
 [Service]
 Type=exec

@@ -773,7 +773,8 @@ def _install_polkit_policy(default_dest, data, prefix, *, target=None):
         dinfo = dest.lstat()
         if not stat.S_ISREG(dinfo.st_mode) or dinfo.st_nlink != 1:
             raise ValueError(f"Unsafe existing {default_dest.name}")
-        if dest.read_bytes() == data:
+        existing = _read_regular_nofollow(dest, 32768)
+        if existing == data and (not is_default or (dinfo.st_uid == 0 and stat.S_IMODE(dinfo.st_mode) == 0o644)):
             return True
     fd, tmp_name = tempfile.mkstemp(dir=str(parent), prefix=prefix)
     try:

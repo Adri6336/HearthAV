@@ -25,7 +25,6 @@ ProtectHome=yes
 PrivateDevices=yes
 DevicePolicy=closed
 ProtectProc=invisible
-ProtectProc=invisible
 ProtectKernelTunables=yes
 ProtectKernelModules=yes
 ProtectKernelLogs=yes

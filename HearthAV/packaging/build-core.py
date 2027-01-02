@@ -686,6 +686,10 @@ def unified_stage(dest, lib, units, commands, *, cargo_cache=None):
                  "hearth-feedd.timer", "hearth-agent.slice", "hearth-journal.socket", "hearth-journal@.service", "hearth-online@.service"):
         shutil.copyfile(workspace/"system"/name, units/name)
     shutil.copyfile(ROOT/"system/hearthav-job@.service", units/"hearthav-job@.service")
+    polkit_dir = dest/"usr/share/polkit-1/actions"
+    polkit_dir.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(ROOT/"system/org.hearthav.control.policy", polkit_dir/"org.hearthav.control.policy")
+    os.chmod(polkit_dir/"org.hearthav.control.policy", 0o644)
 
 
 def stage(dest, tools=None, libbpf=None, unified=False):

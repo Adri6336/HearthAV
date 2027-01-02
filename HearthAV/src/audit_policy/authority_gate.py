@@ -48,7 +48,8 @@ MAX_CONSUMED_NONCES = 512
 AUTHORITY_CONFIG_NAME = "authority.json"
 AUTHORITY_STATE_NAME = "authority-state.json"
 AUTHORITY_LOCK_NAME = "authority.lock"
-SYSTEM_AUTHORITY_PUB_PATH = Path("/etc/hearthd/authority.pub")
+SYSTEM_AUTHORITY_PUB_PATH = Path("/etc/hearthd/authority.sk.pub")
+LEGACY_SYSTEM_AUTHORITY_PUB_PATH = Path("/etc/hearthd/authority.pub")
 POLKIT_POLICY_PATH = Path("/usr/share/polkit-1/actions/org.hearthav.authority.policy")
 PKCHECK_PATH = Path("/usr/bin/pkcheck")
 _BOOT_ID_PATH = Path("/proc/sys/kernel/random/boot_id")
@@ -1013,9 +1014,16 @@ class AuthorityGate:
                 fcntl.flock(fd, fcntl.LOCK_UN)
             os.close(fd)
 
+    def _anchor_candidates(self) -> tuple[Path, ...]:
+        if self._system_anchor_path is None:
+            return ()
+        if self._system_anchor_path == SYSTEM_AUTHORITY_PUB_PATH:
+            return (SYSTEM_AUTHORITY_PUB_PATH, LEGACY_SYSTEM_AUTHORITY_PUB_PATH)
+        return (self._system_anchor_path,)
+
     def has_system_anchor(self) -> bool:
-        """Return True iff root-owned `/etc/hearthd/authority.pub` exists on disk."""
-        return self._system_anchor_path is not None and os.path.lexists(self._system_anchor_path)
+        """Return True iff root-owned `/etc/hearthd/authority.sk.pub` (or legacy `.pub`) exists."""
+        return any(os.path.lexists(p) for p in self._anchor_candidates())
 
     def has_enrolled_file(self) -> bool:
         """Return True iff root anchor or `authority.json` exists on disk (even if symlink/corrupt)."""
@@ -1023,8 +1031,12 @@ class AuthorityGate:
 
     def load_enrolled_key(self) -> SkPublicKey | None:
         """Load enrolled FIDO2 key, preferring root-owned anchor over user state; raises on tamper."""
-        if self.has_system_anchor():
-            return _read_root_anchor_key(self._system_anchor_path)
+        present = [p for p in self._anchor_candidates() if os.path.lexists(p)]
+        if present:
+            keys = [_read_root_anchor_key(p) for p in present]
+            if len(keys) > 1 and keys[0] is not None and keys[1] is not None and keys[0].sha256_hex != keys[1].sha256_hex:
+                raise ValueError("Conflicting system authority anchors")
+            return keys[0]
         if not os.path.lexists(self.config_path):
             return None
         doc = _read_private_json(self.config_path)

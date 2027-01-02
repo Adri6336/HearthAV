@@ -384,8 +384,7 @@ class TestAud030And040SystemdAndFfi(unittest.TestCase):
         cfg = configparser.ConfigParser(interpolation=None)
         cfg.read(ROOT / "boot_rescue/offline_boot/hearthav-offline.service")
         svc = cfg["Service"]
-        self.assertEqual(set(svc["CapabilityBoundingSet"].split()),
-                         {"CAP_CHOWN", "CAP_DAC_OVERRIDE", "CAP_FOWNER"})
+        self.assertEqual(set(svc["CapabilityBoundingSet"].split()), {"CAP_CHOWN"})
         self.assertEqual(svc["ProtectSystem"], "strict")
         self.assertEqual(svc["ReadWritePaths"], "/var/lib/hearthav-offline -/boot/efi -/efi -/boot")
         for key in ("PrivateDevices", "ProtectKernelTunables", "ProtectKernelModules",

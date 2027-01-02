@@ -19,6 +19,10 @@ UMask=0077
 PrivateNetwork=yes
 ProtectProc=invisible
 LockPersonality=yes
+RestrictRealtime=yes
+SystemCallArchitectures=native
+ProtectClock=yes
+ProtectHostname=yes
 
 [Install]
 WantedBy=multi-user.target

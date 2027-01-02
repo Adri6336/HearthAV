@@ -197,9 +197,13 @@ def render_trust_boundaries(trust: dict[str, Any], mapping: dict[str, dict[str, 
         "| Unit | Main identity | Preflight privilege | ExecStartPre |", "| --- | --- | --- | --- |",
     ]
     for unit in trust["units"]:
-        for command in unit["exec_pre"]:
-            privilege = "**full (+)**" if command.lstrip("-:@").startswith("+") else "unit defaults"
-            escaped = command.replace("|", "\\|")
+        hooks = unit.get("exec_hooks") or [{"directive": "ExecStartPre", "command": c} for c in unit["exec_pre"]]
+        for hook in hooks:
+            command = hook["command"]
+            prefix_chars = command[: len(command) - len(command.lstrip("-+@:!|"))]
+            privilege = "**full (+/!)**" if ("+" in prefix_chars or "!" in prefix_chars) else "unit defaults"
+            label = command if hook["directive"] == "ExecStartPre" else f"{hook['directive']}={command}"
+            escaped = label.replace("|", "\\|")
             lines.append(f"| [`{unit['unit']}`](../../{unit['unit']}) | `{unit['identity']}` | {privilege} | `{escaped}` |")
     lines += [
         "", "## 3. Polkit Authorization Boundary", "",
