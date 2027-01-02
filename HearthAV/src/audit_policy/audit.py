@@ -367,6 +367,14 @@ def check_args(tool, args):
         elif key == "review_token":
             if not isinstance(value, str) or not HASH.fullmatch(value):
                 invalid("Use the review_token from hearthav_get_event.")
+        elif key == "touch_proof":
+            if (not isinstance(value, dict)
+                    or set(value.keys()) != {"challenge", "signature"}
+                    or not isinstance(value.get("challenge"), str)
+                    or not 0 < len(value["challenge"]) <= 16384
+                    or not isinstance(value.get("signature"), str)
+                    or not 0 < len(value["signature"]) <= 16384):
+                invalid("touch_proof requires non-empty challenge and signature strings.")
         elif key == "safe_only":
             if type(value) is not bool:
                 invalid("safe_only must be a boolean.")

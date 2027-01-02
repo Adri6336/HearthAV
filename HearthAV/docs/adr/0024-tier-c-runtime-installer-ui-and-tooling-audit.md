@@ -1,9 +1,9 @@
-# ADR-0023: Tier C Runtime Detection, Active Response, Installer, UI & Tooling Security Audit
+# ADR-0024: Tier C Runtime Detection, Active Response, Installer, UI & Tooling Security Audit
 
 - **Status:** Accepted
 - **Date:** 2027-01-01
 - **Scope / Triggers:** CIRS Tier 3 (`>= 3` subsystems: `monitoring_response`, `hearth_immune`, `desktop_ux`, `ui_primitives`, `build_release_qa`; `native/immune/hi_core.c`; `hearthav-monitor@.service` & `hearthav-verify@.service`; governance ratchet reductions)
-- **Related ADRs:** [0001](0001-hearthscale-12-unit-4-stratum-dag.md), [0002](0002-polyglot-three-regime-parity-and-tcb-freeze.md), [0003](0003-decentralized-manifests-and-abi-contracts.md), [0004](0004-hearthaudit-v1-epistemic-auditing.md), [0022](0022-tier-a-privileged-tcb-security-audit-and-hardening.md)
+- **Related ADRs:** [0001](0001-hearthscale-12-unit-4-stratum-dag.md), [0002](0002-polyglot-three-regime-parity-and-tcb-freeze.md), [0003](0003-decentralized-manifests-and-abi-contracts.md), [0004](0004-hearthaudit-v1-epistemic-auditing.md), [0022](0022-tier-a-privileged-tcb-security-audit-and-hardening.md), [0023](0023-tier-b-trust-anchor-and-boundary-hardening.md)
 
 ## Context
 

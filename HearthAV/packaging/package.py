@@ -193,6 +193,23 @@ def session_account(profile):
     return match[1].decode("ascii")
 
 
+def _resolve_source_file(src):
+    candidate = ROOT / src
+    if not candidate.is_file():
+        flat = ROOT / Path(src).name
+        if flat.is_file():
+            candidate = flat
+        elif (ROOT / "src").is_dir():
+            for _sub in sorted((ROOT / "src").iterdir()):
+                cand = _sub / src
+                if _sub.is_dir() and cand.is_file():
+                    candidate = cand
+                    break
+    if src == "LICENSE" and candidate.is_symlink() and os.readlink(candidate) == "../LICENSE":
+        candidate = ROOT.parent / "LICENSE"
+    return candidate
+
+
 def files():
     if (os.path.lexists(ROOT/"hearth-exec-gate") != guard.SYSTEM
             or os.path.lexists(ROOT/guard.SITE_SO) != guard.SYSTEM_PYTHON
@@ -240,18 +257,7 @@ def files():
                 raise ValueError("Unsupported LSM build marker")
             data[path] = contents
         else:
-            candidate = ROOT / src
-            if not candidate.is_file():
-                flat = ROOT / Path(src).name
-                if flat.is_file():
-                    candidate = flat
-                elif (ROOT / "src").is_dir():
-                    for _sub in sorted((ROOT / "src").iterdir()):
-                        cand = _sub / src
-                        if _sub.is_dir() and cand.is_file():
-                            candidate = cand
-                            break
-            data[path] = guard.read_file(candidate, MAX_PACKAGE_BYTES)
+            data[path] = guard.read_file(_resolve_source_file(src), MAX_PACKAGE_BYTES)
     # Check the exact payload, including the extensionless launcher, before any sudo step.
     for path, contents in data.items():
         if path.endswith(".py") or path in (guard.LIB+"/hearthav", guard.SESSION_COMMAND):

@@ -20,7 +20,7 @@ const MIDDLE_CHUNK: usize = 4 * 1024 * 1024;
 const MIDDLE_OVERLAP: usize = 4 * 1024;
 const ELF_SEG_WINDOW: usize = 4 * 1024 * 1024;
 const ELF_TAIL_YARA_CHUNK: usize = 448 * 1024;
-const MAX_ELF_PHDRS: usize = 64;
+const MAX_ELF_PHDRS: usize = 1024;
 const MAX_ELF_EXEC_SCAN_BYTES: u64 = 16 * 1024 * 1024;
 const RULES: &str = r#"
 rule test_signature {
@@ -640,6 +640,9 @@ fn inspect_oversized_elf(
 
     // 1. Scan executable PT_LOAD (PF_X) segments directly with ELF header context.
     if e_phoff > 0 && e_phentsize == phdr_sz && e_phnum > 0 {
+        if e_phnum > MAX_ELF_PHDRS {
+            merge_evidence(best, Evidence::Incomplete);
+        }
         let count = e_phnum.min(MAX_ELF_PHDRS);
         if let Some(table_len) = count.checked_mul(phdr_sz) {
             let table_end = e_phoff.saturating_add(table_len as u64);
@@ -1095,10 +1098,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut scanner = yara_x::Scanner::new(&rules);
     scanner.scan(b"")?;
     let probe = hearth_probe::ProbeEngine::new();
-    // SAFETY: keep this private descriptor channel and in-flight input
-    // inaccessible through same-UID procfs and ptrace interfaces.
-    if gate_mode && unsafe { libc::prctl(libc::PR_SET_DUMPABLE, 0, 0, 0, 0) } != 0 {
-        return Err(io::Error::last_os_error().into());
+    // SAFETY: unconditionally disable core dumps/ptrace attach (even in non-gate mode)
+    // and disallow file writes (RLIMIT_CORE=0, RLIMIT_FSIZE=0) inside one unsafe block.
+    unsafe {
+        if libc::prctl(libc::PR_SET_DUMPABLE, 0, 0, 0, 0) != 0 {
+            return Err(io::Error::last_os_error().into());
+        }
+        let zero = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
+        if libc::setrlimit(libc::RLIMIT_CORE, &zero) != 0
+            || libc::setrlimit(libc::RLIMIT_FSIZE, &zero) != 0
+        {
+            return Err(io::Error::last_os_error().into());
+        }
     }
     hearth_ipc::confine(false)?;
     let sock = io::stdin();

@@ -76,6 +76,22 @@ def _is_text_content_type(content_type: str) -> bool:
     )
 
 
+def _read_http_chunk(resp: Any, deadline: float, size: int = 65536) -> bytes | None:
+    rem = deadline - time.monotonic()
+    if rem <= 0:
+        return None
+    fp = getattr(resp, "fp", None)
+    raw = getattr(fp, "raw", None)
+    sock = getattr(raw, "_sock", None)
+    if sock is not None and hasattr(sock, "settimeout"):
+        try:
+            sock.settimeout(max(0.05, rem))
+        except OSError:
+            pass
+    reader = getattr(resp, "read1", None)
+    return reader(size) if callable(reader) else resp.read(size)
+
+
 def _read_bounded_http_body(
     resp: Any,
     *,
@@ -114,9 +130,9 @@ def _read_bounded_http_body(
         comp_total = 0
         try:
             while True:
-                if time.monotonic() > deadline:
+                chunk = _read_http_chunk(resp, deadline, 65536)
+                if chunk is None:
                     return {"ok": False, "status": status, "error": "Remote fetch timed out."}
-                chunk = resp.read(65536)
                 if not chunk:
                     break
                 comp_total += len(chunk)
@@ -181,9 +197,9 @@ def _read_bounded_http_body(
         }
 
     while True:
-        if time.monotonic() > deadline:
+        chunk = _read_http_chunk(resp, deadline, 65536)
+        if chunk is None:
             return {"ok": False, "status": status, "error": "Remote fetch timed out."}
-        chunk = resp.read(65536)
         if not chunk:
             break
         if first_chunk:

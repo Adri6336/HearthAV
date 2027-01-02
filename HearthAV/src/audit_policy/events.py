@@ -16,6 +16,7 @@ import ledger
 import guard
 import preferences_store
 import scan_preflight
+import state_fs
 import stat
 
 preferences_store.bind_scanner(_scanner)
@@ -78,10 +79,14 @@ def history_checker(state):
 
 
 def prepare():
-    STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
+    import scanner
+    try:
+        state_fs._mkdir_private_chain(STATE, scanner.HOME)
+    except OSError as exc:
+        raise RuntimeError("unsafe state directory") from exc
     if not safe_state_path(STATE) or not stat.S_ISDIR(STATE.lstat().st_mode):
         raise RuntimeError("unsafe state directory")
-    folder = os.open(STATE, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    folder = os.open(STATE, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
     try:
         initial = os.fstat(folder)
         if initial.st_uid != os.getuid():
@@ -102,7 +107,7 @@ def prepare():
             if not _private_file(st):
                 raise RuntimeError("unsafe state file")
         # Check actual permissions even on a newly created history.
-        fd = os.open("history.sqlite", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600, dir_fd=folder)
+        fd = os.open("history.sqlite", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600, dir_fd=folder)
         try:
             history = os.fstat(fd)
             if not _private_file(history) or not os.path.samestat(history, (STATE / "history.sqlite").lstat()):
@@ -139,7 +144,7 @@ def save(name, obj, *, durable=False):
                     os.unlink(tmp.name)
             raise
     if durable:
-        folder = os.open(STATE, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        folder = os.open(STATE, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
         try:
             os.fsync(folder)
             published = os.stat(name, dir_fd=folder, follow_symlinks=False)

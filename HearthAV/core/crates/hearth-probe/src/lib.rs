@@ -116,6 +116,18 @@ impl ProbeEngine {
     /// deterministically ordered list of deduplicated [`ProbeSignal`]s across Stages 0..4.
     #[must_use]
     pub fn scan_bytes_detailed(&self, hint_name: &str, data: &[u8]) -> DetailedProbeVerdict {
+        self.scan_bytes_detailed_with_size(hint_name, data, None)
+    }
+
+    /// Scan an in-memory buffer with an optional original on-disk `total_file_size` hint
+    /// so bounded slices of large Safetensors files validate `data_offsets` accurately.
+    #[must_use]
+    pub fn scan_bytes_detailed_with_size(
+        &self,
+        hint_name: &str,
+        data: &[u8],
+        total_file_size: Option<u64>,
+    ) -> DetailedProbeVerdict {
         if data.len() <= 1 {
             return DetailedProbeVerdict {
                 verdict: ProbeVerdict {
@@ -161,7 +173,7 @@ impl ProbeEngine {
             && has_compressed_magic
             && coverage_gaps.iter().any(|g| g.starts_with("archive:"));
         let mut stage3_runs = 0usize;
-        run_ml_artifact_checks(path, data, &mut collected_signals, &mut coverage_gaps);
+        deep::ml_artifacts::run_ml_artifact_checks(path, data, total_file_size, &mut collected_signals, &mut coverage_gaps);
         if stage3::is_binary_or_bytecode(path, data) {
             stage3_runs += 1;
             run_binary_pipeline(path, data, &mut collected_signals, &mut coverage_gaps, "");
@@ -198,6 +210,7 @@ impl ProbeEngine {
             }
             views_analyzed += 1;
             let vpath = virtual_path_from_view(&vname, path);
+            deep::ml_artifacts::run_ml_artifact_checks(&vpath, &vbytes, Some(vbytes.len() as u64), &mut collected_signals, &mut coverage_gaps);
             if stage3::is_binary_or_bytecode(&vpath, &vbytes) {
                 if !reserve_binary_view(&mut stage3_runs, &mut coverage_gaps) {
                     continue;
@@ -668,68 +681,6 @@ fn run_text_pipeline(
                 ml_sig.detail = format!("{prefix}{}", ml_sig.detail);
             }
             collector.push(ml_sig);
-        }
-    }
-}
-
-fn run_ml_artifact_checks(
-    path: &Path,
-    data: &[u8],
-    collector: &mut Vec<Signal>,
-    coverage_gaps: &mut Vec<String>,
-) {
-    let ext = path
-        .extension()
-        .and_then(|e| e.to_str())
-        .map(|s| s.to_ascii_lowercase())
-        .unwrap_or_default();
-    let is_zip = data.starts_with(b"PK\x03\x04");
-    let is_gguf = ext == "gguf" || data.starts_with(b"GGUF");
-    let is_pickle_magic = data.len() >= 2 && data[0] == 0x80 && matches!(data[1], 2..=5);
-    let is_pickle = !is_zip && (matches!(ext.as_str(), "pkl" | "pickle") || is_pickle_magic);
-    let is_safetensors = ext == "safetensors"
-        || (data.len() >= 24
-            && data.get(8) == Some(&b'{')
-            && data
-                .get(..8)
-                .and_then(|b| <[u8; 8]>::try_from(b).ok())
-                .map(u64::from_le_bytes)
-                .is_some_and(|l| (16..=64 * 1024 * 1024).contains(&l))
-            && data
-                .get(8..data.len().min(4096))
-                .is_some_and(|h| h.windows(14).any(|w| w == b"\"data_offsets\"")));
-
-    let pkl_res = if is_pickle {
-        Some(deep::ml_artifacts::scan_pickle_opcodes(data, 16_384))
-    } else if is_zip {
-        deep::ml_artifacts::scan_pytorch_zip_pickle(data)
-    } else {
-        None
-    };
-    if let Some(res) = pkl_res {
-        if res.truncated {
-            push_unique_gap(coverage_gaps, "ml.pickle.truncated_stream".to_string());
-            collector.push(Signal::new(
-                "ml.pickle.truncated_stream",
-                6.5,
-                "T1059",
-                "Pickle opcode walk hit step limit before STOP.",
-                "stage3",
-            ));
-        }
-        for f in res.findings {
-            collector.push(Signal::new(f.code, f.severity, "T1059", f.detail, "stage3"));
-        }
-    }
-    if is_gguf {
-        for f in deep::ml_artifacts::scan_gguf_header(data).findings {
-            collector.push(Signal::new(f.code, f.severity, "T1059", f.detail, "stage3"));
-        }
-    }
-    if is_safetensors {
-        for f in deep::ml_artifacts::scan_safetensors_header(data, 64 * 1024 * 1024, None).findings
-        {
-            collector.push(Signal::new(f.code, f.severity, "T1203", f.detail, "stage3"));
         }
     }
 }

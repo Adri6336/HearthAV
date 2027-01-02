@@ -202,9 +202,10 @@ def _analyze_pyc(path: Path, data: bytes) -> dict[str, Any]:
     if len(parsed_strings) < 3 or size_capped:
         seen = set(parsed_strings)
         if len(parsed_strings) < 3:
-            fallback_runs = _extract_ascii_runs(
-                data[body_off : min(len(data), MAX_BYTECODE_SCAN_BYTES)], min_len=4, max_runs=1024
-            )
+            pyc_body = data[body_off : min(len(data), MAX_BYTECODE_SCAN_BYTES)]
+            fallback_runs = _extract_ascii_runs(pyc_body, min_len=4, max_runs=1024)
+            if len(fallback_runs) >= 1024:
+                _rescue_tail_iocs(pyc_body, fallback_runs, limits)
             for r in fallback_runs:
                 s = r.decode("latin1", errors="replace")
                 if s not in seen:
@@ -571,6 +572,20 @@ def _analyze_jvm_class(path: Path, data: bytes) -> dict[str, Any]:
     }
 
 
+def _rescue_tail_iocs(buf: bytes, out: list[bytes], limits: list[str]) -> None:
+    if "bytecode:strings_capped" not in limits:
+        limits.append("bytecode:strings_capped")
+    seen = set(out)
+    tail = buf[: 2 * 1024 * 1024]
+    for kw in (b"http://", b"https://", b"/dev/tcp/", b"memfd_create", b"curl ", b"wget ", b"bash -i", b"exec(", b"eval("):
+        rel = tail.find(kw)
+        if rel != -1:
+            snip = bytes(b for b in tail[max(0, rel - 16) : rel + 112] if 0x20 <= b <= 0x7E)
+            if len(snip) >= 4 and snip not in seen:
+                seen.add(snip)
+                out.append(snip)
+
+
 def _analyze_lua_bc(path: Path, data: bytes) -> dict[str, Any]:
     signals: list[tuple[str, float, str, str]] = []
     recovered_views: list[tuple[str, bytes]] = []
@@ -581,6 +596,8 @@ def _analyze_lua_bc(path: Path, data: bytes) -> dict[str, Any]:
         limits.append("bytecode:size_capped")
     body = data[4 : min(len(data), MAX_BYTECODE_SCAN_BYTES)]
     runs = _extract_ascii_runs(body, min_len=4, max_runs=1024)
+    if len(runs) >= 1024:
+        _rescue_tail_iocs(body, runs, limits)
     if size_capped:
         runs.extend(_extract_ascii_runs(data[-MAX_BYTECODE_TAIL_BYTES:], min_len=4, max_runs=512))
     joined = b"\n".join(runs)

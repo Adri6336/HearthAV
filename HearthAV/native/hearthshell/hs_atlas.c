@@ -72,7 +72,8 @@ static int valid_str_off(const hs_atlas_t *a, uint32_t off) {
 }
 
 static int validate_and_bind(const uint8_t *buf, size_t len, int owns_mmap, hs_atlas_t *out) {
-    if (buf == NULL || out == NULL || len < sizeof(struct hs_atlas_header) || len > HS_ATLAS_MAX_FILE_BYTES) {
+    if (buf == NULL || out == NULL || ((uintptr_t)buf & 3U) != 0U ||
+        len < sizeof(struct hs_atlas_header) || len > HS_ATLAS_MAX_FILE_BYTES) {
         return -EINVAL;
     }
 
@@ -103,12 +104,18 @@ static int validate_and_bind(const uint8_t *buf, size_t len, int owns_mmap, hs_a
         return -EINVAL;
     }
 
-    /* Alignment and section bounds verification */
+    /* Alignment and section bounds verification (must start past header) */
     if ((hdr.cmd_table_off & 3U) != 0U ||
         (hdr.flag_table_off & 3U) != 0U ||
         (hdr.cap_table_off & 3U) != 0U ||
         (hdr.cmd_hash_off & 3U) != 0U ||
-        (hdr.cap_hash_off & 3U) != 0U) {
+        (hdr.cap_hash_off & 3U) != 0U ||
+        hdr.cmd_table_off < sizeof(struct hs_atlas_header) ||
+        hdr.flag_table_off < sizeof(struct hs_atlas_header) ||
+        hdr.cap_table_off < sizeof(struct hs_atlas_header) ||
+        hdr.cmd_hash_off < sizeof(struct hs_atlas_header) ||
+        hdr.cap_hash_off < sizeof(struct hs_atlas_header) ||
+        hdr.str_pool_off < sizeof(struct hs_atlas_header)) {
         return -EINVAL;
     }
     if (!check_range(len, hdr.cmd_table_off, hdr.cmd_count, sizeof(struct hs_atlas_cmd_rec)) ||

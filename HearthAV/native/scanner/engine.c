@@ -469,6 +469,9 @@ int main(int argc, char **argv) {
     long long timestamp = cl_engine_get_num(engine, CL_ENGINE_DB_TIME, NULL);
     if (!sigs || version <= 0 || timestamp <= 0) fail("incomplete ClamAV database");
     int abi = restrict_files(argv[1]);
+    if (prctl(PR_SET_DUMPABLE, 0, 0, 0, 0) != 0) fail("PR_SET_DUMPABLE");
+    struct rlimit fsz_lim = { .rlim_cur = 256 * MB, .rlim_max = 256 * MB };
+    if (setrlimit(RLIMIT_FSIZE, &fsz_lim) != 0) fail("RLIMIT_FSIZE");
     scan_filter();
     if (monitor) {
         if (live.abi != abi) fail("inconsistent Landlock versions");

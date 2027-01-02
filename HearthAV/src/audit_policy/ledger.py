@@ -145,7 +145,7 @@ def add(db, action, actor, **fields):
         signature = policy(db)
     seq += 1
     fields["policy"] = signature
-    body = json.dumps(fields, sort_keys=True, ensure_ascii=True, separators=(",", ":"))
+    body = _CANONICAL.encode(fields)
     if len(body) > MAX_BODY:
         raise ValueError("Activity record too large")
     token = digest([seq, now, action, actor, body, head])

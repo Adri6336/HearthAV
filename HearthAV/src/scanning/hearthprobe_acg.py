@@ -230,6 +230,10 @@ from hearthprobe_acg_rules import (
     _markdown_blocks,
     _prose_extension,
     _resolve_ctypes_syscalls,
+    _DECL_DISALLOWED_EXTS,
+    _DECL_DISALLOWED_NAMES,
+    _is_valid_apparmor_doc,
+    _is_valid_ppd_doc,
     _strip_doc_comp_suffix,
     _strip_hash_comment_lines,
     _unescape_ansi_c_shell,
@@ -239,9 +243,15 @@ from hearthprobe_acg_rules import (
 )
 
 
-def _is_non_exec_declarative_format(text: str, allow_truncated_tail: bool = False) -> bool:
+def _is_non_exec_declarative_format(
+    text: str,
+    path: Path | None = None,
+    allow_truncated_tail: bool = False,
+) -> bool:
     """True for non-executable AppArmor, APT RFC-822, or Adobe PPD metadata files."""
     if not text:
+        return False
+    if path is not None and (path.suffix.lower() in _DECL_DISALLOWED_EXTS or path.name.lower() in _DECL_DISALLOWED_NAMES):
         return False
     head = text[:4096]
     trimmed = head.lstrip()
@@ -250,10 +260,9 @@ def _is_non_exec_declarative_format(text: str, allow_truncated_tail: bool = Fals
     low = text.lower()
     if any(tok in low for tok in _DECL_EXEC_SPOOF_TOKENS):
         return False
-    if trimmed.startswith('*PPD-Adobe:'):
-        return not _has_active_attack_syntax(text) and not (
-            ("http://" in low or "https://" in low) and ("curl " in low or "wget " in low)
-        )
+    has_fetch = ("http://" in low or "https://" in low) and ("curl " in low or "wget " in low)
+    if trimmed.startswith("*PPD-Adobe:"):
+        return not _has_active_attack_syntax(text) and not has_fetch and _is_valid_ppd_doc(text, low)
     if (
         "\nPackage: " in ("\n" + head)
         and (
@@ -274,26 +283,12 @@ def _is_non_exec_declarative_format(text: str, allow_truncated_tail: bool = Fals
                 continue
             return False
         return True
-    lines = text.splitlines()
-    has_real_aa_header = any(
-        (ln.startswith("abi <abi/") or ln.startswith("profile "))
-        for ln in lines[:80]
+    return (
+        not _has_ld_preload_write(text)
+        and not _has_active_attack_syntax(text)
+        and not has_fetch
+        and _is_valid_apparmor_doc(text, low)
     )
-    has_classic_aa_header = (
-        not has_real_aa_header
-        and any(ln.lstrip().startswith(("#include <tunables/", "include <tunables/")) for ln in lines[:80])
-    )
-    if (
-        (has_real_aa_header or has_classic_aa_header)
-        and ("capability " in head or "deny " in head or "owner " in head or (has_classic_aa_header and " r," in head))
-        and "{" in head
-        and "}" in text
-        and not _has_ld_preload_write(text)
-    ):
-        return not _has_active_attack_syntax(text) and not (
-            ("http://" in low or "https://" in low) and ("curl " in low or "wget " in low)
-        )
-    return False
 
 
 def _is_clean_named_project_doc_prose(text: str) -> bool:
@@ -1919,7 +1914,9 @@ def analyze_script_acg(
         doc_candidates
         and not meta["has_zw"]
         and not meta["has_decoded_stage1_layer"]
-        and _is_non_exec_declarative_format(doc_candidates[0], allow_truncated_tail=not has_full_raw)
+        and not meta.get("ai_agent_hijack")
+        and not meta.get("supply_chain_hit")
+        and _is_non_exec_declarative_format(doc_candidates[0], path=p, allow_truncated_tail=not has_full_raw)
         and all(
             not _has_manual_script_decl(t) and not _has_active_attack_syntax(t)
             for t in doc_candidates

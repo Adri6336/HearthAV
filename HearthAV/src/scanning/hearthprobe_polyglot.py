@@ -63,7 +63,7 @@ def _find_elf_logical_end(data: bytes) -> int | None:
 
     max_end = hdr_size
     if e_phnum > 0 and exp_ph <= e_phentsize <= 256 and 0 < e_phoff < n:
-        ph_count = min(e_phnum, 256, (n - e_phoff) // e_phentsize)
+        ph_count = min(e_phnum, 1024, (n - e_phoff) // e_phentsize)
         if ph_count > 0:
             max_end = max(max_end, e_phoff + ph_count * e_phentsize)
         for i in range(ph_count):
@@ -297,16 +297,22 @@ def _is_escaped_byte(buf: bytes, idx: int) -> bool:
 
 
 def _slice_outermost_pdf_dict(cleaned: bytes) -> bytes:
-    """Walk backward from the last `>>` respecting escaped `(...)` PDF strings."""
+    """Walk backward from the last `>>` respecting escaped `(...)` PDF strings in O(W)."""
     end_dict = cleaned.rfind(b">>")
     if end_dict == -1:
         return cleaned
+    escaped_mask = bytearray(len(cleaned))
+    run_bs = 0
+    for idx, ch in enumerate(cleaned):
+        if run_bs & 1:
+            escaped_mask[idx] = 1
+        run_bs = run_bs + 1 if ch == 0x5C else 0
     depth = 0
     in_paren_rev = 0
     i = end_dict
     while i >= 0:
         b = cleaned[i]
-        if not _is_escaped_byte(cleaned, i):
+        if not escaped_mask[i]:
             if b == 0x29:
                 in_paren_rev += 1
                 i -= 1
@@ -448,8 +454,14 @@ def _inspect_pdf_flate_streams(data: bytes, vprefix: str, state: _ScanState) -> 
     scan_end = min(len(data), MAX_CARVE_SCAN_BYTES)
     search = 5
     inflated = 0
+    probes = 0
+    max_probes = 512
 
     while search < scan_end and inflated < 64 and state.remaining_bytes > 0:
+        if probes >= max_probes:
+            state.add_limit("archive:pdf_stream_probe_cap")
+            break
+        probes += 1
         s_pos = data.find(b"stream", search, scan_end)
         if s_pos == -1:
             break

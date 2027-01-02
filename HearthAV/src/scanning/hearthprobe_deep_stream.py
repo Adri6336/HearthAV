@@ -415,14 +415,30 @@ def _fadvise_evict(fd: int, offset: int, length: int, *, do_fsync: bool = False)
 
 
 def _open_regular_nofollow_stream(path: Path) -> int:
-    """Open `path` non-blockingly without following symlinks and verify S_ISREG."""
-    flags = (
-        os.O_RDONLY
-        | getattr(os, "O_NOFOLLOW", 0)
-        | getattr(os, "O_NONBLOCK", 0)
-        | getattr(os, "O_CLOEXEC", 0)
-    )
-    fd = os.open(str(path), flags)
+    """Open `path` component-by-component without following symlinks and verify S_ISREG."""
+    o_nofollow = getattr(os, "O_NOFOLLOW", 0)
+    o_cloexec = getattr(os, "O_CLOEXEC", 0)
+    o_nonblock = getattr(os, "O_NONBLOCK", 0)
+    o_dir = getattr(os, "O_DIRECTORY", 0)
+    o_path = getattr(os, "O_PATH", os.O_RDONLY)
+    parts = path.parts
+    if not parts:
+        raise ValueError("empty path")
+    start_idx = 1 if path.is_absolute() else 0
+    dfd = os.open("/" if path.is_absolute() else ".", o_dir | o_cloexec)
+    try:
+        for comp in parts[start_idx:-1]:
+            if comp in ("", "."):
+                continue
+            nxt = os.open(comp, o_path | o_nofollow | o_dir | o_cloexec, dir_fd=dfd)
+            os.close(dfd)
+            dfd = nxt
+        leaf = parts[-1]
+        if leaf in ("", ".", ".."):
+            raise ValueError("not a regular file")
+        fd = os.open(leaf, os.O_RDONLY | o_nofollow | o_nonblock | o_cloexec, dir_fd=dfd)
+    finally:
+        os.close(dfd)
     try:
         if not stat.S_ISREG(os.fstat(fd).st_mode):
             raise ValueError("not a regular file")
@@ -744,6 +760,13 @@ def _scan_extents(
     }
 
 
+def _maybe_start_tracemalloc(enable: bool) -> bool:
+    if enable and not tracemalloc.is_tracing():
+        tracemalloc.start()
+        return True
+    return False
+
+
 def stream_deep_scan(
     path: str | Path,
     *,
@@ -751,6 +774,7 @@ def stream_deep_scan(
     power: str = "auto",
     block_size: int = 65536,
     fd: int | None = None,
+    enable_tracemalloc: bool = False,
 ) -> dict[str, Any]:
     """Stream arbitrary-size file with sparse skipping, PELT, Haar & e-detector."""
     p = Path(path)
@@ -758,9 +782,7 @@ def stream_deep_scan(
     posture = detect_power_posture() if power == "auto" else ("battery" if power == "battery" else "ac")
     is_battery = posture == "battery"
 
-    tracemalloc_started = not tracemalloc.is_tracing()
-    if tracemalloc_started:
-        tracemalloc.start()
+    tracemalloc_started = _maybe_start_tracemalloc(bool(enable_tracemalloc))
     t0 = time.perf_counter()
     limits: list[str] = []
     e_det = EDetector(threshold=20.0)

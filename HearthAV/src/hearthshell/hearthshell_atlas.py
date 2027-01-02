@@ -11,8 +11,10 @@ from __future__ import annotations
 import ctypes
 from dataclasses import dataclass
 import gzip
+import os
 from pathlib import Path
 import re
+import stat
 import struct
 from typing import Any
 import zlib
@@ -293,8 +295,27 @@ class _PurePythonAtlas:
         ) = struct.unpack_from(_HEADER_FMT, raw, 0)
         if magic != HS_ATLAS_MAGIC or version != HS_ATLAS_VERSION or hdr_size != 64:
             raise ValueError("Invalid atlas header")
-        if total_bytes != len(raw):
+        if total_bytes != len(raw) or len(raw) > 32 * 1024 * 1024:
             raise ValueError("Atlas length mismatch")
+        if cmd_buckets == 0 or (cmd_buckets & (cmd_buckets - 1)) != 0:
+            raise ValueError("Invalid command hash buckets")
+        if cap_buckets == 0 or (cap_buckets & (cap_buckets - 1)) != 0:
+            raise ValueError("Invalid capability hash buckets")
+        if cmd_count >= cmd_buckets or cap_count >= cap_buckets or str_pool_bytes == 0:
+            raise ValueError("Invalid atlas counts")
+        checks = (
+            (cmd_off, cmd_count * 32),
+            (flag_off, flag_count * 24),
+            (cap_off, cap_count * 24),
+            (cmd_hash_off, cmd_buckets * 4),
+            (cap_hash_off, cap_buckets * 4),
+            (str_off, str_pool_bytes),
+        )
+        for off, sz in checks:
+            if off < 64 or off + sz > len(raw) or (off & 3) != 0 and off != str_off:
+                raise ValueError("Atlas section out of bounds or misaligned")
+        if raw[str_off + str_pool_bytes - 1] != 0:
+            raise ValueError("Atlas string pool missing trailing NUL")
         if (zlib.crc32(raw[64:]) & 0xFFFFFFFF) != crc:
             raise ValueError("Atlas CRC32 mismatch")
         self._raw = raw
@@ -427,7 +448,26 @@ class HearthShellAtlas:
                 self.backend = "c11_mmap"
                 return
         try:
-            self._py = _PurePythonAtlas(self.bin_path.read_bytes())
+            fd = os.open(
+                str(self.bin_path),
+                os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0),
+            )
+            try:
+                st = os.fstat(fd)
+                if not stat.S_ISREG(st.st_mode) or st.st_size < 64 or st.st_size > 32 * 1024 * 1024:
+                    raise ValueError("Unsafe atlas file")
+                chunks: list[bytes] = []
+                total = 0
+                while total <= 32 * 1024 * 1024:
+                    b = os.read(fd, 65536)
+                    if not b:
+                        break
+                    total += len(b)
+                    chunks.append(b)
+                raw = b"".join(chunks)
+            finally:
+                os.close(fd)
+            self._py = _PurePythonAtlas(raw)
             self.backend = "python_wire"
         except (OSError, ValueError):
             self._py = None

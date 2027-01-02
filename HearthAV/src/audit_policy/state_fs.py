@@ -113,6 +113,57 @@ def safe_state_path(path, home=None):
     return True
 
 
+def _mkdir_private_chain(target, home=None):
+    """Create missing 0700 directory segments without traversing symlinks inside HOME."""
+    target = Path(target)
+    home_path = HOME if home is None else Path(home)
+    if target.is_relative_to(home_path):
+        rel = target.relative_to(home_path)
+        if not os.path.lexists(home_path):
+            home_path.mkdir(mode=0o700, parents=True, exist_ok=True)
+        base_fd = os.open(home_path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+        try:
+            st = os.fstat(base_fd)
+            if not stat.S_ISDIR(st.st_mode) or st.st_uid != os.getuid():
+                raise RuntimeError("unsafe state directory")
+            fd = base_fd
+            base_fd = -1
+            for part in rel.parts:
+                try:
+                    os.mkdir(part, 0o700, dir_fd=fd)
+                except FileExistsError:
+                    pass
+                nxt = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=fd)
+                os.close(fd)
+                fd = nxt
+                nst = os.fstat(fd)
+                if not stat.S_ISDIR(nst.st_mode) or nst.st_uid != os.getuid():
+                    os.close(fd)
+                    raise RuntimeError("unsafe state directory")
+            os.close(fd)
+        finally:
+            if base_fd >= 0:
+                os.close(base_fd)
+        return
+    target = Path(os.path.abspath(target))
+    fd = os.open("/", os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    try:
+        for part in target.parts[1:]:
+            try:
+                nxt = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC, dir_fd=fd)
+                lst = os.stat(part, dir_fd=fd, follow_symlinks=False)
+                if stat.S_ISLNK(lst.st_mode) and lst.st_uid != 0:
+                    os.close(nxt)
+                    raise RuntimeError("unsafe state directory")
+            except FileNotFoundError:
+                os.mkdir(part, 0o700, dir_fd=fd)
+                nxt = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=fd)
+            os.close(fd)
+            fd = nxt
+    finally:
+        os.close(fd)
+
+
 def _verify_state_files(folder, state):
     for name in _STATE_FILES:
         try:
@@ -122,7 +173,7 @@ def _verify_state_files(folder, state):
         if not is_private_file(st):
             raise RuntimeError("unsafe state file")
     # Check actual permissions even on a newly created history database.
-    fd = os.open("history.sqlite", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600, dir_fd=folder)
+    fd = os.open("history.sqlite", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600, dir_fd=folder)
     try:
         history = os.fstat(fd)
         if not is_private_file(history) or not os.path.samestat(history, (state / "history.sqlite").lstat()):
@@ -134,10 +185,13 @@ def _verify_state_files(folder, state):
 def ensure_state_dir(state=None, home=None):
     """Create and verify the private 0700 state directory and history.sqlite permissions."""
     target = STATE if state is None else Path(state)
-    target.mkdir(mode=0o700, parents=True, exist_ok=True)
+    try:
+        _mkdir_private_chain(target, home)
+    except OSError as exc:
+        raise RuntimeError("unsafe state directory") from exc
     if not safe_state_path(target, home) or not stat.S_ISDIR(target.lstat().st_mode):
         raise RuntimeError("unsafe state directory")
-    folder = os.open(target, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    folder = os.open(target, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
     try:
         initial = os.fstat(folder)
         if initial.st_uid != os.getuid():

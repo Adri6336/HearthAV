@@ -110,7 +110,7 @@ pub(super) fn analyze_ebpf(
     let scan_buf = data
         .get(..data.len().min(MAX_BYTECODE_SCAN_BYTES))
         .unwrap_or(data);
-    let runs = extract_unique_ascii_runs(scan_buf, 3, 1024);
+    let runs = extract_unique_ascii_runs_capped(scan_buf, 3, 1024, Some("elf:strings_capped"), coverage_gaps);
     let mut parts: Vec<String> = sections.keys().cloned().collect();
     for r in runs {
         parts.push(String::from_utf8_lossy(&r).into_owned());
@@ -658,6 +658,56 @@ fn eval_elf_overlay_and_mei(
             ));
         }
     }
+}
+
+/// Structurally validate a Go `.gopclntab` section header (anti-spoofing).
+fn has_valid_gopclntab(
+    data: &[u8],
+    sections: &HashMap<String, (u32, u64, usize, usize)>,
+) -> bool {
+    let Some(&(_, _, off, sz)) = sections.get(".gopclntab") else {
+        return false;
+    };
+    if sz < 16 || off.saturating_add(16) > data.len() {
+        return false;
+    }
+    let Some(hdr) = data.get(off..off.saturating_add(16)) else {
+        return false;
+    };
+    let (Some(m4), Some(p4), Some(p5), Some(min_lc), Some(ptr_sz), Some(tail8)) = (
+        hdr.get(0..4).and_then(|s| <[u8; 4]>::try_from(s).ok()),
+        hdr.get(4).copied(),
+        hdr.get(5).copied(),
+        hdr.get(6).copied(),
+        hdr.get(7).copied(),
+        hdr.get(8..16).and_then(|s| <[u8; 8]>::try_from(s).ok()),
+    ) else {
+        return false;
+    };
+    let magic_le = u32::from_le_bytes(m4);
+    let magic_be = u32::from_be_bytes(m4);
+    let is_le = matches!(magic_le, 0xffff_fff1 | 0xffff_fff0 | 0xffff_fffa | 0xffff_fffb);
+    let is_be = matches!(magic_be, 0xffff_fff1 | 0xffff_fff0 | 0xffff_fffa | 0xffff_fffb);
+    if (!is_le && !is_be) || p4 != 0 || p5 != 0 || !matches!(min_lc, 1 | 2 | 4) || !matches!(ptr_sz, 4 | 8) {
+        return false;
+    }
+    let nfunc = match (is_le, ptr_sz) {
+        (true, 8) => u64::from_le_bytes(tail8),
+        (true, _) => u64::from(u32::from_le_bytes([
+            tail8.first().copied().unwrap_or(0),
+            tail8.get(1).copied().unwrap_or(0),
+            tail8.get(2).copied().unwrap_or(0),
+            tail8.get(3).copied().unwrap_or(0),
+        ])),
+        (false, 8) => u64::from_be_bytes(tail8),
+        (false, _) => u64::from(u32::from_be_bytes([
+            tail8.first().copied().unwrap_or(0),
+            tail8.get(1).copied().unwrap_or(0),
+            tail8.get(2).copied().unwrap_or(0),
+            tail8.get(3).copied().unwrap_or(0),
+        ])),
+    };
+    nfunc >= 1 && (nfunc as usize) <= sz
 }
 
 pub(super) fn analyze_elf(path: &Path, data: &[u8]) -> Stage3Result {
@@ -1408,8 +1458,8 @@ pub(super) fn analyze_elf(path: &Path, data: &[u8]) -> Stage3Result {
     }
 
     // 8. Multi-Arch Static Raw-Syscall Instruction Slicer (x86-64 + Trampoline/Table + IA32 compat + ARM64!)
-    // Never throttle raw-syscall/XOR scans or suppress memfd_create+execve on spoofable DT_SONAME or import_count.
-    let has_verified_rt_marker = sections.contains_key(".gopclntab");
+    // Never throttle raw-syscall/XOR scans or suppress memfd_create+execve on spoofable DT_SONAME, import_count, or fake .gopclntab.
+    let has_verified_rt_marker = has_valid_gopclntab(data, &sections);
     let mut syscalls: HashSet<u32> = HashSet::new();
     let mut ia32_cross_abi = false;
     if !exec_chunks.is_empty() {
@@ -1630,7 +1680,7 @@ pub(super) fn analyze_elf(path: &Path, data: &[u8]) -> Stage3Result {
         rt_slices.push(data.get(..data.len().min(512 * 1024)).unwrap_or(data));
     }
 
-    let mut is_go = sections.contains_key(".gopclntab") || sections.contains_key(".go.buildinfo");
+    let mut is_go = has_verified_rt_marker;
     let mut is_rust = false;
     let mut is_nim_zig = false;
     let mut is_node_sea = sections.contains_key("NODE_SEA_BLOB");
@@ -1795,12 +1845,11 @@ pub(super) fn analyze_elf(path: &Path, data: &[u8]) -> Stage3Result {
     }
 
     // 11. Calibrated In-Memory Execution & Linker Interposition Checks
-    // Never suppress memfd_create + execve on spoofable DT_SONAME or bare import_count.
+    // Never suppress memfd_create + execve on spoofable DT_SONAME, ASCII markers, or empty .gopclntab.
     if syscalls.contains(&319)
         && syscalls.contains(&59)
         && !syscalls.contains(&322)
-        && !sections.contains_key(".gopclntab")
-        && !is_go
+        && !has_verified_rt_marker
     {
         signals.push((
             "elf.raw_syscall_fileless".to_string(),
@@ -1817,7 +1866,7 @@ pub(super) fn analyze_elf(path: &Path, data: &[u8]) -> Stage3Result {
         && !syscalls.contains(&322)
         && !has_symtab
         && !has_interp
-        && !is_go
+        && !has_verified_rt_marker
     {
         signals.push((
             "elf.raw_syscall_fileless_net".to_string(),

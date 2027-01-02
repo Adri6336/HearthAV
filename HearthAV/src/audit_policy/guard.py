@@ -1297,7 +1297,7 @@ def units(observations=None, *, inputs=None, lsm=None, execution=None, runtime=P
                         or props.get("ActiveState") != "active"):
                     gaps.append("monitor_identity_or_state")
             if role == "monitor" and observations is not None and props.get("ActiveState") == "active":
-                if props.get("NotifyAccess") != "main" or props.get("WatchdogUSec") in (None,"0","infinity"):
+                if props.get("NotifyAccess") != "main" or props.get("WatchdogUSec") in (None,"","0","infinity"):
                     gaps.append("monitor_watchdog_disabled")
                 observations[unit] = props.get("StatusText", "")
             if role != "updates":
@@ -1352,16 +1352,17 @@ def units(observations=None, *, inputs=None, lsm=None, execution=None, runtime=P
 
 def atomic(path, data, mode):
     with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as f:
-        json.dump(data, f, ensure_ascii=True, sort_keys=True)
-        f.flush()
-        os.fchmod(f.fileno(), mode)
-        os.fsync(f.fileno())
-    os.replace(f.name, path)
+        tmp = f.name
+        try:
+            json.dump(data, f, ensure_ascii=True, sort_keys=True)
+            f.flush(); os.fchmod(f.fileno(), mode); os.fsync(f.fileno())
+        except BaseException:
+            os.unlink(tmp); raise
+    try: os.replace(tmp, path)
+    except BaseException: os.unlink(tmp); raise
     directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
-    try:
-        os.fsync(directory)
-    finally:
-        os.close(directory)
+    try: os.fsync(directory)
+    finally: os.close(directory)
 
 
 def report(priority, action, **data):
@@ -1481,7 +1482,7 @@ def kernel_view(root):
     except (OSError, ValueError):
         missing.append("kernel_taint")
     try: accounts = read_file(root/"etc/passwd", 2**20).splitlines()
-    except OSError: missing.append("uid_zero_accounts")
+    except (OSError, ValueError): missing.append("uid_zero_accounts")
     else:
         names, bad = [], False
         for line in accounts:
@@ -1777,8 +1778,8 @@ def valid_platform(data):
 
 def _checkpoint(path):
     state = json.loads(read_file(path, 4*MAX, os.getuid(), 0o600))
-    if isinstance(state, dict) and "checksum" in state:
-        checksum = state.pop("checksum")
+    if isinstance(state, dict) and ("checksum" in state or state.get("version") == RELEASE):
+        checksum = state.pop("checksum", None)
         if checksum != sha(canonical(state).encode()):
             raise ValueError("Damaged guard checkpoint")
     if (not isinstance(state, dict) or state.get("corrupt")

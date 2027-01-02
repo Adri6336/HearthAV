@@ -217,6 +217,16 @@ def _safe_b32decode(text: str) -> bytes | None:
 # ============================================================================
 
 
+def _eval_bounded_join(recv: Any, seq: Any) -> Any:
+    if isinstance(recv, str) and all(isinstance(x, str) for x in seq):
+        if sum(len(x) for x in seq) + len(recv) * max(0, len(seq) - 1) <= MAX_STRING_LEN:
+            return recv.join(seq)[:MAX_STRING_LEN]
+    elif isinstance(recv, bytes) and all(isinstance(x, (bytes, bytearray)) for x in seq):
+        if sum(len(x) for x in seq) + len(recv) * max(0, len(seq) - 1) <= MAX_STRING_LEN:
+            return recv.join(seq)[:MAX_STRING_LEN]
+    return _UNKNOWN
+
+
 class _LayerAnalyzer:
     """Pure-AST bounded static evaluator and behavioral feature extractor for one Python layer."""
 
@@ -712,11 +722,13 @@ class _LayerAnalyzer:
                 return lhs - rhs
             if isinstance(op, ast.Mult):
                 if isinstance(lhs, (str, bytes, list, tuple)) and isinstance(rhs, int):
-                    if rhs > 0 and len(lhs) * rhs > MAX_STRING_LEN:
+                    if rhs > 0 and (len(lhs) * rhs > MAX_STRING_LEN or (isinstance(lhs, (list, tuple)) and sum(len(x) for x in lhs if isinstance(x, (str, bytes, bytearray))) * rhs > MAX_STRING_LEN)):
                         return _UNKNOWN
                 elif isinstance(rhs, (str, bytes, list, tuple)) and isinstance(lhs, int):
-                    if lhs > 0 and len(rhs) * lhs > MAX_STRING_LEN:
+                    if lhs > 0 and (len(rhs) * lhs > MAX_STRING_LEN or (isinstance(rhs, (list, tuple)) and sum(len(x) for x in rhs if isinstance(x, (str, bytes, bytearray))) * lhs > MAX_STRING_LEN)):
                         return _UNKNOWN
+                elif isinstance(lhs, int) and isinstance(rhs, int) and (lhs.bit_length() + rhs.bit_length() > 4096):
+                    return _UNKNOWN
                 return lhs * rhs
             if isinstance(op, ast.BitXor) and isinstance(lhs, int) and isinstance(rhs, int):
                 self.obf_tags.add("OBF_XOR_DECODE")
@@ -960,12 +972,8 @@ class _LayerAnalyzer:
             if len(self.string_literals) < 256:
                 self.string_literals.append(joined[:4096])
             return joined[:MAX_STRING_LEN]
-        if meth == "join" and isinstance(recv, str) and len(args) == 1 and isinstance(args[0], (list, tuple)):
-            if all(isinstance(x, str) for x in args[0]):
-                return recv.join(args[0])[:MAX_STRING_LEN]
-        if meth == "join" and isinstance(recv, bytes) and len(args) == 1 and isinstance(args[0], (list, tuple)):
-            if all(isinstance(x, (bytes, bytearray)) for x in args[0]):
-                return recv.join(args[0])[:MAX_STRING_LEN]
+        if meth == "join" and len(args) == 1 and isinstance(args[0], (list, tuple)):
+            return _eval_bounded_join(recv, args[0])
         if meth == "decode" and isinstance(recv, (bytes, bytearray)):
             enc = args[0] if args and isinstance(args[0], str) else "utf-8"
             try:

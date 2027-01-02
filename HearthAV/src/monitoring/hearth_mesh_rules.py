@@ -711,16 +711,24 @@ def sanitize_raw_benign_role(raw_role: Any, pid: int) -> str:
     return raw_role if raw_role in ROLE_DISCOUNT else ""
 
 
+def _same_user_and_mnt_ns(pid: int) -> bool:
+    """Verify target process shares host user and mount namespaces (fail closed)."""
+    try:
+        return (
+            os.readlink(f"/proc/{pid}/ns/user") == os.readlink("/proc/self/ns/user")
+            and os.readlink(f"/proc/{pid}/ns/mnt") == os.readlink("/proc/self/ns/mnt")
+        )
+    except OSError:
+        return False
+
+
 def read_verified_proc_exe(pid: int) -> str:
     """Read /proc/<pid>/exe and verify namespace, path hygiene, and inode match."""
-    if pid <= 1:
+    if pid <= 1 or not _same_user_and_mnt_ns(pid):
         return ""
     proc_dir = f"/proc/{pid}"
     exe_link = f"{proc_dir}/exe"
     try:
-        for ns in ("user", "mnt"):
-            if os.readlink(f"{proc_dir}/ns/{ns}") != os.readlink(f"/proc/self/ns/{ns}"):
-                return ""
         target = os.readlink(exe_link)
         if (
             not target
@@ -1298,6 +1306,24 @@ def should_emit_deep_probe(
     ) > 0.0
 
 
+def _pin_deep_probe_target(target_pid: int) -> Path | None:
+    """Resolve /proc/<pid>/exe only when in the same user/mnt namespace and matching host inode."""
+    if not _same_user_and_mnt_ns(target_pid):
+        return None
+    exe_link = f"/proc/{target_pid}/exe"
+    try:
+        proc_exe = os.readlink(exe_link)
+        if not proc_exe or "\x00" in proc_exe or proc_exe.endswith(" (deleted)"):
+            return None
+        proc_st = os.stat(exe_link)
+        st = os.lstat(proc_exe)
+    except OSError:
+        return None
+    if not stat.S_ISREG(st.st_mode) or not os.path.samestat(proc_st, st):
+        return None
+    return Path(proc_exe)
+
+
 def execute_deep_probe_cue(monitor: Any, target_pid: int) -> None:
     """Defensively submit a `cue.deep_probe` escalation via bounded monitor worker (no raw thread storm).
 
@@ -1306,19 +1332,9 @@ def execute_deep_probe_cue(monitor: Any, target_pid: int) -> None:
     """
     if isinstance(target_pid, bool) or not isinstance(target_pid, int) or target_pid <= 1:
         return
-    try:
-        proc_exe = os.readlink(f"/proc/{target_pid}/exe")
-    except OSError:
+    target = _pin_deep_probe_target(target_pid)
+    if target is None:
         return
-    if not proc_exe or "\x00" in proc_exe or proc_exe.endswith(" (deleted)"):
-        return
-    try:
-        st = os.lstat(proc_exe)
-    except OSError:
-        return
-    if not stat.S_ISREG(st.st_mode):
-        return
-    target = Path(proc_exe)
     submit_deep = getattr(monitor, "submit_deep_probe", None)
     if callable(submit_deep):
         try:

@@ -24,6 +24,7 @@ from hearthprobe_binary_cpu import (
     slice_x64_trampoline_and_tables,
 )
 from hearthprobe_binary_defs import (
+    has_valid_gopclntab,
     DT_AUDIT,
     DT_AUXILIARY,
     DT_DEPAUDIT,
@@ -1338,7 +1339,7 @@ def _analyze_elf_syscalls_and_xor(ctx: _ElfContext) -> None:
     if syscall_caps:
         ctx.features["syscall_names"] = sorted(syscall_caps)
 
-    starved_or_stripped = ".gopclntab" not in ctx.sections
+    starved_or_stripped = not has_valid_gopclntab(ctx.data, ctx.sections)
     eff_arch = (
         "x86-64/IA32-compat"
         if (

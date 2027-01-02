@@ -279,6 +279,48 @@ fn is_minified_js(path: &Path, text: &str) -> bool {
 }
 
 /// Extract statistical obfuscation features in a single bounded linear pass.
+/// Anti-dilution: compute max high-entropy identifier ratio over 4 KiB sliding windows.
+fn max_window_high_ent_ratio(bytes: &[u8]) -> f64 {
+    let n = bytes.len();
+    if n <= 8192 {
+        return 0.0;
+    }
+    let mut best = 0.0f64;
+    let mut w_off = 0usize;
+    while w_off < n {
+        let w_end = w_off.saturating_add(4096).min(n);
+        let mut w_seen: HashSet<&[u8]> = HashSet::new();
+        let (mut w_tot, mut w_hi, mut k) = (0usize, 0usize, w_off);
+        while k < w_end {
+            if bytes.get(k).is_some_and(|&c| c.is_ascii_alphabetic() || c == b'_') {
+                let s = k;
+                k += 1;
+                while k < w_end && bytes.get(k).is_some_and(|&c| c.is_ascii_alphanumeric() || c == b'_') {
+                    k += 1;
+                }
+                if let Some(tok) = bytes.get(s..k) {
+                    if w_seen.insert(tok) {
+                        w_tot += 1;
+                        if is_random_high_entropy_ident(tok).0 {
+                            w_hi += 1;
+                        }
+                    }
+                }
+            } else {
+                k += 1;
+            }
+        }
+        if w_tot >= 8 && w_hi >= 4 {
+            let r = w_hi as f64 / w_tot as f64;
+            if r > best {
+                best = r;
+            }
+        }
+        w_off = w_off.saturating_add(2048);
+    }
+    best
+}
+
 pub fn extract_features(text: &str) -> MlFeatureSummary {
     // 1. Cheap O(n) substring checks FIRST: loop, bitwise ops, reflection & encoded-loader hints
     let has_loop = text.contains("for ")
@@ -433,6 +475,10 @@ pub fn extract_features(text: &str) -> MlFeatureSummary {
             summary.high_ent_idents as f64 / summary.total_idents as f64;
         summary.mean_ident_entropy = ent_sum / summary.total_idents as f64;
     }
+    let win_ratio = max_window_high_ent_ratio(bytes);
+    if win_ratio > summary.high_ent_ident_ratio {
+        summary.high_ent_ident_ratio = win_ratio;
+    }
 
     // 3. Largest numeric tuple/list literal (decimal & 0x hex), unique count & >255 packed-int count
     let mut cur_nums = 0usize;
@@ -584,7 +630,7 @@ pub fn score_unknown_script_obfuscation(path: &Path, data: &[u8]) -> Option<Sign
     let windowed_buf: Vec<u8>;
     let data: &[u8] = if data.len() > MAX_ML_SCAN_BYTES {
         let half = MAX_ML_SCAN_BYTES / 2;
-        let head = data.get(..half)?;
+        let head = data.get(..half.saturating_sub(1))?;
         let tail = data.get(data.len().saturating_sub(half)..)?;
         windowed_buf = [head, b"\n", tail].concat();
         &windowed_buf
@@ -622,7 +668,7 @@ pub fn score_unknown_script_obfuscation(path: &Path, data: &[u8]) -> Option<Sign
         .filter(|&&b| (0x20..=0x7E).contains(&b) || matches!(b, 9 | 10 | 13))
         .count();
     if printable * 10 < sample.len() * 8 {
-        return None;
+        return crate::stage4_ml_trees::score_script_text_trees(path, orig_data);
     }
     let raw_text = String::from_utf8_lossy(data);
     let mut stripped = String::with_capacity(raw_text.len());
@@ -635,10 +681,10 @@ pub fn score_unknown_script_obfuscation(path: &Path, data: &[u8]) -> Option<Sign
         stripped.push('\n');
     }
     if stripped.len() < 64 {
-        return None;
+        return crate::stage4_ml_trees::score_script_text_trees(path, orig_data);
     }
     if !passes_fast_gate(path, &stripped) {
-        return None;
+        return crate::stage4_ml_trees::score_script_text_trees(path, orig_data);
     }
 
     let f = extract_features(&stripped);

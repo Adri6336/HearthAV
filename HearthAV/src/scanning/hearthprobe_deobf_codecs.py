@@ -539,16 +539,38 @@ def _is_valid_gettext_mo(data: bytes) -> bool:
         endian = "big"
     else:
         return False
-    rev = int.from_bytes(data[4:8], endian)
-    if rev > 1:
+    if int.from_bytes(data[4:8], endian) > 1:
         return False
     nstrings = int.from_bytes(data[8:12], endian)
     orig_off = int.from_bytes(data[12:16], endian)
     trans_off = int.from_bytes(data[16:20], endian)
-    if orig_off < 28 or trans_off < 28 or nstrings > 1_000_000:
+    hash_sz = int.from_bytes(data[20:24], endian)
+    hash_off = int.from_bytes(data[24:28], endian)
+    if nstrings == 0 or nstrings > 1_000_000 or orig_off < 28 or trans_off < 28 or orig_off == trans_off:
         return False
     tab_bytes = nstrings * 8
-    return orig_off + tab_bytes <= n and trans_off + tab_bytes <= n
+    orig_end, trans_end = orig_off + tab_bytes, trans_off + tab_bytes
+    if orig_end > n or trans_end > n or (orig_off < trans_end and trans_off < orig_end):
+        return False
+    max_end = max(orig_end, trans_end)
+    if hash_sz > 0:
+        hend = hash_off + hash_sz * 4
+        if hash_off < 28 or hend > n:
+            return False
+        max_end = max(max_end, hend)
+    indices = list(range(min(nstrings, 64)))
+    if nstrings > 64:
+        indices.append(nstrings - 1)
+    for base in (orig_off, trans_off):
+        for i in indices:
+            pos = base + i * 8
+            slen = int.from_bytes(data[pos : pos + 4], endian)
+            soff = int.from_bytes(data[pos + 4 : pos + 8], endian)
+            send = soff + slen
+            if soff < 28 or send >= n or data[send] != 0:
+                return False
+            max_end = max(max_end, send + 1)
+    return (n - max_end) <= 64
 
 
 def _is_likely_binary_non_script(data: bytes) -> bool:

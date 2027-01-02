@@ -24,24 +24,24 @@ When orienting in this repository, follow this strict authority order:
 | Metric | Measured Value |
 | :--- | :--- |
 | Classified Subsystems | **12** (0 unclassified files) |
-| Root Python Modules (non-test / test) | **182** (158,941 LOC) / **200** test suites |
-| Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (161,485 LOC across 224 `.rs` files) |
+| Root Python Modules (non-test / test) | **182** (159,707 LOC) / **203** test suites |
+| Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (162,211 LOC across 225 `.rs` files) |
 | Systemd Units / Privileged-Cap Units | **27** total / **12** holding Linux capabilities |
 | eBPF Kernel Hooks / C `_Static_assert` Contracts | **117** `SEC(...)` hooks / **471** ABI static asserts |
 | Python `ctypes` FFI Bridges | **15** modules |
-| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **182/182** (100%) / **44.1%** / **56.3%** |
+| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **182/182** (100%) / **44.1%** / **56.2%** |
 
 ### Architecture Health (HearthScale v1)
 
 | Indicator | Value |
 | :--- | :--- |
-| Composite AHI (`DL_DRH` / `DL_undir`) | **66.38** / **57.65** (0–100) |
+| Composite AHI (`DL_DRH` / `DL_undir`) | **66.37** / **57.63** (0–100) |
 | Python Root DSM (`PC` / `DL_DRH` / `DL_undir`) | **9.03%** / **0.6178** / **0.1671** |
-| Subsystem Python DSM (`PC` / max SCC / `Q` / upward edges) | **37.50%** / **1** / **0.4442** / **0** |
+| Subsystem Python DSM (`PC` / max SCC / `Q` / upward edges) | **37.50%** / **1** / **0.4434** / **0** |
 | Rust Workspace DSM (`PC` / `DL_DRH` / `DL_undir`) | **11.98%** / **0.3438** / **0.5035** |
-| Python Complexity (`CogC > 50` / nest `>= 6` / params `> 7` / orphans) | **273** / **168** / **116** / **1** |
+| Python Complexity (`CogC > 50` / nest `>= 6` / params `> 7` / orphans) | **272** / **167** / **116** / **1** |
 | Rust Hygiene (`fn >= 300` / `unsafe` tokens / non-test `.unwrap(`) | **40** / **165** / **280** |
-| C11/eBPF & Shell LOC (`C/H` total / `> 2500` / `.sh` total / largest `.sh`) | **24,296** / **1** / **6,596** / **719** |
+| C11/eBPF & Shell LOC (`C/H` total / `> 2500` / `.sh` total / largest `.sh`) | **24,306** / **1** / **6,596** / **719** |
 | Privileged-Kernel TCB LOC (Py / Rust / C / Total) | **9,768** / **127,433** / **10,259** / **147,460** |
 
 ## 3. Subsystem Context Graph
@@ -60,7 +60,7 @@ flowchart LR
     scanning_engines["Static Scanning Engines (HearthProbe, ClamAV & ML)<br/>[unprivileged-user]"]
     ui_primitives["Desktop Notifications, Voices, Alloy & Theme Primitives<br/>[unprivileged-user]"]
     unified_core_bpf["Unified Rust & eBPF Defense Core<br/>[privileged-kernel]"]
-    audit_policy_orch -->|15 py imports| integrity_substrate
+    audit_policy_orch -->|16 py imports| integrity_substrate
     audit_policy_orch -->|10 py imports| scanning_engines
     audit_policy_orch -->|3 py imports| ui_primitives
     audit_policy_orch -->|2 py imports| unified_core_bpf
@@ -167,21 +167,21 @@ Static drift gates in [`python_graph.py`](../../tools/python_graph.py) and [`gen
 - **Privilege-tier alignment:** Any systemd unit holding Linux capabilities (`PRIVILEGED_CAPS`) must belong to a `privileged-kernel` subsystem.
 - **Shipment closure:** Every shipped Python module's imports are statically verified across `desktop`, `portable`, `setup`, `offline`, and `rescue` editions.
 - **Modularity & size ratchets (`size_budgets` in [`subsystems.json`](../subsystems.json)):**
-  - Python runtime modules: `<= 2,000` LOC (**0** over budget; largest: `1,995` LOC)
+  - Python runtime modules: `<= 2,000` LOC (**0** over budget; largest: `1,996` LOC)
   - Python functions/methods: `< 300` LOC (**3** grandfathered legacy caps; strictly non-growing ratchet)
-  - Rust workspace `.rs` files: `<= 2,500` LOC (**0** over budget; largest: `2,500` LOC)
+  - Rust workspace `.rs` files: `<= 2,500` LOC (**0** over budget; largest: `2,465` LOC)
   - Python module docstrings: **100% required** (`182/182`)
 
 ### Largest Python Modules & Grandfathered Functions (>= 300 LOC)
 
 | Module | LOC | Subsystem | Longest Functions (>= 300 LOC) |
 | :--- | :---: | :--- | :--- |
-| [`hearthprobe_binary_elf.py`](../../src/scanning/hearthprobe_binary_elf.py) | **1,995** | `scanning_engines` | — |
-| [`guard.py`](../../src/audit_policy/guard.py) | **1,992** | `integrity_substrate` | — |
+| [`hearthprobe_binary_elf.py`](../../src/scanning/hearthprobe_binary_elf.py) | **1,996** | `scanning_engines` | — |
+| [`guard.py`](../../src/audit_policy/guard.py) | **1,993** | `integrity_substrate` | — |
 | [`monitor.py`](../../src/monitoring/monitor.py) | **1,990** | `monitoring_response` | — |
 | [`behavior.py`](../../src/monitoring/behavior.py) | **1,987** | `monitoring_response` | — |
 | [`setup_desktop.py`](../../src/setup/setup_desktop.py) | **1,982** | `desktop_ux` | — |
-| [`hearthprobe_acg.py`](../../src/scanning/hearthprobe_acg.py) | **1,967** | `scanning_engines` | — |
+| [`hearthprobe_acg.py`](../../src/scanning/hearthprobe_acg.py) | **1,964** | `scanning_engines` | — |
 | [`hearthshell_translate_commands.py`](../../src/hearthshell/hearthshell_translate_commands.py) | **1,962** | `bash_inspector` | — |
 | [`scanner.py`](../../src/scanning/scanner.py) | **1,942** | `scanning_engines` | — |
 | [`hearthprobe_binary_cpu.py`](../../src/scanning/hearthprobe_binary_cpu.py) | **1,916** | `scanning_engines` | — |
@@ -191,16 +191,16 @@ Static drift gates in [`python_graph.py`](../../tools/python_graph.py) and [`gen
 
 | Source File | LOC | Crate / Binary | Subsystem |
 | :--- | :---: | :--- | :--- |
-| [`crates/hearth-probe/src/lib.rs`](../../core/crates/hearth-probe/src/lib.rs) | **2,500** | `hearth-probe` | `scanning_engines` |
 | [`bins/hearthd/src/service.rs`](../../core/bins/hearthd/src/service.rs) | **2,465** | `hearthd` | `unified_core_bpf` |
 | [`crates/hearth-provenance/src/apt_anchor.rs`](../../core/crates/hearth-provenance/src/apt_anchor.rs) | **2,461** | `hearth-provenance` | `offline_boot_rescue` |
-| [`crates/hearth-probe/src/codecs.rs`](../../core/crates/hearth-probe/src/codecs.rs) | **2,431** | `hearth-probe` | `scanning_engines` |
+| [`crates/hearth-probe/src/lib.rs`](../../core/crates/hearth-probe/src/lib.rs) | **2,451** | `hearth-probe` | `scanning_engines` |
+| [`crates/hearth-probe/src/codecs.rs`](../../core/crates/hearth-probe/src/codecs.rs) | **2,439** | `hearth-probe` | `scanning_engines` |
 | [`crates/hearth-bpf/src/live.rs`](../../core/crates/hearth-bpf/src/live.rs) | **2,338** | `hearth-bpf` | `unified_core_bpf` |
 | [`crates/hearth-kernel-forensics/src/initramfs.rs`](../../core/crates/hearth-kernel-forensics/src/initramfs.rs) | **2,268** | `hearth-kernel-forensics` | `offline_boot_rescue` |
 | [`crates/hearth-netlink/src/tests.rs`](../../core/crates/hearth-netlink/src/tests.rs) | **2,205** | `hearth-netlink` | `unified_core_bpf` |
 | [`crates/hearth-fusion/src/mesh/mod.rs`](../../core/crates/hearth-fusion/src/mesh/mod.rs) | **2,191** | `hearth-fusion` | `unified_core_bpf` |
 | [`crates/hearth-probe/src/stage3/slicers.rs`](../../core/crates/hearth-probe/src/stage3/slicers.rs) | **2,179** | `hearth-probe` | `scanning_engines` |
-| [`crates/hearth-probe/src/stage3/elf.rs`](../../core/crates/hearth-probe/src/stage3/elf.rs) | **2,076** | `hearth-probe` | `scanning_engines` |
+| [`crates/hearth-probe/src/stage3/elf.rs`](../../core/crates/hearth-probe/src/stage3/elf.rs) | **2,125** | `hearth-probe` | `scanning_engines` |
 
 ## 7. Canonical Verification & Doc Commands
 

@@ -211,7 +211,13 @@ pub(super) fn analyze_pyc(data: &[u8]) -> Stage3Result {
         } else {
             walker.pos.max(body_off)
         };
-        for r in extract_unique_ascii_runs(scan.get(fallback_start..).unwrap_or(&[]), 4, 1024) {
+        for r in extract_unique_ascii_runs_capped(
+            scan.get(fallback_start..).unwrap_or(&[]),
+            4,
+            1024,
+            Some("bytecode:strings_capped"),
+            &mut coverage_gaps,
+        ) {
             let s = String::from_utf8_lossy(&r).into_owned();
             if seen.insert(s.clone()) {
                 walker.strings.push(s);

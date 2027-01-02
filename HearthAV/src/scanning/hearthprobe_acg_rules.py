@@ -1494,6 +1494,73 @@ _ACG_BINARY_NEEDLES: tuple[bytes, ...] = (
 )
 
 
+_DECL_DISALLOWED_EXTS = frozenset({
+    ".sh", ".bash", ".zsh", ".py", ".js", ".mjs", ".cjs", ".ts", ".rb", ".pl", ".php",
+    ".ps1", ".lua", ".awk", ".html", ".htm", ".svg", ".xml", ".json", ".yaml",
+    ".yml", ".toml", ".md", ".desktop", ".service", ".timer", ".socket",
+})
+_DECL_DISALLOWED_NAMES = frozenset({
+    "claude.md", ".cursorrules", ".windsurfrules", "agents.md", "mcp.json",
+    "package.json", "pyproject.toml", "setup.py",
+})
+_DECL_SCRIPT_TOKENS = (
+    "import ", "from ", "subprocess", "os.system", "eval(", "exec(", "require(",
+    "child_process", "fetch(", "base64", "socket", "python", "bash -", "sh -c",
+)
+_PPD_REQUIRED_KEYS = (
+    "*FormatVersion:", "*FileVersion:", "*ModelName:", "*NickName:", "*PCFileName:",
+    "*LanguageVersion:",
+)
+
+
+def _is_valid_ppd_doc(text: str, low: str) -> bool:
+    head = text[:8192]
+    if sum(1 for k in _PPD_REQUIRED_KEYS if k in head) < 2 or any(t in low for t in _DECL_SCRIPT_TOKENS):
+        return False
+    in_block = False
+    for line in text.splitlines():
+        t = line.strip()
+        if not t or t.startswith("*%"):
+            continue
+        if t.startswith("*"):
+            in_block = ': "' in t and not t.endswith('"') and t.count('"') == 1
+            continue
+        if in_block:
+            if '"' in t:
+                in_block = False
+            continue
+        return False
+    return True
+
+
+def _is_valid_apparmor_doc(text: str, low: str) -> bool:
+    if any(t in low for t in _DECL_SCRIPT_TOKENS) or "curl " in low or "wget " in low:
+        return False
+    lines = text.splitlines()
+    has_profile_decl = has_rule = in_brace = saw_close = False
+    for idx, line in enumerate(lines):
+        t = line.strip()
+        if not t or (t.startswith("#") and not t.startswith("#include <")):
+            continue
+        nxt = lines[idx + 1].lstrip() if idx + 1 < len(lines) else ""
+        if not has_profile_decl and (
+            t.startswith(("abi <abi/", "profile "))
+            or (t.startswith(("/", "^")) and ("{" in t or nxt.startswith("{")))
+        ):
+            has_profile_decl = True
+        if "{" in t:
+            in_brace = True
+        if in_brace and (
+            t.startswith(("capability ", "deny ", "owner ", "network ", "mount ", "ptrace ", "signal "))
+            or (t.startswith(("/", "audit ", "include ")) and (t.endswith(",") or t.startswith("include <")))
+        ):
+            has_rule = True
+        if "}" in t:
+            saw_close = True
+            in_brace = False
+    return has_profile_decl and has_rule and saw_close
+
+
 def _is_valid_gettext_mo_bytes(data: bytes) -> bool:
     """Structurally validate a GNU Gettext .mo binary catalog (anti-spoofing)."""
     n = len(data)
@@ -1511,10 +1578,33 @@ def _is_valid_gettext_mo_bytes(data: bytes) -> bool:
     nstrings = int.from_bytes(data[8:12], endian)
     orig_off = int.from_bytes(data[12:16], endian)
     trans_off = int.from_bytes(data[16:20], endian)
-    if orig_off < 28 or trans_off < 28 or nstrings > 1_000_000:
+    hash_sz = int.from_bytes(data[20:24], endian)
+    hash_off = int.from_bytes(data[24:28], endian)
+    if nstrings == 0 or nstrings > 1_000_000 or orig_off < 28 or trans_off < 28 or orig_off == trans_off:
         return False
     tab_bytes = nstrings * 8
-    return orig_off + tab_bytes <= n and trans_off + tab_bytes <= n
+    orig_end, trans_end = orig_off + tab_bytes, trans_off + tab_bytes
+    if orig_end > n or trans_end > n or (orig_off < trans_end and trans_off < orig_end):
+        return False
+    max_end = max(orig_end, trans_end)
+    if hash_sz > 0:
+        hend = hash_off + hash_sz * 4
+        if hash_off < 28 or hend > n:
+            return False
+        max_end = max(max_end, hend)
+    indices = list(range(min(nstrings, 64)))
+    if nstrings > 64:
+        indices.append(nstrings - 1)
+    for base in (orig_off, trans_off):
+        for i in indices:
+            pos = base + i * 8
+            slen = int.from_bytes(data[pos : pos + 4], endian)
+            soff = int.from_bytes(data[pos + 4 : pos + 8], endian)
+            send = soff + slen
+            if soff < 28 or send >= n or data[send] != 0:
+                return False
+            max_end = max(max_end, send + 1)
+    return (n - max_end) <= 64
 
 
 def _is_opaque_binary_bytes(data: bytes) -> bool:

@@ -58,6 +58,49 @@ def _default_state_dir() -> Path:
     return self_identity.state_directories()[0]
 
 
+def _clean_ssh_env() -> dict[str, str]:
+    """Minimal environment for ssh/ssh-keygen excluding SSH_SK_PROVIDER/LD_* hijacks."""
+    env = {"PATH": "/usr/bin:/bin", "LANG": "C", "LC_ALL": "C"}
+    for key in ("HOME", "USER", "LOGNAME", "DISPLAY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "SSH_AUTH_SOCK"):
+        val = os.environ.get(key)
+        if val:
+            env[key] = val
+    return env
+
+
+def _read_pubkey_file(path: Path) -> str:
+    """Safely read a bounded non-symlink, non-decoy OpenSSH .pub file."""
+    if self_identity.is_managed_decoy_path(path):
+        raise ValueError("Refusing to read a HearthAV managed decoy path")
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or not (0 < st.st_size <= 4096):
+            raise ValueError("Public key must be a regular file <= 4096 bytes")
+        chunks: list[bytes] = []
+        total = 0
+        while True:
+            chunk = os.read(fd, 4097 - total)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > 4096:
+                raise ValueError("Public key exceeds size limit")
+            chunks.append(chunk)
+        return b"".join(chunks).decode("ascii").strip()
+    finally:
+        os.close(fd)
+
+
+def _is_safe_key_name(name: Any) -> bool:
+    return (
+        isinstance(name, str)
+        and bool(_SAFE_KEY_NAME_RE.fullmatch(name))
+        and not name.startswith(".")
+        and not name.endswith(".pub")
+    )
+
+
 def _is_verified_root_exe(path: Path) -> bool:
     try:
         st = path.stat()
@@ -236,37 +279,42 @@ def preflight(
 ) -> dict[str, Any]:
     """Preflight OpenSSH >= 8.2, SK key support, ssh-sk-helper, FIDO2 HID, and ~/.ssh keys."""
     exec_fn = subprocess.run if runner is None else runner
+    extra_kw: dict[str, Any] = {"env": _clean_ssh_env(), "cwd": "/"} if runner is None else {}
 
     ver_tuple: tuple[int, int] | None = None
     ver_raw = ""
-    try:
-        res = exec_fn(
-            [str(SSH_BIN), "-V"],
-            stdin=subprocess.DEVNULL,
-            capture_output=True,
-            text=True,
-            timeout=5,
-            check=False,
-        )
-        ver_raw = ((res.stderr or "") + " " + (res.stdout or "")).strip()
-        ver_tuple = parse_openssh_version(ver_raw)
-    except (OSError, subprocess.SubprocessError):
-        pass
+    if runner is not None or _is_verified_root_exe(SSH_BIN):
+        try:
+            res = exec_fn(
+                [str(SSH_BIN), "-V"],
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                timeout=5,
+                check=False,
+                **extra_kw,
+            )
+            ver_raw = ((res.stderr or "") + " " + (res.stdout or "")).strip()
+            ver_tuple = parse_openssh_version(ver_raw)
+        except (OSError, subprocess.SubprocessError):
+            pass
 
     sk_supported = False
-    try:
-        qres = exec_fn(
-            [str(SSH_BIN), "-Q", "key"],
-            stdin=subprocess.DEVNULL,
-            capture_output=True,
-            text=True,
-            timeout=5,
-            check=False,
-        )
-        if getattr(qres, "returncode", 1) == 0:
-            sk_supported = authority_gate.SK_ED25519_KEY_TYPE in (qres.stdout or "").splitlines()
-    except (OSError, subprocess.SubprocessError):
-        pass
+    if runner is not None or _is_verified_root_exe(SSH_BIN):
+        try:
+            qres = exec_fn(
+                [str(SSH_BIN), "-Q", "key"],
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                timeout=5,
+                check=False,
+                **extra_kw,
+            )
+            if getattr(qres, "returncode", 1) == 0:
+                sk_supported = authority_gate.SK_ED25519_KEY_TYPE in (qres.stdout or "").splitlines()
+        except (OSError, subprocess.SubprocessError):
+            pass
 
     helper_path: str | None = None
     for cand in sk_helper_candidates:
@@ -307,6 +355,7 @@ def _verify_generated_sk_roundtrip(
     *,
     runner: Callable[..., Any],
     ssh_keygen_path: Path,
+    extra_kw: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Sign a fresh challenge with the generated SK key and verify UP + Ed25519 SSHSIG."""
     ch = authority_gate.build_challenge(
@@ -315,6 +364,7 @@ def _verify_generated_sk_roundtrip(
         authority_gate.target_digest("ssh_migrate", parsed_pub.sha256_hex),
         ttl_seconds=60,
     )
+    run_kw = {} if extra_kw is None else extra_kw
     with tempfile.TemporaryDirectory(prefix="hearth-sk-rt-") as td:
         msg_path = Path(td) / "challenge.txt"
         msg_path.write_bytes(ch.wire_bytes)
@@ -334,6 +384,7 @@ def _verify_generated_sk_roundtrip(
             text=True,
             timeout=60,
             check=False,
+            **run_kw,
         )
         if getattr(res, "returncode", 1) != 0:
             raise RuntimeError(f"Live SSHSIG round-trip signing failed: {(res.stderr or '').strip()[:200]}")
@@ -396,7 +447,7 @@ def generate_sk_key(
     verify_roundtrip: bool = True,
 ) -> dict[str, Any]:
     """Generate a new `ed25519-sk` key (never overwriting existing keys) with CTAP1 fallback."""
-    if not _SAFE_KEY_NAME_RE.fullmatch(key_name) or key_name.endswith(".pub"):
+    if not _is_safe_key_name(key_name):
         raise ValueError("Invalid SSH key filename")
     if application is not None and not validate_sk_application(application):
         return {
@@ -404,6 +455,8 @@ def generate_sk_key(
             "error": "invalid_application",
             "detail": "SSH-SK application must match ^ssh:[A-Za-z0-9._-]{1,64}$",
         }
+    if runner is None and not _is_verified_root_exe(ssh_keygen_path):
+        raise RuntimeError("ssh-keygen binary is missing or not root-owned")
     root = _ensure_private_ssh_dir(_default_ssh_dir() if ssh_dir is None else Path(ssh_dir))
     dest = root / key_name
     pub_dest = root / f"{key_name}.pub"
@@ -413,6 +466,7 @@ def generate_sk_key(
         raise FileExistsError(f"SSH key already exists and will not be overwritten: {dest.name}")
 
     exec_fn = subprocess.run if runner is None else runner
+    extra_kw: dict[str, Any] = {"env": _clean_ssh_env(), "cwd": "/"} if runner is None else {}
 
     def _build_cmd(use_resident: bool) -> list[str]:
         cmd = [str(ssh_keygen_path), "-t", "ed25519-sk"]
@@ -434,6 +488,7 @@ def generate_sk_key(
         text=True,
         timeout=60,
         check=False,
+        **extra_kw,
     )
     if getattr(res, "returncode", 1) != 0 and used_resident:
         err_low = ((res.stderr or "") + " " + (res.stdout or "")).lower()
@@ -451,6 +506,7 @@ def generate_sk_key(
                 text=True,
                 timeout=60,
                 check=False,
+                **extra_kw,
             )
     if getattr(res, "returncode", 1) != 0:
         raise RuntimeError(f"ssh-keygen failed: {(res.stderr or res.stdout or '').strip()[:240]}")
@@ -465,7 +521,7 @@ def generate_sk_key(
     roundtrip = None
     if verify_roundtrip:
         roundtrip = _verify_generated_sk_roundtrip(
-            dest, parsed_pub, runner=exec_fn, ssh_keygen_path=ssh_keygen_path
+            dest, parsed_pub, runner=exec_fn, ssh_keygen_path=ssh_keygen_path, extra_kw=extra_kw
         )
 
     return {
@@ -481,12 +537,28 @@ def generate_sk_key(
     }
 
 
-def _copy_fsync_preserving_mode(src: Path, dst: Path) -> int:
-    fd_in = os.open(src, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+def _copy_fsync_preserving_mode(
+    src_dfd: int,
+    src_name: str,
+    dst_dfd: int,
+    dst_name: str,
+    *,
+    expected_id: tuple[int, int],
+    src_path: Path,
+    decoy_records: dict[tuple[int, int], int | None],
+) -> int:
+    fd_in = os.open(src_name, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=src_dfd)
     try:
         st = os.fstat(fd_in)
-        if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1 or st.st_uid != os.getuid() or st.st_size > _MAX_KEY_FILE_BYTES:
-            raise ValueError(f"Refusing to archive unsafe file: {src.name}")
+        if (
+            not stat.S_ISREG(st.st_mode)
+            or st.st_nlink != 1
+            or st.st_uid != os.getuid()
+            or st.st_size > _MAX_KEY_FILE_BYTES
+            or (st.st_dev, st.st_ino) != expected_id
+            or _is_decoy_candidate(src_path, st, decoy_records)
+        ):
+            raise ValueError(f"Refusing to archive unsafe or replaced file: {src_name}")
         chunks: list[bytes] = []
         total = 0
         while True:
@@ -495,30 +567,26 @@ def _copy_fsync_preserving_mode(src: Path, dst: Path) -> int:
                 break
             total += len(chunk)
             if total > _MAX_KEY_FILE_BYTES:
-                raise ValueError(f"Key file too large: {src.name}")
+                raise ValueError(f"Key file too large: {src_name}")
             chunks.append(chunk)
         data = b"".join(chunks)
         mode = stat.S_IMODE(st.st_mode)
     finally:
         os.close(fd_in)
 
-    old_umask = os.umask(0o077)
+    fd_out = os.open(dst_name, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600, dir_fd=dst_dfd)
     try:
-        fd_out = os.open(dst, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
-        try:
-            view = memoryview(data)
-            written = 0
-            while written < len(data):
-                n = os.write(fd_out, view[written:])
-                if n <= 0:
-                    raise OSError(f"Short write archiving {src.name}")
-                written += n
-            os.fchmod(fd_out, mode)
-            os.fsync(fd_out)
-        finally:
-            os.close(fd_out)
+        view = memoryview(data)
+        written = 0
+        while written < len(data):
+            n = os.write(fd_out, view[written:])
+            if n <= 0:
+                raise OSError(f"Short write archiving {src_name}")
+            written += n
+        os.fchmod(fd_out, mode)
+        os.fsync(fd_out)
     finally:
-        os.umask(old_umask)
+        os.close(fd_out)
     return mode
 
 
@@ -572,9 +640,13 @@ def archive_legacy_keys(
     root_dfd = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
     try:
         validated: list[tuple[Path, tuple[int, int], tuple[Path, tuple[int, int]] | None]] = []
+        seen_names: set[str] = set()
         for raw_name in key_names:
-            if not isinstance(raw_name, str) or not _SAFE_KEY_NAME_RE.fullmatch(raw_name) or raw_name.endswith(".pub"):
+            if not _is_safe_key_name(raw_name):
                 raise ValueError(f"Invalid key name: {raw_name!r}")
+            if raw_name in seen_names:
+                continue
+            seen_names.add(raw_name)
             src = root / raw_name
             if self_identity.is_managed_decoy_path(src):
                 raise ValueError("Refusing to touch a HearthAV managed SSH decoy")
@@ -602,11 +674,12 @@ def archive_legacy_keys(
             validated.append((src, (st.st_dev, st.st_ino), pub_valid))
 
         ts = int(time.time()) if now_ts is None else int(now_ts)
-        backup_dir = root / f"legacy-backup-{ts}"
+        backup_name = f"legacy-backup-{ts}"
         suffix = 0
-        while os.path.lexists(backup_dir):
+        while os.path.lexists(root / backup_name):
             suffix += 1
-            backup_dir = root / f"legacy-backup-{ts}-{suffix}"
+            backup_name = f"legacy-backup-{ts}-{suffix}"
+        backup_dir = root / backup_name
         if dry_run:
             return {
                 "ok": True,
@@ -618,28 +691,28 @@ def archive_legacy_keys(
                     for src, _id, pub_info in validated
                 ],
             }
-        old_umask = os.umask(0o077)
+        os.mkdir(backup_name, 0o700, dir_fd=root_dfd)
+        bdfd = os.open(backup_name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=root_dfd)
         try:
-            os.mkdir(backup_dir, 0o700)
-            bdfd = os.open(backup_dir, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
-            try:
-                os.fchmod(bdfd, 0o700)
-            finally:
-                os.close(bdfd)
+            os.fchmod(bdfd, 0o700)
+            archived: list[dict[str, Any]] = []
+            for src, src_id, pub_info in validated:
+                mode = _copy_fsync_preserving_mode(
+                    root_dfd, src.name, bdfd, src.name,
+                    expected_id=src_id, src_path=src, decoy_records=decoy_records,
+                )
+                pub_archived = False
+                if pub_info is not None:
+                    pub, pub_id = pub_info
+                    _copy_fsync_preserving_mode(
+                        root_dfd, pub.name, bdfd, pub.name,
+                        expected_id=pub_id, src_path=pub, decoy_records=decoy_records,
+                    )
+                    pub_archived = True
+                archived.append({"name": src.name, "mode": oct(mode), "pub_archived": pub_archived})
+            os.fsync(bdfd)
         finally:
-            os.umask(old_umask)
-
-        archived: list[dict[str, Any]] = []
-        for src, _src_id, pub_info in validated:
-            mode = _copy_fsync_preserving_mode(src, backup_dir / src.name)
-            pub_archived = False
-            if pub_info is not None:
-                pub, _pub_id = pub_info
-                _copy_fsync_preserving_mode(pub, backup_dir / pub.name)
-                pub_archived = True
-            archived.append({"name": src.name, "mode": oct(mode), "pub_archived": pub_archived})
-
-        _fsync_dir(backup_dir)
+            os.close(bdfd)
         if move:
             for src, (src_dev, src_ino), pub_info in validated:
                 _safe_unlink_verified(root_dfd, src.name, src_dev, src_ino, decoy_records)
@@ -658,7 +731,62 @@ def archive_legacy_keys(
     }
 
 
-def cli(argv: list[str]) -> int:
+def _handle_enroll(
+    args: argparse.Namespace,
+    sdir: Path,
+    *,
+    require_auth: bool,
+    authority_verifier: Callable[..., Any] | None,
+    prompt_signer: Callable[..., Any] | None,
+) -> int:
+    pub_line = _read_pubkey_file(Path(args.pubkey))
+    verify_req = not args.no_verify_required
+    parsed_pub = authority_gate.parse_sk_pubkey(pub_line, verify_required=verify_req)
+    gate = authority_gate.AuthorityGate(sdir)
+    if require_auth:
+        has_existing = gate.has_enrolled_file()
+        action_name = "rotate_fido2" if has_existing else "enroll_fido2"
+        digest = authority_gate.target_digest("cli", "enroll_fido2", parsed_pub.sha256_hex)
+        proof = authority_gate.parse_touch_proof_json(args.touch_proof)
+        if authority_verifier is not None:
+            auth_res = authority_verifier(action_name, digest, proof)
+        else:
+            signer = prompt_signer or (authority_gate.interactive_prompt_signer if has_existing else None)
+            auth_res = gate.authorize(
+                "cli",
+                action_name,
+                digest,
+                proof=proof,
+                prompt_signer=signer,
+                allow_polkit_fallback=not has_existing,
+            )
+        if not getattr(auth_res, "ok", False):
+            err_out = {
+                "ok": False,
+                "error": "authorization_required",
+                "reason": str(getattr(auth_res, "reason", "denied")),
+                "action": action_name,
+            }
+            if args.json:
+                print(json.dumps(err_out, sort_keys=True, indent=2))
+            else:
+                print(f"FIDO2 enrollment denied · {err_out['reason']}")
+            return 2
+    cfg = gate.enroll_fido2(pub_line, verify_required=verify_req)
+    if args.json:
+        print(json.dumps(cfg, sort_keys=True, indent=2))
+    else:
+        print(f"Enrolled FIDO2 authority key · SHA256:{cfg['pubkey_sha256'][:16]}… (verify_required={cfg['verify_required']})")
+    return 0
+
+
+def cli(
+    argv: list[str],
+    *,
+    require_auth: bool = True,
+    authority_verifier: Callable[..., Any] | None = None,
+    prompt_signer: Callable[..., Any] | None = None,
+) -> int:
     """CLI entrypoint for `hearthav authority {status,enroll,migrate-ssh}`."""
     parser = argparse.ArgumentParser(
         prog="hearthav authority",
@@ -674,6 +802,7 @@ def cli(argv: list[str]) -> int:
     en_p = sub.add_parser("enroll", help="enroll an OpenSSH sk-ssh-ed25519@openssh.com public key")
     en_p.add_argument("pubkey", type=Path, help="path to .pub file (sk-ssh-ed25519@openssh.com)")
     en_p.add_argument("--state-dir", type=Path, default=None, help=argparse.SUPPRESS)
+    en_p.add_argument("--touch-proof", default=None, help="JSON FIDO2 SSHSIG challenge+signature proof")
     en_p.add_argument("--no-verify-required", action="store_true", help="allow User Presence without User Verification (PIN)")
     en_p.add_argument("--json", action="store_true", help="output machine-readable JSON")
 
@@ -712,14 +841,13 @@ def cli(argv: list[str]) -> int:
         return 0
 
     if args.subcommand == "enroll":
-        pub_line = Path(args.pubkey).read_text(encoding="ascii").strip()
-        gate = authority_gate.AuthorityGate(sdir)
-        cfg = gate.enroll_fido2(pub_line, verify_required=not args.no_verify_required)
-        if args.json:
-            print(json.dumps(cfg, sort_keys=True, indent=2))
-        else:
-            print(f"Enrolled FIDO2 authority key · SHA256:{cfg['pubkey_sha256'][:16]}… (verify_required={cfg['verify_required']})")
-        return 0
+        return _handle_enroll(
+            args,
+            sdir,
+            require_auth=require_auth,
+            authority_verifier=authority_verifier,
+            prompt_signer=prompt_signer,
+        )
 
     if args.subcommand == "migrate-ssh":
         report: dict[str, Any] = {"preflight": preflight(args.ssh_dir)}

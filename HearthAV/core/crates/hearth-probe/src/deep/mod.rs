@@ -8,6 +8,7 @@
 
 pub mod infotheory;
 pub mod ml_artifacts;
+mod ml_gguf;
 pub mod pelt;
 pub mod stream;
 pub mod subjective;

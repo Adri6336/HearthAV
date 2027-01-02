@@ -414,7 +414,13 @@ fn extract_ascii_runs(buf: &[u8], min_len: usize, max_runs: usize) -> Vec<Vec<u8
     runs
 }
 
-fn extract_unique_ascii_runs(buf: &[u8], min_len: usize, max_runs: usize) -> Vec<Vec<u8>> {
+fn extract_unique_ascii_runs_capped(
+    buf: &[u8],
+    min_len: usize,
+    max_runs: usize,
+    cap_gap: Option<&str>,
+    coverage_gaps: &mut Vec<String>,
+) -> Vec<Vec<u8>> {
     let mut runs = Vec::new();
     let mut seen: HashSet<Vec<u8>> = HashSet::new();
     let mut i = 0usize;
@@ -448,7 +454,37 @@ fn extract_unique_ascii_runs(buf: &[u8], min_len: usize, max_runs: usize) -> Vec
             i += 1;
         }
     }
+    if runs.len() >= max_runs && i < n {
+        if let Some(gap) = cap_gap {
+            if !coverage_gaps.iter().any(|g| g == gap) {
+                coverage_gaps.push(gap.to_string());
+            }
+        }
+        // Bounded IOC keyword rescue scan over remaining unextracted tail bytes.
+        let tail = buf.get(i..n.min(i.saturating_add(2 * 1024 * 1024))).unwrap_or(&[]);
+        const RESCUE_IOCS: &[&[u8]] = &[
+            b"http://", b"https://", b"/dev/tcp/", b"memfd_create",
+            b"curl ", b"wget ", b"bash -i", b"exec(", b"eval(",
+        ];
+        for &kw in RESCUE_IOCS {
+            if let Some(rel) = memchr::memmem::find(tail, kw) {
+                let s = rel.saturating_sub(16);
+                let e = rel.saturating_add(112).min(tail.len());
+                if let Some(snip) = tail.get(s..e) {
+                    let v: Vec<u8> = snip.iter().copied().filter(|&b| (0x20..=0x7E).contains(&b)).collect();
+                    if v.len() >= 4 && seen.insert(v.clone()) {
+                        runs.push(v);
+                    }
+                }
+            }
+        }
+    }
     runs
+}
+
+fn extract_unique_ascii_runs(buf: &[u8], min_len: usize, max_runs: usize) -> Vec<Vec<u8>> {
+    let mut unused = Vec::new();
+    extract_unique_ascii_runs_capped(buf, min_len, max_runs, None, &mut unused)
 }
 
 fn push_bytecode_size_capped(coverage_gaps: &mut Vec<String>) {
@@ -556,23 +592,83 @@ pub fn is_valid_gettext_mo(data: &[u8]) -> bool {
     let nstrings = r_u32(data, 8, le).unwrap_or(u32::MAX) as usize;
     let orig_off = r_u32(data, 12, le).unwrap_or(0) as usize;
     let trans_off = r_u32(data, 16, le).unwrap_or(0) as usize;
-    if orig_off < 28 || trans_off < 28 || nstrings > 1_000_000 {
+    let hash_sz = r_u32(data, 20, le).unwrap_or(0) as usize;
+    let hash_off = r_u32(data, 24, le).unwrap_or(0) as usize;
+    if nstrings == 0 || nstrings > 1_000_000 || orig_off < 28 || trans_off < 28 || orig_off == trans_off {
         return false;
     }
     let Some(tab_bytes) = nstrings.checked_mul(8) else {
         return false;
     };
-    orig_off.checked_add(tab_bytes).is_some_and(|e| e <= n)
-        && trans_off.checked_add(tab_bytes).is_some_and(|e| e <= n)
+    let (Some(orig_end), Some(trans_end)) = (orig_off.checked_add(tab_bytes), trans_off.checked_add(tab_bytes)) else {
+        return false;
+    };
+    if orig_end > n || trans_end > n {
+        return false;
+    }
+    if (orig_off < trans_end) && (trans_off < orig_end) {
+        return false;
+    }
+    let mut max_end = orig_end.max(trans_end);
+    if hash_sz > 0 {
+        let Some(hb) = hash_sz.checked_mul(4) else {
+            return false;
+        };
+        let Some(hend) = hash_off.checked_add(hb) else {
+            return false;
+        };
+        if hash_off < 28 || hend > n {
+            return false;
+        }
+        max_end = max_end.max(hend);
+    }
+    let check_entry = |base: usize, idx: usize| -> Option<usize> {
+        let pos = base.checked_add(idx.checked_mul(8)?)?;
+        let slen = r_u32(data, pos, le)? as usize;
+        let soff = r_u32(data, pos.checked_add(4)?, le)? as usize;
+        let send = soff.checked_add(slen)?;
+        if soff < 28 || send >= n || data.get(send) != Some(&0) {
+            return None;
+        }
+        Some(send.saturating_add(1))
+    };
+    let sample = nstrings.min(64);
+    for base in [orig_off, trans_off] {
+        for i in 0..sample {
+            let Some(e) = check_entry(base, i) else {
+                return false;
+            };
+            max_end = max_end.max(e);
+        }
+        if nstrings > sample {
+            let Some(e) = check_entry(base, nstrings - 1) else {
+                return false;
+            };
+            max_end = max_end.max(e);
+        }
+    }
+    // Reject spoofed `.mo` headers carrying unreferenced trailing payloads.
+    if nstrings <= sample && n.saturating_sub(max_end) > 64 {
+        return false;
+    }
+    if nstrings > sample {
+        let Some(last_o) = check_entry(orig_off, nstrings - 1) else {
+            return false;
+        };
+        let Some(last_t) = check_entry(trans_off, nstrings - 1) else {
+            return false;
+        };
+        if n.saturating_sub(max_end.max(last_o).max(last_t)) > 64 {
+            return false;
+        }
+    }
+    true
 }
 
 /// Fast O(1) binary/bytecode magic detector.
 pub fn is_binary_or_bytecode(path: &Path, data: &[u8]) -> bool {
     if data.len() < 4 {
         return false;
-    }
-    if is_valid_gettext_mo(data) {
-        return true;
     }
     if data.starts_with(b"\x7fELF") {
         return true;

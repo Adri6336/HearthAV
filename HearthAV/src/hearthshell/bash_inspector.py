@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Opt-in clipboard checks for the graphical session. Never invoke a shell."""
+import errno
 import fcntl
 from functools import partial
 import html
 import os
 from pathlib import Path
+import queue
 import re
 import sys
 import threading
@@ -246,6 +248,36 @@ class WarmBrokerPool:
         self._timer = None
         self._timer_gen = 0
         self._closed = False
+        # Dedicated owner thread keeps PR_SET_PDEATHSIG(SIGKILL) workers alive across inspections.
+        self._owner_q = queue.Queue()
+        self._owner_thread = threading.Thread(
+            target=self._owner_loop, name="hearthshell-warm-owner", daemon=True
+        )
+        self._owner_thread.start()
+
+    def _owner_loop(self):
+        while True:
+            item = self._owner_q.get()
+            if item is None:
+                return
+            fn, args, kwargs, done, box = item
+            try:
+                box["value"] = fn(*args, **kwargs)
+            except BaseException as exc:
+                box["error"] = exc
+            finally:
+                done.set()
+
+    def _run_on_owner(self, fn, *args, **kwargs):
+        if threading.current_thread() is self._owner_thread:
+            return fn(*args, **kwargs)
+        done = threading.Event()
+        box = {}
+        self._owner_q.put((fn, args, kwargs, done, box))
+        done.wait()
+        if "error" in box:
+            raise box["error"]
+        return box.get("value")
 
     def _cancel_timer_locked(self):
         self._timer_gen += 1
@@ -292,6 +324,9 @@ class WarmBrokerPool:
         return self._broker
 
     def inspect_raw(self, text, *, compact=True):
+        return self._run_on_owner(self._inspect_raw_on_owner, text, compact=compact)
+
+    def _inspect_raw_on_owner(self, text, *, compact=True):
         with self._lock:
             if self._closed:
                 raise RuntimeError("WarmBrokerPool is closed")
@@ -322,9 +357,12 @@ class WarmBrokerPool:
 
     def close(self):
         with self._lock:
+            if self._closed:
+                return
             self._closed = True
             self._cancel_timer_locked()
             broker, self._broker = self._broker, None
+        self._owner_q.put(None)
         if broker is not None:
             try:
                 broker.close()
@@ -1266,11 +1304,23 @@ class Inspector:
             return self.expand_remote_fn(text)
         import hearthshell_chain_expand as hs_chain
         optional = DEFAULT_RUST_WORKER_BIN
-        with HearthShellSandboxBroker(
-            python_bin="/usr/bin/python3",
-            enable_rust_worker=optional.is_file() and os.access(optional, os.X_OK),
-        ) as broker:
-            return hs_chain.expand_command_chain(text, allow_network=True, broker=broker)
+        try:
+            with HearthShellSandboxBroker(
+                python_bin="/usr/bin/python3",
+                enable_rust_worker=optional.is_file() and os.access(optional, os.X_OK),
+            ) as broker:
+                return hs_chain.expand_command_chain(text, allow_network=True, broker=broker)
+        except OSError as exc:
+            if exc.errno == errno.EAFNOSUPPORT:
+                return {
+                    "ok": False,
+                    "tier": "unknown",
+                    "error": "Remote expansion is blocked by the service address-family sandbox (AF_UNIX only).",
+                    "disclosure_steps": [
+                        "Remote URL expansion is unavailable in the isolated clipboard inspector service."
+                    ],
+                }
+            raise
 
     def expand_remote(self):
         if not self.pending or self.expanding:

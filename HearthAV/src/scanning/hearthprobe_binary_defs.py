@@ -414,3 +414,27 @@ _IMDS_MARKERS_LOWER: tuple[bytes, ...] = (
 )
 
 
+def has_valid_gopclntab(data: bytes, sections: dict[str, tuple[int, int, int, int]]) -> bool:
+    """Structurally validate a Go `.gopclntab` section header (anti-spoofing)."""
+    sec = sections.get(".gopclntab")
+    if not sec:
+        return False
+    _stype, _sflags, off, sz = sec
+    if sz < 16 or off + 16 > len(data):
+        return False
+    hdr = data[off : off + 16]
+    magic_le = int.from_bytes(hdr[0:4], "little")
+    magic_be = int.from_bytes(hdr[0:4], "big")
+    valid = (0xFFFFFFF1, 0xFFFFFFF0, 0xFFFFFFFA, 0xFFFFFFFB)
+    is_le = magic_le in valid
+    is_be = magic_be in valid
+    if (not is_le and not is_be) or hdr[4] != 0 or hdr[5] != 0:
+        return False
+    min_lc, ptr_sz = hdr[6], hdr[7]
+    if min_lc not in (1, 2, 4) or ptr_sz not in (4, 8):
+        return False
+    endian = "little" if is_le else "big"
+    nfunc = int.from_bytes(hdr[8 : 8 + ptr_sz], endian)
+    return 1 <= nfunc <= sz
+
+

@@ -7,6 +7,9 @@ use std::collections::HashMap;
 use std::io::Read;
 use flate2::read::DeflateDecoder;
 
+pub use super::ml_gguf::scan_gguf_header;
+pub(crate) use super::ml_gguf::run_ml_artifact_checks;
+
 /// One static ML artifact security finding.
 #[derive(Clone, Debug, PartialEq)]
 pub struct MlArtifactFinding { pub code: &'static str, pub severity: f64, pub detail: String }
@@ -26,10 +29,10 @@ fn read_line_end(data: &[u8], start: usize, max_len: usize) -> Option<usize> {
 fn read_le_u16(data: &[u8], off: usize) -> Option<u16> {
     Some(u16::from(data.get(off).copied()?) | (u16::from(data.get(off.saturating_add(1)).copied()?) << 8))
 }
-fn read_le_u32(data: &[u8], off: usize) -> Option<u32> {
+pub(super) fn read_le_u32(data: &[u8], off: usize) -> Option<u32> {
     Some(u32::from(read_le_u16(data, off)?) | (u32::from(read_le_u16(data, off.saturating_add(2))?) << 16))
 }
-fn read_le_u64(data: &[u8], off: usize) -> Option<u64> {
+pub(super) fn read_le_u64(data: &[u8], off: usize) -> Option<u64> {
     Some(u64::from(read_le_u32(data, off)?) | (u64::from(read_le_u32(data, off.saturating_add(4))?) << 32))
 }
 
@@ -77,9 +80,13 @@ fn pop_to_mark(st: &mut Vec<PklVal>) -> Vec<PklVal> {
     items
 }
 
-fn memo_put(memo: &mut HashMap<u32, PklVal>, idx: u32, val: Option<&PklVal>) {
+fn memo_put(memo: &mut HashMap<u32, PklVal>, idx: u32, val: Option<&PklVal>, memo_overflow: &mut bool) {
     if let Some(v) = val {
-        if memo.len() < 4096 || memo.contains_key(&idx) { memo.insert(idx, v.clone()); }
+        if memo.len() < 4096 || memo.contains_key(&idx) {
+            memo.insert(idx, v.clone());
+        } else {
+            *memo_overflow = true;
+        }
     }
 }
 
@@ -129,6 +136,8 @@ pub fn scan_pickle_opcodes(data: &[u8], max_steps: usize) -> PickleScanResult {
     let (mut pos, mut memo_next) = (0usize, 0u32);
     let (mut stack, mut memo, mut unsafe_names) = (Vec::new(), HashMap::new(), Vec::new());
     let (mut saw_ug, mut saw_uc, mut saw_build, mut saw_ext) = (false, false, false, false);
+    let (mut memo_overflow, mut saw_unknown_op) = (false, false);
+    let mut saw_persid = false;
     while pos < data.len() {
         if result.steps_inspected >= max_steps { result.truncated = true; break; }
         let op = data.get(pos).copied().unwrap_or(0);
@@ -140,10 +149,20 @@ pub fn scan_pickle_opcodes(data: &[u8], max_steps: usize) -> PickleScanResult {
             0x95 => pos = pos.saturating_add(8),
             b'(' => push_bounded(&mut stack, PklVal::Mark, &mut saw_uc),
             b'0' => { stack.pop(); }
-            b'1' => { let _ = pop_to_mark(&mut stack); }
+            b'1' | 0x90 | b'e' | b'u' => { let _ = pop_to_mark(&mut stack); }
+            b'a' => { stack.pop(); }
+            b's' => { stack.pop(); stack.pop(); }
             b'2' => if let Some(t) = stack.last().cloned() { push_bounded(&mut stack, t, &mut saw_uc); },
-            b')' | b']' | b'}' | 0x8F | 0x91 | b'N' | 0x88 | 0x89 => push_bounded(&mut stack, PklVal::Other, &mut saw_uc),
-            b't' | b'l' | b'd' => { let _ = pop_to_mark(&mut stack); push_bounded(&mut stack, PklVal::Other, &mut saw_uc); }
+            0x98 => {}
+            b')' | b']' | b'}' | 0x8F | 0x97 | b'N' | 0x88 | 0x89 => push_bounded(&mut stack, PklVal::Other, &mut saw_uc),
+            0x91 | b't' | b'l' | b'd' => { let _ = pop_to_mark(&mut stack); push_bounded(&mut stack, PklVal::Other, &mut saw_uc); }
+            0x51 => {
+                stack.pop();
+                saw_persid = true;
+                saw_ug = true;
+                saw_uc = true;
+                push_bounded(&mut stack, PklVal::Other, &mut saw_uc);
+            }
             0x85..=0x87 => { for _ in 0..=(op - 0x85) { stack.pop(); } push_bounded(&mut stack, PklVal::Other, &mut saw_uc); }
             0x4B | 0x4D | 0x4A | 0x47 => {
                 pos = pos.saturating_add(match op { 0x4B => 1, 0x4D => 2, 0x4A => 4, _ => 8 });
@@ -157,9 +176,9 @@ pub fn scan_pickle_opcodes(data: &[u8], max_steps: usize) -> PickleScanResult {
             0x71 | 0x72 => {
                 let idx = if op == 0x71 { u32::from(data.get(pos).copied().unwrap_or(0)) } else { read_le_u32(data, pos).unwrap_or(0) };
                 pos = pos.saturating_add(if op == 0x71 { 1 } else { 4 });
-                memo_put(&mut memo, idx, stack.last());
+                memo_put(&mut memo, idx, stack.last(), &mut memo_overflow);
             }
-            0x94 => { memo_put(&mut memo, memo_next, stack.last()); memo_next = memo_next.saturating_add(1); }
+            0x94 => { memo_put(&mut memo, memo_next, stack.last(), &mut memo_overflow); memo_next = memo_next.saturating_add(1); }
             b'c' => {
                 let (qual, nx) = read_two_lines(data, pos);
                 pos = nx;
@@ -237,14 +256,22 @@ pub fn scan_pickle_opcodes(data: &[u8], max_steps: usize) -> PickleScanResult {
                     let v = std::str::from_utf8(line).ok().and_then(|s| s.trim().parse::<u32>().ok()).and_then(|i| memo.get(&i).cloned()).unwrap_or(PklVal::Other);
                     push_bounded(&mut stack, v, &mut saw_uc);
                 } else if op == b'p' {
-                    if let Ok(i) = std::str::from_utf8(line).unwrap_or("").trim().parse::<u32>() { memo_put(&mut memo, i, stack.last()); }
+                    if let Ok(i) = std::str::from_utf8(line).unwrap_or("").trim().parse::<u32>() { memo_put(&mut memo, i, stack.last(), &mut memo_overflow); }
+                } else if op == b'P' {
+                    saw_persid = true;
+                    saw_ug = true;
+                    saw_uc = true;
+                    push_bounded(&mut stack, PklVal::Other, &mut saw_uc);
                 } else if matches!(op, b'S' | b'V') {
                     push_bounded(&mut stack, PklVal::Str(String::from_utf8_lossy(line).trim().trim_matches(|c| c == '\'' || c == '"').to_string()), &mut saw_uc);
                 } else {
                     push_bounded(&mut stack, PklVal::Other, &mut saw_uc);
                 }
             }
-            _ => {}
+            _ => {
+                saw_unknown_op = true;
+                break;
+            }
         }
     }
     let (sleepy, mut findings) = (has_sleepy_dunder(data), Vec::new());
@@ -254,7 +281,10 @@ pub fn scan_pickle_opcodes(data: &[u8], max_steps: usize) -> PickleScanResult {
     } else if saw_ug {
         findings.push(MlArtifactFinding { code: "ml.pickle.global_import", severity: 5.5, detail: format!("Pickle imports non-allowlisted callable(s): [{}].", unsafe_names.join(", ")) });
     }
+    if saw_persid { findings.push(MlArtifactFinding { code: "ml.pickle.persid_load", severity: 7.5, detail: "Pickle stream invokes persistent_load (PERSID/BINPERSID).".to_string() }); }
     if saw_ext { findings.push(MlArtifactFinding { code: "ml.pickle.extension_registry", severity: 6.5, detail: "Pickle stream uses EXT1/EXT2/EXT4 registry opcodes.".to_string() }); }
+    if memo_overflow { findings.push(MlArtifactFinding { code: "ml.pickle.memo_limit_exceeded", severity: 6.5, detail: "Pickle stream exceeded memo table capacity (fail-closed).".to_string() }); }
+    if saw_unknown_op { findings.push(MlArtifactFinding { code: "ml.pickle.unknown_opcode", severity: 6.0, detail: "Pickle stream contains unknown or unsupported opcode before STOP.".to_string() }); }
     if saw_build && (sleepy || saw_ug || saw_uc) { findings.push(MlArtifactFinding { code: "ml.pickle.build_setstate_tamper", severity: 8.5, detail: "Pickle stream combines BUILD with non-allowlisted global or dunder hook.".to_string() }); }
     if saw_build && sleepy { findings.push(MlArtifactFinding { code: "ml.pickle.sleepy_attr_hook", severity: 8.0, detail: "Pickle stream combines BUILD with Sleepy-Pickle attribute hook names.".to_string() }); }
     result.findings = findings;
@@ -264,21 +294,25 @@ fn decode_zip_member(raw: &[u8], method: u16, cap: usize) -> Option<Vec<u8>> {
     match method {
         0 => Some(raw.get(..raw.len().min(cap)).unwrap_or(raw).to_vec()),
         8 => { let mut buf = Vec::new(); DeflateDecoder::new(raw).take(cap as u64).read_to_end(&mut buf).ok().map(|_| buf) }
+        12 => crate::codecs::decode_bz2_bounded(raw, cap).0,
         _ => None,
     }
 }
 
-fn is_pickle_stream_head(buf: &[u8]) -> bool {
+pub(super) fn is_pickle_stream_head(buf: &[u8]) -> bool {
     if buf.len() >= 2 && buf.first() == Some(&0x80) && buf.get(1).is_some_and(|&v| (2..=5).contains(&v)) { return true; }
     // Protocol 0/1 global+call shape: c<mod>\n<name>\n...R
+    let is_ident = |b: &[u8]| !b.is_empty() && b.iter().all(|&ch| ch.is_ascii_alphanumeric() || matches!(ch, b'_' | b'.' | b'-'));
     let mut i = 0usize;
     while let Some(c) = buf.get(i).copied() {
         if matches!(c, b' ' | b'\t' | b'\r' | b'\n' | b'(' | b']' | b'}' | b')') { i += 1; continue; }
         if c == b'c' {
             if let Some(e1) = read_line_end(buf, i + 1, 128) {
                 if let Some(e2) = read_line_end(buf, e1 + 1, 128) {
+                    let mod_b = buf.get(i + 1..e1).unwrap_or(&[]).strip_suffix(b"\r").unwrap_or(buf.get(i + 1..e1).unwrap_or(&[]));
+                    let attr_b = buf.get(e1 + 1..e2).unwrap_or(&[]).strip_suffix(b"\r").unwrap_or(buf.get(e1 + 1..e2).unwrap_or(&[]));
                     let tail = buf.get(e2 + 1..).unwrap_or(&[]);
-                    return tail.iter().any(|&b| matches!(b, b'R' | b'o' | b'('));
+                    return is_ident(mod_b) && is_ident(attr_b) && tail.iter().any(|&b| matches!(b, b'R' | b'o' | b'('));
                 }
             }
         }
@@ -310,6 +344,7 @@ pub fn scan_pytorch_zip_pickle(data: &[u8]) -> Option<PickleScanResult> {
     let mut combined = PickleScanResult::default();
     while pos.saturating_add(46) <= cd_end && count < total && data.get(pos..pos + 4) == Some(b"PK\x01\x02") {
         count = count.saturating_add(1);
+        let flags = read_le_u16(data, pos + 8).unwrap_or(0);
         let (method, comp_sz) = (read_le_u16(data, pos + 10).unwrap_or(0), read_le_u32(data, pos + 20).unwrap_or(0) as usize);
         let (name_len, extra_len, cmt_len) = (read_le_u16(data, pos + 28).unwrap_or(0) as usize, read_le_u16(data, pos + 30).unwrap_or(0) as usize, read_le_u16(data, pos + 32).unwrap_or(0) as usize);
         let lfh_raw = read_le_u32(data, pos + 42).unwrap_or(0) as usize;
@@ -319,10 +354,28 @@ pub fn scan_pytorch_zip_pickle(data: &[u8]) -> Option<PickleScanResult> {
         pos = next_cd;
         let lfh_off = if delta > 0 { lfh_raw.saturating_add(delta) } else if data.get(lfh_raw..lfh_raw.saturating_add(4)) == Some(b"PK\x03\x04") { lfh_raw } else { lfh_raw.saturating_add(pk0) };
         if data.get(lfh_off..lfh_off.saturating_add(4)) != Some(b"PK\x03\x04") { continue; }
+        let is_pkl = name == "data.pkl" || name.ends_with("/data.pkl") || name.ends_with(".pkl") || name.ends_with(".pickle");
+        if (flags & 0x1) != 0 {
+            found_any = true;
+            if !combined.findings.iter().any(|e| e.code == "ml.pickle.unreadable_member") {
+                combined.findings.push(MlArtifactFinding { code: "ml.pickle.unreadable_member", severity: 6.5, detail: "PyTorch ZIP contains encrypted member.".to_string() });
+            }
+            continue;
+        }
         let b_start = lfh_off.saturating_add(30 + read_le_u16(data, lfh_off + 26).unwrap_or(0) as usize + read_le_u16(data, lfh_off + 28).unwrap_or(0) as usize);
         let raw = data.get(b_start..b_start.saturating_add(comp_sz).min(data.len())).unwrap_or(&[]);
-        let is_pkl = name == "data.pkl" || name.ends_with("/data.pkl") || name.ends_with(".pkl") || name.ends_with(".pickle");
-        let pkl_opt = if is_pkl || decode_zip_member(raw, method, 256).is_some_and(|h| is_pickle_stream_head(&h)) { decode_zip_member(raw, method, 1024 * 1024) } else { None };
+        let pkl_opt = if is_pkl || decode_zip_member(raw, method, 256).is_some_and(|h| is_pickle_stream_head(&h)) {
+            decode_zip_member(raw, method, 1024 * 1024)
+        } else {
+            None
+        };
+        if is_pkl && pkl_opt.is_none() {
+            found_any = true;
+            combined.truncated = true;
+            if !combined.findings.iter().any(|e| e.code == "ml.pickle.unreadable_member") {
+                combined.findings.push(MlArtifactFinding { code: "ml.pickle.unreadable_member", severity: 6.5, detail: format!("PyTorch ZIP pickle member uses unsupported or unreadable compression method {method}.") });
+            }
+        }
         if let Some(pkl) = pkl_opt {
             found_any = true;
             let res = scan_pickle_opcodes(&pkl, 16_384);
@@ -332,56 +385,6 @@ pub fn scan_pytorch_zip_pickle(data: &[u8]) -> Option<PickleScanResult> {
         }
     }
     found_any.then_some(combined)
-}
-
-fn unescape_once_jinja(text: &str) -> String {
-    let (bytes, mut i, mut out) = (text.as_bytes(), 0usize, String::with_capacity(text.len()));
-    while i < bytes.len() {
-        if bytes[i] == b'\\' && i + 1 < bytes.len() {
-            let parsed = match bytes[i + 1] {
-                b'x' => text.get(i + 2..i + 4).and_then(|s| u32::from_str_radix(s, 16).ok()).map(|v| (v, 4)),
-                b'u' => text.get(i + 2..i + 6).and_then(|s| u32::from_str_radix(s, 16).ok()).map(|v| (v, 6)),
-                b'U' => text.get(i + 2..i + 10).and_then(|s| u32::from_str_radix(s, 16).ok()).map(|v| (v, 10)),
-                b'0'..=b'7' => {
-                    let end = (i + 2..i.saturating_add(4).min(bytes.len())).take_while(|&k| bytes.get(k).is_some_and(|c| (b'0'..=b'7').contains(c))).last().map_or(i + 2, |k| k + 1);
-                    text.get(i + 1..end).and_then(|s| u32::from_str_radix(s, 8).ok()).map(|v| (v, end - i))
-                }
-                _ => None,
-            };
-            if let Some((cp, step)) = parsed { if let Some(ch) = char::from_u32(cp) { out.push(ch); i += step; continue; } }
-        }
-        let ch = text.get(i..).and_then(|s| s.chars().next()).unwrap_or('\0');
-        out.push(if ('\u{FF01}'..='\u{FF5E}').contains(&ch) { char::from_u32(u32::from(ch) - 0xFEE0).unwrap_or(ch) } else { ch });
-        i += ch.len_utf8();
-    }
-    out
-}
-fn unescape_and_normalize_jinja(text: &str) -> String {
-    let mut cur = unescape_once_jinja(text);
-    if cur.contains('\\') { cur = unescape_once_jinja(&cur); }
-    let (ub, mut j, mut out) = (cur.as_bytes(), 0usize, String::with_capacity(cur.len()));
-    while j < ub.len() {
-        let b = ub[j];
-        if b == b'\'' || b == b'"' {
-            let mut k = j + 1;
-            while ub.get(k).is_some_and(|&c| matches!(c, b' ' | b'\t' | b'\r' | b'\n')) { k += 1; }
-            if ub.get(k).is_some_and(|&c| c == b'~' || c == b'+') {
-                k += 1;
-                while ub.get(k).is_some_and(|&c| matches!(c, b' ' | b'\t' | b'\r' | b'\n')) { k += 1; }
-                if ub.get(k).copied() == Some(b) { j = k + 1; continue; }
-            }
-        }
-        if b == b'|' {
-            while out.ends_with([' ', '\t']) { out.pop(); }
-            out.push('|');
-            j += 1;
-            while ub.get(j).is_some_and(|&c| matches!(c, b' ' | b'\t')) { j += 1; }
-            continue;
-        }
-        out.push(b.to_ascii_lowercase() as char);
-        j += 1;
-    }
-    out
 }
 
 /// Validate a Safetensors header's `uint64` length and `data_offsets` bounds/overlaps.
@@ -453,44 +456,4 @@ fn parse_u64_ascii(bytes: &[u8], start: usize) -> Option<(u64, usize)> {
         digits = digits.saturating_add(1);
     }
     (digits > 0).then_some((val, pos))
-}
-
-/// Inspect GGUF v2/v3 header sanity and scan full metadata buffer for obfuscated Jinja2 SSTI.
-#[must_use]
-pub fn scan_gguf_header(data: &[u8]) -> GgufScanResult {
-    let mut result = GgufScanResult::default();
-    if data.get(..4) != Some(b"GGUF") { return result; }
-    let Some(version) = read_le_u32(data, 4) else { return result; };
-    result.version = Some(version);
-    if !matches!(version, 2 | 3) {
-        result.findings.push(MlArtifactFinding { code: "ml.gguf.unexpected_version", severity: 4.5, detail: "GGUF header reports an unsupported format version.".to_string() });
-    }
-    if let (Some(tensors), Some(kv_count)) = (read_le_u64(data, 8), read_le_u64(data, 16)) {
-        if tensors > 1_000_000 || kv_count > 1_000_000 {
-            result.findings.push(MlArtifactFinding { code: "ml.gguf.header_count_anomaly", severity: 6.5, detail: "GGUF header declares an abnormally large tensor or metadata count.".to_string() });
-        }
-    }
-    const SSTI_MARKERS: &[&str] = &[
-        "__class__", "__mro__", "__subclasses__", "__globals__", "__builtins__", "__import__",
-        "popen(", "attr(", "|map", "|select", "|attr", "dict|list",
-    ];
-    const GADGETS: &[&str] = &["cycler", "joiner", "namespace", "lipsum"];
-    const FRAGS: &[&str] = &[
-        "__cl", "ass__", "__sub", "__glob", "__imp", "__built",
-        "ssalc", "lave", "cexe", "tropmi", "class", "mro", "globals", "builtins", "subclasses",
-    ];
-    let text = String::from_utf8_lossy(data);
-    let norm = unescape_and_normalize_jinja(&text);
-    let raw_low = text.to_ascii_lowercase();
-    let in_tmpl = norm.contains("{{") || norm.contains("{%");
-    let gadget_hit = GADGETS.iter().any(|g| {
-        (in_tmpl && norm.contains(g))
-            || [".__init__", ".__globals__", "|attr"].iter().any(|s| norm.contains(&format!("{g}{s}")))
-    });
-    let has_obf_op = ["~", "+", "|format", "|join", "|replace", "[::-1]", "dict|list"].iter().any(|o| norm.contains(o) || raw_low.contains(o));
-    let frag_hit = has_obf_op && FRAGS.iter().any(|p| norm.contains(p) || raw_low.contains(p));
-    if SSTI_MARKERS.iter().any(|m| norm.contains(m) || raw_low.contains(m)) || gadget_hit || frag_hit {
-        result.findings.push(MlArtifactFinding { code: "ml.gguf.jinja_ssti", severity: 8.5, detail: "GGUF metadata/chat template contains Jinja2 server-side template injection markers.".to_string() });
-    }
-    result
 }

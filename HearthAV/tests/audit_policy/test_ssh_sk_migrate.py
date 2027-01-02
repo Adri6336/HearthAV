@@ -281,10 +281,20 @@ class SshSkMigrationDecoySafetyTests(unittest.TestCase):
 
         buf = io.StringIO()
         with patch("sys.stdout", buf):
-            rc = mig.cli(["enroll", str(pub_file), "--state-dir", str(self.state), "--json"])
+            rc = mig.cli(
+                ["enroll", str(pub_file), "--state-dir", str(self.state), "--json"],
+                authority_verifier=lambda _a, _d, _p: ag.GateResult(True, "fido2", "authorized", "cli", _a),
+            )
         self.assertEqual(rc, 0)
         enrolled = json.loads(buf.getvalue())
         self.assertTrue(enrolled["enrolled"])
+
+        # Re-enrolling without authorization fails closed!
+        buf_deny = io.StringIO()
+        with patch("sys.stdout", buf_deny), patch.object(ag, "interactive_prompt_signer", return_value=None):
+            rc_deny = mig.cli(["enroll", str(pub_file), "--state-dir", str(self.state), "--json"])
+        self.assertEqual(rc_deny, 2)
+        self.assertEqual(json.loads(buf_deny.getvalue())["error"], "authorization_required")
 
         buf2 = io.StringIO()
         with patch("sys.stdout", buf2):
