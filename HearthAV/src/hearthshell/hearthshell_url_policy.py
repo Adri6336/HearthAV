@@ -541,5 +541,6 @@ def summarize_url_provenance(
                 worst_rank = r
                 prov_tier = tier
     except Exception:
-        prov_tier = "P1"
+        if worst_rank > 1:
+            prov_tier = "P1"
     return prov_tier, url_provenance
