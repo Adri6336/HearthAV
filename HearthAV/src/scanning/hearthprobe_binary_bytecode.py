@@ -24,8 +24,8 @@ from hearthprobe_binary_defs import (
 # ---------------------------------------------------------------------------
 # Safe Zero-Execution Bytecode Analyzers (.pyc, .wasm, .class, .luac)
 # ---------------------------------------------------------------------------
-def _walk_pyc_marshal_strings(data: bytes, offset: int) -> list[str]:
-    """Bounded static marshal string extractor (ZERO marshal.loads!)."""
+def _walk_pyc_marshal_strings_detailed(data: bytes, offset: int) -> tuple[list[str], bool, int, int]:
+    """Bounded static marshal string extractor returning `(strings, walk_ok, end_pos, nodes)`."""
     n = min(len(data), MAX_BYTECODE_SCAN_BYTES)
     pos = offset
     strings: list[str] = []
@@ -154,7 +154,13 @@ def _walk_pyc_marshal_strings(data: bytes, offset: int) -> list[str]:
             return True
         return False
 
-    _visit(0)
+    ok = _visit(0)
+    return strings, ok, pos, nodes
+
+
+def _walk_pyc_marshal_strings(data: bytes, offset: int) -> list[str]:
+    """Bounded static marshal string extractor (ZERO marshal.loads!)."""
+    strings, _ok, _pos, _nodes = _walk_pyc_marshal_strings_detailed(data, offset)
     return strings
 
 
@@ -196,13 +202,18 @@ def _analyze_pyc(path: Path, data: bytes) -> dict[str, Any]:
     size_capped = len(data) > MAX_BYTECODE_SCAN_BYTES
     if size_capped:
         limits.append("bytecode:size_capped")
-    parsed_strings = _walk_pyc_marshal_strings(data, body_off)
+    parsed_strings, walk_ok, walk_pos, walk_nodes = _walk_pyc_marshal_strings_detailed(data, body_off)
+    scan_end = min(len(data), MAX_BYTECODE_SCAN_BYTES)
+    if walk_nodes >= MAX_MARSHAL_NODES and "bytecode:size_capped" not in limits:
+        limits.append("bytecode:size_capped")
 
-    # Always supplement with safe printable ASCII runs if walker terminated early or file is size-capped
-    if len(parsed_strings) < 3 or size_capped:
+    # Supplement with safe printable ASCII runs if walker terminated early, left unparsed bytes,
+    # produced few strings, or file is size-capped (matches Rust stage3/bytecode.rs parity).
+    if not walk_ok or walk_pos < scan_end or len(parsed_strings) < 3 or size_capped:
         seen = set(parsed_strings)
-        if len(parsed_strings) < 3:
-            pyc_body = data[body_off : min(len(data), MAX_BYTECODE_SCAN_BYTES)]
+        if not walk_ok or walk_pos < scan_end or len(parsed_strings) < 3:
+            fallback_start = body_off if len(parsed_strings) < 3 else max(walk_pos, body_off)
+            pyc_body = data[fallback_start:scan_end]
             fallback_runs = _extract_ascii_runs(pyc_body, min_len=4, max_runs=1024)
             if len(fallback_runs) >= 1024:
                 _rescue_tail_iocs(pyc_body, fallback_runs, limits)
@@ -247,7 +258,7 @@ def _analyze_pyc(path: Path, data: bytes) -> dict[str, Any]:
         signals.append(
             (
                 "pyc.cred_egress_bytecode",
-                7.5,
+                8.5,
                 "T1552.001",
                 f"Compiled .pyc bytecode combines credential paths {cred_hits} with network egress {egress_hits}",
             )
@@ -400,6 +411,9 @@ def _analyze_wasm(path: Path, data: bytes) -> dict[str, Any]:
             for r in _extract_ascii_runs(data[sec_start:sec_end], min_len=4, max_runs=512):
                 extracted.append(r.decode("utf-8", errors="replace"))
 
+    if features["sections_parsed"] >= MAX_WASM_SECTIONS and pos < n and "bytecode:size_capped" not in limits:
+        limits.append("bytecode:size_capped")
+
     if size_capped:
         for r in _extract_ascii_runs(data[-MAX_BYTECODE_TAIL_BYTES:], min_len=4, max_runs=512):
             extracted.append(r.decode("utf-8", errors="replace"))
@@ -469,6 +483,8 @@ def _analyze_jvm_class(path: Path, data: bytes) -> dict[str, Any]:
     method_refs: list[tuple[int, int]] = []
 
     idx = 1
+    if cp_count > MAX_JVM_CP_ENTRIES and "bytecode:size_capped" not in limits:
+        limits.append("bytecode:size_capped")
     limit = min(cp_count, MAX_JVM_CP_ENTRIES)
     while idx < limit and pos < n:
         tag = data[pos]
