@@ -6158,7 +6158,7 @@
           "qualname": "Inspector.changed"
         }
       ],
-      "ffi_mode": "check",
+      "ffi_mode": "preload-only",
       "function_count": 85,
       "has_typed_ffi": false,
       "high_cog_fns": [
@@ -17868,7 +17868,7 @@
     },
     "state_fs": {
       "deep_nest_fns": [],
-      "ffi_mode": "check",
+      "ffi_mode": "preload-only",
       "function_count": 13,
       "has_typed_ffi": false,
       "high_cog_fns": [],
@@ -31337,22 +31337,22 @@
       "references": [
         {
           "kind": "module",
-          "line": 17,
+          "line": 18,
           "target": "tools/arch/cache_store.py"
         },
         {
           "kind": "module",
-          "line": 18,
+          "line": 19,
           "target": "tools/arch/extract_c_bpf.py"
         },
         {
           "kind": "module",
-          "line": 19,
+          "line": 20,
           "target": "tools/arch/extract_py.py"
         },
         {
           "kind": "module",
-          "line": 20,
+          "line": 21,
           "target": "tools/arch/extract_rust.py"
         }
       ],
@@ -32147,12 +32147,6 @@
     {
       "reason": "Cross-view interoperability test suite imports the reference snapshot reader during offline verification.",
       "source": "HearthAV/packaging/check-source.py",
-      "status": "allowlisted",
-      "target": "research/old/offline_boot/blue/hearthboot_crossview.py"
-    },
-    {
-      "reason": "Module docstring cites the cross-view reference verifier specification (not imported at runtime).",
-      "source": "HearthAV/src/offline_rescue/crossview_snap.py",
       "status": "allowlisted",
       "target": "research/old/offline_boot/blue/hearthboot_crossview.py"
     },
@@ -35256,6 +35250,7 @@
         "bounding_caps": "CAP_SYS_ADMIN",
         "description": "HearthAV optional direct execution checks on the mount containing /home",
         "exec": "/usr/lib/hearthav/hearth-exec-gate --manager-root",
+        "exec_hooks": [],
         "exec_pre": [],
         "flags": [
           "PRIVILEGED_CAPS",
@@ -35276,6 +35271,7 @@
         "bounding_caps": "(unset)",
         "description": "Isolated HearthAV jobs",
         "exec": "\u2014",
+        "exec_hooks": [],
         "exec_pre": [],
         "flags": [],
         "identity": "\u2014",
@@ -35291,6 +35287,7 @@
         "bounding_caps": "(empty \u2014 dropped all)",
         "description": "Fetch and stage a signed HearthAV network list",
         "exec": "/usr/lib/hearthav-core/hearth-feedd",
+        "exec_hooks": [],
         "exec_pre": [],
         "flags": [
           "ZERO_CAPS",
@@ -35310,6 +35307,7 @@
         "bounding_caps": "(unset)",
         "description": "Check for signed HearthAV feed updates",
         "exec": "6h",
+        "exec_hooks": [],
         "exec_pre": [],
         "flags": [],
         "identity": "\u2014",
@@ -35325,6 +35323,7 @@
         "bounding_caps": "CAP_SYS_ADMIN CAP_DAC_READ_SEARCH",
         "description": "HearthGate scoped execution scanner",
         "exec": "/usr/lib/hearthav-core/hearthd gate-watch",
+        "exec_hooks": [],
         "exec_pre": [],
         "flags": [
           "PRIVILEGED_CAPS",
@@ -35345,6 +35344,7 @@
         "bounding_caps": "(unset)",
         "description": "HearthAV optional journal metadata stream",
         "exec": "/run/hearth-journal.sock",
+        "exec_hooks": [],
         "exec_pre": [],
         "flags": [],
         "identity": "\u2014",
@@ -35360,6 +35360,7 @@
         "bounding_caps": "(empty \u2014 dropped all)",
         "description": "HearthAV restricted metadata reader",
         "exec": "/usr/bin/journalctl --no-pager --quiet --follow --lines=0 --output=json  --output-fields=_TRANSPORT,_UID,_AUDIT_LOGINUID,_AUDIT_TYPE,AUDIT_FIELD_RES,AUDIT_FIELD_COMM,PRIORITY,MESSAGE_ID,_COMM,_SYSTEMD_UNIT,_SYSTEMD_USER_UNIT,USER_UNIT  _TRANSPORT=audit _UID=0 _AUDIT_TYPE=1100 _AUDIT_TYPE=1105 +  _TRANSPORT=kernel PRIORITY=0 PRIORITY=1 PRIORITY=2 +  _TRANSPORT=journal _COMM=systemd _SYSTEMD_USER_UNIT=init.scope MESSAGE_ID=39f53479d3a045ac8e11786248231fbf",
+        "exec_hooks": [],
         "exec_pre": [],
         "flags": [
           "ZERO_CAPS",
@@ -35380,6 +35381,12 @@
         "bounding_caps": "(empty \u2014 dropped all)",
         "description": "Restricted HearthAV online job for account %i",
         "exec": "/usr/bin/hearth-ctl job-run %i",
+        "exec_hooks": [
+          {
+            "command": "+/usr/bin/hearth-ctl job-bind %i",
+            "directive": "ExecStartPre"
+          }
+        ],
         "exec_pre": [
           "+/usr/bin/hearth-ctl job-bind %i"
         ],
@@ -35401,6 +35408,7 @@
         "bounding_caps": "CAP_NET_ADMIN",
         "description": "HearthAV recovery of last confirmed firewall",
         "exec": "/usr/lib/hearthav-core/hearth-recovery",
+        "exec_hooks": [],
         "exec_pre": [],
         "flags": [
           "PRIVILEGED_CAPS",
@@ -35420,6 +35428,7 @@
         "bounding_caps": "CAP_BPF CAP_PERFMON CAP_NET_ADMIN CAP_SYS_PTRACE CAP_DAC_READ_SEARCH",
         "description": "HearthAV unified protection (novel defense core)",
         "exec": "/usr/lib/hearthav-core/hearthd serve",
+        "exec_hooks": [],
         "exec_pre": [],
         "flags": [
           "PRIVILEGED_CAPS",
@@ -35439,6 +35448,7 @@
         "bounding_caps": "CAP_NET_ADMIN",
         "description": "Restrict network access before managed network startup",
         "exec": "/usr/lib/hearthav-core/hearth-recovery --local-only",
+        "exec_hooks": [],
         "exec_pre": [],
         "flags": [
           "PRIVILEGED_CAPS",
@@ -35458,6 +35468,7 @@
         "bounding_caps": "(unset)",
         "description": "HearthAV local recovery with ordinary session admission suspended",
         "exec": "\u2014",
+        "exec_hooks": [],
         "exec_pre": [],
         "flags": [],
         "identity": "\u2014",
@@ -35513,6 +35524,7 @@
         "bounding_caps": "(empty \u2014 dropped all)",
         "description": "HearthAV independent installation and startup integrity checks",
         "exec": "/usr/bin/python3 -I -B -S /usr/lib/hearthav/guard.py watch",
+        "exec_hooks": [],
         "exec_pre": [],
         "flags": [
           "ZERO_CAPS",
@@ -35533,6 +35545,7 @@
         "bounding_caps": "CAP_SYS_ADMIN CAP_SETUID CAP_SETGID",
         "description": "HearthAV optional interpreter input protection for %i",
         "exec": "/usr/lib/hearthav/hearth-shield --inputs %i --manager-root",
+        "exec_hooks": [],
         "exec_pre": [],
         "flags": [
           "PRIVILEGED_CAPS",
@@ -35574,6 +35587,7 @@
         "bounding_caps": "CAP_BPF CAP_PERFMON",
         "description": "HearthAV Downloads file-open policy for %i",
         "exec": "/usr/lib/hearthav-lsm/hearth-gate %i",
+        "exec_hooks": [],
         "exec_pre": [],
         "flags": [
           "PRIVILEGED_CAPS",
@@ -35640,6 +35654,7 @@
         "bounding_caps": "CAP_BPF CAP_PERFMON",
         "description": "HearthAV kernel file policy for UID %i",
         "exec": "/usr/lib/hearthav-core/hearth-gate --core %i",
+        "exec_hooks": [],
         "exec_pre": [],
         "flags": [
           "PRIVILEGED_CAPS",
@@ -35660,6 +35675,7 @@
         "bounding_caps": "CAP_BPF CAP_PERFMON",
         "description": "HearthAV kernel event sensor and behavior alerts for UID %i",
         "exec": "/usr/lib/hearthav-core/hearth-sensor --service %i",
+        "exec_hooks": [],
         "exec_pre": [],
         "flags": [
           "PRIVILEGED_CAPS",
@@ -35680,6 +35696,7 @@
         "bounding_caps": "CAP_SYS_ADMIN CAP_DAC_READ_SEARCH CAP_SETUID",
         "description": "HearthAV optional direct execution barrier for %i and protected system change sensor",
         "exec": "/usr/lib/hearthav/hearth-shield %i",
+        "exec_hooks": [],
         "exec_pre": [],
         "flags": [
           "PRIVILEGED_CAPS",
@@ -35728,6 +35745,7 @@
         "bounding_caps": "(unset)",
         "description": "Check HearthAV response requests for %i without the desktop",
         "exec": "\u2014",
+        "exec_hooks": [],
         "exec_pre": [],
         "flags": [],
         "identity": "\u2014",

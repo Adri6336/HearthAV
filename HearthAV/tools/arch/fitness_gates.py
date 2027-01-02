@@ -8,6 +8,7 @@ standalone probe helpers :func:`evaluate_snippet` / :func:`evaluate_file_fitness
 """
 from __future__ import annotations
 
+import ast
 import hashlib
 import os
 from pathlib import Path
@@ -19,8 +20,19 @@ from .extract_c_bpf import analyze_c_source
 from .extract_py import analyze_python_source
 from .extract_rust import analyze_rust_source
 
-_REF_RE = re.compile(r"research(?:_[a-z_]+)?/[A-Za-z0-9_./-]+")
-_JOIN_RE = re.compile(r"""['"](research(?:_[a-z_]+)?)['"]\s*/\s*['"]([A-Za-z0-9_./-]+)['"]""")
+_REF_RE = re.compile(r"(?i)\bresearch[A-Za-z0-9_.-]*/[A-Za-z0-9_./-]+")
+_JOIN_RE = re.compile(r"""(?i)['"](research[A-Za-z0-9_.-]*)['"]\s*/\s*['"]([A-Za-z0-9_./-]+)['"]""")
+_ARCHIVE_REF_RE = re.compile(r"docs/archive(?:/[A-Za-z0-9_./-]+)?")
+_BOUNDARY_EXTS = (
+    ".py", ".sh", ".rs", ".c", ".h", ".toml", ".json",
+    ".service", ".socket", ".timer", ".slice", ".policy", ".conf", ".js", ".pth",
+)
+_BOUNDARY_NAMES = frozenset({"Dockerfile", "Makefile"})
+_PROD_ARCHIVE_PREFIXES = (
+    "HearthAV/src/", "HearthAV/core/", "HearthAV/native/",
+    "HearthAV/confinement/", "HearthAV/boot_rescue/", "HearthAV/packaging/",
+)
+_ALLOWED_SYMLINKS = {("HearthAV/LICENSE", "../LICENSE")}
 _LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
 
 
@@ -111,10 +123,99 @@ def audit_classification(
     return {"mod_to_sub": mod_to_sub, "rust_to_sub": rust_to_sub, "unit_to_sub": unit_to_sub}, errors
 
 
+def _is_boundary_candidate(p: Path, fname: str, entrypoints: set[Path]) -> bool:
+    """Return True if *p* should be scanned for research and archive boundary references."""
+    if fname.startswith(".") or fname.endswith(".md"):
+        return False
+    if fname.endswith(_BOUNDARY_EXTS) or fname in _BOUNDARY_NAMES or p in entrypoints:
+        return True
+    if "." not in fname:
+        try:
+            with open(p, "rb") as fh:
+                return fh.read(2) == b"#!"
+        except OSError:
+            return False
+    return False
+
+
+def _ast_research_joins(txt: str) -> set[str]:
+    """Detect dynamic Python path joins targeting top-level ``research*`` trees."""
+    try:
+        tree = ast.parse(txt)
+    except SyntaxError:
+        return set()
+    hits: set[str] = set()
+    for node in ast.walk(tree):
+        parts: list[str] = []
+        if isinstance(node, ast.Call):
+            fn = node.func
+            is_join = (
+                (isinstance(fn, ast.Attribute) and fn.attr in ("join", "joinpath"))
+                or (isinstance(fn, ast.Name) and fn.id == "Path")
+            )
+            if is_join:
+                parts = [
+                    a.value for a in node.args
+                    if isinstance(a, ast.Constant) and isinstance(a.value, str)
+                ]
+        elif isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div):
+            if isinstance(node.right, ast.Constant) and isinstance(node.right.value, str):
+                if isinstance(node.left, ast.Constant) and isinstance(node.left.value, str):
+                    parts = [node.left.value, node.right.value]
+                elif isinstance(node.left, ast.Call) and node.left.args:
+                    first = node.left.args[-1]
+                    if isinstance(first, ast.Constant) and isinstance(first.value, str):
+                        parts = [first.value, node.right.value]
+        for idx, part in enumerate(parts):
+            seg = part.strip("/")
+            if re.fullmatch(r"(?i)research[A-Za-z0-9_.-]*", seg) and idx + 1 < len(parts):
+                tail = "/".join(p.strip("/") for p in parts[idx + 1 :] if p.strip("/"))
+                if tail:
+                    hits.add(f"{seg}/{tail}")
+    return hits
+
+
+def _scan_boundary_text(p: Path, txt: str, rel: str) -> tuple[list[str], bool]:
+    """Extract sorted ``research*`` targets and whether a forbidden ``docs/archive`` ref exists."""
+    targets = set(_REF_RE.findall(txt)) | {f"{a}/{b}" for a, b in _JOIN_RE.findall(txt)}
+    if p.suffix == ".py":
+        targets |= _ast_research_joins(txt)
+    archive_hit = False
+    if rel in ("build-release.sh", "install-hearthav.sh") or rel.startswith(_PROD_ARCHIVE_PREFIXES):
+        for m in _ARCHIVE_REF_RE.finditer(txt):
+            prefix = txt[max(0, m.start() - 12) : m.start()]
+            if ":!" not in prefix:
+                archive_hit = True
+                break
+    return sorted(targets), archive_hit
+
+
+def _audit_symlinks(hearth_root: Path, repo_root: Path) -> list[str]:
+    """Reject symlinks inside ``HearthAV/`` outside the explicit LICENSE allowlist."""
+    errs: list[str] = []
+    stack = [hearth_root]
+    while stack:
+        cur = stack.pop()
+        try:
+            with os.scandir(cur) as it:
+                entries = sorted(it, key=lambda e: e.name)
+        except OSError:
+            continue
+        for entry in entries:
+            if entry.is_symlink():
+                rel = os.path.relpath(entry.path, repo_root).replace(os.sep, "/")
+                dest = os.readlink(entry.path)
+                if (rel, dest) not in _ALLOWED_SYMLINKS:
+                    errs.append(f"Forbidden symlink in HearthAV/: {rel} -> {dest}")
+            elif entry.name not in {"target", "__pycache__"} and entry.is_dir(follow_symlinks=False):
+                stack.append(Path(entry.path))
+    return errs
+
+
 def audit_research_boundary(
     manifest: dict[str, Any], hearth_root: Path, repo_root: Path, cache: CacheStore | None = None,
 ) -> tuple[list[dict[str, str]], list[str]]:
-    """Detect unallowlisted production references to top-level ``research*/`` trees."""
+    """Detect unallowlisted production references to ``research*/``, ``docs/archive``, and symlinks."""
     allow = {(r["source"], r["target"]): r["reason"] for r in manifest.get("allowlisted_research_refs", [])}
     entrypoints = {hearth_root / name for sub in manifest["subsystems"] for name in sub.get("py_entrypoints", ())}
     found: list[dict[str, str]] = []
@@ -122,35 +223,48 @@ def audit_research_boundary(
     used_allow: set[tuple[str, str]] = set()
     active_keys: set[str] = set()
 
+    for src, tgt in sorted(allow):
+        if src.startswith("HearthAV/src/"):
+            violations.append(f"Forbidden shipped-runtime allowlisted_research_refs entry: {src} -> {tgt}")
+
+    candidates: list[tuple[Path, str]] = []
     for root_p, files in source_directories(hearth_root, cache):
         rel_dir = os.path.relpath(root_p, repo_root).replace(os.sep, "/")
         for f in sorted(files):
             p = root_p / f
-            if not f.endswith((".py", ".sh", ".rs", ".c", ".h")) and p not in entrypoints:
-                continue
-            rel = f"{rel_dir}/{f}"
-            key = f"rref:{rel}"
-            active_keys.add(key)
-            if cache:
-                targets, size, digest = cache.lookup_file(key, p)
-                if targets is None:
-                    raw, size, digest = cache.read_and_hash(p)
-                    txt = raw.decode("utf-8", errors="replace")
-                    targets = sorted(set(_REF_RE.findall(txt)) | {f"{a}/{b}" for a, b in _JOIN_RE.findall(txt)})
-                    cache.put(key, size, digest, targets)
-            else:
-                raw, size, digest = read_and_hash(p)
-                txt = raw.decode("utf-8", errors="replace")
-                targets = sorted(set(_REF_RE.findall(txt)) | {f"{a}/{b}" for a, b in _JOIN_RE.findall(txt)})
-            for target in targets:
-                pair = (rel, target)
-                if pair in allow:
-                    used_allow.add(pair)
-                    found.append({"source": rel, "target": target, "status": "allowlisted", "reason": allow[pair]})
-                else:
-                    found.append({"source": rel, "target": target, "status": "unallowlisted", "reason": "Add to allowlisted_research_refs or decouple"})
-                    violations.append(f"Unallowlisted production->research reference: {rel} -> {target}")
+            if _is_boundary_candidate(p, f, entrypoints):
+                candidates.append((p, f"{rel_dir}/{f}"))
+    for top_name in ("build-release.sh", "install-hearthav.sh"):
+        tp = repo_root / top_name
+        if tp.is_file() and not tp.is_symlink():
+            candidates.append((tp, top_name))
 
+    for p, rel in candidates:
+        key = f"rref:{rel}"
+        active_keys.add(key)
+        cached = None
+        if cache:
+            cached, size, digest = cache.lookup_file(key, p)
+        if cached is None:
+            raw, size, digest = cache.read_and_hash(p) if cache else read_and_hash(p)
+            txt = raw.decode("utf-8", errors="replace")
+            targets, archive_hit = _scan_boundary_text(p, txt, rel)
+            cached = {"targets": targets, "archive": archive_hit}
+            if cache:
+                cache.put(key, size, digest, cached)
+        targets = cached["targets"] if isinstance(cached, dict) else cached
+        if isinstance(cached, dict) and cached.get("archive"):
+            violations.append(f"Forbidden production->archive reference: {rel} -> docs/archive")
+        for target in targets:
+            pair = (rel, target)
+            if pair in allow:
+                used_allow.add(pair)
+                found.append({"source": rel, "target": target, "status": "allowlisted", "reason": allow[pair]})
+            else:
+                found.append({"source": rel, "target": target, "status": "unallowlisted", "reason": "Add to allowlisted_research_refs or decouple"})
+                violations.append(f"Unallowlisted production->research reference: {rel} -> {target}")
+
+    violations.extend(_audit_symlinks(hearth_root, repo_root))
     if cache:
         cache.prune_prefix("rref:", active_keys)
     # Source directories arrive in filesystem order. Both the Markdown ledger

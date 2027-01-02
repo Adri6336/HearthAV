@@ -8,6 +8,6 @@ polyglot ratchet gates, and deterministic Markdown/JSON renderers.
 """
 from __future__ import annotations
 
-ANALYZER_VERSION = "hs1-arch-4"
+ANALYZER_VERSION = "hs1-arch-7"
 
 __all__ = ["ANALYZER_VERSION"]

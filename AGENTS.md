@@ -16,7 +16,7 @@ Follow the engineering contract in [DEVELOPMENT.md](DEVELOPMENT.md) alongside th
    - [codebase_graph.json](HearthAV/docs/generated/codebase_graph.json) — Machine-readable JSON index for programmatic queries.
    - [ADR Index](HearthAV/docs/adr/README.md) — Immutable records for the [12-unit 4-stratum DAG](HearthAV/docs/adr/0001-hearthscale-12-unit-4-stratum-dag.md), [three-regime parity & TCB freeze](HearthAV/docs/adr/0002-polyglot-three-regime-parity-and-tcb-freeze.md), [decentralized manifests & ABI contracts](HearthAV/docs/adr/0003-decentralized-manifests-and-abi-contracts.md), [HearthAudit v1 epistemic auditing](HearthAV/docs/adr/0004-hearthaudit-v1-epistemic-auditing.md), and [static FP/parity/latency & Deep/runtime calibration](HearthAV/docs/adr/0005-static-fp-parity-latency-and-deep-calibration.md).
 3. **Do NOT rely on archived or R&D prose for current production invariants:**
-   - [HearthAV/docs/archive/](HearthAV/docs/archive/README.md) contains 37 historical point-in-time VM logs, legacy `0.1` core notes, and older design notes.
+   - [HearthAV/docs/archive/](HearthAV/docs/archive/README.md) contains 38 historical point-in-time VM logs, legacy `0.1` core notes, and older design notes.
    - Top-level `research*/` directories hold R&D corpora, scorecards, and standalone prototypes (~1.5M LOC).
 
 ## Modularity, Separation of Concerns & Best Practices

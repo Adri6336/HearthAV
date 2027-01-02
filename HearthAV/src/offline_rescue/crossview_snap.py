@@ -12,9 +12,9 @@ snapshot signed with HMAC-SHA256-LSK and hash-chained across rotations
   - Shutdown hook mode (`quiesced=True`, e.g., `systemd-shutdown` after sync)
 
 Wire-compatible 100% directly with:
-  - `research/old/offline_boot/blue/hearthboot_crossview.py` (`verify_live_snapshot`
+  - The `hearthboot-live-snap-v1` offline verifier schema (`verify_live_snapshot`
     and `triangulate_crossview`)
-  - Future Phase 3 Rust `hearth-crossview` crate.
+  - Rust `hearth-crossview` crate.
 """
 
 from __future__ import annotations

@@ -154,7 +154,7 @@ def render_architecture_index(
         "[SECURITY.md](../guides/SECURITY.md), [VERIFY.md](../guides/VERIFY.md), [PORTABLE.md](../guides/PORTABLE.md), "
         "[RECOVERY.md](../guides/RECOVERY.md), [OFFLINE-STARTUP.md](../guides/OFFLINE-STARTUP.md), [RESCUE.md](../guides/RESCUE.md), "
         "[WEB.md](../guides/WEB.md), [PHASE_3.md](../PHASE_3.md)",
-        "4. **Historical Archive — DO NOT TRUST FOR CURRENT INVARIANTS**: [HearthAV/docs/archive/README.md](../archive/README.md) (37 archived point-in-time VM logs, legacy 0.1 core docs, and earlier design notes) and top-level `research*/` directories.",
+        f"4. **Historical Archive — DO NOT TRUST FOR CURRENT INVARIANTS**: [HearthAV/docs/archive/README.md](../archive/README.md) ({sum(1 for p in (repo_root / 'HearthAV' / 'docs' / 'archive').rglob('*.md') if p.name != 'README.md')} archived point-in-time VM logs, legacy 0.1 core docs, and earlier design notes) and top-level `research*/` directories.",
         "", "## 2. Live Codebase Telemetry", "", "| Metric | Measured Value |", "| :--- | :--- |",
         f"| Classified Subsystems | **{len(manifest['subsystems'])}** (0 unclassified files) |",
         f"| Root Python Modules (non-test / test) | **{len(py_mods)}** ({sum(m['loc'] for m in py_mods.values()):,} LOC) / **{len(py_tests)}** test suites |",

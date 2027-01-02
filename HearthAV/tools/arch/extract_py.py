@@ -250,6 +250,25 @@ def _walk_with_parents(tree: ast.AST) -> tuple[list[ast.AST], dict[ast.AST, ast.
     return nodes, parents
 
 
+def _is_cdll_preload_or_return_only(
+    call: ast.Call, parents: dict[ast.AST, ast.AST], all_nodes: list[ast.AST],
+) -> bool:
+    """Return True if *call* is a bare RTLD_GLOBAL preload or a pure handle-returning load."""
+    parent = parents.get(call)
+    if isinstance(parent, ast.Expr):
+        return any(
+            kw.arg == "mode" and ast.unparse(kw.value) == "ctypes.RTLD_GLOBAL"
+            for kw in call.keywords
+        )
+    if isinstance(parent, ast.Assign) and len(parent.targets) == 1 and isinstance(parent.targets[0], ast.Name):
+        handle_name = parent.targets[0].id
+        return not any(
+            isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id == handle_name
+            for n in all_nodes
+        )
+    return False
+
+
 def _compute_ffi_mode(
     uses_ctypes: bool,
     ctypes_from_import: bool,
@@ -257,6 +276,7 @@ def _compute_ffi_mode(
     cdll_calls: list[ast.Call],
     ctypes_attrs: set[str],
     parents: dict[ast.AST, ast.AST],
+    all_nodes: list[ast.AST],
 ) -> tuple[bool, str]:
     """Classify Python ctypes FFI typing mode (typed / preload-only / check / none)."""
     has_typed_ffi = uses_ctypes and {"argtypes", "restype"} <= ffi_writes
@@ -266,14 +286,7 @@ def _compute_ffi_mode(
         and not ctypes_from_import
         and bool(cdll_calls)
         and ctypes_attrs <= {"CDLL", "RTLD_GLOBAL"}
-        and all(
-            isinstance(parents.get(call), ast.Expr)
-            and any(
-                kw.arg == "mode" and ast.unparse(kw.value) == "ctypes.RTLD_GLOBAL"
-                for kw in call.keywords
-            )
-            for call in cdll_calls
-        )
+        and all(_is_cdll_preload_or_return_only(call, parents, all_nodes) for call in cdll_calls)
     )
     mode = "typed" if has_typed_ffi else ("preload-only" if preload_only else ("check" if uses_ctypes else "none"))
     return has_typed_ffi, mode
@@ -412,13 +425,13 @@ def analyze_python_source(src: str, filename: str = "<snippet>", raw_bytes: byte
             if isinstance(node.value, ast.Name) and node.value.id == "ctypes":
                 ctypes_attrs.add(node.attr)
         elif (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
-              and node.func.attr == "CDLL" and node.args):
+              and node.func.attr in ("CDLL", "load_trusted_system_soname") and node.args):
             cdll_args.append(node.args[0])
             cdll_calls.append(node)
 
     process_only = bool(cdll_args) and all(isinstance(a, ast.Constant) and a.value is None for a in cdll_args)
     has_typed_ffi, ffi_mode = _compute_ffi_mode(
-        uses_ctypes, ctypes_from_import, ffi_writes, cdll_calls, ctypes_attrs, parents,
+        uses_ctypes, ctypes_from_import, ffi_writes, cdll_calls, ctypes_attrs, parents, nodes,
     )
     fn_stats = _collect_fn_metrics(nodes, parents)
     return {

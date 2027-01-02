@@ -2118,7 +2118,7 @@
         "AM-12"
       ],
       "hearthav_surfaces": [
-        "research/SCIENTIFIC_METHODOLOGY_AND_TOOLKIT_GUIDE.md"
+        "HearthAV/docs/adr/0004-hearthaudit-v1-epistemic-auditing.md"
       ]
     },
     {
@@ -2146,7 +2146,7 @@
         "AM-61"
       ],
       "hearthav_surfaces": [
-        "research/auditing-methods/toolkit/audit_schema.py"
+        "HearthAV/tools/audit_lab/schema.py"
       ]
     },
     {
@@ -2174,7 +2174,7 @@
         "AM-70"
       ],
       "hearthav_surfaces": [
-        "research/auditing-methods/toolkit/audit_stats.py"
+        "HearthAV/tools/audit_lab/stats.py"
       ]
     },
     {

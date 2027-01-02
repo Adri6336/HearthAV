@@ -114,7 +114,7 @@ class AuditSurfaces(unittest.TestCase):
     def test_service_preflight_privilege(self):
         trust = gen_docs.extract_trust_boundaries()
         text = gen_docs.render_trust_boundaries(trust, {"unit_to_sub": {}})
-        self.assertIn("`%i` | **full (+)** | `+/usr/bin/hearth-ctl job-bind %i`", text)
+        self.assertIn("`%i` | **full (+/!)** | `+/usr/bin/hearth-ctl job-bind %i`", text)
         self.assertIn("`%i` | unit defaults | `/usr/bin/python3 -I -B -S /usr/lib/hearthav/guard.py verify`", text)
 
     @unittest.skipUnless((gen_docs.HEARTH_ROOT / "core/crates").is_dir(), "Requires workspace sources")

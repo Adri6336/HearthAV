@@ -235,6 +235,31 @@ def _validate_budgets(section_name: str, obj: Any) -> list[str]:
     return errors
 
 
+def _validate_research_programs(programs: Any, seen_ids: set[str] | None) -> list[str]:
+    """Validate ``research_programs`` structure and live ``target_subsystems`` IDs."""
+    if not isinstance(programs, list):
+        return ["'research_programs' must be a list"]
+    errors: list[str] = []
+    for idx, item in enumerate(programs):
+        if not isinstance(item, dict):
+            errors.append(f"research_programs[{idx}] must be an object")
+            continue
+        for key in ("dir", "name", "status", "notes"):
+            val = item.get(key)
+            if not isinstance(val, str) or not val.strip():
+                errors.append(f"research_programs[{idx}].{key} must be a non-empty string")
+        targets = item.get("target_subsystems")
+        if not isinstance(targets, list) or not all(isinstance(t, str) for t in targets):
+            errors.append(f"research_programs[{idx}].target_subsystems must be a list of strings")
+        elif seen_ids is not None:
+            for tid in targets:
+                if tid not in seen_ids:
+                    errors.append(
+                        f"research_programs[{idx}].target_subsystems references unknown subsystem '{tid}'"
+                    )
+    return errors
+
+
 def validate_manifest_schema(manifest: dict[str, Any]) -> list[str]:
     """Validate a loaded manifest dictionary and return a list of error strings."""
     errors: list[str] = []
@@ -244,10 +269,11 @@ def validate_manifest_schema(manifest: dict[str, Any]) -> list[str]:
     if sv is not None and (isinstance(sv, bool) or not isinstance(sv, int) or sv < 1):
         errors.append("'schema_version' must be a positive integer")
     subs = manifest.get("subsystems")
+    seen_ids: set[str] | None = None
     if not isinstance(subs, list):
         errors.append("'subsystems' must be a list")
     else:
-        seen_ids: set[str] = set()
+        seen_ids = set()
         for idx, sub in enumerate(subs):
             errors.extend(_validate_subsystem(sub, idx, seen_ids))
     if "size_budgets" in manifest:
@@ -264,4 +290,6 @@ def validate_manifest_schema(manifest: dict[str, Any]) -> list[str]:
                     isinstance(item.get(k), str) for k in ("source", "target", "reason")
                 ):
                     errors.append(f"allowlisted_research_refs[{idx}] must have string source, target, and reason")
+    if "research_programs" in manifest:
+        errors.extend(_validate_research_programs(manifest["research_programs"], seen_ids))
     return errors

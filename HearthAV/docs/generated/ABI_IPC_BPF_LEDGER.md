@@ -779,7 +779,7 @@ Library names are source string hints. `yes` records assignments to both `argtyp
 
 | Python Module | Subsystem | Library hints | FFI typing | Summary |
 | :--- | :--- | :--- | :---: | :--- |
-| [`bash_inspector.py`](../../src/hearthshell/bash_inspector.py) | `bash_inspector` | `libgtk-layer-shell.so.0` | **check** | Opt-in clipboard checks for the graphical session. Never invoke a shell. |
+| [`bash_inspector.py`](../../src/hearthshell/bash_inspector.py) | `bash_inspector` | `libgtk-layer-shell.so.0` | preload-only | Opt-in clipboard checks for the graphical session. Never invoke a shell. |
 | [`behavior.py`](../../src/monitoring/behavior.py) | `monitoring_response` | process / dynamic | yes | Defensive observations only. No process intervention or collection of raw arguments. |
 | [`deception.py`](../../src/monitoring/deception.py) | `monitoring_response` | process / dynamic | yes | Local file and endpoint monitoring with heuristic alerts. |
 | [`hearthprobe_containers.py`](../../src/scanning/hearthprobe_containers.py) | `scanning_engines` | `libzstd.so.1` | yes | Stage 0: Multi-Offset Magic Carving, Polyglot Detection & Safe Recursive Container Unpacking. |
@@ -793,5 +793,5 @@ Library names are source string hints. `yes` records assignments to both `argtyp
 | [`recovery.py`](../../src/offline_rescue/recovery.py) | `offline_boot_rescue` | process / dynamic | yes | Scan offline ext4 volumes from a trusted recovery system. Run as an ordinary user. |
 | [`script_guest.py`](../../src/unified_core/script_guest.py) | `legacy_kernel_confinement` | process / dynamic | yes | Voluntary Python input restriction for the managed desktop. Not a general sandbox. |
 | [`setup_stage.py`](../../src/setup/setup_stage.py) | `desktop_ux` | process / dynamic | yes | Shared source-staging, platform compatibility, and runtime-probe helpers. |
-| [`state_fs.py`](../../src/audit_policy/state_fs.py) | `integrity_substrate` | process / dynamic | **check** | Zero-dependency state path, pinned file-open, and private directory helpers. |
+| [`state_fs.py`](../../src/audit_policy/state_fs.py) | `integrity_substrate` | process / dynamic | preload-only | Zero-dependency state path, pinned file-open, and private directory helpers. |
 | [`vault.py`](../../src/monitoring/vault.py) | `monitoring_response` | process / dynamic | yes | Explicit, hash-bound isolation of a single file on the same filesystem. |

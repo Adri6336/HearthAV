@@ -17,7 +17,7 @@ When orienting in this repository, follow this strict authority order:
    - [CLI_AND_POLICY_SURFACE.md](CLI_AND_POLICY_SURFACE.md) — Live `hearthav` / `hearth-ctl` subcommands, preferences, and research graduation status
    - [codebase_graph.json](codebase_graph.json) — Machine-readable JSON graph for programmatic queries
 3. **Active Operational Guides & Engineering Contracts:** [README.md](../../../README.md), [DEVELOPMENT.md](../../../DEVELOPMENT.md), [HearthAV/README.md](../../README.md), [PROTECTION.md](../guides/PROTECTION.md), [INSPECTION.md](../guides/INSPECTION.md), [UNIFIED.md](../guides/UNIFIED.md), [HEARTH-DEFENSES.md](../guides/HEARTH-DEFENSES.md), [HEARTHGATE.md](../guides/HEARTHGATE.md), [AUDIT.md](../guides/AUDIT.md), [SECURITY.md](../guides/SECURITY.md), [VERIFY.md](../guides/VERIFY.md), [PORTABLE.md](../guides/PORTABLE.md), [RECOVERY.md](../guides/RECOVERY.md), [OFFLINE-STARTUP.md](../guides/OFFLINE-STARTUP.md), [RESCUE.md](../guides/RESCUE.md), [WEB.md](../guides/WEB.md), [PHASE_3.md](../PHASE_3.md)
-4. **Historical Archive — DO NOT TRUST FOR CURRENT INVARIANTS**: [HearthAV/docs/archive/README.md](../archive/README.md) (37 archived point-in-time VM logs, legacy 0.1 core docs, and earlier design notes) and top-level `research*/` directories.
+4. **Historical Archive — DO NOT TRUST FOR CURRENT INVARIANTS**: [HearthAV/docs/archive/README.md](../archive/README.md) (38 archived point-in-time VM logs, legacy 0.1 core docs, and earlier design notes) and top-level `research*/` directories.
 
 ## 2. Live Codebase Telemetry
 
@@ -131,7 +131,6 @@ Production code in `HearthAV/` must remain self-contained. Any reference to top-
 | `HearthAV/core/tests/worker_controls.py` | `research/old/core_hearthprobe/benchmarks` | `allowlisted` | Integration test harness reads benchmark fixtures from research/old/core_hearthprobe/benchmarks. |
 | `HearthAV/packaging/check-source.py` | `research/offline_rescue_v2/corpus/rescue_v2_corpus.json` | `allowlisted` | After package creation, the offline scanner tests need a copy of the exact public JSON fixture in their disposable checkout. |
 | `HearthAV/packaging/check-source.py` | `research/old/offline_boot/blue/hearthboot_crossview.py` | `allowlisted` | Cross-view interoperability test suite imports the reference snapshot reader during offline verification. |
-| `HearthAV/src/offline_rescue/crossview_snap.py` | `research/old/offline_boot/blue/hearthboot_crossview.py` | `allowlisted` | Module docstring cites the cross-view reference verifier specification (not imported at runtime). |
 | `HearthAV/tests/offline_rescue/test_crossview_snap.py` | `research/old/offline_boot/blue` | `allowlisted` | Unit test validates live-to-offline snapshot compatibility against the reference reader. |
 | `HearthAV/tests/offline_rescue/test_rescue_pipeline.py` | `research/offline_rescue_v2` | `allowlisted` | Unit test evaluates 8-stage Forensic-First pipeline against Session 12 corpus fixtures. |
 | `HearthAV/tests/offline_rescue/test_rescue_power_therm.py` | `research/offline_rescue_v2` | `allowlisted` | Unit test evaluates HearthThermPower H10b governor against Session 12 telemetry fuzz and thermal profile fixtures. |
