@@ -21,25 +21,31 @@ def _source_role_and_owner(
     owners: dict[str, str],
     entrypoints: dict[str, str],
     folders: dict[str, str],
-    folder_owners: dict[Path, str | None],
+    folder_owners: dict[str, str | None],
     flat_set: set[str],
     shipments: dict[str, Any],
     is_test_fn: Any,
 ) -> tuple[str | None, str]:
-    path = Path(name)
-    owner = (owners.get(path.name) if name in flat_set else owners.get(name)) or entrypoints.get(name)
+    parent_s, _, base_s = name.rpartition("/")
+    owner = (owners.get(base_s) if name in flat_set else owners.get(name)) or entrypoints.get(name)
     if not owner:
-        parent = path.parent
-        if parent not in folder_owners:
-            folder_owners[parent] = next((folders[p] for p in map(Path.as_posix, path.parents) if p in folders), None)
-        owner = folder_owners[parent]
-    if is_test_fn(path):
+        if parent_s not in folder_owners:
+            cur = parent_s
+            found = None
+            while cur:
+                if cur in folders:
+                    found = folders[cur]
+                    break
+                cur, _, _ = cur.rpartition("/")
+            folder_owners[parent_s] = found
+        owner = folder_owners[parent_s]
+    if is_test_fn(Path(name)):
         role = "test"
     elif not owner:
         raise ValueError(f"Unclassified Python source: HearthAV/{name} — update docs/subsystems.json")
     elif name in entrypoints:
         role = "entrypoint"
-    elif path.name.startswith("build-") or "sound_design" in path.parts:
+    elif base_s.startswith("build-") or "sound_design" in parent_s.split("/"):
         role = "build"
     elif name in shipments:
         role = "runtime"
@@ -81,15 +87,15 @@ def cached_source_index(
     paths = set(names)
     flat = python_graph_mod.flat_module_index(paths)
     flat_set = set(flat.values())
-    staged: dict[tuple[str, Path], dict[str, str]] = {}
-    groups: dict[str, list[tuple[str, Path]]] = {}
+    staged: dict[tuple[str, str], dict[str, str]] = {}
+    groups: dict[str, list[tuple[str, str]]] = {}
     for source, editions in shipments.items():
         if source not in paths:
             raise ValueError(f"Missing Python shipment source: {source}")
         for edition, dest in editions.items():
-            location = Path(dest)
-            group = (edition, location.parent)
-            staged.setdefault(group, {})[location.name] = source
+            parent_s, _, base_s = dest.rpartition("/")
+            group = (edition, parent_s)
+            staged.setdefault(group, {})[base_s] = source
             groups.setdefault(source, []).append(group)
 
     base_ctx = hashlib.sha256("\n".join(names).encode("utf-8")).hexdigest()[:16]
@@ -98,7 +104,8 @@ def cached_source_index(
     contexts = {(): ({}, base_ctx)}
     sources: dict[str, dict[str, Any]] = {}
     active_keys: set[str] = set()
-    folder_owners: dict[Path, str | None] = {}
+    folder_owners: dict[str, str | None] = {}
+    hearth_root_str = str(hearth_root)
     for name in names:
         owner, role = _source_role_and_owner(
             name, owners, entrypoints, folders, folder_owners, flat_set, shipments, python_graph_mod.is_test,
@@ -114,7 +121,7 @@ def cached_source_index(
         siblings, ctx = contexts[group_key]
         key = f"py_ref:{name}"
         active_keys.add(key)
-        fpath = hearth_root / name
+        fpath = f"{hearth_root_str}/{name}"
         if cache:
             refs, size, digest = cache.lookup_file(key, fpath, ctx)
             raw = None
@@ -175,15 +182,21 @@ def cached_audit_flows(
     sym_cache: dict[Path, dict[str, int]] = {}
     active_keys: set[str] = set()
     mod_index: dict[str, list[Path]] = {}
-    for cand in list(hearth_root.glob("*.py")) + list((hearth_root / "packaging").glob("*.py")) + list((hearth_root / "tests").glob("*.py")):
-        if cand.is_file():
-            mod_index.setdefault(cand.stem, []).append(cand)
-    for parent_name in ("src", "tests"):
-        parent = hearth_root / parent_name
-        if parent.is_dir():
-            for cand in sorted(parent.glob("*/*.py")):
-                if cand.is_file():
-                    mod_index.setdefault(cand.stem, []).append(cand)
+    for folder, files in source_directories(hearth_root, cache):
+        parts = folder.relative_to(hearth_root).parts
+        if not parts:
+            keep = True
+        elif len(parts) == 1:
+            keep = parts[0] in ("packaging", "tests")
+        elif len(parts) == 2:
+            keep = parts[0] in ("src", "tests")
+        else:
+            keep = False
+        if not keep:
+            continue
+        for fname in sorted(files):
+            if fname.endswith(".py"):
+                mod_index.setdefault(fname[:-3], []).append(folder / fname)
 
     def resolve_module(module: str, test: bool) -> Path | None:
         candidates = mod_index.get(module, [])

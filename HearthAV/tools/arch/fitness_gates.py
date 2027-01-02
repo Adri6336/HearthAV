@@ -190,26 +190,45 @@ def _scan_boundary_text(p: Path, txt: str, rel: str) -> tuple[list[str], bool]:
     return sorted(targets), archive_hit
 
 
-def _audit_symlinks(hearth_root: Path, repo_root: Path) -> list[str]:
-    """Reject symlinks inside ``HearthAV/`` outside the explicit LICENSE allowlist."""
-    errs: list[str] = []
-    stack = [hearth_root]
+def _scan_symlinks_and_markdown(
+    hearth_root: Path, repo_root: Path, cache: CacheStore | None = None,
+) -> tuple[list[str], list[Path]]:
+    """Collect forbidden symlink errors and ``.md`` files in a single recursive ``os.scandir`` walk."""
+    memo_key = (hearth_root, repo_root)
+    if cache and cache.enabled and memo_key in cache._tree_scan:
+        return cache._tree_scan[memo_key]
+    sym_errs: list[str] = []
+    md_files: list[Path] = []
+    stack: list[tuple[str, bool]] = [(str(hearth_root), False)]
     while stack:
-        cur = stack.pop()
+        cur, in_pycache = stack.pop()
         try:
             with os.scandir(cur) as it:
-                entries = sorted(it, key=lambda e: e.name)
+                for entry in it:
+                    name = entry.name
+                    if entry.is_symlink():
+                        if not in_pycache:
+                            rel = os.path.relpath(entry.path, repo_root).replace(os.sep, "/")
+                            dest = os.readlink(entry.path)
+                            if (rel, dest) not in _ALLOWED_SYMLINKS:
+                                sym_errs.append(f"Forbidden symlink in HearthAV/: {rel} -> {dest}")
+                    elif name.endswith(".md"):
+                        md_files.append(Path(entry.path))
+                    elif name != "target" and entry.is_dir(follow_symlinks=False):
+                        stack.append((entry.path, in_pycache or name == "__pycache__"))
         except OSError:
             continue
-        for entry in entries:
-            if entry.is_symlink():
-                rel = os.path.relpath(entry.path, repo_root).replace(os.sep, "/")
-                dest = os.readlink(entry.path)
-                if (rel, dest) not in _ALLOWED_SYMLINKS:
-                    errs.append(f"Forbidden symlink in HearthAV/: {rel} -> {dest}")
-            elif entry.name not in {"target", "__pycache__"} and entry.is_dir(follow_symlinks=False):
-                stack.append(Path(entry.path))
-    return errs
+    result = (sym_errs, md_files)
+    if cache and cache.enabled:
+        cache._tree_scan[memo_key] = result
+    return result
+
+
+def _audit_symlinks(
+    hearth_root: Path, repo_root: Path, cache: CacheStore | None = None,
+) -> list[str]:
+    """Reject symlinks inside ``HearthAV/`` outside the explicit LICENSE allowlist."""
+    return list(_scan_symlinks_and_markdown(hearth_root, repo_root, cache)[0])
 
 
 def audit_research_boundary(
@@ -227,10 +246,15 @@ def audit_research_boundary(
         if src.startswith("HearthAV/src/"):
             violations.append(f"Forbidden shipped-runtime allowlisted_research_refs entry: {src} -> {tgt}")
 
+    entrypoint_names = {p.name for p in entrypoints}
     candidates: list[tuple[Path, str]] = []
     for root_p, files in source_directories(hearth_root, cache):
         rel_dir = os.path.relpath(root_p, repo_root).replace(os.sep, "/")
         for f in sorted(files):
+            if f.startswith(".") or f.endswith(".md"):
+                continue
+            if not (f.endswith(_BOUNDARY_EXTS) or f in _BOUNDARY_NAMES or f in entrypoint_names or "." not in f):
+                continue
             p = root_p / f
             if _is_boundary_candidate(p, f, entrypoints):
                 candidates.append((p, f"{rel_dir}/{f}"))
@@ -264,7 +288,7 @@ def audit_research_boundary(
                 found.append({"source": rel, "target": target, "status": "unallowlisted", "reason": "Add to allowlisted_research_refs or decouple"})
                 violations.append(f"Unallowlisted production->research reference: {rel} -> {target}")
 
-    violations.extend(_audit_symlinks(hearth_root, repo_root))
+    violations.extend(_audit_symlinks(hearth_root, repo_root, cache))
     if cache:
         cache.prune_prefix("rref:", active_keys)
     # Source directories arrive in filesystem order. Both the Markdown ledger
@@ -493,25 +517,14 @@ def audit_markdown_links(
 ) -> tuple[int, list[tuple[str, str]]]:
     """Verify all local Markdown links across root docs and ``HearthAV/**/*.md``."""
     md_files = [p for p in (repo_root / "README.md", repo_root / "AGENTS.md", repo_root / "DEVELOPMENT.md") if p.is_file()]
-    stack = [str(hearth_root)]
-    while stack:
-        cur = stack.pop()
-        try:
-            with os.scandir(cur) as it:
-                for entry in it:
-                    name = entry.name
-                    if name.endswith(".md"):
-                        md_files.append(Path(entry.path))
-                    elif name != "target" and entry.is_dir(follow_symlinks=False):
-                        stack.append(entry.path)
-        except OSError:
-            continue
+    md_files.extend(_scan_symlinks_and_markdown(hearth_root, repo_root, cache)[1])
     checked = 0
     broken: list[tuple[str, str]] = []
     active_keys: set[str] = set()
     # Repeated links still count individually. Even a cached document must
     # check its targets again on the next run, relative to its own directory.
     exists_memo: dict[tuple[str, str], bool] = {}
+    resolved_memo: dict[str, bool] = {}
     repo_root_str = str(repo_root)
     for mf in sorted(md_files):
         mf_str = str(mf)
@@ -535,7 +548,16 @@ def audit_markdown_links(
             location = parent_str, target
             ok = exists_memo.get(location)
             if ok is None:
-                ok = os.path.exists(os.path.normpath(os.path.join(parent_str, target)))
+                if target.startswith("/"):
+                    resolved = os.path.normpath(target)
+                elif ".." not in target and "/./" not in target and not target.startswith("./"):
+                    resolved = f"{parent_str}/{target}"
+                else:
+                    resolved = os.path.normpath(f"{parent_str}/{target}")
+                ok = resolved_memo.get(resolved)
+                if ok is None:
+                    ok = os.path.exists(resolved)
+                    resolved_memo[resolved] = ok
                 exists_memo[location] = ok
             if not ok:
                 broken.append((rel, target))

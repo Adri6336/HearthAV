@@ -31578,7 +31578,7 @@
       "references": [
         {
           "kind": "module",
-          "line": 16,
+          "line": 15,
           "target": "tools/arch/cache_store.py"
         }
       ],
@@ -32264,7 +32264,7 @@
         },
         {
           "kind": "deferred",
-          "line": 288,
+          "line": 291,
           "target": "tools/hearth_contracts.py"
         }
       ],

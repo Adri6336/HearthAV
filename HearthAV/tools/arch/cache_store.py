@@ -27,12 +27,13 @@ _READ_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | getattr(os, "O_CLOEX
 
 
 _JSON_STR_RE = re.compile(rb'"[^"\\]*(?:\\.[^"\\]*)*"')
-_JSON_NONBRACE_RE = re.compile(rb"[^\[\]{}]+")
+_NON_BRACE_BYTES = bytes(b for b in range(256) if b not in (91, 93, 123, 125))
+_HEX64_FULLMATCH = _HEX64_RE.fullmatch
 
 
 def _json_depth_exceeds(raw: bytes, max_depth: int = MAX_CACHE_JSON_DEPTH) -> bool:
     """Reject JSON nesting bombs accurately (string-aware, C-speed prefilter) before json.loads."""
-    braces = _JSON_NONBRACE_RE.sub(b"", _JSON_STR_RE.sub(b"", raw))
+    braces = _JSON_STR_RE.sub(b"", raw).translate(None, _NON_BRACE_BYTES)
     depth = 0
     for b in braces:
         if b in (91, 123):
@@ -81,7 +82,7 @@ def read_and_hash(path: Path) -> tuple[bytes, int, str]:
 
 
 def _is_valid_sha256(value: Any) -> bool:
-    return isinstance(value, str) and bool(_HEX64_RE.match(value))
+    return isinstance(value, str) and len(value) == 64 and bool(_HEX64_FULLMATCH(value))
 
 
 def _validate_cache_payload(payload: Any, expected_version: str) -> dict[str, dict[str, Any]] | None:
@@ -104,13 +105,16 @@ def _validate_cache_payload(payload: Any, expected_version: str) -> dict[str, di
         ctx = rec.get("ctx", "")
         if isinstance(size, bool) or not isinstance(size, int) or size < 0:
             return None
-        if not _is_valid_sha256(digest):
+        if not (isinstance(digest, str) and len(digest) == 64 and _HEX64_FULLMATCH(digest)):
             return None
         if not isinstance(ctx, str):
             return None
         if "data" not in rec:
             return None
-        validated[key] = {"size": size, "sha256": digest, "ctx": ctx, "data": rec["data"]}
+        if len(rec) == 4 and "ctx" in rec:
+            validated[key] = rec
+        else:
+            validated[key] = {"size": size, "sha256": digest, "ctx": ctx, "data": rec["data"]}
     return validated
 
 
@@ -124,8 +128,13 @@ def _read_bounded_regular(path: Path, max_bytes: int) -> bytes | None:
         st = os.fstat(fd)
         if not stat.S_ISREG(st.st_mode) or st.st_size > max_bytes:
             return None
-        chunks: list[bytes] = []
-        total = 0
+        raw = os.read(fd, min(st.st_size, max_bytes) + 1)
+        total = len(raw)
+        if total > max_bytes:
+            return None
+        if total >= st.st_size:
+            return raw
+        chunks: list[bytes] = [raw]
         while True:
             chunk = os.read(fd, 65536)
             if not chunk:
@@ -173,6 +182,7 @@ class CacheStore:
         self.misses = 0
         self._hash_memo: dict[str, tuple[int, str]] = {}
         self._source_trees: dict[Path, SourceTree] = {}
+        self._tree_scan: dict[tuple[Path, Path], tuple[list[str], list[Path]]] = {}
         if self.enabled and self.path is not None:
             self._load()
 

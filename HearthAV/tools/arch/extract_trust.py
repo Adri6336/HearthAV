@@ -11,7 +11,6 @@ import collections
 from pathlib import Path
 import re
 from typing import Any
-import xml.etree.ElementTree as ET
 
 from .cache_store import CacheStore, read_and_hash, source_directories
 
@@ -190,50 +189,105 @@ def extract_trust_boundaries(hearth_root: Path, repo_root: Path, cache: CacheSto
     if cache:
         cache.prune_prefix("unit:", active_keys)
 
-    polkit_actions: list[dict[str, Any]] = []
-    for pf in sorted(policy_files):
-        tree = ET.parse(pf)
-        for act in tree.findall(".//action"):
-            defaults = act.find("defaults")
-            annots = {a.attrib.get("key", ""): (a.text or "").strip() for a in act.findall("annotate")}
-            polkit_actions.append({
-                "file": _rel_repo(pf, repo_root),
-                "id": act.attrib.get("id", ""),
-                "description": (act.findtext("description") or "").strip(),
-                "allow_any": (defaults.findtext("allow_any") if defaults is not None else "") or "",
-                "allow_inactive": (defaults.findtext("allow_inactive") if defaults is not None else "") or "",
-                "allow_active": (defaults.findtext("allow_active") if defaults is not None else "") or "",
-                "exec_path": annots.get("org.freedesktop.policykit.exec.path", "—"),
-                "allow_gui": annots.get("org.freedesktop.policykit.exec.allow_gui", "—"),
-            })
+    polkit_actions = _collect_polkit_actions(policy_files, repo_root, cache)
+    apparmor_profiles = _collect_apparmor_profiles(hearth_root, repo_root, cache)
+    return {"units": units, "polkit": polkit_actions, "apparmor": apparmor_profiles}
 
+
+def _parse_polkit_actions(pf: Path, rel_file: str) -> list[dict[str, Any]]:
+    import xml.etree.ElementTree as ET
+
+    tree = ET.parse(pf)
+    out: list[dict[str, Any]] = []
+    for act in tree.findall(".//action"):
+        defaults = act.find("defaults")
+        annots = {a.attrib.get("key", ""): (a.text or "").strip() for a in act.findall("annotate")}
+        out.append({
+            "file": rel_file,
+            "id": act.attrib.get("id", ""),
+            "description": (act.findtext("description") or "").strip(),
+            "allow_any": (defaults.findtext("allow_any") if defaults is not None else "") or "",
+            "allow_inactive": (defaults.findtext("allow_inactive") if defaults is not None else "") or "",
+            "allow_active": (defaults.findtext("allow_active") if defaults is not None else "") or "",
+            "exec_path": annots.get("org.freedesktop.policykit.exec.path", "—"),
+            "allow_gui": annots.get("org.freedesktop.policykit.exec.allow_gui", "—"),
+        })
+    return out
+
+
+def _parse_apparmor_profile(p: Path, rel_file: str, raw: bytes) -> dict[str, Any] | None:
+    txt = raw.decode("utf-8", errors="replace")
+    if txt.startswith("#!/usr/bin/python3"):
+        return {
+            "file": rel_file,
+            "profile": p.name + " (Python launcher)",
+            "header": _first_line(ast.get_docstring(ast.parse(txt))),
+            "deny_rules": [],
+        }
+    m = re.search(r"^\s*profile\s+(\S+)\s*(.*)$", txt, re.M)
+    if not m:
+        return None
+    denies = re.findall(r"^\s*deny\s+(.+)$", txt, re.M)
+    return {
+        "file": rel_file,
+        "profile": m.group(1),
+        "header": m.group(2).rstrip("{").strip(),
+        "deny_rules": [d.strip() for d in denies],
+    }
+
+
+def _collect_polkit_actions(
+    policy_files: list[Path], repo_root: Path, cache: CacheStore | None,
+) -> list[dict[str, Any]]:
+    polkit_actions: list[dict[str, Any]] = []
+    active_polkit_keys: set[str] = set()
+    for pf in sorted(policy_files):
+        rel = _rel_repo(pf, repo_root)
+        if cache and cache.enabled:
+            pkey = f"polkit:{rel}"
+            active_polkit_keys.add(pkey)
+            rows, size, digest = cache.lookup_file(pkey, pf)
+            if rows is None:
+                rows = _parse_polkit_actions(pf, rel)
+                cache.put(pkey, size, digest, rows)
+            polkit_actions.extend(rows)
+        else:
+            polkit_actions.extend(_parse_polkit_actions(pf, rel))
+    if cache:
+        cache.prune_prefix("polkit:", active_polkit_keys)
+    return polkit_actions
+
+
+def _collect_apparmor_profiles(
+    hearth_root: Path, repo_root: Path, cache: CacheStore | None,
+) -> list[dict[str, Any]]:
     apparmor_profiles: list[dict[str, Any]] = []
     aa_dir = hearth_root / "confinement" / "apparmor"
     if not aa_dir.is_dir():
         aa_dir = hearth_root / "apparmor"
+    active_aa_keys: set[str] = set()
     if aa_dir.is_dir():
         for p in sorted(aa_dir.iterdir()):
-            if p.is_file() and p.suffix not in {".md", ".py"}:
-                txt = p.read_text(encoding="utf-8", errors="replace")
-                if txt.startswith("#!/usr/bin/python3"):
-                    apparmor_profiles.append({
-                        "file": _rel_repo(p, repo_root),
-                        "profile": p.name + " (Python launcher)",
-                        "header": _first_line(ast.get_docstring(ast.parse(txt))),
-                        "deny_rules": [],
-                    })
-                    continue
-                m = re.search(r"^\s*profile\s+(\S+)\s*(.*)$", txt, re.M)
-                denies = re.findall(r"^\s*deny\s+(.+)$", txt, re.M)
-                if m:
-                    apparmor_profiles.append({
-                        "file": _rel_repo(p, repo_root),
-                        "profile": m.group(1),
-                        "header": m.group(2).rstrip("{").strip(),
-                        "deny_rules": [d.strip() for d in denies],
-                    })
-
-    return {"units": units, "polkit": polkit_actions, "apparmor": apparmor_profiles}
+            if not p.is_file() or p.suffix in {".md", ".py"}:
+                continue
+            rel = _rel_repo(p, repo_root)
+            if cache and cache.enabled:
+                akey = f"apparmor:{rel}"
+                active_aa_keys.add(akey)
+                cached, size, digest = cache.lookup_file(akey, p)
+                if cached is None:
+                    raw, size, digest = cache.read_and_hash(p)
+                    cached = {"profile": _parse_apparmor_profile(p, rel, raw)}
+                    cache.put(akey, size, digest, cached)
+                row = cached.get("profile") if isinstance(cached, dict) else None
+            else:
+                raw, _, _ = read_and_hash(p)
+                row = _parse_apparmor_profile(p, rel, raw)
+            if row is not None:
+                apparmor_profiles.append(row)
+    if cache:
+        cache.prune_prefix("apparmor:", active_aa_keys)
+    return apparmor_profiles
 
 
 def extract_cli_and_prefs(hearth_root: Path) -> dict[str, Any]:

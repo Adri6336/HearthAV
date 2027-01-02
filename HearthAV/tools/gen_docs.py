@@ -69,8 +69,10 @@ def _render_bundle_digest(
 
     h = hashlib.sha256()
     h.update(f"ver:{ANALYZER_VERSION}\n".encode("utf-8"))
-    h.update(hashlib.sha256(json.dumps(manifest, sort_keys=True, separators=(",", ":")).encode("utf-8")).digest())
-    h.update(hashlib.sha256((compiled_manifest_text or "").encode("utf-8")).digest())
+    if compiled_manifest_text is None:
+        h.update(hashlib.sha256(json.dumps(manifest, sort_keys=True, separators=(",", ":")).encode("utf-8")).digest())
+    else:
+        h.update(hashlib.sha256(compiled_manifest_text.encode("utf-8")).digest())
     h.update(hashlib.sha256((ship_text or "").encode("utf-8")).digest())
     for pkey, (sz, dig) in sorted(cache._hash_memo.items()):
         h.update(f"f:{pkey}:{sz}:{dig}\n".encode("utf-8"))
@@ -243,9 +245,16 @@ def _check_contracts_cached(cache) -> list[str]:
         paths = [tool, *_contract_sources(cdir, cache)]
     except (OSError, ValueError) as error:
         return [str(error)]
-    for p in sorted(cdir.rglob("*")):
-        if p.is_file() and p.suffix in (".json", ".c", ".h"):
-            paths.append(p)
+    c_roots = ("contracts", "core/bpf", "native", "confinement")
+    c_prefixes = ("contracts/", "core/bpf/", "native/", "confinement/")
+    for folder, files in cache_store.source_directories(HEARTH_ROOT, cache):
+        rel_dir = folder.relative_to(HEARTH_ROOT).as_posix()
+        if rel_dir not in c_roots and not rel_dir.startswith(c_prefixes):
+            continue
+        exts = (".json", ".c", ".h") if (rel_dir == "contracts" or rel_dir.startswith("contracts/")) else (".c", ".h")
+        for fname in files:
+            if fname.endswith(exts):
+                paths.append(folder / fname)
     # Generated Rust output and the three literal paths in check_ipc_protocols.
     for rel in (
         "HearthAV/core/crates/hearth-abi/src/contracts.rs",
@@ -257,12 +266,6 @@ def _check_contracts_cached(cache) -> list[str]:
         fp = REPO_ROOT / rel
         if fp.is_file():
             paths.append(fp)
-    for rel_root in ("HearthAV/core/bpf", "HearthAV/native", "HearthAV/confinement"):
-        base = REPO_ROOT / rel_root
-        if base.is_dir():
-            for fp in sorted(base.rglob("*")):
-                if fp.is_file() and fp.suffix in (".c", ".h"):
-                    paths.append(fp)
     h = hashlib.sha256()
     seen: set[Path] = set()
     for fp in sorted(paths):

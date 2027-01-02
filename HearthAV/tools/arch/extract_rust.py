@@ -17,7 +17,7 @@ import os
 import re
 from typing import Any
 
-from .cache_store import CacheStore, read_and_hash
+from .cache_store import CacheStore, read_and_hash, source_directories
 
 _PUB_RE = re.compile(r"^\s*pub(?:\([^)]+\))?\s+(?:async\s+)?(?:fn|struct|enum|trait|type|const)\b")
 _UNSAFE_RE = re.compile(r"\bunsafe\b")
@@ -454,6 +454,25 @@ def _has_gated_mod_tests_decl_cached(
     return result
 
 
+def _collect_member_rs_files(hearth_root: Path, cache: CacheStore | None) -> dict[Path, list[Path]]:
+    """Group ``.rs`` files by ``core/{crates,bins}/<member>`` from the shared source walk."""
+    by_member: dict[Path, list[Path]] = {}
+    root_str = str(hearth_root)
+    for folder, files in source_directories(hearth_root, cache):
+        fstr = str(folder)
+        if fstr == root_str:
+            continue
+        rel = fstr[len(root_str) + 1 :].replace(os.sep, "/")
+        parts = rel.split("/", 3)
+        if len(parts) >= 3 and parts[0] == "core" and parts[1] in ("crates", "bins"):
+            mdir = hearth_root / "core" / parts[1] / parts[2]
+            bucket = by_member.setdefault(mdir, [])
+            for fname in files:
+                if fname.endswith(".rs"):
+                    bucket.append(folder / fname)
+    return by_member
+
+
 def extract_rust_workspace(
     hearth_root: Path,
     repo_root: Path,
@@ -467,6 +486,7 @@ def extract_rust_workspace(
     active_toml_keys: set[str] = set()
     active_sum_keys: set[str] = set()
     gt_dir_memo: dict[Path, bool] = {}
+    rs_by_member = _collect_member_rs_files(hearth_root, cache)
 
     for kind, folder in (("crate", "crates"), ("bin", "bins")):
         base = hearth_root / "core" / folder
@@ -508,11 +528,8 @@ def extract_rust_workspace(
             forbid_any = False
             member_files: list[dict[str, Any]] = []
             member_long_fns: list[dict[str, Any]] = []
-            for rs in sorted(member.rglob("*.rs")):
-                member_rel_path = rs.relative_to(member)
-                if member_rel_path.parts[0] == "target":
-                    continue
-                member_rel = member_rel_path.as_posix()
+            for rs in sorted(rs_by_member.get(member, ())):
+                member_rel = rs.relative_to(member).as_posix()
                 rel = os.path.relpath(rs, repo_root).replace(os.sep, "/")
                 gated_test = (
                     rs.name == "tests.rs"

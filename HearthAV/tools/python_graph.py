@@ -18,15 +18,16 @@ def flat_module_index(paths):
     """Map flat installed module basenames to repo-relative source paths."""
     flat = {}
     for rel in sorted(paths):
-        p = Path(rel)
         if not rel.endswith(".py"):
             continue
-        if (len(p.parts) == 1
-                or (len(p.parts) == 2 and p.parts[0] == "packaging")
-                or (len(p.parts) == 3 and p.parts[0] == "src")):
-            if p.name in flat:
-                raise ValueError(f"Duplicate runtime/packaging module name: {flat[p.name]} and {rel}")
-            flat[p.name] = rel
+        parts = rel.split("/")
+        if (len(parts) == 1
+                or (len(parts) == 2 and parts[0] == "packaging")
+                or (len(parts) == 3 and parts[0] == "src")):
+            bname = parts[-1]
+            if bname in flat:
+                raise ValueError(f"Duplicate runtime/packaging module name: {flat[bname]} and {rel}")
+            flat[bname] = rel
     return flat
 
 
@@ -42,15 +43,19 @@ def python_paths(root: Path, entrypoints, *, directories=None):
     paths = set()
     if directories is None:
         directories = _source_directories(root)
+    root_str = str(root)
     for directory, files in directories:
-        prefix = directory.relative_to(root)
+        dstr = str(directory)
+        rel_dir = "" if dstr == root_str else dstr[len(root_str) + 1 :].replace(os.sep, "/")
         for name in files:
             if name.endswith(".py"):
-                paths.add((prefix / name).as_posix())
+                paths.add(f"{rel_dir}/{name}" if rel_dir else name)
+                continue
+            if "." in name[1:]:
                 continue
             path = directory / name
-            if not path.suffix and not path.is_symlink() and path.is_file():
-                rel = (prefix / name).as_posix()
+            if not path.is_symlink() and path.is_file():
+                rel = f"{rel_dir}/{name}" if rel_dir else name
                 with path.open("rb") as stream:
                     first = stream.readline(256)
                 if re.match(rb"^#!.*\bpython[0-9.]*(?:\s|$)", first):
