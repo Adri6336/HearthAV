@@ -603,9 +603,12 @@ class V2HearthShellAndConfinementTests(unittest.TestCase):
             self.assertIn(tier, ("T2", "T3", "T4"), f"Bypass remained {tier}: {cmd}")
 
     def test_v2_034_wayland_preload_and_confinement_archs(self):
-        # 1. Wayland preloads libgtk-layer-shell.so.0 with RTLD_GLOBAL using env detection
-        #    (never importing Gdk before Gtk 3.0); X11 and GDK_BACKEND=x11 do not.
-        clean_keys = ("WAYLAND_DISPLAY", "WAYLAND_SOCKET", "XDG_SESSION_TYPE", "GDK_BACKEND", "DISPLAY")
+        # 1. Wayland preloads libgtk-layer-shell.so.0 via state_fs.load_trusted_system_soname
+        #    with RTLD_GLOBAL using env detection (never importing Gdk before Gtk 3.0);
+        #    X11 and GDK_BACKEND=x11 do not.
+        import state_fs
+
+        clean_keys = ("WAYLAND_DISPLAY", "WAYLAND_SOCKET", "XDG_SESSION_TYPE", "GDK_BACKEND", "DISPLAY", "LD_LIBRARY_PATH")
         base_env = {k: v for k, v in os.environ.items() if k not in clean_keys}
         with patch.object(bash_inspector, "wayland", side_effect=AssertionError("must not import Gdk during preload")):
             for extra in (
@@ -614,18 +617,46 @@ class V2HearthShellAndConfinementTests(unittest.TestCase):
                 {"GDK_BACKEND": "wayland"},
             ):
                 with self.subTest(wayland_env=extra), patch.dict(os.environ, base_env | extra, clear=True), \
-                        patch.object(ctypes, "CDLL") as mock_cdll:
+                        patch.object(state_fs, "load_trusted_system_soname") as mock_load:
                     self.assertTrue(bash_inspector._preload_wayland_layer_shell())
-                    mock_cdll.assert_called_once_with("libgtk-layer-shell.so.0", mode=ctypes.RTLD_GLOBAL)
+                    mock_load.assert_called_once_with("libgtk-layer-shell.so.0", mode=ctypes.RTLD_GLOBAL)
             for extra in (
                 {"DISPLAY": ":0", "XDG_SESSION_TYPE": "x11"},
                 {"WAYLAND_DISPLAY": "wayland-0", "XDG_SESSION_TYPE": "wayland", "GDK_BACKEND": "x11"},
                 {"WAYLAND_DISPLAY": "wayland-0", "DISPLAY": ":0", "GDK_BACKEND": "x11,wayland"},
             ):
                 with self.subTest(x11_env=extra), patch.dict(os.environ, base_env | extra, clear=True), \
-                        patch.object(ctypes, "CDLL") as mock_cdll:
+                        patch.object(state_fs, "load_trusted_system_soname") as mock_load:
                     self.assertFalse(bash_inspector._preload_wayland_layer_shell())
-                    mock_cdll.assert_not_called()
+                    mock_load.assert_not_called()
+
+        # 1b. Adversarial: untrusted /tmp libgtk-layer-shell.so.0 on LD_LIBRARY_PATH is never loaded.
+        with tempfile.TemporaryDirectory(prefix="hs_fake_soname_") as td:
+            fake_so = Path(td) / "libgtk-layer-shell.so.0"
+            fake_so.write_bytes(b"\x7fELF" + b"\x00" * 60)
+            fake_so.chmod(0o755)
+            recorded_paths: list[str] = []
+            orig_open = state_fs.open_verified_shared_lib
+
+            def _spy_open(lib_path, *args, **kwargs):
+                recorded_paths.append(str(lib_path))
+                return orig_open(lib_path, *args, **kwargs)
+
+            with patch.dict(
+                os.environ,
+                base_env | {"WAYLAND_DISPLAY": "wayland-0", "XDG_SESSION_TYPE": "wayland", "LD_LIBRARY_PATH": td},
+                clear=True,
+            ), patch.object(state_fs, "open_verified_shared_lib", side_effect=_spy_open), \
+                    patch.object(ctypes, "CDLL", side_effect=AssertionError("must never call bare ctypes.CDLL")):
+                bash_inspector._preload_wayland_layer_shell()
+            for p in recorded_paths:
+                self.assertFalse(p.startswith(td), f"Untrusted LD_LIBRARY_PATH soname was loaded: {p}")
+                self.assertTrue(
+                    any(p.startswith(d.rstrip("/") + "/") for d in state_fs._TRUSTED_SYSTEM_LIB_DIRS),
+                    f"Loaded soname outside trusted system dirs: {p}",
+                )
+            with self.assertRaises((PermissionError, ValueError, OSError)):
+                state_fs.open_verified_shared_lib(fake_so, mode=ctypes.RTLD_GLOBAL, require_root=True)
 
         # 2. hs_confinement.c supports AUDIT_ARCH_RISCV64 and AUDIT_ARCH_PPC64LE
         src = (Path(__file__).resolve().parents[2] / "native/hearthshell/hs_confinement.c").read_text(encoding="utf-8")
