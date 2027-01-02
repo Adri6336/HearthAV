@@ -30,6 +30,22 @@ def _verified_xauthority(home):
     return None
 
 
+def _is_dir_nofollow(path):
+    """Return True only when path exists, is not a symlink, and is a directory."""
+    try:
+        return stat.S_ISDIR(Path(path).lstat().st_mode)
+    except OSError:
+        return False
+
+
+def _is_socket_nofollow(path):
+    """Return True only when path exists, is not a symlink, and is a Unix socket."""
+    try:
+        return stat.S_ISSOCK(Path(path).lstat().st_mode)
+    except OSError:
+        return False
+
+
 def run(image, *command, app=None, database=None, display=False):
     if not re.fullmatch(r"(?:sha256:)?[a-f0-9]{64}", image):
         raise ValueError("HearthAV needs repair. Run setup again.")
@@ -45,12 +61,20 @@ def run(image, *command, app=None, database=None, display=False):
         # Share just the display socket, never the whole session bus or runtime directory.
         wayland = os.environ.get("WAYLAND_DISPLAY", "")
         x11 = os.environ.get("DISPLAY", "")
-        if re.fullmatch(r"wayland-[0-9]+", wayland) and (Path("/run/user")/str(os.getuid())/wayland).is_socket():
-            args += ["-v", f"/run/user/{os.getuid()}/{wayland}:/tmp/{wayland}:ro",
+        wl_dir = Path("/run/user") / str(os.getuid())
+        wl_sock = wl_dir / wayland
+        if (re.fullmatch(r"wayland-[0-9]+", wayland)
+                and (not os.path.lexists(wl_dir) or _is_dir_nofollow(wl_dir))
+                and os.path.lexists(wl_sock)
+                and _is_socket_nofollow(wl_sock)):
+            args += ["-v", f"{wl_sock}:/tmp/{wayland}:ro",
                      "-e", "XDG_RUNTIME_DIR=/tmp", "-e", "WAYLAND_DISPLAY", "-e", "GDK_BACKEND=wayland"]
         elif re.fullmatch(r":[0-9]+(?:\.[0-9]+)?", x11):
+            x11_dir = Path("/tmp/.X11-unix")
+            if os.path.lexists(x11_dir) and not _is_dir_nofollow(x11_dir):
+                raise ValueError("Switch to Desktop Mode before opening HearthAV.")
             sock = "/tmp/.X11-unix/X" + x11[1:].split(".")[0]
-            if not Path(sock).is_socket():
+            if os.path.lexists(sock) and not _is_socket_nofollow(sock):
                 raise ValueError("Switch to Desktop Mode before opening HearthAV.")
             args += ["-v", f"{sock}:{sock}:ro", "-e", "DISPLAY", "-e", "GDK_BACKEND=x11"]
             auth = _verified_xauthority(home)

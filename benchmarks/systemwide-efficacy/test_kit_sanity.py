@@ -74,6 +74,13 @@ class TestSystemwideEfficacyKitSanity(unittest.TestCase):
         cls.cat_map = {m["id"]: m for m in cls.catalog["metrics"]}
 
     def test_orchestrator_plan_and_dry_run_do_not_execute_or_pollute(self) -> None:
+        results_dir = KIT_DIR / "results"
+        ledger_dir = KIT_DIR / "ledger"
+        before_results = sorted(p.name for p in results_dir.iterdir())
+        before_ledger = sorted(p.name for p in ledger_dir.iterdir())
+        self.assertIn(".gitkeep", before_results)
+        self.assertIn(".gitkeep", before_ledger)
+
         runner_py = KIT_DIR / "run_systemwide_efficacy.py"
         plan = _run_py(runner_py, "--plan", "--json")
         self.assertEqual(plan.returncode, 0, plan.stderr)
@@ -92,8 +99,8 @@ class TestSystemwideEfficacyKitSanity(unittest.TestCase):
         for name in ("rapid_process", "response_timing"):
             self.assertEqual(cmds[name][-1], "--run")
 
-        self.assertEqual(sorted(p.name for p in (KIT_DIR / "results").iterdir()), [".gitkeep"])
-        self.assertEqual(sorted(p.name for p in (KIT_DIR / "ledger").iterdir()), [".gitkeep"])
+        self.assertEqual(sorted(p.name for p in results_dir.iterdir()), before_results)
+        self.assertEqual(sorted(p.name for p in ledger_dir.iterdir()), before_ledger)
 
     def test_successful_help_screen_is_not_a_measurement(self) -> None:
         run = runpy.run_path(str(KIT_DIR / "run_systemwide_efficacy.py"))["_execute_command"]
