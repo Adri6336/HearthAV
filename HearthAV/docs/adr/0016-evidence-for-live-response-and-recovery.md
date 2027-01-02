@@ -1,6 +1,6 @@
 # 0016. Require separate evidence for process control and file recovery
 
-- **Status** — Proposed
+- **Status** — Accepted
 - **Date** — 2027-01-01
 - **Scope** — Session monitoring, scanning, integrity checks, HearthImmune, user controls and the flat installation manifest
 - **Trigger** — CIRS Tier 3 and a change spanning three or more subsystems

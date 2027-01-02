@@ -24,8 +24,8 @@ When orienting in this repository, follow this strict authority order:
 | Metric | Measured Value |
 | :--- | :--- |
 | Classified Subsystems | **12** (0 unclassified files) |
-| Root Python Modules (non-test / test) | **182** (160,070 LOC) / **204** test suites |
-| Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (162,208 LOC across 225 `.rs` files) |
+| Root Python Modules (non-test / test) | **182** (160,373 LOC) / **212** test suites |
+| Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (162,223 LOC across 226 `.rs` files) |
 | Systemd Units / Privileged-Cap Units | **27** total / **13** holding Linux capabilities |
 | eBPF Kernel Hooks / C `_Static_assert` Contracts | **117** `SEC(...)` hooks / **525** ABI static asserts |
 | Python `ctypes` FFI Bridges | **16** modules |
@@ -39,10 +39,10 @@ When orienting in this repository, follow this strict authority order:
 | Python Root DSM (`PC` / `DL_DRH` / `DL_undir`) | **9.17%** / **0.6058** / **0.1347** |
 | Subsystem Python DSM (`PC` / max SCC / `Q` / upward edges) | **37.50%** / **1** / **0.4381** / **0** |
 | Rust Workspace DSM (`PC` / `DL_DRH` / `DL_undir`) | **11.98%** / **0.3438** / **0.5035** |
-| Python Complexity (`CogC > 50` / nest `>= 6` / params `> 7` / orphans) | **270** / **167** / **117** / **1** |
-| Rust Hygiene (`fn >= 300` / `unsafe` tokens / non-test `.unwrap(`) | **40** / **165** / **280** |
+| Python Complexity (`CogC > 50` / nest `>= 6` / params `> 7` / orphans) | **263** / **165** / **117** / **0** |
+| Rust Hygiene (`fn >= 300` / `unsafe` tokens / non-test `.unwrap(`) | **40** / **164** / **280** |
 | C11/eBPF & Shell LOC (`C/H` total / `> 2500` / `.sh` total / largest `.sh`) | **24,423** / **1** / **6,596** / **719** |
-| Privileged-Kernel TCB LOC (Py / Rust / C / Total) | **9,768** / **127,409** / **10,259** / **147,436** |
+| Privileged-Kernel TCB LOC (Py / Rust / C / Total) | **9,742** / **127,424** / **10,259** / **147,425** |
 
 ## 3. Subsystem Context Graph
 
@@ -167,7 +167,7 @@ Static drift gates in [`python_graph.py`](../../tools/python_graph.py) and [`gen
 - **Shipment closure:** Every shipped Python module's imports are statically verified across `desktop`, `portable`, `setup`, `offline`, and `rescue` editions.
 - **Modularity & size ratchets (`size_budgets` in [`subsystems.json`](../subsystems.json)):**
   - Python runtime modules: `<= 2,000` LOC (**0** over budget; largest: `1,998` LOC)
-  - Python functions/methods: `< 300` LOC (**3** grandfathered legacy caps; strictly non-growing ratchet)
+  - Python functions/methods: `< 300` LOC (**2** grandfathered legacy caps; strictly non-growing ratchet)
   - Rust workspace `.rs` files: `<= 2,500` LOC (**0** over budget; largest: `2,470` LOC)
   - Python module docstrings: **100% required** (`182/182`)
 
@@ -176,9 +176,9 @@ Static drift gates in [`python_graph.py`](../../tools/python_graph.py) and [`gen
 | Module | LOC | Subsystem | Longest Functions (>= 300 LOC) |
 | :--- | :---: | :--- | :--- |
 | [`hearthprobe_binary_elf.py`](../../src/scanning/hearthprobe_binary_elf.py) | **1,998** | `scanning_engines` | — |
+| [`behavior.py`](../../src/monitoring/behavior.py) | **1,994** | `monitoring_response` | — |
 | [`guard.py`](../../src/audit_policy/guard.py) | **1,994** | `integrity_substrate` | — |
 | [`monitor.py`](../../src/monitoring/monitor.py) | **1,990** | `monitoring_response` | — |
-| [`behavior.py`](../../src/monitoring/behavior.py) | **1,987** | `monitoring_response` | — |
 | [`setup_desktop.py`](../../src/setup/setup_desktop.py) | **1,982** | `desktop_ux` | — |
 | [`hearthprobe_acg.py`](../../src/scanning/hearthprobe_acg.py) | **1,964** | `scanning_engines` | — |
 | [`hearthshell_translate_commands.py`](../../src/hearthshell/hearthshell_translate_commands.py) | **1,962** | `bash_inspector` | — |

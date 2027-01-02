@@ -22,8 +22,8 @@ This directory stores concise, immutable Architecture Decision Records (ADRs) do
 | [0013](0013-adjacent-single-quotes.md) | Preserve separate nodes for adjacent empty quoted parts | Accepted | CIRS T3 / bash_inspector | 2026-12-31 |
 | [0014](0014-source-discovery.md) | Share source discovery during one documentation check | Accepted | CIRS T3 / build_release_qa | 2026-12-31 |
 | [0015](0015-optional-edition-bytecode.md) | Bound the optional bytecode inventory | Accepted | CIRS T3 / integrity_substrate | 2026-12-31 |
-| [0016](0016-evidence-for-live-response-and-recovery.md) | Require separate evidence for process control and file recovery | Proposed | CIRS T3 / monitoring_response / hearth_immune | 2027-01-01 |
-| [0017](0017-desktop-observation-wire-contract.md) | Limit desktop Mesh observations to evidence about opaque tokens | Proposed | CIRS T3 / IPC / unified_core_bpf / monitoring_response | 2027-01-01 |
+| [0016](0016-evidence-for-live-response-and-recovery.md) | Require separate evidence for process control and file recovery | Accepted | CIRS T3 / monitoring_response / hearth_immune | 2027-01-01 |
+| [0017](0017-desktop-observation-wire-contract.md) | Limit desktop Mesh observations to evidence about opaque tokens | Accepted | CIRS T3 / IPC / unified_core_bpf / monitoring_response | 2027-01-01 |
 | [0018](0018-homefront-shield-wave1-hardening-and-deep-wiring.md) | Homefront Shield Wave 1 — P0 Bypass Closure, TCB Reclamation, Format-Physics Ransomware Defense & Live AI-Model Auditing | Accepted | CIRS T3 / Regime-3 / 8 subsystems | 2027-01-01 |
 | [0019](0019-homefront-shield-wave2-ml-crossfile-and-kernel-storage.md) | Homefront Shield Wave 2 — Red-Team Closure, Pure-Monotonic Compact ML, Cross-File Archive Taint & Non-Evictable Kernel Storage | Accepted | CIRS T3 / Regime-3 / 7 subsystems | 2027-01-01 |
 | [0020](0020-hsp1-epistemic-scientific-calibration-and-parity.md) | HSP-1 Epistemic Scientific Calibration, Ville Soundness, `.deb` FHS Symlink Policy & Regime-3 Parity Closure | Accepted | CIRS T3 / Regime-3 / HearthAudit v1 | 2027-01-01 |
@@ -31,8 +31,9 @@ This directory stores concise, immutable Architecture Decision Records (ADRs) do
 | [0022](0022-tier-a-privileged-tcb-security-audit-and-hardening.md) | Tier A Privileged & Bare-Metal TCB Security Audit and Hardening | Accepted | CIRS T3 / Tier A TCB / TRUST_BOUNDARIES / bpf_abi | 2027-01-01 |
 | [0023](0023-tier-b-trust-anchor-and-boundary-hardening.md) | Tier B Trust-Anchor & Adversarial Input Boundary Hardening (Units 4, 5, 6) | Accepted | CIRS T3 / Regime-3 / Trust Boundaries | 2027-01-01 |
 | [0024](0024-tier-c-runtime-installer-ui-and-tooling-audit.md) | Tier C Runtime Detection, Active Response, Installer, UI & Tooling Security Audit | Accepted | CIRS T3 / Tier C / ABI & Governance Ratchets | 2027-01-01 |
-| [0025](0025-shell-source-paths.md) | Scan quoted shell source paths in one forward pass | Proposed | CIRS T3 / scanning_engines | 2027-01-02 |
+| [0025](0025-shell-source-paths.md) | Scan quoted shell source paths in one forward pass | Accepted | CIRS T3 / scanning_engines | 2027-01-01 |
 | [0026](0026-cross-cutting-seams-security-and-parity-audit.md) | Cross-Cutting Seams Security, Contract, Parity & Boundary Audit | Accepted | CIRS T3 / Seams 1–4 / Regime-3 Parity / TCB Freeze | 2027-01-01 |
+| [0027](0027-hdrap-v1-systemwide-deep-repairing-audit.md) | HDRAP-v1 Systemwide Deep Repairing Audit, Governance Drain & Consolidation | Accepted | CIRS T3 / Strata 0–3 / TCB Freeze / Ratchet Drain | 2027-01-01 |
 
 ## Mandatory ADR Triggers (Pillar `O2`)
 
