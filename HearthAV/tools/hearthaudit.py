@@ -50,7 +50,10 @@ def _atomic_write_text(target: Path, text: str) -> None:
         if dest.is_symlink():
             raise ValueError(f"Refusing to replace symlink: {dest}")
         os.replace(os.fspath(tmp_path), os.fspath(dest))
-        dir_fd = os.open(os.fspath(dest.parent), os.O_RDONLY)
+        dir_fd = os.open(
+            os.fspath(dest.parent),
+            os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0),
+        )
         try:
             os.fsync(dir_fd)
         finally:
@@ -91,7 +94,7 @@ def _resolve_diff_files(repo_root: Path, rev: str) -> list[str]:
     """Resolve changed file paths for a git revision safely without a shell."""
     if not rev or rev.startswith("-"):
         raise ValueError(f"Invalid git revision: {rev!r}")
-    out = _git_stdout(repo_root, ("diff", "--name-only", rev))
+    out = _git_stdout(repo_root, ("diff", "--name-only", rev, "--"))
     if out is None:
         raise ValueError(f"git diff --name-only failed for revision: {rev!r}")
     return [line.strip() for line in out.splitlines() if line.strip()]
