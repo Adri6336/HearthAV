@@ -627,10 +627,13 @@ def mount(scope, key, path, dev, folder, *, fs_type=None):
     magic = _fstatfs_magic(root)
     dev_ok = (st.st_dev == dev)
     if not dev_ok and fs == "btrfs" and os.major(st.st_dev) == 0:
-        dev_ok = any(
-            f" {target} " in line and f" - btrfs {path} " in line
-            for line in Path("/proc/self/mountinfo").read_text(encoding="utf-8", errors="replace").splitlines()
-        )
+        for line in Path("/proc/self/mountinfo").read_text(encoding="utf-8", errors="replace").splitlines():
+            parts = line.split()
+            if "-" in parts:
+                sep = parts.index("-")
+                if sep > 4 and len(parts) > sep + 2 and parts[4] == str(target) and parts[sep + 1] == "btrfs" and parts[sep + 2] == path:
+                    dev_ok = True
+                    break
     require(dev_ok and _verify_mount_root(st, fs, magic) and
             os.fstatvfs(root).f_flag & REQUIRED == REQUIRED, "Unsafe recovery mount")
     return root
@@ -1136,7 +1139,7 @@ def main(argv):
             status = proc.wait()
         return {0: 0, 3: 1}.get(status, 2)
     require(os.getresuid() == (0,)*3 and sys.flags.isolated and sys.flags.no_site and
-            os.environ.get("SUDO_UID", "0").isdigit() and int(os.environ.get("SUDO_UID", "0")) > 0,
+            bool(re.fullmatch(r"[1-9][0-9]*", os.environ.get("SUDO_UID", ""))),
             "Use the ordinary recovery launcher")
     for namespace in ("mnt", "net"):
         require(os.stat("/proc/self/ns/" + namespace).st_ino != os.stat("/proc/1/ns/" + namespace).st_ino,
