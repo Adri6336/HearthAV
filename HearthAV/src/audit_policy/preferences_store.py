@@ -166,6 +166,7 @@ class _ReadOnlyLog:
         self.db.execute("BEGIN")
         check = ledger.verify(self.db)
         if not self.history_current():
+            self.db.rollback()
             return {"valid": False, "issue": "history_replaced"}
         return check
 
