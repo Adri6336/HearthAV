@@ -5616,7 +5616,7 @@
       "pub_fn_total": 2337
     },
     "python_modules": 182,
-    "python_tests": 203,
+    "python_tests": 204,
     "rust_docstrings": {
       "pub_doc": 1333,
       "pub_total": 2372,

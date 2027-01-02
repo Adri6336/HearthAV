@@ -31,6 +31,7 @@ This directory stores concise, immutable Architecture Decision Records (ADRs) do
 | [0022](0022-tier-a-privileged-tcb-security-audit-and-hardening.md) | Tier A Privileged & Bare-Metal TCB Security Audit and Hardening | Accepted | CIRS T3 / Tier A TCB / TRUST_BOUNDARIES / bpf_abi | 2027-01-01 |
 | [0023](0023-tier-b-trust-anchor-and-boundary-hardening.md) | Tier B Trust-Anchor & Adversarial Input Boundary Hardening (Units 4, 5, 6) | Accepted | CIRS T3 / Regime-3 / Trust Boundaries | 2027-01-01 |
 | [0024](0024-tier-c-runtime-installer-ui-and-tooling-audit.md) | Tier C Runtime Detection, Active Response, Installer, UI & Tooling Security Audit | Accepted | CIRS T3 / Tier C / ABI & Governance Ratchets | 2027-01-01 |
+| [0025](0025-cross-cutting-seams-security-and-parity-audit.md) | Cross-Cutting Seams Security, Contract, Parity & Boundary Audit | Accepted | CIRS T3 / Seams 1–4 / Regime-3 Parity / TCB Freeze | 2027-01-01 |
 
 ## Mandatory ADR Triggers (Pillar `O2`)
 
