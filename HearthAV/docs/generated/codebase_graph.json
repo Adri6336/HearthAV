@@ -4549,15 +4549,15 @@
     ]
   },
   "architecture_health": {
-    "advisory_count": 235,
+    "advisory_count": 237,
     "counts": {
       "c_files_gt_2500": 1,
       "c_total_loc": 24500,
       "largest_sh_loc": 719,
       "py_deep_nest_fns_ge_6": 163,
       "py_high_cog_fns_gt_50": 258,
-      "py_high_param_fns_gt_7": 131,
-      "py_high_total_cog_modules": 104,
+      "py_high_param_fns_gt_7": 132,
+      "py_high_total_cog_modules": 105,
       "py_orphan_modules": 0,
       "py_untested_modules": 0,
       "rust_long_fns_ge_300": 39,
@@ -4787,9 +4787,9 @@
         },
         "unprivileged-user": {
           "c_loc": 3178,
-          "py_loc": 86854,
-          "rust_loc": 38545,
-          "total_loc": 128577
+          "py_loc": 87134,
+          "rust_loc": 38702,
+          "total_loc": 129014
         }
       },
       "privileged_kernel_c_loc": 10330,
@@ -5616,12 +5616,12 @@
       "pub_fn_total": 2386
     },
     "python_modules": 184,
-    "python_tests": 217,
+    "python_tests": 219,
     "rust_docstrings": {
       "pub_doc": 1364,
       "pub_total": 2433,
       "rs_files": 233,
-      "rs_loc": 165445,
+      "rs_loc": 165602,
       "rs_mod_doc": 213
     },
     "rust_members": 24,
@@ -7750,14 +7750,14 @@
     "document_changes": {
       "deep_nest_fns": [],
       "ffi_mode": "none",
-      "function_count": 28,
+      "function_count": 35,
       "has_typed_ffi": false,
       "high_cog_fns": [],
       "high_param_fns": [
         {
-          "line": 238,
+          "line": 378,
           "name": "format_profile_from_sample",
-          "params": 10,
+          "params": 11,
           "qualname": "format_profile_from_sample"
         }
       ],
@@ -7765,9 +7765,9 @@
         "behavior"
       ],
       "imports": [],
-      "loc": 563,
+      "loc": 724,
       "long_functions": [],
-      "max_cog_c": 29,
+      "max_cog_c": 21,
       "max_nesting": 3,
       "name": "document_changes",
       "path": "HearthAV/src/monitoring/document_changes.py",
@@ -7779,10 +7779,11 @@
       "summary": "Correlate observed document removals with new names and structural format physics.",
       "tests": [
         "tests/monitoring/test_document_changes.py",
-        "tests/monitoring/test_w3_spine_and_physics.py"
+        "tests/monitoring/test_w3_spine_and_physics.py",
+        "tests/monitoring/test_wave5b_container_physics.py"
       ],
-      "total_cc": 195,
-      "total_cog_c": 187,
+      "total_cc": 253,
+      "total_cog_c": 231,
       "uses_ctypes": false,
       "uses_subprocess": false
     },
@@ -8508,7 +8509,7 @@
       "high_cog_fns": [],
       "high_param_fns": [
         {
-          "line": 831,
+          "line": 832,
           "name": "_step_swarm_bucket",
           "params": 9,
           "qualname": "LiquidImmuneSentinel._step_swarm_bucket"
@@ -8518,7 +8519,7 @@
         "hearth_immune"
       ],
       "imports": [],
-      "loc": 1287,
+      "loc": 1303,
       "long_functions": [],
       "max_cog_c": 40,
       "max_nesting": 5,
@@ -8533,10 +8534,11 @@
       "tests": [
         "tests/immune/test_hearth_immune_ml.py",
         "tests/immune/test_immune_audit_regressions.py",
+        "tests/immune/test_wave5c_immune_calibration.py",
         "tests/monitoring/test_writer_attribution.py"
       ],
-      "total_cc": 271,
-      "total_cog_c": 259,
+      "total_cc": 273,
+      "total_cog_c": 262,
       "uses_ctypes": false,
       "uses_subprocess": false
     },
@@ -10416,15 +10418,15 @@
     "hearthprobe_ml": {
       "deep_nest_fns": [],
       "ffi_mode": "none",
-      "function_count": 8,
+      "function_count": 9,
       "has_typed_ffi": false,
       "high_cog_fns": [
         {
-          "cc": 127,
-          "cog_c": 103,
-          "end_line": 524,
-          "line": 258,
-          "loc": 267,
+          "cc": 120,
+          "cog_c": 99,
+          "end_line": 523,
+          "line": 265,
+          "loc": 259,
           "max_nesting": 3,
           "name": "score_unknown_script_obfuscation",
           "qualname": "score_unknown_script_obfuscation"
@@ -10432,7 +10434,7 @@
       ],
       "high_param_fns": [
         {
-          "line": 208,
+          "line": 215,
           "name": "_finalize_script_score",
           "params": 8,
           "qualname": "_finalize_script_score"
@@ -10444,9 +10446,9 @@
       "imports": [
         "hearthprobe_ml_trees"
       ],
-      "loc": 536,
+      "loc": 549,
       "long_functions": [],
-      "max_cog_c": 103,
+      "max_cog_c": 99,
       "max_nesting": 3,
       "name": "hearthprobe_ml",
       "path": "HearthAV/src/scanning/hearthprobe_ml.py",
@@ -10461,25 +10463,32 @@
         "tests/scanning/test_scanner_contract.py",
         "tests/scanning/test_stage4_ml_trees.py"
       ],
-      "total_cc": 162,
-      "total_cog_c": 141,
+      "total_cc": 171,
+      "total_cog_c": 145,
       "uses_ctypes": false,
       "uses_subprocess": false
     },
     "hearthprobe_ml_trees": {
       "deep_nest_fns": [],
       "ffi_mode": "none",
-      "function_count": 24,
+      "function_count": 27,
       "has_typed_ffi": false,
       "high_cog_fns": [],
-      "high_param_fns": [],
+      "high_param_fns": [
+        {
+          "line": 997,
+          "name": "_build_prefix_candidate",
+          "params": 8,
+          "qualname": "_build_prefix_candidate"
+        }
+      ],
       "imported_by": [
         "hearthprobe_ml"
       ],
       "imports": [],
-      "loc": 1127,
+      "loc": 1217,
       "long_functions": [],
-      "max_cog_c": 22,
+      "max_cog_c": 25,
       "max_nesting": 4,
       "name": "hearthprobe_ml_trees",
       "path": "HearthAV/src/scanning/hearthprobe_ml_trees.py",
@@ -10493,8 +10502,8 @@
         "tests/scanning/test_binary_elf_bytecode_and_s4_parity.py",
         "tests/scanning/test_stage4_ml_trees.py"
       ],
-      "total_cc": 194,
-      "total_cog_c": 213,
+      "total_cc": 235,
+      "total_cog_c": 264,
       "uses_ctypes": false,
       "uses_subprocess": false
     },
@@ -17114,6 +17123,7 @@
         "tests/monitoring/test_vault_safety.py",
         "tests/monitoring/test_w3_spine_and_physics.py",
         "tests/monitoring/test_warm_response.py",
+        "tests/monitoring/test_wave5b_container_physics.py",
         "tests/offline_rescue/test_offline_parallel.py",
         "tests/offline_rescue/test_offline_safety.py",
         "tests/offline_rescue/test_recovery.py",
@@ -23700,7 +23710,7 @@
       "references": [
         {
           "kind": "deferred",
-          "line": 530,
+          "line": 543,
           "target": "src/scanning/hearthprobe_ml_trees.py"
         }
       ],
@@ -27793,6 +27803,17 @@
       ],
       "role": "test"
     },
+    "tests/immune/test_wave5c_immune_calibration.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 15,
+          "target": "src/immune/hearth_immune_ml.py"
+        }
+      ],
+      "role": "test"
+    },
     "tests/monitoring/__init__.py": {
       "owner": null,
       "references": [],
@@ -29151,6 +29172,22 @@
           "kind": "module",
           "line": 15,
           "target": "src/monitoring/monitor.py"
+        }
+      ],
+      "role": "test"
+    },
+    "tests/monitoring/test_wave5b_container_physics.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 17,
+          "target": "src/monitoring/document_changes.py"
+        },
+        {
+          "kind": "module",
+          "line": 18,
+          "target": "src/scanning/scanner.py"
         }
       ],
       "role": "test"
@@ -34456,7 +34493,7 @@
       "files": [
         {
           "forbid_unsafe": true,
-          "loc": 414,
+          "loc": 418,
           "path": "HearthAV/core/crates/hearth-probe/examples/probe_cli.rs",
           "unsafe_tokens": 0,
           "unwrap_tokens": 0
@@ -34694,14 +34731,14 @@
         },
         {
           "forbid_unsafe": false,
-          "loc": 786,
+          "loc": 790,
           "path": "HearthAV/core/crates/hearth-probe/src/stage4_ml.rs",
           "unsafe_tokens": 0,
           "unwrap_tokens": 1
         },
         {
           "forbid_unsafe": false,
-          "loc": 1333,
+          "loc": 1482,
           "path": "HearthAV/core/crates/hearth-probe/src/stage4_ml_trees.rs",
           "unsafe_tokens": 0,
           "unwrap_tokens": 0
@@ -34716,7 +34753,7 @@
       ],
       "forbid_unsafe": true,
       "kind": "crate",
-      "loc": 36055,
+      "loc": 36212,
       "long_functions": [
         {
           "end_line": 1948,

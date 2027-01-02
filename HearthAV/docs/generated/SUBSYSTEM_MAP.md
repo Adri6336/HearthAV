@@ -227,7 +227,7 @@ flowchart LR
 | [`hearth_immune_inventory.py`](../../src/immune/hearth_immune_inventory.py) | 447 | 2 | 1 | — | 2 | Bounded, no-follow enumeration of HearthImmune persistence surfaces. |
 | [`hearth_immune_ipc.py`](../../src/immune/hearth_immune_ipc.py) | 1418 | 2 | 3 | — | 6 | HearthImmune authenticated SO_PEERCRED control IPC and atomic thaw generation sync. |
 | [`hearth_immune_ledger.py`](../../src/immune/hearth_immune_ledger.py) | 830 | 1 | 2 | — | 3 | HearthImmune incident ledger, recovery proofs and containment history. |
-| [`hearth_immune_ml.py`](../../src/immune/hearth_immune_ml.py) | 1287 | 1 | 0 | — | 3 | Battery-efficient 4-pillar sparse globally-monotone liquid sentinel for HearthImmune. |
+| [`hearth_immune_ml.py`](../../src/immune/hearth_immune_ml.py) | 1303 | 1 | 0 | — | 4 | Battery-efficient 4-pillar sparse globally-monotone liquid sentinel for HearthImmune. |
 | [`hearth_immune_persist.py`](../../src/immune/hearth_immune_persist.py) | 1350 | 2 | 3 | — | 5 | HearthImmune 16-Vector Canonical Linux Persistence Surface Manager & Surgical Reverter. |
 | [`hearth_immune_reflex.py`](../../src/immune/hearth_immune_reflex.py) | 1013 | 2 | 1 | — | 5 | HearthImmune Innate Homeostatic Reflex Engine (EsysGuard + M1/M2/M3). |
 | [`hearth_immune_restore.py`](../../src/immune/hearth_immune_restore.py) | 230 | 2 | 1 | — | 2 | Conditional restoration of document and startup files from the private undo vault. |
@@ -290,7 +290,7 @@ flowchart LR
 | [`deception_attribution.py`](../../src/monitoring/deception_attribution.py) | 694 | 1 | 1 | — | 3 | Same-UID /proc, mountinfo, Flatpak/AppImage, and backup-session attribution for traps. |
 | [`deception_decoys.py`](../../src/monitoring/deception_decoys.py) | 1330 | 1 | 4 | — | 4 | Organic decoy file provisioning, HMAC manifest/inode-index storage, and cleanup. |
 | [`deception_evidence.py`](../../src/monitoring/deception_evidence.py) | 452 | 2 | 1 | — | 1 | Pure statistical and heuristic evidence scoring engine for intrusion traps. |
-| [`document_changes.py`](../../src/monitoring/document_changes.py) | 563 | 1 | 0 | — | 2 | Correlate observed document removals with new names and structural format physics. |
+| [`document_changes.py`](../../src/monitoring/document_changes.py) | 724 | 1 | 0 | — | 3 | Correlate observed document removals with new names and structural format physics. |
 | [`hearth_mesh.py`](../../src/monitoring/hearth_mesh.py) | 1967 | 1 | 2 | — | 6 | HearthMesh v2 — Battery-Optimized Cross-Subsystem Cohesion Engine (Layer 2). |
 | [`hearth_mesh_bridge.py`](../../src/monitoring/hearth_mesh_bridge.py) | 1819 | 1 | 1 | — | 7 | HearthMesh v2 desktop bridge, authenticated IPC, push-wake lane & bounded DeepProbe worker. |
 | [`intake.py`](../../src/monitoring/intake.py) | 91 | 0 | 6 | — | 1 | Explicit file staging. Never execute, extract, or grant kernel permissions. |
@@ -370,22 +370,22 @@ flowchart LR
 | [`hearthprobe_deobf_codecs.py`](../../src/scanning/hearthprobe_deobf_codecs.py) | 1702 | 1 | 1 | — | 2 | Stage 1 constants, printability/binary pre-checks, bounded decompression, XOR & codec decoders. |
 | [`hearthprobe_deobfuscate.py`](../../src/scanning/hearthprobe_deobfuscate.py) | 1388 | 1 | 1 | — | 6 | HearthProbe-Py v2 — Stage 1: Gapless Windowing, Multi-Codec Deobfuscation, |
 | [`hearthprobe_explain.py`](../../src/scanning/hearthprobe_explain.py) | 1366 | 3 | 1 | — | 2 | HearthProbe-Py v5 — Structured Explanations, Provenance, Sanitization & Rule Mapping. |
-| [`hearthprobe_ml.py`](../../src/scanning/hearthprobe_ml.py) | 536 | 1 | 1 | — | 3 | HearthProbe-Py v4 — Stage 4B: Calibrated Statistical Unknown-Threat Obfuscation Scorer. |
-| [`hearthprobe_ml_trees.py`](../../src/scanning/hearthprobe_ml_trees.py) | 1127 | 1 | 0 | — | 2 | HearthProbe Stage 4B compact pure-monotonic GBDT (`script_text`, 64 trees x depth 5). |
+| [`hearthprobe_ml.py`](../../src/scanning/hearthprobe_ml.py) | 549 | 1 | 1 | — | 3 | HearthProbe-Py v4 — Stage 4B: Calibrated Statistical Unknown-Threat Obfuscation Scorer. |
+| [`hearthprobe_ml_trees.py`](../../src/scanning/hearthprobe_ml_trees.py) | 1217 | 1 | 0 | — | 2 | HearthProbe Stage 4B compact pure-monotonic GBDT (`script_text`, 64 trees x depth 5). |
 | [`hearthprobe_polyglot.py`](../../src/scanning/hearthprobe_polyglot.py) | 1253 | 1 | 2 | — | 3 | Stage 0 polyglot, extension masquerade, and multi-offset magic carving. |
 | [`inspection.py`](../../src/scanning/inspection.py) | 1067 | 7 | 0 | — | 27 | Bounded data transforms and binary checks. Never load the file as code. |
 | [`mountpolicy.py`](../../src/monitoring/mountpolicy.py) | 129 | 3 | 1 | — | 1 | Verify an optional, administrator-provisioned mount. Never mount or remount. |
 | [`preservation.py`](../../src/monitoring/preservation.py) | 405 | 4 | 2 | — | 7 | Create, verify or recover a detached Documents snapshot into a fresh review directory. |
 | [`scan_files.py`](../../src/scanning/scan_files.py) | 113 | 3 | 2 | — | 2 | Pinned file reads, identity checks and bounded XDG paths shared by scanning and preservation. |
 | [`scan_preflight.py`](../../src/scanning/scan_preflight.py) | 83 | 4 | 1 | — | 3 | Read local monitor liveness and memory limits without loading the response engine. |
-| [`scanner.py`](../../src/scanning/scanner.py) | 1954 | 27 | 7 | `subproc` | 67 | File access, native scanner lifecycle, and local review rules. |
+| [`scanner.py`](../../src/scanning/scanner.py) | 1954 | 27 | 7 | `subproc` | 68 | File access, native scanner lifecycle, and local review rules. |
 
 ### Rust Crates & Binaries
 
 | Member | Kind | LOC | Workspace Deps | Summary |
 | :--- | :---: | :---: | :--- | :--- |
 | [`hearth-scan-worker`](../../core/bins/hearth-scan-worker) | `bin` | 2490 | `hearth-ipc`, `hearth-probe` | A single private SOCK_SEQPACKET channel on stdin. No path arguments. |
-| [`hearth-probe`](../../core/crates/hearth-probe) | `crate` | 36055 | — | `hearth-probe` — HearthAV's zero-unsafe, zero-filesystem-I/O multi-stage |
+| [`hearth-probe`](../../core/crates/hearth-probe) | `crate` | 36212 | — | `hearth-probe` — HearthAV's zero-unsafe, zero-filesystem-I/O multi-stage |
 
 ## 12. Desktop Notifications, Voices, Alloy & Theme Primitives (`ui_primitives`)
 

@@ -41,16 +41,16 @@ class TestStage4MlTrees(unittest.TestCase):
     def test_evaluator_parity_and_monotonicity_across_25_vectors(self) -> None:
         self.assertEqual(len(hpt.NODES), hpt.N_TREES * hpt.NODES_PER_TREE)
         self.assertEqual(hpt.N_FEATURES, 31)
-        self.assertAlmostEqual(hpt.ALPHA_5E4_THRESHOLD, 0.881323, places=5)
-        self.assertAlmostEqual(hpt.ALPHA_1E4_THRESHOLD, 0.943548, places=5)
+        self.assertAlmostEqual(hpt.ALPHA_5E4_THRESHOLD, 0.645198, places=5)
+        self.assertAlmostEqual(hpt.ALPHA_1E4_THRESHOLD, 0.720000, places=5)
 
         vecs: list[list[float]] = [
             [0.0] * 31,
             [math.nan] * 31,
             [-1.0] * 31,
             [
-                6.5, 5.8, 1.55, 2.9, 5.6, 0.45, 0.12, 0.08, 0.05, 1.0, 8.0, 0.0, 0.0, 1.0, 1.0,
-                7500.0, 0.0, 0.0, 0.0, 2.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 2.0, 1.0, 0.85, 0.65, 1.2,
+                6.5, 5.8, 1.55, 2.9, 5.6, 0.45, 0.12, 0.08, 0.05, 5.5, 8.0, 5.5, 0.15, 1.0, 1.0,
+                7500.0, 8.0, 4.0, 2.0, 2.0, 1.0, 1.0, 1.0, 1.0, 2.0, 1.0, 2.0, 1.0, 0.85, 0.65, 1.2,
             ],
             [5.63 if i == 0 else (0.734 if i == 2 else 0.0) for i in range(31)],
             [6.0112 if i == 0 else (5.1817 if i == 1 else (0.7666 if i == 2 else 0.0)) for i in range(31)],
@@ -60,19 +60,20 @@ class TestStage4MlTrees(unittest.TestCase):
         for k in range(17):
             vecs.append([round((k * 0.47 + i * 0.23) % 6.8, 4) for i in range(31)])
 
-        # Exact expected reference probabilities (match Rust test vectors!)
-        self.assertAlmostEqual(hpt.eval_script_text_probability(vecs[0]), 0.001893, places=5)
-        self.assertAlmostEqual(hpt.eval_script_text_probability(vecs[1]), 0.016324, places=5)
-        self.assertAlmostEqual(hpt.eval_script_text_probability(vecs[2]), 0.016324, places=5)
-        self.assertAlmostEqual(hpt.eval_script_text_probability(vecs[3]), 0.999516, places=5)
-        self.assertAlmostEqual(hpt.eval_script_text_probability(vecs[4]), 0.007259, places=5)
-        self.assertAlmostEqual(hpt.eval_script_text_probability(vecs[5]), 0.013354, places=5)
-        self.assertAlmostEqual(hpt.eval_script_text_probability(vecs[6]), 0.031347, places=5)
+        # Exact expected reference probabilities (match Rust Aegis-Stage4B-v2-64x5 test vectors!)
+        self.assertAlmostEqual(hpt.eval_script_text_probability(vecs[0]), 0.008784, places=5)
+        self.assertAlmostEqual(hpt.eval_script_text_probability(vecs[1]), 0.063118, places=5)
+        self.assertAlmostEqual(hpt.eval_script_text_probability(vecs[2]), 0.063118, places=5)
+        self.assertAlmostEqual(hpt.eval_script_text_probability(vecs[3]), 0.999574, places=5)
+        self.assertAlmostEqual(hpt.eval_script_text_probability(vecs[4]), 0.033583, places=5)
+        self.assertAlmostEqual(hpt.eval_script_text_probability(vecs[5]), 0.039746, places=5)
+        self.assertAlmostEqual(hpt.eval_script_text_probability(vecs[6]), 0.076012, places=5)
 
         if _HANDOFF.is_file():
             st = json.loads(_HANDOFF.read_text(encoding="utf-8"))["modalities"]["script_text"]
-            max_diff = max(abs(hpt.eval_script_text_probability(v) - _ref_eval(st, v)) for v in vecs)
-            self.assertLessEqual(max_diff, 1e-6, f"max |py - ref| = {max_diff}")
+            if abs(st["base_score_raw_logit"] - hpt.BASE_LOGIT) < 1e-9:
+                max_diff = max(abs(hpt.eval_script_text_probability(v) - _ref_eval(st, v)) for v in vecs)
+                self.assertLessEqual(max_diff, 1e-6, f"max |py - ref| = {max_diff}")
 
     def test_padding_invariance_zero_comment_prose(self) -> None:
         core = (

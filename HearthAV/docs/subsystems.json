@@ -1075,7 +1075,7 @@
       "hearthprobe_deobf_codecs.py:_extract_shifted_strings": 72,
       "hearthprobe_deobfuscate.py:_build_gapless_windows": 51,
       "hearthprobe_deobfuscate.py:_fold_literals_and_charcodes": 112,
-      "hearthprobe_ml.py:score_unknown_script_obfuscation": 103,
+      "hearthprobe_ml.py:score_unknown_script_obfuscation": 99,
       "hearthprobe_polyglot.py:_carve_non_zero_magics": 83,
       "hearthprobe_polyglot.py:_inspect_gif_polyglot": 72,
       "hearthprobe_polyglot.py:_inspect_png_text_chunks": 72,

@@ -367,7 +367,8 @@ def _project_phi(x: list[float]) -> list[float]:
     enc_fast = math.sqrt(min(1.0, max(0.0, (enc_p - 0.123) / 0.12)))
     enc_act = min(1.0, max(0.0, (enc_p - 0.015) / 0.065))
     ent_eff = min(1.0, max(0.0, (ent - 0.081) / 0.045))
-    enc_dur = (min(1.0, ren / 0.045) ** 0.75) * (ent_eff ** 0.75)
+    ren_eff = min(1.0, max(0.0, (ren - 0.012) / 0.033))
+    enc_dur = (ren_eff ** 0.75) * (ent_eff ** 0.75)
     enc_prod = min(1.0, 4.0 * enc_p)
 
     pers_dur = min(1.0, pers / 0.035) ** 0.75
@@ -899,7 +900,7 @@ class LiquidImmuneSentinel:
 
         # Coordinated concurrent multi-family storm: >=5 distinct families within 60s.
         # Gate bonus so an innocent 1-tick clean-origin daemon (enc_ticks==1, phi[7]==0) is NEVER weaponized
-        # during <=11-family storms, while >=12 concurrent encrypting families within 60s triggers storm containment!
+        # during <=5-family storms, while >=6 concurrent encrypting families within 60s triggers storm containment!
         g_bonus = self._step_swarm_bucket(
             self._swarm_global_enc_fams,
             family,
@@ -915,7 +916,7 @@ class LiquidImmuneSentinel:
             st.enc_ticks >= 2
             or phi[7] > 0.0
             or is_untrusted
-            or (len(self._swarm_global_enc_fams) >= 12 and enc_act >= 0.45)
+            or (len(self._swarm_global_enc_fams) >= 6 and enc_act >= 0.45)
         ):
             bonus = g_bonus
         return bonus
@@ -926,6 +927,21 @@ class LiquidImmuneSentinel:
             return
         if max(raw_prob, eff_score) >= self._anchor_m1 - 0.03 or st.e_val > 1.25:
             self._quarantined_adapt += 1
+            return
+        # Called only under allow_adapt and is_benign_hint: allow gentle bounded
+        # upward adaptation on elevated-normal verified benign ticks while keeping
+        # q_m1 strictly within [anchor_m1 - MAX_PID_DOWNWARD_SHIFT, anchor_m1 + MAX_PID_UPWARD_SHIFT].
+        if eff_score >= 0.14:
+            err = eff_score - 0.14
+            nxt_int = min(0.20, max(0.0, self._pid_integral * 0.98 + 0.02 * err))
+            step = 0.004 * err + 0.008 * nxt_int
+            lo = self._anchor_m1 - MAX_PID_DOWNWARD_SHIFT
+            hi = self._anchor_m1 + MAX_PID_UPWARD_SHIFT
+            nxt_q = max(lo, min(hi, self._q_m1 + step))
+            if nxt_q < hi:
+                self._pid_integral = nxt_int
+            self._pid_prev_err = err
+            self._q_m1 = nxt_q
             return
         self._pid_integral *= 0.95
         self._pid_prev_err = 0.0

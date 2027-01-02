@@ -24,8 +24,8 @@ When orienting in this repository, follow this strict authority order:
 | Metric | Measured Value |
 | :--- | :--- |
 | Classified Subsystems | **12** (0 unclassified files) |
-| Root Python Modules (non-test / test) | **184** (165,325 LOC) / **217** test suites |
-| Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (165,445 LOC across 233 `.rs` files) |
+| Root Python Modules (non-test / test) | **184** (165,605 LOC) / **219** test suites |
+| Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (165,602 LOC across 233 `.rs` files) |
 | Systemd Units / Privileged-Cap Units | **27** total / **13** holding Linux capabilities |
 | eBPF Kernel Hooks / C `_Static_assert` Contracts | **117** `SEC(...)` hooks / **525** ABI static asserts |
 | Python `ctypes` FFI Bridges | **16** modules |
@@ -39,7 +39,7 @@ When orienting in this repository, follow this strict authority order:
 | Python Root DSM (`PC` / `DL_DRH` / `DL_undir`) | **9.25%** / **0.6057** / **0.1337** |
 | Subsystem Python DSM (`PC` / max SCC / `Q` / upward edges) | **37.50%** / **1** / **0.4401** / **0** |
 | Rust Workspace DSM (`PC` / `DL_DRH` / `DL_undir`) | **12.33%** / **0.3438** / **0.5035** |
-| Python Complexity (`CogC > 50` / nest `>= 6` / params `> 7` / orphans) | **258** / **163** / **131** / **0** |
+| Python Complexity (`CogC > 50` / nest `>= 6` / params `> 7` / orphans) | **258** / **163** / **132** / **0** |
 | Rust Hygiene (`fn >= 300` / `unsafe` tokens / non-test `.unwrap(`) | **39** / **164** / **280** |
 | C11/eBPF & Shell LOC (`C/H` total / `> 2500` / `.sh` total / largest `.sh`) | **24,500** / **1** / **6,596** / **719** |
 | Privileged-Kernel TCB LOC (Py / Rust / C / Total) | **9,742** / **126,900** / **10,330** / **146,972** |

@@ -53,9 +53,9 @@ fn ml_rx() -> &'static Stage4Regexes {
             re_loop: c(r"\b(?:for|while|foreach)\b|\.(?:map|forEach|reduce|each(?:_with_index|_byte)?)\s*(?:\(|\{)"),
             re_byte_recon: c(r"(?:\bbytearray\s*\(|\bbytes\s*\(|\bchr\s*\(|\bfromCharCode\b|\bstring\.char\b|\.decode\s*\(|\bBuffer\.from\s*\(|\bTextDecoder\b)"),
             re_rw_walk: c(r"\b[A-Za-z_][A-Za-z0-9_]{0,16}\.(?:walk|scandir)\s*\(|\bscandir\s*\(|\.(?:r)?glob\s*\(|\bDir\.glob\s*\(|\bFind\.find\s*\(|\bFile::Find\b|\bfs\.(?:promises\.)?readdir(?:Sync)?\s*\(|\breaddirSync\s*\("),
-            re_rw_doc_ext: c(r#"(?i)(?:[\({][^)}\n]{0,60}\b(?:pdf|docx?|xlsx?|pptx?)\b[^)}\n]{0,60}[)}])|\.(?:pdf|docx?|xlsx?|pptx?|odt|rtf)\b|['"](?:Documents|Desktop|Pictures|Downloads)['"]"#),
+            re_rw_doc_ext: c(r#"(?i)(?:[\({][^)}\n]{0,60}\b(?:pdf|docx?|xlsx?|pptx?|kdbx|sqlite3?|db|jpg|jpeg|py|wallet|parquet)\b[^)}\n]{0,60}[)}])|\.(?:pdf|docx?|xlsx?|pptx?|odt|rtf|kdbx|sqlite3?|db|git|jpe?g|py|wallet|parquet)\b|['"](?:Documents|Desktop|Pictures|Downloads)['"]"#),
             re_rw_read: c(r#"\.read_bytes\s*\(|\bFile\.(?:bin)?read\s*\(|\b(?:fs\.)?readFile(?:Sync)?\s*\(|\bopen\s*\([^)\n]{1,100}(?:['"]rb?['"]|['"]<:?(?:raw|bytes)?['"])"#),
-            re_rw_xor_byte_loop: c(r"\^=?\s*\$?[A-Za-z_][A-Za-z0-9_]{0,16}\s*\[[^\]]{1,24}\]|\$?key\s*\[[^\]]{1,24}\]\s*\^"),
+            re_rw_xor_byte_loop: c(r"\^=?\s*\$?[A-Za-z_][A-Za-z0-9_]{0,16}\s*\[[^\]]{1,24}\]|\$?key\s*\[[^\]]{1,24}\]\s*\^|[+-]\s*\$?[A-Za-z_][A-Za-z0-9_]{0,16}\s*\[[^\]]{1,24}\]\s*\)?\s*(?:&\s*(?:0xff|255)|%\s*256)|\b(?:s_?box|sub_?box|SBOX|cipher_?tbl)\s*\[[^\]]{1,24}\]"),
             re_rw_write: c(r#"\.write_bytes\s*\(|\bFile\.(?:bin)?write\s*\(|\b(?:fs\.)?writeFile(?:Sync)?\s*\(|\bopen\s*\([^)\n]{1,100}(?:['"]w\+?(?:b)?['"]|['"]>:?(?:raw|bytes)?['"])|\bsyswrite\s*\("#),
             re_rw_commit: c(r"\bFile\.(?:rename|delete|unlink)\s*\(|\b(?:fs\.)?(?:rename|unlink|rm)Sync\s*\(|\bshutil\.move\s*\(|\b(?:os\.)?(?:replace|rename|remove|unlink)\s*\(|\.(?:replace|rename|unlink|with_name|with_suffix)\s*\(|\brename\s*\(|\bunlink\s*(?:\(|\$[A-Za-z_])"),
         }
@@ -139,13 +139,13 @@ fn ident_shannon_entropy(bytes: &[u8]) -> f64 {
 /// - Excludes standard UPPER_SNAKE_CASE constants and normal snake_case/camelCase English names.
 fn is_random_high_entropy_ident(tok: &[u8]) -> (bool, f64) {
     let len = tok.len();
-    if !(10..=48).contains(&len) {
+    if !(10..=48).contains(&len) || tok.starts_with(b"_0x") {
         return (false, 0.0);
     }
     let mut has_lower = false;
     let mut has_upper = false;
     let mut has_digit = false;
-    let mut has_underscore = false;
+    let mut n_under = 0usize;
     let mut transitions = 0usize;
     let mut prev_cls = 0u8;
 
@@ -160,7 +160,7 @@ fn is_random_high_entropy_ident(tok: &[u8]) -> (bool, f64) {
             has_digit = true;
             3u8
         } else {
-            has_underscore = true;
+            n_under += 1;
             4u8
         };
         if i > 0 && cls != prev_cls {
@@ -169,12 +169,16 @@ fn is_random_high_entropy_ident(tok: &[u8]) -> (bool, f64) {
         prev_cls = cls;
     }
 
-    // Match hearthprobe_ml.py: >= 10..=48 chars, mixed lower+upper+digit, no '_', >= 4 transitions, H >= 3.30.
-    if !(has_lower && has_upper && has_digit && !has_underscore && transitions >= 4) {
+    if n_under > 2 || (n_under > 0 && len < 12) {
+        return (false, 0.0);
+    }
+    let min_tr = if n_under > 0 { 5 } else { 4 };
+    let min_ent = if n_under > 0 { 3.45 } else { 3.30 };
+    if !(has_lower && has_upper && has_digit && transitions >= min_tr) {
         return (false, 0.0);
     }
     let ent = ident_shannon_entropy(tok);
-    (ent >= 3.30, ent)
+    (ent >= min_ent, ent)
 }
 
 fn has_aliased_builtins_reflection(text: &str) -> bool {
@@ -697,7 +701,7 @@ pub fn score_unknown_script_signals(path: &Path, data: &[u8]) -> Vec<Signal> {
     let mut out: Vec<Signal> = Vec::new();
     let rx = ml_rx();
     // 0. Cross-language IOC-free custom-cipher recursive file-rewrite convergence
-    if stripped.contains('^')
+    if (stripped.contains('^') || stripped.contains('&') || stripped.contains('%') || stripped.contains("box") || stripped.contains("BOX"))
         && rx.re_rw_walk.is_match(&stripped)
         && rx.re_rw_doc_ext.is_match(&stripped)
         && rx.re_rw_xor_byte_loop.is_match(&stripped)
