@@ -1023,6 +1023,32 @@ class TestHearthMeshV2BridgeAndDesktop(unittest.TestCase):
             ))
             self.assertLessEqual(vm.response_level, 1)
 
+    def test_critical_cues_and_global_freeze_isolated_from_normal_token_pool(self) -> None:
+        eng = hearth_mesh.HearthMeshEngine(mode="adaptive", power="battery")
+        ent = hearth_mesh._EntityState(entity_key=101, last_seen_ns=10 * SEC)
+        obs = rules.MeshObservation(
+            ts_ns=10 * SEC, plane=rules.PLANE_IMMUNE, tactic=rules.TAC_IMPACT,
+            e_value=6.0, pid=4200, start_ns=1, lineage_id=101, cause_key=501,
+        )
+        eng._tokens = 0.0
+        hold = eng._try_emit_cue(rules.CUE_WALL_EGRESS_HOLD, 4.0, ent, obs, 10 * SEC, critical=True)
+        self.assertIsNotNone(hold)
+        self.assertEqual(eng._tokens, 0.0)
+        self.assertAlmostEqual(eng._emergency_tokens, rules.EMERGENCY_BUCKET_CAP_BATTERY - 1.0)
+
+        freeze = eng._try_emit_global_freeze(obs, 11 * SEC)
+        self.assertIsNotNone(freeze)
+        # Advance 1s: normal tokens only refill (+0.35), never debited by critical cues.
+        self.assertAlmostEqual(eng._tokens, rules.BATTERY_REFILL_PER_SEC)
+        self.assertAlmostEqual(
+            eng._emergency_tokens,
+            rules.EMERGENCY_BUCKET_CAP_BATTERY - 2.0 + rules.EMERGENCY_REFILL_BATTERY,
+        )
+
+        eng._emergency_tokens = 0.0
+        clamped = eng._try_emit_cue(rules.CUE_MEM_INSPECT, 4.0, ent, obs, 12 * SEC, critical=True)
+        self.assertIsNone(clamped)
+
 
 if __name__ == "__main__":
     unittest.main()

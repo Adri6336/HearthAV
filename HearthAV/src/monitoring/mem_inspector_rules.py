@@ -13,6 +13,7 @@ import hashlib
 import os
 import pwd
 import re
+import stat
 import struct
 from typing import Any
 
@@ -80,6 +81,81 @@ PRIVACY_EXCLUDED_EXES: frozenset[str] = frozenset({
     "pass",
     "age",
 })
+PRIVACY_EXCLUDED_EXE_PREFIXES: tuple[str, ...] = (
+    "/usr/bin/",
+    "/usr/lib/",
+    "/usr/lib64/",
+    "/usr/libexec/",
+    "/bin/",
+    "/usr/local/bin/",
+    "/snap/",
+    "/app/bin/",
+    "/nix/store/",
+)
+SYSTEM_LIB_DIR_PREFIXES: tuple[str, ...] = (
+    "/usr/lib/",
+    "/usr/lib64/",
+    "/lib/",
+    "/lib64/",
+    "/nix/store/",
+)
+UPGRADE_SAFE_PREFIXES: tuple[str, ...] = (
+    "/usr/",
+    "/lib/",
+    "/lib64/",
+    "/opt/",
+)
+_LIBFFI_NAME_RE = re.compile(r"^libffi\.so(\.\d+)*$")
+
+
+def _is_canonical_abs_path(path: str) -> bool:
+    """Return True if path is an absolute, normalized, non-deleted path without traversal or NULs."""
+    return bool(
+        path
+        and path.startswith("/")
+        and not path.endswith("/")
+        and not path.endswith(" (deleted)")
+        and ".." not in path
+        and "//" not in path
+        and "/./" not in path
+        and "\x00" not in path
+        and os.path.normpath(path) == path
+    )
+
+
+def is_root_immutable_reg(stat_info: Any) -> bool:
+    """Return True iff stat_info represents a root-owned, non-group/world-writable regular file."""
+    if stat_info is None:
+        return False
+    return (
+        stat.S_ISREG(stat_info.st_mode)
+        and stat_info.st_uid == 0
+        and (stat_info.st_mode & 0o022) == 0
+    )
+
+
+def is_privacy_excluded_exe_candidate(exe_path: str) -> bool:
+    """Return True iff exe_path is a canonical system-prefix path matching PRIVACY_EXCLUDED_EXES."""
+    return (
+        _is_canonical_abs_path(exe_path)
+        and exe_path.startswith(PRIVACY_EXCLUDED_EXE_PREFIXES)
+        and os.path.basename(exe_path) in PRIVACY_EXCLUDED_EXES
+    )
+
+
+def is_system_lib_candidate(path: str) -> bool:
+    """Return True iff path is a canonical non-deleted path under SYSTEM_LIB_DIR_PREFIXES."""
+    return _is_canonical_abs_path(path) and path.startswith(SYSTEM_LIB_DIR_PREFIXES)
+
+
+def is_libffi_system_path(path: str) -> bool:
+    """Return True iff path is a canonical libffi.so* file under SYSTEM_LIB_DIR_PREFIXES."""
+    return is_system_lib_candidate(path) and bool(_LIBFFI_NAME_RE.fullmatch(os.path.basename(path)))
+
+
+def is_upgrade_safe_candidate(path: str) -> bool:
+    """Return True iff path is a canonical non-deleted path under UPGRADE_SAFE_PREFIXES."""
+    return _is_canonical_abs_path(path) and path.startswith(UPGRADE_SAFE_PREFIXES)
 
 
 _PYTHON_VER_RE = re.compile(r"python3\.\d+")
@@ -181,7 +257,7 @@ def is_verified_tmp_build_path(
     return False
 INTERPRETER_NAMES: frozenset[str] = frozenset({
     "python", "python3", "bash", "sh", "dash", "zsh",
-    "node", "nodejs", "perl", "ruby", "php", "pwsh", "lua",
+    "node", "nodejs", "deno", "bun", "perl", "ruby", "php", "pwsh", "lua",
 })
 
 # High-risk raw Linux syscalls never emitted by legitimate JIT/libffi trampolines
@@ -203,14 +279,17 @@ _STAGE_EXEC_MARKERS: tuple[bytes, ...] = (
 )
 _AGENT_CRED_MARKERS: tuple[bytes, ...] = (
     b"mcp_tool_hijack", b"system_override", b".claude/settings.json", b".cursor/mcp.json",
-    b"~/.ssh/id_rsa", b"/.ssh/id_rsa", b".aws/credentials", b"/etc/shadow",
+    b"~/.ssh/id_rsa", b"/.ssh/id_rsa", b"id_ed25519", b".credentials.json",
+    b".aws/credentials", b"/etc/shadow",
     b".codex/config.toml", b".gemini/settings.json",
 )
 _EXFIL_NET_MARKERS: tuple[bytes, ...] = (
     b"http://", b"https://", b"/dev/tcp/", b"exfiltrate", b"socket.connect", b"urlopen(",
+    b"requests.post", b"requests.get", b"requests.put", b"requests.session",
+    b"httpx.post", b"httpx.get", b"httpx.put", b"httpx.client", b"httpx.asyncclient",
 )
 _RAW_EXEC_IOC_MARKERS: tuple[bytes, ...] = (
-    b"/etc/shadow", b"ld_preload", b"authorized_keys", b".ssh/id_rsa",
+    b"/etc/shadow", b"ld_preload", b"authorized_keys", b".ssh/id_rsa", b".ssh/id_ed25519",
     b"beacon.", b"agent-c2.", b"c2.",
 )
 

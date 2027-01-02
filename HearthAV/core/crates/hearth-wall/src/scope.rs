@@ -90,6 +90,7 @@ pub(super) enum Role {
     Updater,
     Browser,
     Developer,
+    Media,
     Ssh,
     Dns,
     Vpn,
@@ -151,6 +152,7 @@ impl Role {
             | "opera" | "zen-bin" | "epiphany" | "librewolf" => Self::Browser,
             "git" | "cargo" | "rustc" | "gcc" | "g++" | "clang" | "npm" | "code" | "podman"
             | "docker" | "kubectl" | "helm" => Self::Developer,
+            "steam" | "steamwebhelper" | "obs" | "discord" | "Discord" => Self::Media,
             "ssh" | "scp" | "sftp" | "mosh-client" => Self::Ssh,
             "systemd-resolved" | "unbound" | "stubby" | "dnscrypt-proxy" => Self::Dns,
             "openvpn" | "strongswan" | "tailscale" | "tailscaled" | "wg" | "NetworkManager"
@@ -239,6 +241,20 @@ mod tests {
         assert_eq!(Role::verified("/usr/lib/firefox/firefox"), Role::Browser);
         assert_eq!(Role::verified("/opt/google/chrome/chrome"), Role::Browser);
         assert_eq!(Role::verified("/usr/share/code/code"), Role::Developer);
+        for path in [
+            "/usr/bin/steam",
+            "/usr/lib/steam/steam",
+            "/usr/lib/steam/steamwebhelper",
+            "/usr/bin/obs",
+            "/usr/bin/discord",
+            "/usr/share/discord/Discord",
+            "/opt/discord/Discord",
+        ] {
+            assert_eq!(Role::verified(path), Role::Media, "{path}");
+        }
+        for bad in ["/tmp/steam", "/usr/bin/../tmp/discord", "/home/user/obs"] {
+            assert_eq!(Role::verified(bad), Role::Unknown, "{bad}");
+        }
         assert_eq!(
             Role::verified("/usr/libexec/polkit-agent-helper-1"),
             Role::Package

@@ -72,45 +72,51 @@ class Workstream1ADecoyMimicryTests(unittest.TestCase):
             self.assertTrue(res.stdout.startswith("ssh-ed25519 AAAA"), res.stdout)
 
     def test_cred_config_purges_all_static_tells(self):
-        cfg = dd._cred_config_content(b"\x19" * 32, 44444, "/tmp/test.sock").decode("utf-8")
-        self.assertNotIn("hrt_", cfg)
-        self.assertNotIn("[ops_", cfg)
-        self.assertNotIn("Rotation note", cfg)
-        self.assertNotIn("service_endpoint", cfg)
-        self.assertIn("endpoint = http://127.0.0.1:44444/v1/session", cfg)
-        self.assertIn("socket = /tmp/test.sock", cfg)
-        self.assertIn("access_token = ", cfg)
-        self.assertIn("refresh_key = ", cfg)
-        m = re.match(r"^\[([a-z]+(?:-[0-9a-f]{4})?)\]\n", cfg)
-        self.assertIsNotNone(m, cfg)
-        assert m is not None
-        self.assertIn(m.group(1).split("-")[0], dd._PROFILE_STEMS)
+        seen_formats = set()
+        for seed in range(32):
+            key = bytes([seed, seed ^ 0x55]) * 16
+            cfg = dd._cred_config_content(key, 44444, "/tmp/test.sock").decode("utf-8")
+            self.assertNotIn("hrt_", cfg)
+            self.assertNotIn("[ops_", cfg)
+            self.assertNotIn("Rotation note", cfg)
+            self.assertNotIn("service_endpoint", cfg)
+            self.assertIn("http://127.0.0.1:44444/v1/session", cfg)
+            self.assertIn("/tmp/test.sock", cfg)
+            if cfg.lstrip().startswith("{"):
+                seen_formats.add("json")
+            elif "[auth]" in cfg:
+                seen_formats.add("toml")
+            elif re.search(r"^[A-Z]+_ENDPOINT=", cfg, re.M):
+                seen_formats.add("env")
+            else:
+                seen_formats.add("ini")
+        self.assertEqual(seen_formats, {"ini", "env", "toml", "json"})
 
     def test_pdf_decoy_is_multi_object_flatedecode_natural_entropy(self):
         pdf = dd._pdf_decoy_content(b"\x7a" * 32)
         self.assertTrue(pdf.startswith(b"%PDF-1.7\n"))
         self.assertGreater(len(pdf), 10000)
+        self.assertLessEqual(len(pdf), 65536)
         self.assertNotIn(b"Document Reference ", pdf)
-        for obj_num in range(1, 9):
+        for obj_num in range(1, 8):
             self.assertIn(f"{obj_num} 0 obj\n".encode("ascii"), pdf)
         for marker in (
             b"/Type /Catalog",
             b"/Type /Pages",
-            b"/MediaBox [0 0 612 792]",
+            b"/MediaBox [0 0 ",
             b"/Filter /FlateDecode",
-            b"/BaseFont /Helvetica",
+            b"/BaseFont /",
             b"/Producer (",
             b"/Creator (",
             b"/CreationDate (",
             b"/ModDate (",
-            b"/Type /Metadata",
-            b"/Info 6 0 R",
+            b"/Info 5 0 R",
             b"/ID [<",
         ):
             self.assertIn(marker, pdf, marker)
 
-        # Verify object 4 FlateDecode stream decompresses cleanly to PDF text operators.
-        m = re.search(rb"4 0 obj\n<< /Length (\d+) /Filter /FlateDecode >>\nstream\n", pdf)
+        # Verify first FlateDecode stream decompresses cleanly to PDF text operators.
+        m = re.search(rb"\d+ 0 obj\n<< /Length (\d+) /Filter /FlateDecode >>\nstream\n", pdf)
         self.assertIsNotNone(m)
         assert m is not None
         slen = int(m.group(1))

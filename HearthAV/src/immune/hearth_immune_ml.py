@@ -55,6 +55,13 @@ import threading
 import time
 from typing import Any, Sequence
 
+
+def _boottime_now() -> float:
+    """Return monotonic seconds including suspend time (CLOCK_BOOTTIME when available)."""
+    if hasattr(time, "CLOCK_BOOTTIME"):
+        return time.clock_gettime(time.CLOCK_BOOTTIME)
+    return time.monotonic()
+
 FEATURE_NAMES: tuple[str, ...] = (
     "download",
     "volatile",
@@ -496,7 +503,7 @@ class LiquidImmuneSentinel:
     @property
     def _swarm_enc(self) -> float:
         """Peak live decayed encryption swarm level across scoped family/untrusted/storm buckets."""
-        now = time.monotonic()
+        now = _boottime_now()
         best = max(
             self._bucket_live_level(self._swarm_untrusted_enc, now, 90.0, 90.0),
             self._bucket_live_level(self._swarm_global_enc_fams, now, 60.0, 60.0),
@@ -861,7 +868,7 @@ class LiquidImmuneSentinel:
         enc_act = max(phi[7], phi[10])  # smooth enc_fast / enc_prod = min(1, 4*ren*ent)
         if enc_act < 0.25:
             return 0.0
-        now = time.monotonic()
+        now = _boottime_now()
         if now - st.last_enc_ts > 60.0:
             st.enc_ticks = 1
         else:

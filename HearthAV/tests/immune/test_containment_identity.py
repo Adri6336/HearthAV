@@ -17,7 +17,7 @@ import tempfile
 import time
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, PropertyMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import _paths  # noqa: F401
@@ -97,10 +97,12 @@ class LifetimeBoundResponse(unittest.TestCase):
             patch.object(self.engine.core, "kill_group_antirespawn") as evict,
             patch.object(self.engine.persist, "heal") as repair,
         ):
-            def lose_lifetime(*_args, **_kwargs):
+            def lose_lifetime():
                 self.reflex._frozen["incident"].starttimes[self.pid] += 1
                 return False
-            with patch.object(self.engine.circuit_breaker, "record_m3_execution", side_effect=lose_lifetime):
+            with patch.object(
+                type(self.engine.circuit_breaker), "is_open", new_callable=PropertyMock, side_effect=lose_lifetime,
+            ):
                 rep = self.engine.handle_signal(replace(self.sample, corroborated=True))
                 self.assertEqual(rep.final_response, ResponseLevel.M2)
             evict.assert_not_called()
@@ -605,6 +607,41 @@ child.wait()
         self._wait_for(True)
         self.assertTrue(self.engine.thaw_incident("incident"))
         self._wait_for(False)
+
+    def test_failed_and_noop_eviction_do_not_charge_breaker_strike(self):
+        # 1. No-op eviction (no live PIDs) must not charge breaker strike.
+        with patch.object(self.engine.circuit_breaker, "record_m3_execution") as rec:
+            self.engine.handle_signal(
+                replace(self.sample, incident_id="inc-noop", pids=(), expected_start_ticks=None, corroborated=True),
+            )
+            rec.assert_not_called()
+
+        # 2. Failed eviction must not charge breaker strike.
+        send = self.engine.core.pidfd_signal
+
+        def deny_kill(pid, sig, ticks, root):
+            if sig == signal.SIGKILL:
+                raise HIError(HIErr.IO, "fixture")
+            return send(pid, sig, ticks, root)
+
+        with (
+            patch.object(self.engine.core, "pidfd_signal", side_effect=deny_kill),
+            patch.object(self.engine.circuit_breaker, "record_m3_execution") as rec,
+        ):
+            rep = self.engine.handle_signal(replace(self.sample, corroborated=True))
+            self.assertEqual(rep.status, immune.HealStatus.EVICTION_UNCONFIRMED)
+            rec.assert_not_called()
+        self.assertEqual(self.engine.circuit_breaker._m3_events, [])
+        self._wait_for(True)
+
+        # 3. Confirmed live M3 eviction DOES charge breaker strike.
+        with patch.object(self.engine.circuit_breaker, "record_m3_execution", wraps=self.engine.circuit_breaker.record_m3_execution) as rec:
+            rep_ok = self.engine.handle_signal(replace(self.sample, corroborated=True))
+            self.assertEqual(rep_ok.containment.response_level, ResponseLevel.M3)
+            self.assertTrue(rep_ok.containment.affected_pids)
+            rec.assert_called_once()
+        self.assertEqual(len(self.engine.circuit_breaker._m3_events), 1)
+        self.assertEqual(self.child.wait(timeout=2), -signal.SIGKILL)
 
     def test_unconfirmed_exit_does_not_promise_reversible_containment(self):
         mon = self._peer_monitor()

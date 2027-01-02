@@ -403,7 +403,7 @@ class TestHearthImmuneML(unittest.TestCase):
         clock = [1000.0]
         s_cron = iml.LiquidImmuneSentinel()
         v_log = [0.0, 0.0, 0.0, 0.24, 0.0, 0.0, 0.0, 0.36, 0.44, 0.0, 0.14, 0.0, 0.24, 0.38, 0.0, 0.0]
-        with patch.object(iml.time, "monotonic", side_effect=lambda: clock[0]):
+        with patch.object(iml, "_boottime_now", side_effect=lambda: clock[0]):
             for _ in range(10):
                 clock[0] += 3.0
                 self.assertEqual(s_cron.observe("logrotate_1001", v_log, 3.0).recommended_level, 0)
@@ -1025,6 +1025,19 @@ time.sleep(30)
                             pass
                         p.kill()
                         p.wait(timeout=5)
+
+    def test_boottime_now_uses_clock_boottime_with_monotonic_fallback(self) -> None:
+        from unittest.mock import patch
+
+        with patch.object(iml.time, "clock_gettime", return_value=4321.5) as cg:
+            self.assertEqual(iml._boottime_now(), 4321.5)
+            cg.assert_called_once_with(iml.time.CLOCK_BOOTTIME)
+
+        with patch.object(iml, "time") as fake_time:
+            del fake_time.CLOCK_BOOTTIME
+            fake_time.monotonic.return_value = 99.25
+            self.assertEqual(iml._boottime_now(), 99.25)
+            fake_time.monotonic.assert_called_once()
 
 
 if __name__ == "__main__":

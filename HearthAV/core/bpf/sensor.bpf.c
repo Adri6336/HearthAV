@@ -744,8 +744,32 @@ int BPF_PROG(on_open, struct file *file) {
             struct task_struct *task = bpf_get_current_task_btf();
             if (!daemon_task(task)) {
                 __u32 uid = (__u32)bpf_get_current_uid_gid();
-                struct rate_key rk = {task->group_leader->start_boottime, (__u32)task->tgid, RATE_HONEY};
-                if (rate_bucket_allow(&telemetry_rate, &rk, bpf_ktime_get_ns(), 8, uid, 0)) {
+                struct task_struct *leader = task->group_leader;
+                int was_watching = 0;
+                if (leader) {
+                    struct process_key pkey = {leader->start_boottime, (__u32)leader->tgid, 0};
+                    struct proc_lineage *pl = bpf_map_lookup_elem(&proc_lineage_map, &pkey);
+                    __u64 root = (pl && pl->uid == uid && pl->root)
+                        ? pl->root
+                        : (leader->start_boottime ^ ((__u64)leader->tgid << 32));
+                    struct task_taint init = {
+                        .root = root,
+                        .uid = uid,
+                        .zone = (pl && pl->uid == uid) ? pl->zone : 0,
+                        .flags = ((pl && pl->uid == uid) ? pl->flags : 0) | WATCH,
+                        .quarantined = 0,
+                    };
+                    struct task_taint *tt = bpf_task_storage_get(
+                        &task_taint_storage, leader, &init, BPF_LOCAL_STORAGE_GET_F_CREATE);
+                    if (tt && tt->uid == uid) {
+                        was_watching = (tt->flags & WATCH) != 0;
+                        tt->flags |= WATCH;
+                    }
+                    if (pl && pl->uid == uid)
+                        pl->flags |= WATCH;
+                }
+                struct rate_key rk = {leader ? leader->start_boottime : 0, (__u32)task->tgid, RATE_HONEY};
+                if (!was_watching || rate_bucket_allow(&telemetry_rate, &rk, bpf_ktime_get_ns(), 4, uid, 0)) {
                     struct frame he = {};
                     current(&he, OPEN);
                     metadata(&he, inode);
@@ -959,7 +983,7 @@ static __always_inline int network(struct socket *sock, void *name, int len, __u
         struct { __u16 family; __be16 port; } header;
         if (len < (int)sizeof(header) || bpf_probe_read_kernel(&header, sizeof(header), name))
             return 0;
-        if (kind == SENDMSG && !header.family && family == 2) header.family = 2;
+        if (kind == SENDMSG && !header.family) header.family = family;
         family = header.family;
         port = header.port;
         if (family == 2) {
@@ -1094,8 +1118,11 @@ int BPF_PROG(on_syscall, struct pt_regs *regs, long id) {
         // IA32 compatibility ABI (__USER32_CS): linux/arch/x86/entry/syscalls/syscall_32.tbl
         switch (id) {
         case 356: kind = MEMFD; break;       // __NR_ia32_memfd_create
+        case 447: kind = MEMFD; break;       // __NR_ia32_memfd_secret
         case 358: kind = EXECVEAT; break;    // __NR_ia32_execveat
         case 26:  kind = PTRACE; break;      // __NR_ia32_ptrace
+        case 347: kind = PTRACE; break;      // __NR_ia32_process_vm_readv
+        case 438: kind = PTRACE; break;      // __NR_ia32_pidfd_getfd
         case 348: kind = VM_WRITEV; break;   // __NR_ia32_process_vm_writev
         case 425: kind = IO_URING; break;    // __NR_ia32_io_uring_setup
         case 128:                            // __NR_ia32_init_module
@@ -1131,13 +1158,17 @@ int BPF_PROG(on_syscall, struct pt_regs *regs, long id) {
         // Strip __X32_SYSCALL_BIT (0x40000000) so x32 syscalls cannot evade detection.
         long nr = id & ~0x40000000L;
         switch (nr) {
-        case __NR_memfd_create: kind = MEMFD; break;
+        case __NR_memfd_create:
+        case 447: kind = MEMFD; break;       // memfd_secret (x86-64 / x32)
         case __NR_execveat:
         case 545: kind = EXECVEAT; break;    // x32 execveat
         case __NR_ptrace:
-        case 521: kind = PTRACE; break;      // x32 ptrace
+        case 521:                            // x32 ptrace
+        case 310:                            // __NR_process_vm_readv
+        case 539:                            // x32 process_vm_readv (unistd_x32.h)
+        case 438: kind = PTRACE; break;      // pidfd_getfd (x86-64 / x32)
         case __NR_process_vm_writev:
-        case 539:                            // x32 process_vm_writev
+        case 540:                            // x32 process_vm_writev (unistd_x32.h)
             kind = VM_WRITEV;
             break;
         case __NR_io_uring_setup: kind = IO_URING; break;
@@ -1180,8 +1211,11 @@ int BPF_PROG(on_syscall, struct pt_regs *regs, long id) {
     // Linux asm-generic/unistd.h canonical AArch64 syscall numbers.
     switch (id) {
     case 279: kind = MEMFD; break;           // __NR_memfd_create
+    case 447: kind = MEMFD; break;           // __NR_memfd_secret
     case 281: kind = EXECVEAT; break;        // __NR_execveat
     case 117: kind = PTRACE; break;          // __NR_ptrace
+    case 270: kind = PTRACE; break;          // __NR_process_vm_readv
+    case 438: kind = PTRACE; break;          // __NR_pidfd_getfd
     case 271: kind = VM_WRITEV; break;       // __NR_process_vm_writev
     case 425: kind = IO_URING; break;        // __NR_io_uring_setup
     case 105:                                // __NR_init_module

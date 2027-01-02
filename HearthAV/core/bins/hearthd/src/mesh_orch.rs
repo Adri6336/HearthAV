@@ -7,22 +7,29 @@
 //! - Keyed `(dev, ino)` artifact / `session_key` / `taint_flags` frame context extractor
 
 use hearth_fusion::mesh::{
-    MeshEngine, MeshMode, MeshObservation, MeshVerdict, Plane, PowerTelemetry, Tactic,
+    MeshEngine, MeshMode, MeshObservation, MeshPower, MeshVerdict, Plane, PowerTelemetry, Tactic,
     TAINT_AGENT, TAINT_DOWNLOAD, TAINT_IO_URING, TAINT_MEMFD,
 };
 use sha2::{Digest, Sha256};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     fs,
-    io::Read,
+    io::{Read, Write},
     net::IpAddr,
-    path::Path,
+    path::{Component, Path, PathBuf},
+    time::{Duration, Instant},
 };
+use zeroize::Zeroizing;
 
 const MAX_SYSFS_READ: u64 = 128;
 const MAX_MESH_OBS_BYTES: usize = 512;
 const MAX_TRACKED_QUARANTINES: usize = 512;
 const UNKNOWN_PID_QUARANTINE_TTL_NS: u64 = 1_800_000_000_000; // 1800s
+const MAX_DECOY_MANIFEST_BYTES: u64 = 65_536;
+const HONEY_REFRESH_INTERVAL: Duration = Duration::from_secs(60);
+const MESH_CKPT_FILE: &str = "mesh-v2.ckpt";
+const MESH_CKPT_KEY_FILE: &str = "mesh-v2.key";
+const MESH_CKPT_MAX_BYTES: u64 = 32_768;
 
 /// `CLOCK_MONOTONIC` timestamp for incoming desktop `mesh-obs` frames (H2),
 /// matching kernel BPF event timestamps and `wall.expire(now())`.
@@ -550,8 +557,14 @@ pub(super) fn sync_mesh_power(
 }
 
 /// Convert a kernel-attributed honey-credential decoy open frame (`OPEN + CREDENTIAL + THREAT`)
-/// into a `HardInvariant` `Plane::Deception` observation for `HearthMesh`.
-pub(super) fn honey_trap_observation(frame: &[u8; 128]) -> Option<(u32, u64, MeshObservation)> {
+/// into a `HardInvariant` `Plane::Deception` observation, resolving root lineage via `resolve_lineage`.
+pub(super) fn honey_trap_observation_with<F>(
+    frame: &[u8; 128],
+    mut resolve_lineage: F,
+) -> Option<(u32, u64, MeshObservation)>
+where
+    F: FnMut(u32, u32, u64) -> u64,
+{
     let ev = hearth_abi::Event::decode(frame).ok()?;
     if ev.kind != hearth_abi::Kind::Open
         || ev.class != hearth_abi::Class::Credential
@@ -559,7 +572,12 @@ pub(super) fn honey_trap_observation(frame: &[u8; 128]) -> Option<(u32, u64, Mes
     {
         return None;
     }
-    let lin = ev.start ^ (u64::from(ev.pid) << 32);
+    let resolved = resolve_lineage(ev.uid, ev.pid, ev.start);
+    let lin = if resolved != 0 {
+        resolved
+    } else {
+        ev.start ^ (u64::from(ev.pid) << 32)
+    };
     let ts_ns = if ev.ts > 0 { ev.ts } else { mesh_obs_now_ns() };
     Some((
         ev.uid,
@@ -580,98 +598,410 @@ pub(super) fn honey_trap_observation(frame: &[u8; 128]) -> Option<(u32, u64, Mes
     ))
 }
 
-/// Collect up to `limit` regular canary files owned by `uid` under
-/// `<home>/.local/share/hearthav-desktop/decoys/` using `O_NOFOLLOW` + fd-pinned
-/// `/proc/self/fd/<fd>` traversal + `fstat` (rejects symlinks, hardlinks, and
+/// Convert a kernel-attributed honey-credential decoy open frame (`OPEN + CREDENTIAL + THREAT`)
+/// into a `HardInvariant` `Plane::Deception` observation for `HearthMesh`.
+#[cfg(test)]
+pub(super) fn honey_trap_observation(frame: &[u8; 128]) -> Option<(u32, u64, MeshObservation)> {
+    honey_trap_observation_with(frame, |_, pid, start| start ^ (u64::from(pid) << 32))
+}
+
+fn hmac_sha256_bytes(key: &[u8], data: &[u8]) -> [u8; 32] {
+    let mut k_block = [0u8; 64];
+    if key.len() > 64 {
+        let hk = Sha256::digest(key);
+        if let Some(dst) = k_block.get_mut(..32) {
+            dst.copy_from_slice(&hk);
+        }
+    } else if let Some(dst) = k_block.get_mut(..key.len()) {
+        dst.copy_from_slice(key);
+    }
+    let mut ipad = [0x36u8; 64];
+    let mut opad = [0x5cu8; 64];
+    for ((ip, op), kb) in ipad.iter_mut().zip(opad.iter_mut()).zip(k_block.iter()) {
+        *ip ^= *kb;
+        *op ^= *kb;
+    }
+    let mut inner = Sha256::new();
+    inner.update(ipad);
+    inner.update(data);
+    let inner_hash = inner.finalize();
+    let mut outer = Sha256::new();
+    outer.update(opad);
+    outer.update(inner_hash);
+    outer.finalize().into()
+}
+
+fn ct_eq(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut diff = 0u8;
+    for (&x, &y) in a.iter().zip(b.iter()) {
+        diff |= x ^ y;
+    }
+    diff == 0
+}
+
+fn hex_nibble(b: u8) -> Option<u8> {
+    match b {
+        b'0'..=b'9' => Some(b - b'0'),
+        b'a'..=b'f' => Some(b - b'a' + 10),
+        b'A'..=b'F' => Some(b - b'A' + 10),
+        _ => None,
+    }
+}
+
+fn hex_decode_32(s: &str) -> Option<[u8; 32]> {
+    let bytes = s.as_bytes();
+    if bytes.len() != 64 {
+        return None;
+    }
+    let mut out = [0u8; 32];
+    for (i, dst) in out.iter_mut().enumerate() {
+        let hi = hex_nibble(*bytes.get(i * 2)?)?;
+        let lo = hex_nibble(*bytes.get(i * 2 + 1)?)?;
+        *dst = (hi << 4) | lo;
+    }
+    Some(out)
+}
+
+/// Match Python `json.dumps(..., ensure_ascii=True, sort_keys=True, separators=(",", ":"))`
+/// on a compact `serde_json` string (whose `Map` uses sorted `BTreeMap` order).
+fn json_escape_ascii(compact: &str) -> String {
+    if compact.is_ascii() {
+        return compact.to_owned();
+    }
+    let mut out = String::with_capacity(compact.len() + 32);
+    for ch in compact.chars() {
+        if ch.is_ascii() {
+            out.push(ch);
+        } else {
+            let mut buf = [0u16; 2];
+            for code_unit in ch.encode_utf16(&mut buf) {
+                out.push_str(&format!("\\u{code_unit:04x}"));
+            }
+        }
+    }
+    out
+}
+
+fn open_dir_nofollow(path: &Path, owner_uid: u32, mode_forbidden: u32) -> Option<fs::File> {
+    use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+    let dir = fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC)
+        .open(path)
+        .ok()?;
+    let st = dir.metadata().ok()?;
+    if !st.is_dir() || st.uid() != owner_uid || (st.mode() & mode_forbidden != 0) {
+        return None;
+    }
+    Some(dir)
+}
+
+fn read_pinned_regular(
+    dir: &fs::File,
+    name: &str,
+    owner_uid: u32,
+    mode_forbidden: u32,
+    max_bytes: u64,
+) -> Option<Vec<u8>> {
+    use std::os::{
+        fd::AsRawFd,
+        unix::fs::{MetadataExt, OpenOptionsExt},
+    };
+    if matches!(name, "" | "." | "..") || name.contains('/') || name.contains('\0') {
+        return None;
+    }
+    let path = format!("/proc/self/fd/{}/{name}", dir.as_raw_fd());
+    let file = fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_CLOEXEC)
+        .open(path)
+        .ok()?;
+    let st = file.metadata().ok()?;
+    if !st.is_file()
+        || st.uid() != owner_uid
+        || (st.mode() & mode_forbidden != 0)
+        || st.nlink() != 1
+        || st.len() > max_bytes
+    {
+        return None;
+    }
+    let mut buf = Vec::with_capacity(st.len() as usize);
+    let n = file.take(max_bytes + 1).read_to_end(&mut buf).ok()? as u64;
+    if n > max_bytes || n != st.len() {
+        return None;
+    }
+    Some(buf)
+}
+
+fn pack_anchor_if_valid(
+    st: &fs::Metadata,
+    owner_uid: u32,
+) -> Option<hearth_abi::contracts::Anchor> {
+    use std::os::unix::fs::MetadataExt;
+    let (maj, min) = (libc::major(st.dev()), libc::minor(st.dev()));
+    if !st.is_file()
+        || st.uid() != owner_uid
+        || (st.mode() & 0o022 != 0)
+        || st.nlink() != 1
+        || st.ino() == 0
+        || maj > 4095
+        || min >= (1 << 20)
+    {
+        return None;
+    }
+    Some(hearth_abi::contracts::Anchor {
+        ino: st.ino(),
+        dev: ((maj << 20) | min) as u32,
+        reserved: 0,
+    })
+}
+
+/// Stat a candidate decoy file strictly beneath `home` via fd-pinned `O_PATH | O_NOFOLLOW`
+/// traversal so verifying decoy paths never triggers `IN_OPEN` inotify traps.
+fn stat_home_decoy_opath(home: &Path, target: &Path) -> Option<fs::Metadata> {
+    use std::os::{fd::AsRawFd, unix::fs::OpenOptionsExt};
+    let rel = target.strip_prefix(home).ok()?;
+    let mut parts = Vec::new();
+    for comp in rel.components() {
+        match comp {
+            Component::Normal(s) => {
+                let text = s.to_str()?;
+                if text.is_empty() || text.contains('/') || text.contains('\0') {
+                    return None;
+                }
+                parts.push(text);
+            }
+            _ => return None,
+        }
+    }
+    let (leaf, parents) = parts.split_last()?;
+    let mut cur = fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC)
+        .open(home)
+        .ok()?;
+    for seg in parents {
+        let next = fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC)
+            .open(format!("/proc/self/fd/{}/{seg}", cur.as_raw_fd()))
+            .ok()?;
+        cur = next;
+    }
+    let pin = fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_PATH | libc::O_NOFOLLOW | libc::O_CLOEXEC)
+        .open(format!("/proc/self/fd/{}/{leaf}", cur.as_raw_fd()))
+        .ok()?;
+    pin.metadata().ok()
+}
+
+fn push_unique_anchor(
+    out: &mut Vec<hearth_abi::contracts::Anchor>,
+    seen: &mut BTreeSet<(u64, u32)>,
+    anchor: hearth_abi::contracts::Anchor,
+    limit: usize,
+) {
+    if out.len() < limit && seen.insert((anchor.ino, anchor.dev)) {
+        out.push(anchor);
+    }
+}
+
+/// Enroll verified credential decoys from `<state_dir>/deception.json` (HMAC-SHA256
+/// authenticated with `<state_dir>/deception.key`), skipping `doc_ransom` so ordinary
+/// document reads never fire `CREDENTIAL + THREAT`.
+///
+/// Note: `decoy-inodes.json` v2 written by `deception_decoys.py` is an opaque salted
+/// predicate envelope with zero raw inode numbers or paths on disk, so this function
+/// reads the authenticated `deception.json` manifest instead and verifies each path
+/// via fd-pinned `O_PATH | O_NOFOLLOW` + `fstat` (zero `IN_OPEN` trigger on decoys).
+fn enroll_manifest_decoys(
+    uid: u32,
+    home: &Path,
+    state_dir: &Path,
+    limit: usize,
+    out: &mut Vec<hearth_abi::contracts::Anchor>,
+    seen: &mut BTreeSet<(u64, u32)>,
+) {
+    use std::os::unix::fs::MetadataExt;
+    if out.len() >= limit {
+        return;
+    }
+    let Some(dir) = open_dir_nofollow(state_dir, uid, 0o022) else {
+        return;
+    };
+    let Some(key) = read_pinned_regular(&dir, "deception.key", uid, 0o077, 32) else {
+        return;
+    };
+    if key.len() != 32 {
+        return;
+    }
+    let Some(raw) =
+        read_pinned_regular(&dir, "deception.json", uid, 0o077, MAX_DECOY_MANIFEST_BYTES)
+    else {
+        return;
+    };
+    let Ok(env) = serde_json::from_slice::<serde_json::Value>(&raw) else {
+        return;
+    };
+    let Some(obj) = env.as_object() else { return };
+    if obj.get("v").and_then(serde_json::Value::as_u64) != Some(1) {
+        return;
+    }
+    let Some(data) = obj.get("data").filter(|v| v.is_object()) else {
+        return;
+    };
+    let Some(mac_bytes) = obj
+        .get("mac")
+        .and_then(serde_json::Value::as_str)
+        .and_then(hex_decode_32)
+    else {
+        return;
+    };
+    let Ok(compact) = serde_json::to_string(data) else {
+        return;
+    };
+    let canonical = json_escape_ascii(&compact);
+    let expected = hmac_sha256_bytes(&key, canonical.as_bytes());
+    if !ct_eq(&mac_bytes, &expected) {
+        return;
+    }
+    for group in ["decoys", "zombies"] {
+        let Some(items) = data.get(group).and_then(serde_json::Value::as_array) else {
+            continue;
+        };
+        for item in items {
+            if out.len() >= limit {
+                return;
+            }
+            let Some(m) = item.as_object() else { continue };
+            let role = m.get("role").and_then(serde_json::Value::as_str).unwrap_or("");
+            if !matches!(role, "ssh_cred" | "config_cred" | "zombie_cred") {
+                continue;
+            }
+            let Some(path_str) = m.get("path").and_then(serde_json::Value::as_str) else {
+                continue;
+            };
+            let Some(item_ino) = m.get("ino").and_then(serde_json::Value::as_u64) else {
+                continue;
+            };
+            let Some(item_dev) = m.get("dev").and_then(serde_json::Value::as_u64) else {
+                continue;
+            };
+            let Some(st) = stat_home_decoy_opath(home, Path::new(path_str)) else {
+                continue;
+            };
+            if st.ino() != item_ino || st.dev() != item_dev {
+                continue;
+            }
+            if let Some(anchor) = pack_anchor_if_valid(&st, uid) {
+                push_unique_anchor(out, seen, anchor, limit);
+            }
+        }
+    }
+}
+
+/// Collect up to `limit` regular canary files owned by `uid` from
+/// `<home>/.local/share/hearthav-desktop/decoys/` and verified `deception.json`
+/// manifests under `<home>/.local/state/{hearthav,hearthav-desktop}/` using
+/// `O_NOFOLLOW` + fd-pinned traversal + `fstat` (rejects symlinks, hardlinks, and
 /// group/world-writable directories or files).
 pub(super) fn enroll_user_honey_decoys(
     uid: u32,
     home: &Path,
     limit: usize,
 ) -> Vec<hearth_abi::contracts::Anchor> {
-    use std::os::{
-        fd::AsRawFd,
-        unix::fs::{MetadataExt, OpenOptionsExt},
-    };
+    use std::os::{fd::AsRawFd, unix::fs::OpenOptionsExt};
     let mut out = Vec::new();
+    let mut seen = BTreeSet::new();
     let dir_path = home.join(".local/share/hearthav-desktop/decoys");
-    let Ok(dir) = fs::OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC)
-        .open(&dir_path)
-    else {
-        return out;
-    };
-    let Ok(dir_st) = dir.metadata() else {
-        return out;
-    };
-    if !dir_st.is_dir() || dir_st.uid() != uid || (dir_st.mode() & 0o022 != 0) {
-        return out;
+    if let Some(dir) = open_dir_nofollow(&dir_path, uid, 0o022) {
+        let dir_proc = format!("/proc/self/fd/{}", dir.as_raw_fd());
+        if let Ok(entries) = fs::read_dir(&dir_proc) {
+            for entry in entries.flatten() {
+                if out.len() >= limit {
+                    break;
+                }
+                let Ok(name) = entry.file_name().into_string() else {
+                    continue;
+                };
+                if matches!(name.as_str(), "" | "." | "..") || name.contains('/') {
+                    continue;
+                }
+                let Ok(file) = fs::OpenOptions::new()
+                    .read(true)
+                    .custom_flags(libc::O_PATH | libc::O_NOFOLLOW | libc::O_CLOEXEC)
+                    .open(format!("{dir_proc}/{name}"))
+                else {
+                    continue;
+                };
+                let Ok(st) = file.metadata() else { continue };
+                if let Some(anchor) = pack_anchor_if_valid(&st, uid) {
+                    push_unique_anchor(&mut out, &mut seen, anchor, limit);
+                }
+            }
+        }
     }
-    let dir_proc = format!("/proc/self/fd/{}", dir.as_raw_fd());
-    let Ok(entries) = fs::read_dir(&dir_proc) else {
-        return out;
-    };
-    for entry in entries.flatten() {
+    for rel in [".local/state/hearthav", ".local/state/hearthav-desktop"] {
         if out.len() >= limit {
             break;
         }
-        let Ok(name) = entry.file_name().into_string() else {
-            continue;
-        };
-        if matches!(name.as_str(), "" | "." | "..") || name.contains('/') {
-            continue;
-        }
-        let Ok(file) = fs::OpenOptions::new()
-            .read(true)
-            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_CLOEXEC)
-            .open(format!("{dir_proc}/{name}"))
-        else {
-            continue;
-        };
-        let Ok(st) = file.metadata() else { continue };
-        let (maj, min) = (libc::major(st.dev()), libc::minor(st.dev()));
-        if !st.is_file()
-            || st.uid() != uid
-            || (st.mode() & 0o022 != 0)
-            || st.nlink() != 1
-            || st.ino() == 0
-            || maj > 4095
-            || min >= (1 << 20)
-        {
-            continue;
-        }
-        out.push(hearth_abi::contracts::Anchor {
-            ino: st.ino(),
-            dev: ((maj << 20) | min) as u32,
-            reserved: 0,
-        });
+        enroll_manifest_decoys(uid, home, &home.join(rel), limit, &mut out, &mut seen);
     }
     out
 }
 
-/// Initialize HearthMesh power posture, kernel `rb_battery_mode`, and honey decoys at startup.
-pub(super) fn init_mesh_runtime(
-    mesh: &mut MeshEngine,
-    host: &mut super::Host,
-    last_battery: &mut Option<bool>,
-    uids: &[u32],
-) {
-    sync_mesh_power(mesh, host.plane.as_mut(), last_battery);
-    enroll_honey_decoys(host.plane.as_mut(), uids);
-}
-
-/// Decode and ingest a kernel-attributed honey-credential decoy frame, if matched.
+/// Decode and ingest a kernel-attributed honey-credential decoy frame, if matched,
+/// resolving the real kernel `proc_lineage` root from `host.wall`.
 pub(super) fn handle_honey_trap(
     frame: &[u8; 128],
     mesh: &mut MeshEngine,
     host: &mut super::Host,
     pipeline: &mut hearth_fusion::Pipeline,
 ) {
-    if let Some((huid, hlin, hobs)) = honey_trap_observation(frame) {
+    if let Some((huid, hlin, hobs)) = honey_trap_observation_with(frame, |uid, pid, start| {
+        host.wall.kernel_lineage_for(uid, pid, start)
+    }) {
         let hv = mesh.ingest(&hobs);
         host.dispatch_mesh_cues(pipeline, Some(huid), hlin, &hv, hobs.ts_ns);
     }
+}
+
+type PathStamp = Option<(u64, u64, i64, i64, u64)>;
+
+fn path_stamp_no_open(path: &Path) -> PathStamp {
+    use std::os::unix::fs::MetadataExt;
+    let m = fs::symlink_metadata(path).ok()?;
+    Some((m.dev(), m.ino(), m.ctime(), m.ctime_nsec(), m.len()))
+}
+
+fn collect_honey_stamps(uids: &[u32]) -> BTreeMap<PathBuf, PathStamp> {
+    let mut stamps = BTreeMap::new();
+    let Ok(passwd) = fs::read_to_string("/etc/passwd") else {
+        return stamps;
+    };
+    for &uid in uids {
+        let Some(home) = passwd.lines().find_map(|row| {
+            let mut f = row.split(':');
+            (f.nth(2)?.parse::<u32>().ok() == Some(uid)).then_some(())?;
+            let h = f.nth(2)?;
+            (h.starts_with('/') && h != "/").then(|| Path::new(h))
+        }) else {
+            continue;
+        };
+        for rel in [
+            ".local/share/hearthav-desktop/decoys",
+            ".local/state/hearthav/deception.json",
+            ".local/state/hearthav-desktop/deception.json",
+        ] {
+            let p = home.join(rel);
+            stamps.insert(p.clone(), path_stamp_no_open(&p));
+        }
+    }
+    stamps
 }
 
 /// Enroll up to 64 honey-credential decoy anchors across all enrolled UIDs.
@@ -679,6 +1009,7 @@ pub(super) fn enroll_honey_decoys(plane: Option<&mut hearth_bpf::Plane>, uids: &
     let Some(p) = plane else { return };
     let Ok(passwd) = fs::read_to_string("/etc/passwd") else { return };
     let mut anchors = Vec::new();
+    let mut seen = BTreeSet::new();
     for &uid in uids {
         if anchors.len() >= 64 {
             break;
@@ -690,11 +1021,214 @@ pub(super) fn enroll_honey_decoys(plane: Option<&mut hearth_bpf::Plane>, uids: &
             (h.starts_with('/') && h != "/").then(|| Path::new(h))
         });
         if let Some(h) = home {
-            anchors.extend(enroll_user_honey_decoys(uid, h, 64 - anchors.len()));
+            for a in enroll_user_honey_decoys(uid, h, 64 - anchors.len()) {
+                push_unique_anchor(&mut anchors, &mut seen, a, 64);
+            }
         }
     }
-    if !anchors.is_empty() {
-        let _ = p.set_honey_inodes(&anchors);
+    let _ = p.set_honey_inodes(&anchors);
+}
+
+fn derive_boot_ckpt_key(master: &[u8; 32], boot_id: &str) -> Zeroizing<[u8; 32]> {
+    let mut h = Sha256::new();
+    h.update(b"hearthmesh-v2-ckpt-boot:");
+    h.update(master);
+    h.update(b":");
+    h.update(boot_id.as_bytes());
+    let mut derived = Zeroizing::new([0u8; 32]);
+    derived.copy_from_slice(&h.finalize());
+    derived
+}
+
+fn mesh_state_sig(mesh: &MeshEngine) -> (u64, usize, usize, bool) {
+    let s = mesh.stats();
+    (s.total_events, s.latch_entities, s.cold_entities, s.learning_frozen)
+}
+
+fn create_private_file_atomic(
+    state: &Path,
+    owner_uid: u32,
+    tmp_name: &str,
+    dest_name: &str,
+    bytes: &[u8],
+) -> bool {
+    use std::os::{fd::AsRawFd, unix::fs::OpenOptionsExt};
+    let Some(dir) = open_dir_nofollow(state, owner_uid, 0o077) else {
+        return false;
+    };
+    let tmp_path = format!("/proc/self/fd/{}/{tmp_name}", dir.as_raw_fd());
+    let Ok(mut file) = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC)
+        .open(&tmp_path)
+    else {
+        return false;
+    };
+    let wrote = file.write_all(bytes).is_ok() && file.sync_all().is_ok();
+    drop(file);
+    let tmp_fs = state.join(tmp_name);
+    if !wrote {
+        let _ = fs::remove_file(&tmp_fs);
+        return false;
+    }
+    if fs::rename(&tmp_fs, state.join(dest_name)).is_err() {
+        let _ = fs::remove_file(&tmp_fs);
+        return false;
+    }
+    dir.sync_all().is_ok()
+}
+
+fn load_or_create_mesh_master_key(state: &Path, owner_uid: u32) -> Option<Zeroizing<[u8; 32]>> {
+    let dir = open_dir_nofollow(state, owner_uid, 0o077)?;
+    if let Some(raw) = read_pinned_regular(&dir, MESH_CKPT_KEY_FILE, owner_uid, 0o077, 32) {
+        if raw.len() == 32 {
+            let mut key = Zeroizing::new([0u8; 32]);
+            key.copy_from_slice(&raw);
+            return Some(key);
+        }
+        eprintln!("hearthd: mesh checkpoint key has invalid length; failing closed");
+        return None;
+    }
+    // Fail closed if a checkpoint exists without a readable, valid key file.
+    if state.join(MESH_CKPT_KEY_FILE).symlink_metadata().is_ok()
+        || state.join(MESH_CKPT_FILE).symlink_metadata().is_ok()
+    {
+        eprintln!("hearthd: mesh checkpoint or key unreadable/missing; failing closed");
+        return None;
+    }
+    let mut key = Zeroizing::new([0u8; 32]);
+    let mut rng = fs::File::open("/dev/urandom").ok()?;
+    rng.read_exact(key.as_mut()).ok()?;
+    let tmp = format!(".{MESH_CKPT_KEY_FILE}.tmp.{}", std::process::id());
+    if !create_private_file_atomic(state, owner_uid, &tmp, MESH_CKPT_KEY_FILE, key.as_ref()) {
+        return None;
+    }
+    Some(key)
+}
+
+fn load_mesh_checkpoint(
+    mesh: &mut MeshEngine,
+    state: &Path,
+    owner_uid: u32,
+    key: &[u8; 32],
+    now_ns: u64,
+) -> bool {
+    let Some(dir) = open_dir_nofollow(state, owner_uid, 0o077) else {
+        return false;
+    };
+    let Some(blob) =
+        read_pinned_regular(&dir, MESH_CKPT_FILE, owner_uid, 0o077, MESH_CKPT_MAX_BYTES)
+    else {
+        return false;
+    };
+    match mesh.import_checkpoint(&blob, key, now_ns) {
+        Ok(()) => true,
+        Err(err) => {
+            eprintln!("hearthd: ignoring mesh checkpoint ({err})");
+            false
+        }
+    }
+}
+
+fn save_mesh_checkpoint(
+    mesh: &MeshEngine,
+    state: &Path,
+    owner_uid: u32,
+    key: &[u8; 32],
+    now_ns: u64,
+) -> bool {
+    let Ok(blob) = mesh.export_checkpoint(key, 0, now_ns) else {
+        return false;
+    };
+    let tmp = format!(".{MESH_CKPT_FILE}.tmp.{}.{}", std::process::id(), now_ns);
+    create_private_file_atomic(state, owner_uid, &tmp, MESH_CKPT_FILE, &blob)
+}
+
+/// Owned `hearthd` runtime wrapper for `MeshEngine`, power posture, periodic honey-decoy
+/// refresh (zero-`IN_OPEN` stamp gated), and boot-bound HMAC `0600` checkpoint persistence.
+pub(super) struct MeshRuntime {
+    pub(super) mesh: MeshEngine,
+    last_battery: Option<bool>,
+    state_dir: Option<(PathBuf, u32)>,
+    ckpt_key: Option<Zeroizing<[u8; 32]>>,
+    last_saved_sig: (u64, usize, usize, bool),
+    last_honey_refresh: Instant,
+    honey_stamps: BTreeMap<PathBuf, PathStamp>,
+}
+
+impl MeshRuntime {
+    pub(super) fn start(
+        mode: MeshMode,
+        state: &Path,
+        host: &mut super::Host,
+        uids: &[u32],
+    ) -> Self {
+        use std::os::unix::fs::MetadataExt;
+        let mut mesh = MeshEngine::new(mode, MeshPower::Battery);
+        let owner_uid = state.metadata().ok().map(|m| m.uid());
+        let ckpt_key = owner_uid.and_then(|uid| {
+            let master = load_or_create_mesh_master_key(state, uid)?;
+            let bid = hearth_trust::boot_id().ok()?;
+            Some(derive_boot_ckpt_key(&master, &bid))
+        });
+        if let (Some(uid), Some(key)) = (owner_uid, ckpt_key.as_ref()) {
+            let _ = load_mesh_checkpoint(&mut mesh, state, uid, key, mesh_obs_now_ns());
+        }
+        let mut last_battery = None;
+        sync_mesh_power(&mut mesh, host.plane.as_mut(), &mut last_battery);
+        let honey_stamps = collect_honey_stamps(uids);
+        enroll_honey_decoys(host.plane.as_mut(), uids);
+        let last_saved_sig = mesh_state_sig(&mesh);
+        Self {
+            mesh,
+            last_battery,
+            state_dir: owner_uid.map(|uid| (state.to_path_buf(), uid)),
+            ckpt_key,
+            last_saved_sig,
+            last_honey_refresh: Instant::now(),
+            honey_stamps,
+        }
+    }
+
+    pub(super) fn checkpoint(
+        &mut self,
+        host: &mut super::Host,
+        uids: &[u32],
+        next_mode: MeshMode,
+    ) {
+        sync_mesh_power(&mut self.mesh, host.plane.as_mut(), &mut self.last_battery);
+        if self.mesh.mode() != next_mode {
+            self.mesh.set_mode(next_mode);
+        }
+        if self.last_honey_refresh.elapsed() >= HONEY_REFRESH_INTERVAL {
+            let stamps = collect_honey_stamps(uids);
+            if stamps != self.honey_stamps {
+                enroll_honey_decoys(host.plane.as_mut(), uids);
+                self.honey_stamps = stamps;
+            }
+            self.last_honey_refresh = Instant::now();
+        }
+        if mesh_state_sig(&self.mesh) != self.last_saved_sig {
+            self.flush_checkpoint();
+        }
+    }
+
+    pub(super) fn flush_checkpoint(&mut self) {
+        if let (Some((state, uid)), Some(key)) = (self.state_dir.as_ref(), self.ckpt_key.as_ref()) {
+            if save_mesh_checkpoint(&self.mesh, state, *uid, key, mesh_obs_now_ns()) {
+                self.last_saved_sig = mesh_state_sig(&self.mesh);
+            }
+        }
+    }
+}
+
+impl Drop for MeshRuntime {
+    fn drop(&mut self) {
+        if mesh_state_sig(&self.mesh) != self.last_saved_sig {
+            self.flush_checkpoint();
+        }
     }
 }
 
@@ -871,5 +1405,179 @@ mod tests {
         let raw = br#"{"type_tag":"mesh-obs","plane":2,"tactic":5,"e_value":4.8,"pid":42}"#;
         let obs = parse_mesh_obs(raw, obs_ts);
         assert_eq!(obs.map(|o| o.ts_ns), Some(obs_ts));
+    }
+
+    #[test]
+    fn honey_trap_resolves_inherited_root_and_enrolls_signed_manifest() {
+        use std::os::unix::{
+            fs::{symlink, MetadataExt, PermissionsExt},
+            io::AsRawFd,
+        };
+        let mut frame = [0u8; 128];
+        frame[0..8].copy_from_slice(&50_000u64.to_le_bytes());
+        frame[8..16].copy_from_slice(&888u64.to_le_bytes());
+        frame[32..40].copy_from_slice(&444u64.to_le_bytes());
+        frame[48..52].copy_from_slice(&77u32.to_le_bytes());
+        frame[60..64].copy_from_slice(&(hearth_abi::Kind::Open as u32).to_le_bytes());
+        frame[64..68].copy_from_slice(&(hearth_abi::Class::Credential as u32).to_le_bytes());
+        frame[68..72].copy_from_slice(&1000u32.to_le_bytes());
+        frame[124..128].copy_from_slice(&(hearth_abi::Reason::Feed as u32).to_le_bytes());
+        let resolved = honey_trap_observation_with(&frame, |u, p, s| {
+            if (u, p, s) == (1000, 77, 888) { 0xCAFE_0001 } else { 0 }
+        });
+        assert!(matches!(resolved, Some((1000, 0xCAFE_0001, ref o)) if o.lineage_id == 0xCAFE_0001));
+        let fallback = honey_trap_observation_with(&frame, |_, _, _| 0);
+        assert!(matches!(fallback, Some((1000, lin, _)) if lin == (888 ^ (77u64 << 32))));
+
+        // Build an HMAC-authenticated deception.json manifest with ssh_cred, config_cred,
+        // zombie_cred, doc_ransom (MUST skip), wrong-ino, hardlink, symlink, and traversal.
+        let base = std::env::temp_dir().join(format!("hearth-manifest-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let state_dir = base.join(".local/state/hearthav");
+        let ssh_dir = base.join(".ssh");
+        let cfg_dir = base.join(".local/share/.sync-profile-abc123");
+        let docs_dir = base.join("Documents");
+        for d in [&base, &state_dir, &ssh_dir, &cfg_dir, &docs_dir] {
+            let _ = fs::create_dir_all(d);
+            let _ = fs::set_permissions(d, fs::Permissions::from_mode(0o700));
+        }
+        let mk = |p: &Path, mode: u32| -> Option<fs::Metadata> {
+            fs::write(p, b"canary-payload").ok()?;
+            fs::set_permissions(p, fs::Permissions::from_mode(mode)).ok()?;
+            fs::metadata(p).ok()
+        };
+        let (ssh_p, cfg_p, zom_p, doc_p, hard_p) = (
+            ssh_dir.join("id_ed25519_test"),
+            cfg_dir.join("credentials.conf"),
+            ssh_dir.join("id_old"),
+            docs_dir.join("notes.pdf"),
+            ssh_dir.join("hard_key"),
+        );
+        let (Some(ssh_m), Some(cfg_m), Some(zom_m), Some(doc_m), Some(hard_m)) = (
+            mk(&ssh_p, 0o600),
+            mk(&cfg_p, 0o600),
+            mk(&zom_p, 0o600),
+            mk(&doc_p, 0o644),
+            mk(&hard_p, 0o600),
+        ) else {
+            panic!("failed creating fixture decoy files");
+        };
+        let _ = fs::hard_link(&hard_p, base.join("hard_alias"));
+        let sym_p = ssh_dir.join("sym_key");
+        let _ = symlink(&ssh_p, &sym_p);
+        let uid = ssh_m.uid();
+        let data = serde_json::json!({
+            "decoys": [
+                {"role": "ssh_cred", "path": ssh_p, "dev": ssh_m.dev(), "ino": ssh_m.ino()},
+                {"role": "config_cred", "path": cfg_p, "dev": cfg_m.dev(), "ino": cfg_m.ino()},
+                {"role": "doc_ransom", "path": doc_p, "dev": doc_m.dev(), "ino": doc_m.ino()},
+                {"role": "ssh_cred", "path": hard_p, "dev": hard_m.dev(), "ino": hard_m.ino()},
+                {"role": "ssh_cred", "path": sym_p, "dev": ssh_m.dev(), "ino": ssh_m.ino()},
+                {"role": "ssh_cred", "path": ssh_p, "dev": ssh_m.dev(), "ino": ssh_m.ino() + 999},
+                {"role": "ssh_cred", "path": base.join("../outside"), "dev": 1, "ino": 1},
+            ],
+            "zombies": [
+                {"role": "zombie_cred", "path": zom_p, "dev": zom_m.dev(), "ino": zom_m.ino()},
+            ]
+        });
+        let key = [0x5Au8; 32];
+        let Ok(compact) = serde_json::to_string(&data) else { panic!("json serialize") };
+        let mac_bytes = hmac_sha256_bytes(&key, json_escape_ascii(&compact).as_bytes());
+        let mut mac_hex = String::with_capacity(64);
+        for b in mac_bytes {
+            mac_hex.push_str(&format!("{b:02x}"));
+        }
+        let env = serde_json::json!({"v": 1, "mac": mac_hex, "data": data});
+        let key_p = state_dir.join("deception.key");
+        let man_p = state_dir.join("deception.json");
+        let _ = fs::write(&key_p, key);
+        let _ = fs::set_permissions(&key_p, fs::Permissions::from_mode(0o600));
+        let Ok(env_bytes) = serde_json::to_vec(&env) else { panic!("env serialize") };
+        let _ = fs::write(&man_p, env_bytes);
+        let _ = fs::set_permissions(&man_p, fs::Permissions::from_mode(0o600));
+        let anchors = enroll_user_honey_decoys(uid, &base, 64);
+        let inos: BTreeSet<u64> = anchors.iter().map(|a| a.ino).collect();
+        assert_eq!(inos, BTreeSet::from([ssh_m.ino(), cfg_m.ino(), zom_m.ino()]));
+        // Ensure doc_ransom is excluded and non-ASCII escape matches Python ensure_ascii=True.
+        assert!(!inos.contains(&doc_m.ino()));
+        assert_eq!(json_escape_ascii("\"caf\u{00e9}\""), "\"caf\\u00e9\"");
+        // Group-readable manifest or bad HMAC MUST fail closed.
+        let _ = fs::set_permissions(&man_p, fs::Permissions::from_mode(0o640));
+        assert!(enroll_user_honey_decoys(uid, &base, 64).is_empty());
+        let _ = fs::set_permissions(&man_p, fs::Permissions::from_mode(0o600));
+        let bad_env = serde_json::json!({"v": 1, "mac": "0".repeat(64), "data": data});
+        let Ok(bad_bytes) = serde_json::to_vec(&bad_env) else { panic!("bad env") };
+        let _ = fs::write(&man_p, bad_bytes);
+        let _ = fs::set_permissions(&man_p, fs::Permissions::from_mode(0o600));
+        assert!(enroll_user_honey_decoys(uid, &base, 64).is_empty());
+        let _ = key_p.as_os_str().len();
+        let _ = std::fs::File::open(&base).map(|f| f.as_raw_fd());
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn mesh_checkpoint_round_trips_same_boot_and_fails_closed_otherwise() {
+        use std::os::unix::fs::{symlink, MetadataExt, PermissionsExt};
+        let state = std::env::temp_dir().join(format!("hearth-ckpt-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&state);
+        let _ = fs::create_dir_all(&state);
+        let _ = fs::set_permissions(&state, fs::Permissions::from_mode(0o700));
+        let Ok(st) = fs::metadata(&state) else { panic!("state metadata") };
+        let uid = st.uid();
+        let Some(master) = load_or_create_mesh_master_key(&state, uid) else {
+            panic!("master key creation failed");
+        };
+        assert_eq!(
+            fs::metadata(state.join(MESH_CKPT_KEY_FILE)).map(|m| m.mode() & 0o777).ok(),
+            Some(0o600)
+        );
+        let key_boot_a = derive_boot_ckpt_key(&master, "boot-aaa");
+        let key_boot_b = derive_boot_ckpt_key(&master, "boot-bbb");
+        let mut src = MeshEngine::new(MeshMode::Adaptive, MeshPower::AcPower);
+        let t0 = 10 * hearth_abi::SECOND;
+        let _ = src.ingest(&MeshObservation {
+            ts_ns: t0,
+            plane: Plane::Integrity,
+            tactic: Tactic::PrivEsc,
+            e_value: 20.0,
+            pid: 55,
+            start_ns: 100,
+            lineage_id: 0xDEAD_0001,
+            hard_invariant: true,
+            ..Default::default()
+        });
+        assert!(src.learning_frozen());
+        assert!(save_mesh_checkpoint(&src, &state, uid, &key_boot_a, t0 + 1_000_000));
+        let ckpt_path = state.join(MESH_CKPT_FILE);
+        assert_eq!(fs::metadata(&ckpt_path).map(|m| m.mode() & 0o777).ok(), Some(0o600));
+
+        // Same boot ID restores latched hard_integrity freeze.
+        let mut dst = MeshEngine::new(MeshMode::Adaptive, MeshPower::AcPower);
+        assert!(load_mesh_checkpoint(&mut dst, &state, uid, &key_boot_a, t0 + 2_000_000));
+        assert!(dst.learning_frozen());
+
+        // Different boot ID fails closed without mutating fresh engine.
+        let mut other_boot = MeshEngine::new(MeshMode::Adaptive, MeshPower::AcPower);
+        assert!(!load_mesh_checkpoint(&mut other_boot, &state, uid, &key_boot_b, t0 + 2_000_000));
+        assert!(!other_boot.learning_frozen());
+
+        // Group-readable mode fails closed.
+        let _ = fs::set_permissions(&ckpt_path, fs::Permissions::from_mode(0o644));
+        let mut bad_mode = MeshEngine::new(MeshMode::Adaptive, MeshPower::AcPower);
+        assert!(!load_mesh_checkpoint(&mut bad_mode, &state, uid, &key_boot_a, t0 + 2_000_000));
+        assert!(!bad_mode.learning_frozen());
+
+        // Missing key while checkpoint exists fails closed.
+        let _ = fs::set_permissions(&ckpt_path, fs::Permissions::from_mode(0o600));
+        let _ = fs::remove_file(state.join(MESH_CKPT_KEY_FILE));
+        assert!(load_or_create_mesh_master_key(&state, uid).is_none());
+
+        // Symlinked checkpoint fails closed.
+        let real = state.join("real.ckpt");
+        let _ = fs::rename(&ckpt_path, &real);
+        let _ = symlink(&real, &ckpt_path);
+        let mut sym = MeshEngine::new(MeshMode::Adaptive, MeshPower::AcPower);
+        assert!(!load_mesh_checkpoint(&mut sym, &state, uid, &key_boot_a, t0 + 2_000_000));
+        let _ = fs::remove_dir_all(&state);
     }
 }

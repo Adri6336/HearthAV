@@ -236,70 +236,70 @@
         "family": "lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_ptrace",
-        "line": 960,
+        "line": 968,
         "section": "lsm/ptrace_access_check"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_truncate",
-        "line": 1056,
+        "line": 1093,
         "section": "lsm/path_truncate"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_file_truncate",
-        "line": 1086,
+        "line": 1123,
         "section": "lsm/file_truncate"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_unlink",
-        "line": 1093,
+        "line": 1130,
         "section": "lsm/path_unlink"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_rmdir",
-        "line": 1100,
+        "line": 1137,
         "section": "lsm/path_rmdir"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_rename",
-        "line": 1107,
+        "line": 1144,
         "section": "lsm/path_rename"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_link",
-        "line": 1118,
+        "line": 1155,
         "section": "lsm/path_link"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_sb_mount",
-        "line": 1132,
+        "line": 1169,
         "section": "lsm/sb_mount"
       },
       {
         "family": "?lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_move_mount",
-        "line": 1165,
+        "line": 1202,
         "section": "?lsm/move_mount"
       },
       {
         "family": "?lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_symlink",
-        "line": 1199,
+        "line": 1236,
         "section": "?lsm/path_symlink"
       },
       {
@@ -621,84 +621,84 @@
         "family": "fentry",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_path_unlink",
-        "line": 835,
+        "line": 859,
         "section": "fentry/security_path_unlink"
       },
       {
         "family": "fentry",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_path_rename",
-        "line": 842,
+        "line": 866,
         "section": "fentry/security_path_rename"
       },
       {
         "family": "fentry",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_path_truncate",
-        "line": 850,
+        "line": 874,
         "section": "fentry/security_path_truncate"
       },
       {
         "family": "fentry",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_file_truncate",
-        "line": 857,
+        "line": 881,
         "section": "fentry/security_file_truncate"
       },
       {
         "family": "fentry",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_inode_unlink",
-        "line": 866,
+        "line": 890,
         "section": "fentry/security_inode_unlink"
       },
       {
         "family": "fentry",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_inode_rename",
-        "line": 873,
+        "line": 897,
         "section": "fentry/security_inode_rename"
       },
       {
         "family": "fentry",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_setattr",
-        "line": 887,
+        "line": 911,
         "section": "fentry/security_inode_setattr"
       },
       {
         "family": "fentry",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_old_setattr",
-        "line": 893,
+        "line": 917,
         "section": "fentry/security_inode_setattr"
       },
       {
         "family": "fentry",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_connect",
-        "line": 1037,
+        "line": 1061,
         "section": "fentry/security_socket_connect"
       },
       {
         "family": "fentry",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_sendmsg",
-        "line": 1043,
+        "line": 1067,
         "section": "fentry/security_socket_sendmsg"
       },
       {
         "family": "fentry",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_clone",
-        "line": 1051,
+        "line": 1075,
         "section": "fentry/kernel_clone"
       },
       {
         "family": "tp_btf",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_syscall",
-        "line": 1087,
+        "line": 1111,
         "section": "tp_btf/sys_enter"
       },
       {
@@ -1430,7 +1430,7 @@
         "assertion": "sizeof(labels)/sizeof(*labels) <= 128",
         "file": "HearthAV/confinement/sensor/sensor.c",
         "label": "component map capacity",
-        "line": 166
+        "line": 168
       },
       {
         "assertion": "sizeof(struct hs_atlas_header) == 64U",
@@ -4549,15 +4549,15 @@
     ]
   },
   "architecture_health": {
-    "advisory_count": 223,
+    "advisory_count": 229,
     "counts": {
       "c_files_gt_2500": 1,
-      "c_total_loc": 24423,
+      "c_total_loc": 24500,
       "largest_sh_loc": 719,
       "py_deep_nest_fns_ge_6": 165,
       "py_high_cog_fns_gt_50": 262,
-      "py_high_param_fns_gt_7": 121,
-      "py_high_total_cog_modules": 102,
+      "py_high_param_fns_gt_7": 126,
+      "py_high_total_cog_modules": 103,
       "py_orphan_modules": 0,
       "py_untested_modules": 0,
       "rust_long_fns_ge_300": 39,
@@ -4768,10 +4768,10 @@
           "total_loc": 2994
         },
         "privileged-kernel": {
-          "c_loc": 10259,
+          "c_loc": 10330,
           "py_loc": 9742,
-          "rust_loc": 125506,
-          "total_loc": 145507
+          "rust_loc": 126710,
+          "total_loc": 146782
         },
         "service-sandboxed": {
           "c_loc": 4798,
@@ -4781,15 +4781,15 @@
         },
         "unprivileged-user": {
           "c_loc": 3178,
-          "py_loc": 83879,
+          "py_loc": 84370,
           "rust_loc": 35625,
-          "total_loc": 122682
+          "total_loc": 123173
         }
       },
-      "privileged_kernel_c_loc": 10259,
+      "privileged_kernel_c_loc": 10330,
       "privileged_kernel_py_loc": 9742,
-      "privileged_kernel_rust_loc": 125506,
-      "privileged_kernel_total_loc": 145507
+      "privileged_kernel_rust_loc": 126710,
+      "privileged_kernel_total_loc": 146782
     }
   },
   "audit_flows": {
@@ -5284,7 +5284,7 @@
           },
           {
             "file": "src/immune/hearth_immune.py",
-            "line": 440,
+            "line": 473,
             "symbol": "hearth_immune.ImmuneEngine.authorize_preferences"
           }
         ],
@@ -5606,16 +5606,16 @@
       "mod_total": 182,
       "pub_cls_doc": 137,
       "pub_cls_total": 252,
-      "pub_fn_doc": 1052,
-      "pub_fn_total": 2357
+      "pub_fn_doc": 1063,
+      "pub_fn_total": 2368
     },
     "python_modules": 182,
     "python_tests": 214,
     "rust_docstrings": {
-      "pub_doc": 1342,
-      "pub_total": 2391,
+      "pub_doc": 1343,
+      "pub_total": 2396,
       "rs_files": 227,
-      "rs_loc": 161131,
+      "rs_loc": 162335,
       "rs_mod_doc": 207
     },
     "rust_members": 24,
@@ -6993,10 +6993,41 @@
     "deception_decoys": {
       "deep_nest_fns": [],
       "ffi_mode": "none",
-      "function_count": 50,
+      "function_count": 59,
       "has_typed_ffi": false,
       "high_cog_fns": [],
-      "high_param_fns": [],
+      "high_param_fns": [
+        {
+          "line": 368,
+          "name": "_pdf_page_stream",
+          "params": 14,
+          "qualname": "_pdf_page_stream"
+        },
+        {
+          "line": 177,
+          "name": "_cred_format_ini",
+          "params": 9,
+          "qualname": "_cred_format_ini"
+        },
+        {
+          "line": 195,
+          "name": "_cred_format_env",
+          "params": 9,
+          "qualname": "_cred_format_env"
+        },
+        {
+          "line": 215,
+          "name": "_cred_format_toml",
+          "params": 9,
+          "qualname": "_cred_format_toml"
+        },
+        {
+          "line": 234,
+          "name": "_cred_format_json",
+          "params": 9,
+          "qualname": "_cred_format_json"
+        }
+      ],
       "imported_by": [
         "deception"
       ],
@@ -7006,7 +7037,7 @@
         "scanner",
         "self_identity"
       ],
-      "loc": 1126,
+      "loc": 1330,
       "long_functions": [],
       "max_cog_c": 31,
       "max_nesting": 4,
@@ -7020,11 +7051,12 @@
       "summary": "Organic decoy file provisioning, HMAC manifest/inode-index storage, and cleanup.",
       "tests": [
         "tests/audit_policy/test_ssh_sk_migrate.py",
+        "tests/monitoring/test_deception.py",
         "tests/monitoring/test_quiet_shield_1ab.py",
         "tests/monitoring/test_s6_hdrap_regressions.py"
       ],
-      "total_cc": 318,
-      "total_cog_c": 261,
+      "total_cc": 372,
+      "total_cog_c": 319,
       "uses_ctypes": false,
       "uses_subprocess": false
     },
@@ -8193,7 +8225,7 @@
     "hearth_immune": {
       "deep_nest_fns": [],
       "ffi_mode": "none",
-      "function_count": 47,
+      "function_count": 49,
       "has_typed_ffi": false,
       "high_cog_fns": [],
       "high_param_fns": [
@@ -8204,25 +8236,25 @@
           "qualname": "ImmuneEngine.__init__"
         },
         {
-          "line": 516,
+          "line": 549,
           "name": "assess_telemetry",
           "params": 13,
           "qualname": "ImmuneEngine.assess_telemetry"
         },
         {
-          "line": 1090,
+          "line": 1118,
           "name": "thaw_incident",
           "params": 9,
           "qualname": "ImmuneEngine.thaw_incident"
         },
         {
-          "line": 1210,
+          "line": 1238,
           "name": "undo_incident",
           "params": 9,
           "qualname": "ImmuneEngine.undo_incident"
         },
         {
-          "line": 1307,
+          "line": 1335,
           "name": "reset_circuit_breaker",
           "params": 9,
           "qualname": "ImmuneEngine.reset_circuit_breaker"
@@ -8248,9 +8280,9 @@
         "scanner",
         "state_fs"
       ],
-      "loc": 1831,
+      "loc": 1860,
       "long_functions": [],
-      "max_cog_c": 48,
+      "max_cog_c": 47,
       "max_nesting": 3,
       "name": "hearth_immune",
       "path": "HearthAV/src/immune/hearth_immune.py",
@@ -8279,8 +8311,8 @@
         "tests/monitoring/test_writer_attribution.py",
         "tests/setup/test_setup_protection.py"
       ],
-      "total_cc": 374,
-      "total_cog_c": 377,
+      "total_cc": 380,
+      "total_cog_c": 379,
       "uses_ctypes": false,
       "uses_subprocess": false
     },
@@ -8401,7 +8433,7 @@
     "hearth_immune_ledger": {
       "deep_nest_fns": [],
       "ffi_mode": "none",
-      "function_count": 37,
+      "function_count": 41,
       "has_typed_ffi": false,
       "high_cog_fns": [],
       "high_param_fns": [],
@@ -8412,14 +8444,14 @@
         "hearth_immune_ipc",
         "hi_bindings"
       ],
-      "loc": 759,
+      "loc": 830,
       "long_functions": [],
       "max_cog_c": 38,
       "max_nesting": 4,
       "name": "hearth_immune_ledger",
       "path": "HearthAV/src/immune/hearth_immune_ledger.py",
       "public_classes": 2,
-      "public_functions": 22,
+      "public_functions": 24,
       "rel": "src/immune/hearth_immune_ledger.py",
       "runtime_paths": [],
       "so_targets": [],
@@ -8429,28 +8461,28 @@
         "tests/immune/test_recovery_publication.py",
         "tests/immune/test_tier_c_immune_regressions.py"
       ],
-      "total_cc": 258,
-      "total_cog_c": 287,
+      "total_cc": 277,
+      "total_cog_c": 303,
       "uses_ctypes": false,
       "uses_subprocess": false
     },
     "hearth_immune_ml": {
       "deep_nest_fns": [
         {
-          "end_line": 336,
-          "line": 325,
+          "end_line": 343,
+          "line": 332,
           "max_nesting": 5,
           "name": "sanitize_telemetry",
           "qualname": "sanitize_telemetry"
         }
       ],
       "ffi_mode": "none",
-      "function_count": 45,
+      "function_count": 46,
       "has_typed_ffi": false,
       "high_cog_fns": [],
       "high_param_fns": [
         {
-          "line": 824,
+          "line": 831,
           "name": "_step_swarm_bucket",
           "params": 9,
           "qualname": "LiquidImmuneSentinel._step_swarm_bucket"
@@ -8460,7 +8492,7 @@
         "hearth_immune"
       ],
       "imports": [],
-      "loc": 1280,
+      "loc": 1287,
       "long_functions": [],
       "max_cog_c": 40,
       "max_nesting": 5,
@@ -8477,8 +8509,8 @@
         "tests/immune/test_immune_audit_regressions.py",
         "tests/monitoring/test_writer_attribution.py"
       ],
-      "total_cc": 269,
-      "total_cog_c": 258,
+      "total_cc": 271,
+      "total_cog_c": 259,
       "uses_ctypes": false,
       "uses_subprocess": false
     },
@@ -8695,14 +8727,14 @@
     "hearth_immune_verify": {
       "deep_nest_fns": [],
       "ffi_mode": "none",
-      "function_count": 14,
+      "function_count": 15,
       "has_typed_ffi": false,
       "high_cog_fns": [
         {
           "cc": 58,
           "cog_c": 102,
-          "end_line": 724,
-          "line": 486,
+          "end_line": 745,
+          "line": 507,
           "loc": 239,
           "max_nesting": 4,
           "name": "verify",
@@ -8711,7 +8743,7 @@
       ],
       "high_param_fns": [
         {
-          "line": 486,
+          "line": 507,
           "name": "verify",
           "params": 11,
           "qualname": "PostHealVerifier.verify"
@@ -8732,7 +8764,7 @@
         "hearth_immune_reflex",
         "hi_bindings"
       ],
-      "loc": 724,
+      "loc": 745,
       "long_functions": [],
       "max_cog_c": 102,
       "max_nesting": 4,
@@ -8761,8 +8793,8 @@
         "tests/immune/test_tier_c_immune_regressions.py",
         "tests/immune/test_w3_persist_scoping.py"
       ],
-      "total_cc": 166,
-      "total_cog_c": 246,
+      "total_cc": 171,
+      "total_cog_c": 254,
       "uses_ctypes": false,
       "uses_subprocess": false
     },
@@ -8793,8 +8825,8 @@
         {
           "cc": 81,
           "cog_c": 53,
-          "end_line": 1800,
-          "line": 1613,
+          "end_line": 1799,
+          "line": 1612,
           "loc": 188,
           "max_nesting": 2,
           "name": "ingest",
@@ -8809,13 +8841,13 @@
           "qualname": "_SessionCluster.record"
         },
         {
-          "line": 1397,
+          "line": 1396,
           "name": "_try_emit_cue",
           "params": 8,
           "qualname": "HearthMeshEngine._try_emit_cue"
         },
         {
-          "line": 1475,
+          "line": 1474,
           "name": "_emit_cues",
           "params": 8,
           "qualname": "HearthMeshEngine._emit_cues"
@@ -8828,7 +8860,7 @@
         "hearth_mesh_bridge",
         "hearth_mesh_rules"
       ],
-      "loc": 1968,
+      "loc": 1967,
       "long_functions": [],
       "max_cog_c": 56,
       "max_nesting": 6,
@@ -8848,8 +8880,8 @@
         "tests/monitoring/test_tier_c_monitoring_regressions.py",
         "tests/setup/test_quiet_shield_1cde.py"
       ],
-      "total_cc": 764,
-      "total_cog_c": 787,
+      "total_cc": 762,
+      "total_cog_c": 785,
       "uses_ctypes": false,
       "uses_subprocess": false
     },
@@ -15265,54 +15297,54 @@
     "mem_inspector": {
       "deep_nest_fns": [
         {
-          "end_line": 869,
-          "line": 804,
+          "end_line": 938,
+          "line": 871,
           "max_nesting": 6,
           "name": "_inspect_cow_text_vmas",
           "qualname": "LiveMemoryInspector._inspect_cow_text_vmas"
         },
         {
-          "end_line": 441,
-          "line": 382,
+          "end_line": 508,
+          "line": 449,
           "max_nesting": 5,
           "name": "_scan_padded_large_elf",
           "qualname": "LiveMemoryInspector._scan_padded_large_elf"
         },
         {
-          "end_line": 802,
-          "line": 683,
+          "end_line": 869,
+          "line": 750,
           "max_nesting": 5,
           "name": "_track_sleep_transitions",
           "qualname": "LiveMemoryInspector._track_sleep_transitions"
         },
         {
-          "end_line": 1082,
-          "line": 1030,
+          "end_line": 1180,
+          "line": 1128,
           "max_nesting": 5,
           "name": "_inspect_anon_exec_vmas",
           "qualname": "LiveMemoryInspector._inspect_anon_exec_vmas"
         }
       ],
       "ffi_mode": "typed",
-      "function_count": 30,
+      "function_count": 37,
       "has_typed_ffi": true,
       "high_cog_fns": [
         {
           "cc": 47,
           "cog_c": 91,
-          "end_line": 802,
-          "line": 683,
+          "end_line": 869,
+          "line": 750,
           "loc": 120,
           "max_nesting": 5,
           "name": "_track_sleep_transitions",
           "qualname": "LiveMemoryInspector._track_sleep_transitions"
         },
         {
-          "cc": 66,
-          "cog_c": 71,
-          "end_line": 1333,
-          "line": 1084,
-          "loc": 250,
+          "cc": 59,
+          "cog_c": 63,
+          "end_line": 1414,
+          "line": 1182,
+          "loc": 233,
           "max_nesting": 2,
           "name": "inspect_pid",
           "qualname": "LiveMemoryInspector.inspect_pid"
@@ -15320,8 +15352,8 @@
         {
           "cc": 32,
           "cog_c": 54,
-          "end_line": 1028,
-          "line": 955,
+          "end_line": 1126,
+          "line": 1053,
           "loc": 74,
           "max_nesting": 4,
           "name": "_inspect_interpreter_ram",
@@ -15330,7 +15362,7 @@
       ],
       "high_param_fns": [
         {
-          "line": 589,
+          "line": 656,
           "name": "_try_maps_projection_skip",
           "params": 10,
           "qualname": "LiveMemoryInspector._try_maps_projection_skip"
@@ -15344,14 +15376,14 @@
         "hearthprobe_binary",
         "mem_inspector_rules"
       ],
-      "loc": 1333,
+      "loc": 1414,
       "long_functions": [],
       "max_cog_c": 91,
       "max_nesting": 6,
       "name": "mem_inspector",
       "path": "HearthAV/src/monitoring/mem_inspector.py",
       "public_classes": 1,
-      "public_functions": 3,
+      "public_functions": 7,
       "rel": "src/monitoring/mem_inspector.py",
       "runtime_paths": [],
       "so_targets": [],
@@ -15360,15 +15392,15 @@
         "tests/monitoring/test_mem_inspector.py",
         "tests/monitoring/test_monitoring_audit_regressions.py"
       ],
-      "total_cc": 426,
-      "total_cog_c": 580,
+      "total_cc": 454,
+      "total_cog_c": 598,
       "uses_ctypes": true,
       "uses_subprocess": false
     },
     "mem_inspector_rules": {
       "deep_nest_fns": [],
       "ffi_mode": "none",
-      "function_count": 28,
+      "function_count": 34,
       "has_typed_ffi": false,
       "high_cog_fns": [],
       "high_param_fns": [],
@@ -15380,14 +15412,14 @@
         "hearthprobe_binary_cpu",
         "hearthprobe_binary_defs"
       ],
-      "loc": 846,
+      "loc": 925,
       "long_functions": [],
       "max_cog_c": 41,
       "max_nesting": 4,
       "name": "mem_inspector_rules",
       "path": "HearthAV/src/monitoring/mem_inspector_rules.py",
       "public_classes": 4,
-      "public_functions": 22,
+      "public_functions": 27,
       "rel": "src/monitoring/mem_inspector_rules.py",
       "runtime_paths": [],
       "so_targets": [],
@@ -15399,8 +15431,8 @@
         "tests/monitoring/test_tier_c_monitoring_regressions.py",
         "tests/monitoring/test_w3_spine_and_physics.py"
       ],
-      "total_cc": 243,
-      "total_cog_c": 269,
+      "total_cc": 265,
+      "total_cog_c": 276,
       "uses_ctypes": false,
       "uses_subprocess": false
     },
@@ -22209,42 +22241,42 @@
         },
         {
           "kind": "deferred",
-          "line": 445,
+          "line": 478,
           "target": "src/audit_policy/preferences_store.py"
         },
         {
           "kind": "deferred",
-          "line": 447,
+          "line": 480,
           "target": "src/audit_policy/preferences_store.py"
         },
         {
           "kind": "deferred",
-          "line": 1470,
+          "line": 1499,
           "target": "src/scanning/scanner.py"
         },
         {
           "kind": "deferred",
-          "line": 1530,
+          "line": 1559,
           "target": "src/scanning/scan_preflight.py"
         },
         {
           "kind": "deferred",
-          "line": 1531,
+          "line": 1560,
           "target": "src/audit_policy/state_fs.py"
         },
         {
           "kind": "deferred",
-          "line": 1586,
+          "line": 1615,
           "target": "src/audit_policy/preferences_store.py"
         },
         {
           "kind": "deferred",
-          "line": 1714,
+          "line": 1743,
           "target": "src/audit_policy/authority_gate.py"
         },
         {
           "kind": "deferred",
-          "line": 1818,
+          "line": 1847,
           "target": "src/audit_policy/preferences_store.py"
         }
       ],
@@ -22307,22 +22339,22 @@
       "references": [
         {
           "kind": "conditional",
-          "line": 19,
+          "line": 20,
           "target": "src/immune/hearth_immune_ipc.py"
         },
         {
           "kind": "conditional",
-          "line": 20,
+          "line": 21,
           "target": "src/immune/hi_bindings.py"
         },
         {
           "kind": "conditional",
-          "line": 22,
+          "line": 23,
           "target": "src/immune/hearth_immune_ipc.py"
         },
         {
           "kind": "conditional",
-          "line": 23,
+          "line": 24,
           "target": "src/immune/hi_bindings.py"
         }
       ],
@@ -22659,37 +22691,37 @@
         },
         {
           "kind": "deferred",
-          "line": 390,
+          "line": 594,
           "target": "src/audit_policy/guard.py"
         },
         {
           "kind": "deferred",
-          "line": 680,
+          "line": 884,
           "target": "src/audit_policy/self_identity.py"
         },
         {
           "kind": "deferred",
-          "line": 812,
+          "line": 1016,
           "target": "src/scanning/scanner.py"
         },
         {
           "kind": "deferred",
-          "line": 879,
+          "line": 1083,
           "target": "src/scanning/scanner.py"
         },
         {
           "kind": "deferred",
-          "line": 968,
+          "line": 1172,
           "target": "src/scanning/scanner.py"
         },
         {
           "kind": "deferred",
-          "line": 1075,
+          "line": 1279,
           "target": "src/scanning/scanner.py"
         },
         {
           "kind": "deferred",
-          "line": 1100,
+          "line": 1304,
           "target": "src/scanning/scanner.py"
         }
       ],
@@ -22867,12 +22899,12 @@
       "references": [
         {
           "kind": "module",
-          "line": 19,
+          "line": 20,
           "target": "src/scanning/hearthprobe_binary_cpu.py"
         },
         {
           "kind": "module",
-          "line": 26,
+          "line": 27,
           "target": "src/scanning/hearthprobe_binary_defs.py"
         }
       ],
@@ -27193,22 +27225,22 @@
         },
         {
           "kind": "deferred",
-          "line": 120,
+          "line": 122,
           "target": "src/monitoring/behavior.py"
         },
         {
           "kind": "deferred",
-          "line": 121,
+          "line": 123,
           "target": "src/monitoring/deception.py"
         },
         {
           "kind": "deferred",
-          "line": 122,
+          "line": 124,
           "target": "src/monitoring/monitor.py"
         },
         {
           "kind": "deferred",
-          "line": 174,
+          "line": 176,
           "target": "src/monitoring/behavior.py"
         }
       ],
@@ -27922,6 +27954,11 @@
           "kind": "module",
           "line": 29,
           "target": "packaging/portable.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 473,
+          "target": "src/monitoring/deception_decoys.py"
         }
       ],
       "role": "test"
@@ -28237,22 +28274,22 @@
       "references": [
         {
           "kind": "module",
-          "line": 18,
+          "line": 22,
           "target": "src/monitoring/behavior.py"
         },
         {
           "kind": "module",
-          "line": 19,
+          "line": 23,
           "target": "src/scanning/hearthprobe_binary_cpu.py"
         },
         {
           "kind": "module",
-          "line": 20,
+          "line": 24,
           "target": "src/monitoring/mem_inspector.py"
         },
         {
           "kind": "module",
-          "line": 21,
+          "line": 25,
           "target": "src/monitoring/mem_inspector_rules.py"
         }
       ],
@@ -33195,7 +33232,7 @@
         },
         {
           "forbid_unsafe": false,
-          "loc": 241,
+          "loc": 245,
           "path": "HearthAV/core/crates/hearth-bpf/src/labels.rs",
           "unsafe_tokens": 0,
           "unwrap_tokens": 0
@@ -33259,7 +33296,7 @@
       ],
       "forbid_unsafe": false,
       "kind": "crate",
-      "loc": 7851,
+      "loc": 7855,
       "long_functions": [
         {
           "end_line": 1128,
@@ -33729,7 +33766,7 @@
         },
         {
           "forbid_unsafe": false,
-          "loc": 932,
+          "loc": 1021,
           "path": "HearthAV/core/crates/hearth-fusion/src/mesh/voi.rs",
           "unsafe_tokens": 0,
           "unwrap_tokens": 0
@@ -33814,7 +33851,7 @@
       ],
       "forbid_unsafe": true,
       "kind": "crate",
-      "loc": 14801,
+      "loc": 14890,
       "long_functions": [
         {
           "end_line": 515,
@@ -35030,7 +35067,7 @@
         },
         {
           "forbid_unsafe": false,
-          "loc": 369,
+          "loc": 599,
           "path": "HearthAV/core/crates/hearth-wall/src/identity.rs",
           "unsafe_tokens": 0,
           "unwrap_tokens": 0
@@ -35086,7 +35123,7 @@
         },
         {
           "forbid_unsafe": false,
-          "loc": 440,
+          "loc": 602,
           "path": "HearthAV/core/crates/hearth-wall/src/policy.rs",
           "unsafe_tokens": 0,
           "unwrap_tokens": 0
@@ -35135,7 +35172,7 @@
         },
         {
           "forbid_unsafe": false,
-          "loc": 249,
+          "loc": 265,
           "path": "HearthAV/core/crates/hearth-wall/src/scope.rs",
           "unsafe_tokens": 0,
           "unwrap_tokens": 0
@@ -35157,7 +35194,7 @@
       ],
       "forbid_unsafe": true,
       "kind": "crate",
-      "loc": 12512,
+      "loc": 12920,
       "long_functions": [
         {
           "end_line": 1288,
@@ -35369,7 +35406,7 @@
         },
         {
           "forbid_unsafe": false,
-          "loc": 875,
+          "loc": 1583,
           "path": "HearthAV/core/bins/hearthd/src/mesh_orch.rs",
           "unsafe_tokens": 0,
           "unwrap_tokens": 0
@@ -35383,7 +35420,7 @@
         },
         {
           "forbid_unsafe": false,
-          "loc": 2235,
+          "loc": 2230,
           "path": "HearthAV/core/bins/hearthd/src/service.rs",
           "unsafe_tokens": 3,
           "unwrap_tokens": 0
@@ -35433,13 +35470,13 @@
       ],
       "forbid_unsafe": true,
       "kind": "bin",
-      "loc": 13547,
+      "loc": 14250,
       "long_functions": [
         {
-          "end_line": 1949,
+          "end_line": 1944,
           "file": "HearthAV/core/bins/hearthd/src/service.rs",
           "line": 1291,
-          "loc": 659,
+          "loc": 654,
           "name": "run"
         }
       ],

@@ -957,15 +957,52 @@ int BPF_PROG(hearth_mprotect, struct vm_area_struct *vma, unsigned long reqprot,
     return restrict_path(vma->vm_file, PROTECT, 0, prot);
 }
 
+struct task_struct___hearth_comm { char comm[16]; } __attribute__((preserve_access_index));
+
+static __always_inline int is_sensitive_cred_comm(const char *comm) {
+    return EXACT(comm, "ssh-agent") || EXACT(comm, "gpg-agent") ||
+           EXACT(comm, "gnome-keyring-d") || EXACT(comm, "kwalletd5") ||
+           EXACT(comm, "kwalletd6") || EXACT(comm, "keepassxc");
+}
+
 SEC("lsm/ptrace_access_check")
 int BPF_PROG(hearth_ptrace, struct task_struct *target, unsigned int mode, int ret) {
     (void)ctx;
     // Ordinary procfs metadata queries carry READ instead of ATTACH.
-    if (ret || !(mode & PTRACE_MODE_ATTACH)) return ret;
+    if (ret || !(mode & PTRACE_MODE_ATTACH) || !target) return ret;
+#ifdef __bpf__
+    __u32 key = BPF_CORE_READ(target, real_cred, uid.val);
+#else
     __u32 key = target->real_cred->uid.val;
+#endif
     const struct policy *rule = bpf_map_lookup_elem(&rules, &key);
-    if (rule && rule->core && (rule->grants[0].ino || rule->restorer.ino) &&
-        rule->uid == target->real_cred->uid.val && image_rights(rule, target)) return deny(GATE_PTRACE);
+    if (!rule || !rule->core || rule->uid != key) return 0;
+    if ((rule->grants[0].ino || rule->restorer.ino) && image_rights(rule, target))
+        return deny(GATE_PTRACE);
+    __u32 caller_uid = (__u32)bpf_get_current_uid_gid();
+    __u32 caller_tgid = (__u32)(bpf_get_current_pid_tgid() >> 32);
+#ifdef __bpf__
+    __u32 target_tgid = BPF_CORE_READ(target, tgid);
+#else
+    __u32 target_tgid = target->tgid;
+#endif
+    if (caller_uid == key && caller_tgid != target_tgid) {
+        char comm[16] = {};
+#ifdef __bpf__
+        const struct task_struct___hearth_comm *tcomm =
+            (const struct task_struct___hearth_comm *)target;
+        long n = BPF_CORE_READ_STR_INTO(&comm, tcomm, comm);
+        if (n > 1 && is_sensitive_cred_comm(comm)) {
+#else
+        __builtin_memcpy(comm, target->comm, sizeof(comm));
+        comm[sizeof(comm) - 1] = '\0';
+        if (comm[0] && is_sensitive_cred_comm(comm)) {
+#endif
+            struct task_struct *caller = bpf_get_current_task_btf();
+            if (!caller || caller->ptrace || !(image_rights(rule, caller) & RESTORE_PAYLOAD))
+                return deny(GATE_PTRACE);
+        }
+    }
     return 0;
 }
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections import OrderedDict
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -188,7 +189,8 @@ class AuditLedger:
                     id INTEGER PRIMARY KEY CHECK (id = 1),
                     is_open INTEGER NOT NULL,
                     m3_events TEXT NOT NULL,
-                    fp_events TEXT NOT NULL
+                    fp_events TEXT NOT NULL,
+                    canary_events TEXT NOT NULL DEFAULT '[]'
                 );
                 CREATE TABLE IF NOT EXISTS vault_proofs (
                     proof_id TEXT PRIMARY KEY,
@@ -207,6 +209,10 @@ class AuditLedger:
                     ON ledger_entries(body) WHERE action = 'immune_undo_claimed';
                 """
             )
+            if not self._has_canary_events_column():
+                self._conn.execute(
+                    "ALTER TABLE circuit_breaker_state ADD COLUMN canary_events TEXT NOT NULL DEFAULT '[]'"
+                )
             ensure_consumed_nonces_table(self._conn)
             if not had_meta_table:
                 last = self._conn.execute(
@@ -270,11 +276,32 @@ class AuditLedger:
             finally:
                 os.close(fd)
 
+    def _has_canary_events_column(self) -> bool:
+        cols = {str(r[1]) for r in self._conn.execute("PRAGMA table_info(circuit_breaker_state)")}
+        return "canary_events" in cols
+
+    @staticmethod
+    def _parse_breaker_events(raw: str) -> list[tuple[float, str]]:
+        parsed = json.loads(raw)
+        if not isinstance(parsed, list):
+            raise ValueError("breaker events must be a list")
+        out: list[tuple[float, str]] = []
+        for ts, k in parsed:
+            ft = float(ts)
+            if not math.isfinite(ft):
+                raise ValueError("non-finite breaker event timestamp")
+            out.append((ft, str(k)))
+        return out
+
     def load_breaker_state(self) -> tuple[bool, list[tuple[float, str]], list[tuple[float, str]]]:
         with self._lock:
-            row = self._conn.execute(
-                "SELECT is_open, m3_events, fp_events FROM circuit_breaker_state WHERE id = 1"
-            ).fetchone()
+            has_canary = self._has_canary_events_column()
+            query = (
+                "SELECT is_open, m3_events, fp_events, canary_events FROM circuit_breaker_state WHERE id = 1"
+                if has_canary
+                else "SELECT is_open, m3_events, fp_events FROM circuit_breaker_state WHERE id = 1"
+            )
+            row = self._conn.execute(query).fetchone()
             trip_row = self._conn.execute(
                 "SELECT COALESCE(MAX(seq), 0) FROM ledger_entries WHERE action = 'circuit_breaker_tripped'"
             ).fetchone()
@@ -285,28 +312,72 @@ class AuditLedger:
         if not row:
             return ledger_open, [], []
         try:
-            m3_raw = json.loads(row[1])
-            fp_raw = json.loads(row[2])
-            m3 = [(float(ts), str(k)) for ts, k in m3_raw] if isinstance(m3_raw, list) else []
-            fp = [(float(ts), str(k)) for ts, k in fp_raw] if isinstance(fp_raw, list) else []
+            m3 = self._parse_breaker_events(row[1])
+            fp = self._parse_breaker_events(row[2])
+            if has_canary:
+                self._parse_breaker_events(row[3])
             return bool(row[0]) or ledger_open, m3, fp
         except (ValueError, TypeError, json.JSONDecodeError):
             # Fail closed: treat corrupted breaker state as OPEN
             return True, [], []
+
+    def load_canary_events(self) -> list[tuple[float, str]]:
+        """Restore persisted canary-triggered M3 strikes (empty list if legacy/absent)."""
+        with self._lock:
+            if not self._has_canary_events_column():
+                return []
+            row = self._conn.execute(
+                "SELECT canary_events FROM circuit_breaker_state WHERE id = 1"
+            ).fetchone()
+        if not row:
+            return []
+        try:
+            return self._parse_breaker_events(row[0])
+        except (ValueError, TypeError, json.JSONDecodeError):
+            return []
 
     def save_breaker_state(
         self,
         is_open: bool,
         m3_events: list[tuple[float, str]],
         fp_events: list[tuple[float, str]],
+        canary_events: list[tuple[float, str]] | None = None,
     ) -> None:
         with self._lock:
             self._conn.execute("BEGIN IMMEDIATE")
             try:
+                if canary_events is None:
+                    prev = self._conn.execute(
+                        "SELECT canary_events FROM circuit_breaker_state WHERE id = 1"
+                    ).fetchone()
+                    canary_json = str(prev[0]) if prev else "[]"
+                else:
+                    canary_json = canonical_json([[float(ts), str(k)] for ts, k in canary_events])
                 self._conn.execute(
-                    "INSERT OR REPLACE INTO circuit_breaker_state(id, is_open, m3_events, fp_events) VALUES (1, ?, ?, ?)",
-                    (1 if is_open else 0, canonical_json([[float(ts), str(k)] for ts, k in m3_events]), canonical_json([[float(ts), str(k)] for ts, k in fp_events])),
+                    "INSERT OR REPLACE INTO circuit_breaker_state(id, is_open, m3_events, fp_events, canary_events) VALUES (1, ?, ?, ?, ?)",
+                    (1 if is_open else 0, canonical_json([[float(ts), str(k)] for ts, k in m3_events]), canonical_json([[float(ts), str(k)] for ts, k in fp_events]), canary_json),
                 )
+                self._conn.execute("COMMIT")
+            except Exception:
+                if self._conn.in_transaction: self._conn.execute("ROLLBACK")
+                raise
+            self._restrict_db_permissions()
+
+    def save_canary_events(self, canary_events: list[tuple[float, str]]) -> None:
+        """Persist canary-triggered M3 strikes without disturbing other breaker columns."""
+        encoded = canonical_json([[float(ts), str(k)] for ts, k in canary_events])
+        with self._lock:
+            self._conn.execute("BEGIN IMMEDIATE")
+            try:
+                cur = self._conn.execute(
+                    "UPDATE circuit_breaker_state SET canary_events = ? WHERE id = 1",
+                    (encoded,),
+                )
+                if cur.rowcount == 0:
+                    self._conn.execute(
+                        "INSERT INTO circuit_breaker_state(id, is_open, m3_events, fp_events, canary_events) VALUES (1, 0, '[]', '[]', ?)",
+                        (encoded,),
+                    )
                 self._conn.execute("COMMIT")
             except Exception:
                 if self._conn.in_transaction: self._conn.execute("ROLLBACK")

@@ -268,7 +268,7 @@ class PostHealVerifier:
     ) -> None:
         """Keep incomplete evidence distinct from positive findings and clean scans."""
         healer = self.persist_healer
-        scoped = {os.path.realpath(str(p)) for p in tainted_paths} if tainted_paths else None
+        scoped = {os.path.realpath(str(p)) for p in tainted_paths} if tainted_paths is not None else None
         tainted_hits: list[tuple[str, dict[str, Any]]] = []
         other_hits: list[tuple[str, dict[str, Any]]] = []
         seen: set[str] = set()
@@ -292,9 +292,8 @@ class PostHealVerifier:
                 elif scoped is not None and norm_path in scoped:
                     tainted_hits.append((norm_path, diff))
                 else:
-                    # Never silently hide unexpected persistence residuals outside tainted_paths.
                     other_hits.append((norm_path, diff))
-        for norm_path, diff in (*tainted_hits, *other_hits):
+        for norm_path, diff in tainted_hits:
             path, kind = diff["path"], diff["kind"]
             residuals.append(norm_path)
             findings.append(VerifyFinding(
@@ -303,6 +302,24 @@ class PostHealVerifier:
                 detail=f"Persistence residual ({kind}) in {diff['vector']}: {path}",
                 artifact=norm_path,
             ))
+        for norm_path, diff in other_hits:
+            path, kind = diff["path"], diff["kind"]
+            if scoped is None:
+                residuals.append(norm_path)
+                findings.append(VerifyFinding(
+                    code="PERSISTENCE_RESIDUAL",
+                    severity=TrustLevel.L2 if healer.is_system_path(path) else TrustLevel.L1,
+                    detail=f"Persistence residual ({kind}) in {diff['vector']}: {path}",
+                    artifact=norm_path,
+                ))
+            else:
+                # Surface unrelated inventory drift as a calm advisory without forcing M5.
+                findings.append(VerifyFinding(
+                    code="UNATTRIBUTED_PERSISTENCE_DRIFT",
+                    severity=TrustLevel.L0,
+                    detail=f"Unattributed persistence drift ({kind}) in {diff['vector']}: {path}",
+                    artifact=norm_path,
+                ))
         if direct:
             try:
                 seen.update(self._scan_direct_bind_mounts())
@@ -482,6 +499,10 @@ class PostHealVerifier:
         finally:
             os.close(fd)
         return [int(ln.strip()) for ln in text.splitlines() if ln.strip().isdigit()]
+
+    @staticmethod
+    def _has_blocking_findings(findings: Sequence[VerifyFinding]) -> bool:
+        return any(f.code != "UNATTRIBUTED_PERSISTENCE_DRIFT" for f in findings)
 
     def verify(
         self,
@@ -706,7 +727,7 @@ class PostHealVerifier:
             not cgroup_empty
             or len(survivor_pids) > 0
             or len(persistence_residuals) > 0
-            or len(findings) > 0
+            or self._has_blocking_findings(findings)
         ):
             verdict = VerifyVerdict.RESIDUAL_DETECTED
         else:

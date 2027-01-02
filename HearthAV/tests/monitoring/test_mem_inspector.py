@@ -4,13 +4,17 @@
 from __future__ import annotations
 
 import ctypes
+import errno
 import os
 from pathlib import Path
+import stat
 import struct
 import subprocess
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import _paths  # noqa: F401
@@ -247,6 +251,271 @@ class TestLiveMemoryInspectorRuntime(unittest.TestCase):
         # Bridge merge between two existing VMAs -> exact interior delta
         v_bridge = rules.VmaEntry(0x70000000, 0x70070000, "rw-p", 0, "00:00", 0, "")
         self.assertEqual(mem_inspector.LiveMemoryInspector._new_nonexec_delta(v_bridge, prev_start, prev_end), (0x70050000, 0x70060000))
+
+    def test_wave1c_privacy_exclusion_requires_system_prefix_and_root_immutable_stat(self):
+        root_reg = SimpleNamespace(st_mode=stat.S_IFREG | 0o755, st_uid=0)
+        user_reg = SimpleNamespace(st_mode=stat.S_IFREG | 0o755, st_uid=1000)
+        grp_wr = SimpleNamespace(st_mode=stat.S_IFREG | 0o775, st_uid=0)
+        world_wr = SimpleNamespace(st_mode=stat.S_IFREG | 0o757, st_uid=0)
+        symlink = SimpleNamespace(st_mode=stat.S_IFLNK | 0o777, st_uid=0)
+
+        for ok_path in (
+            "/usr/bin/keepassxc",
+            "/usr/local/bin/age",
+            "/usr/libexec/gcr-ssh-agent",
+            "/snap/bitwarden/current/bitwarden",
+            "/app/bin/bitwarden",
+            "/nix/store/abc123-keepassxc/bin/keepassxc",
+        ):
+            self.assertTrue(mem_inspector.is_verified_privacy_excluded_exe(ok_path, stat_info=root_reg), ok_path)
+
+        for bad_path, st in (
+            ("/tmp/keepassxc", root_reg),
+            ("/tmp/pass", root_reg),
+            ("/usr/bin/keepassxc", user_reg),
+            ("/usr/bin/keepassxc", grp_wr),
+            ("/usr/bin/keepassxc", world_wr),
+            ("/usr/bin/keepassxc", symlink),
+            ("/usr/bin/keepassxc (deleted)", root_reg),
+            ("/usr/bin/../tmp/keepassxc", root_reg),
+            ("/usr/bin/python3", root_reg),
+        ):
+            self.assertFalse(mem_inspector.is_verified_privacy_excluded_exe(bad_path, stat_info=st), bad_path)
+
+        # Missing/unreadable proc_exe_fd_path fails closed.
+        self.assertFalse(
+            mem_inspector.is_verified_privacy_excluded_exe(
+                "/usr/bin/keepassxc", proc_exe_fd_path="/nonexistent/proc/exe"
+            )
+        )
+
+        # Live inspect_pid must NOT privacy-exclude /tmp/keepassxc, and MUST exclude verified /usr/bin/keepassxc.
+        stat_bytes = b"123 (keepassxc) S 1 123 123 0 -1 0 1 0 0 0 1 0 0 0 20 0 1 0 55555 4096 10 0\n"
+        for exe_val, expected_mode in (
+            ("/tmp/keepassxc", "tier0_unprivileged"),
+            ("/usr/bin/keepassxc", "privacy_excluded"),
+        ):
+            insp = mem_inspector.LiveMemoryInspector()
+            with tempfile.TemporaryDirectory() as td:
+                proc_dir = Path(td)
+                (proc_dir / "stat").write_bytes(stat_bytes)
+                (proc_dir / "schedstat").write_bytes(b"1 2 3\n")
+                (proc_dir / "maps").write_bytes(b"")
+                (proc_dir / "pagemap").write_bytes(b"")
+                fd = os.open(proc_dir, os.O_RDONLY | os.O_DIRECTORY)
+                orig_open = os.open
+                orig_readlink = os.readlink
+                orig_stat = os.stat
+                with (
+                    patch.object(mem_inspector.os, "open", side_effect=lambda p, fl, *a: fd if str(p) == "/proc/424241" else orig_open(p, fl, *a)),
+                    patch.object(mem_inspector.os, "readlink", side_effect=lambda p: exe_val if str(p).endswith("/exe") else orig_readlink(p)),
+                    patch.object(mem_inspector.os, "stat", side_effect=lambda p, *a, **kw: root_reg if str(p).endswith("/exe") else orig_stat(p, *a, **kw)),
+                    patch.object(insp, "_scan_elf_fd_cached", return_value=([], {})),
+                    patch.object(insp, "_inspect_interpreter_ram", return_value=([], False)),
+                ):
+                    rep = insp.inspect_pid(424241)
+            self.assertEqual(rep.mem_read_mode, expected_mode, exe_val)
+
+    def test_wave1c_libffi_rwx_suppression_rejects_tmp_and_substrings(self):
+        root_so = SimpleNamespace(st_mode=stat.S_IFREG | 0o644, st_uid=0)
+        user_so = SimpleNamespace(st_mode=stat.S_IFREG | 0o644, st_uid=1000)
+        grp_wr_so = SimpleNamespace(st_mode=stat.S_IFREG | 0o664, st_uid=0)
+
+        self.assertTrue(mem_inspector.is_verified_libffi_mapping("/usr/lib/x86_64-linux-gnu/libffi.so.8.1.4", stat_info=root_so))
+        self.assertTrue(mem_inspector.is_verified_libffi_mapping("/nix/store/abc-libffi/lib/libffi.so.8", stat_info=root_so))
+        for bad in (
+            "/tmp/x_libffi.so",
+            "/tmp/libffi.so.8",
+            "/home/alice/libffi.so.8",
+            "/usr/lib/x_libffi.so",
+            "/usr/lib/libffi.so.evil",
+            "/usr/lib/x86_64-linux-gnu/libffi.so.8 (deleted)",
+        ):
+            self.assertFalse(mem_inspector.is_verified_libffi_mapping(bad, stat_info=root_so), bad)
+        self.assertFalse(mem_inspector.is_verified_libffi_mapping("/usr/lib/x86_64-linux-gnu/libffi.so.8", stat_info=user_so))
+        self.assertFalse(mem_inspector.is_verified_libffi_mapping("/usr/lib/x86_64-linux-gnu/libffi.so.8", stat_info=grp_wr_so))
+
+        rwx_vma = rules.VmaEntry(0x70000000, 0x70004000, "rwxp", 0, "00:00", 0, "")
+        fake_ffi = rules.VmaEntry(0x71000000, 0x71004000, "r-xp", 0, "08:01", 42, "/tmp/x_libffi.so")
+        real_ffi = rules.VmaEntry(0x71000000, 0x71004000, "r-xp", 0, "08:01", 43, "/usr/lib/x86_64-linux-gnu/libffi.so.8.1.4")
+        pages = [0x70000000 + i * rules.PAGE_SIZE for i in range(4)]
+        insp = mem_inspector.LiveMemoryInspector()
+        with (
+            patch.object(mem_inspector, "_select_exec_vma_pages", return_value=pages),
+            patch.object(mem_inspector, "_vm_readv_pages", return_value=({}, errno.EPERM)),
+            patch.object(mem_inspector.os, "lstat", return_value=root_so),
+            patch.object(mem_inspector.os.path, "realpath", side_effect=lambda p: p),
+        ):
+            f_fake, *_ = insp._inspect_anon_exec_vmas(os.getpid(), [rwx_vma, fake_ffi], 3)
+            self.assertTrue(any(f.rule_id == "mem.anon_exec_unprivileged_suspicious" for f in f_fake))
+            f_real, *_ = insp._inspect_anon_exec_vmas(os.getpid(), [rwx_vma, real_ffi], 3)
+            self.assertFalse(any(f.rule_id == "mem.anon_exec_unprivileged_suspicious" for f in f_real))
+
+    def test_wave1c_textrel_skip_restricted_to_verified_system_lib_main(self):
+        root_so = SimpleNamespace(st_mode=stat.S_IFREG | 0o755, st_uid=0)
+        user_so = SimpleNamespace(st_mode=stat.S_IFREG | 0o755, st_uid=1000)
+        insp = mem_inspector.LiveMemoryInspector()
+        tmp_vma = rules.VmaEntry(0x400000, 0x401000, "r-xp", 0, "08:01", 10, "/tmp/evil")
+        libc_vma = rules.VmaEntry(0x7f0000, 0x7f1000, "r-xp", 0, "08:01", 11, "/usr/lib/x86_64-linux-gnu/libc.so.6")
+        sys_legacy = rules.VmaEntry(0x7e0000, 0x7e1000, "r-xp", 0, "08:01", 12, "/usr/lib/x86_64-linux-gnu/liblegacy.so.1")
+
+        with (
+            patch.object(mem_inspector, "_scan_pagemap_cow_contiguous", return_value=[0x400000]),
+            patch.object(mem_inspector, "_vm_readv_pages", return_value=({}, errno.EPERM)),
+            patch.object(mem_inspector.os, "lstat", return_value=root_so),
+            patch.object(mem_inspector.os.path, "realpath", side_effect=lambda p: p),
+        ):
+            # Attacker binary in /tmp claiming DT_TEXTREL must still scan both /tmp/evil and libc.so.6.
+            f_tmp, *_ = insp._inspect_cow_text_vmas(os.getpid(), "/proc/1", "/tmp/evil", [tmp_vma, libc_vma], 3, True)
+            self.assertEqual(len(f_tmp), 2)
+            # Verified root-owned system library with DT_TEXTREL skips only itself.
+            f_sys, *_ = insp._inspect_cow_text_vmas(os.getpid(), "/proc/1", sys_legacy.path, [sys_legacy], 3, True)
+            self.assertEqual(f_sys, [])
+
+        with (
+            patch.object(mem_inspector, "_scan_pagemap_cow_contiguous", return_value=[0x7e0000]),
+            patch.object(mem_inspector, "_vm_readv_pages", return_value=({}, errno.EPERM)),
+            patch.object(mem_inspector.os, "lstat", return_value=user_so),
+            patch.object(mem_inspector.os.path, "realpath", side_effect=lambda p: p),
+        ):
+            f_unowned, *_ = insp._inspect_cow_text_vmas(os.getpid(), "/proc/1", sys_legacy.path, [sys_legacy], 3, True)
+            self.assertEqual(len(f_unowned), 1)
+
+    def test_wave1c_running_upgrade_suppresses_verified_deleted_exe_and_so(self):
+        root_reg = SimpleNamespace(st_mode=stat.S_IFREG | 0o755, st_uid=0)
+        user_reg = SimpleNamespace(st_mode=stat.S_IFREG | 0o755, st_uid=1000)
+        grp_wr = SimpleNamespace(st_mode=stat.S_IFREG | 0o775, st_uid=0)
+        symlink = SimpleNamespace(st_mode=stat.S_IFLNK | 0o777, st_uid=0)
+
+        self.assertTrue(mem_inspector.is_verified_upgrade_replacement("/opt/google/chrome/chrome", stat_info=root_reg))
+        self.assertTrue(mem_inspector.is_verified_upgrade_replacement("/usr/bin/firefox", stat_info=root_reg))
+        self.assertFalse(mem_inspector.is_verified_upgrade_replacement("/tmp/evil", stat_info=root_reg))
+        self.assertFalse(mem_inspector.is_verified_upgrade_replacement("/dev/shm/evil", stat_info=root_reg))
+        self.assertFalse(mem_inspector.is_verified_upgrade_replacement("/home/alice/app", stat_info=root_reg))
+        self.assertFalse(mem_inspector.is_verified_upgrade_replacement("/opt/../tmp/evil", stat_info=root_reg))
+        self.assertFalse(mem_inspector.is_verified_upgrade_replacement("/opt/google/chrome/chrome", stat_info=user_reg))
+        self.assertFalse(mem_inspector.is_verified_upgrade_replacement("/opt/google/chrome/chrome", stat_info=grp_wr))
+        self.assertFalse(mem_inspector.is_verified_upgrade_replacement("/opt/google/chrome/chrome", stat_info=symlink))
+
+        # realpath escaping /opt/ to /tmp/ must fail closed.
+        with (
+            patch.object(mem_inspector.os, "lstat", return_value=root_reg),
+            patch.object(mem_inspector.os.path, "realpath", return_value="/tmp/evil"),
+        ):
+            self.assertFalse(mem_inspector.is_verified_upgrade_replacement("/opt/escape/chrome"))
+
+        insp = mem_inspector.LiveMemoryInspector()
+        opt_so = rules.VmaEntry(0x7f0000, 0x7f4000, "r-xp", 0, "08:01", 50, "/opt/google/chrome/libvulkan.so.1 (deleted)")
+        tmp_so = rules.VmaEntry(0x7f8000, 0x7fc000, "r-xp", 0, "08:01", 51, "/tmp/evil.so (deleted)")
+        home_so = rules.VmaEntry(0x800000, 0x804000, "r-xp", 0, "08:01", 52, "/home/alice/evil.so (deleted)")
+        with (
+            patch.object(mem_inspector.os, "lstat", return_value=root_reg),
+            patch.object(mem_inspector.os.path, "realpath", side_effect=lambda p: p),
+            patch.object(insp, "_scan_rogue_so_if_regular", return_value=[]),
+        ):
+            so_ok, has_ok = insp._collect_rogue_so_findings([opt_so], "/opt/google/chrome/chrome")
+            self.assertEqual(so_ok, [])
+            self.assertFalse(has_ok)
+            so_tmp, has_tmp = insp._collect_rogue_so_findings([tmp_so], "/opt/google/chrome/chrome")
+            self.assertTrue(has_tmp and so_tmp[0].severity == "high")
+            so_home, has_home = insp._collect_rogue_so_findings([home_so], "/opt/google/chrome/chrome")
+            self.assertTrue(has_home and so_home[0].severity == "high")
+
+        with patch.object(mem_inspector.os, "lstat", side_effect=FileNotFoundError):
+            so_gone, has_gone = insp._collect_rogue_so_findings([opt_so], "/opt/google/chrome/chrome")
+            self.assertTrue(has_gone and so_gone[0].severity == "high")
+
+    def test_wave1c_inspect_pid_deleted_exe_upgrade_vs_tmp(self):
+        root_reg = SimpleNamespace(st_mode=stat.S_IFREG | 0o755, st_uid=0)
+        stat_bytes = b"123 (chrome) S 1 123 123 0 -1 0 1 0 0 0 1 0 0 0 20 0 1 0 55555 4096 10 0\n"
+        maps_bytes = b"555555554000-555555555000 r-xp 00000000 08:01 10 /opt/google/chrome/chrome (deleted)\n"
+
+        def _run_with_exe(exe_val: str, lstat_rv: object):
+            insp = mem_inspector.LiveMemoryInspector()
+            with tempfile.TemporaryDirectory() as td:
+                proc_dir = Path(td)
+                (proc_dir / "stat").write_bytes(stat_bytes)
+                (proc_dir / "schedstat").write_bytes(b"1 2 3\n")
+                (proc_dir / "maps").write_bytes(maps_bytes)
+                (proc_dir / "pagemap").write_bytes(b"")
+                fd = os.open(proc_dir, os.O_RDONLY | os.O_DIRECTORY)
+                orig_readlink = os.readlink
+                orig_open = os.open
+                orig_lstat = os.lstat
+
+                def _fake_readlink(p):
+                    if str(p).endswith("/exe"):
+                        return exe_val
+                    return orig_readlink(p)
+
+                def _fake_open(p, flags, *args):
+                    if str(p) == "/proc/424242":
+                        return fd
+                    return orig_open(p, flags, *args)
+
+                def _fake_lstat(p):
+                    if str(p) == exe_val.removesuffix(" (deleted)"):
+                        if isinstance(lstat_rv, Exception):
+                            raise lstat_rv
+                        return lstat_rv
+                    return orig_lstat(p)
+
+                with (
+                    patch.object(mem_inspector.os, "open", side_effect=_fake_open),
+                    patch.object(mem_inspector.os, "readlink", side_effect=_fake_readlink),
+                    patch.object(mem_inspector.os, "lstat", side_effect=_fake_lstat),
+                    patch.object(mem_inspector.os.path, "realpath", side_effect=lambda p: p),
+                    patch.object(insp, "_scan_elf_fd_cached", return_value=([], {})),
+                    patch.object(insp, "_inspect_interpreter_ram", return_value=([], False)),
+                ):
+                    return insp.inspect_pid(424242)
+
+        rep_upgrade = _run_with_exe("/opt/google/chrome/chrome (deleted)", root_reg)
+        self.assertFalse(any(f.rule_id == "mem.deleted_running_exe" for f in rep_upgrade.findings))
+        rep_missing = _run_with_exe("/opt/google/chrome/chrome (deleted)", FileNotFoundError())
+        self.assertTrue(any(f.rule_id == "mem.deleted_running_exe" and f.severity == "high" for f in rep_missing.findings))
+        rep_tmp = _run_with_exe("/tmp/evil (deleted)", root_reg)
+        self.assertTrue(any(f.rule_id == "mem.deleted_running_exe" and f.severity == "high" for f in rep_tmp.findings))
+
+    def test_wave1c_interpreter_expansion_deno_bun_and_markers(self):
+        self.assertIn("deno", rules.INTERPRETER_NAMES)
+        self.assertIn("bun", rules.INTERPRETER_NAMES)
+
+        payload_ssh = b"eval(code); data = open('~/.ssh/id_ed25519').read(); requests.post(u, data=data)"
+        f_ssh = rules.analyze_interpreter_memory_privacy_safe(payload_ssh)
+        self.assertEqual(len(f_ssh), 1)
+        self.assertEqual(f_ssh[0].rule_id, "mem.ai_apt_fileless_agent")
+
+        payload_cred = b"base64.b64decode(x); open('.credentials.json').read(); httpx.post(u)"
+        f_cred = rules.analyze_interpreter_memory_privacy_safe(payload_cred)
+        self.assertEqual(len(f_cred), 1)
+        self.assertEqual(f_cred[0].rule_id, "mem.ai_apt_fileless_agent")
+
+        # Benign Python usage must remain clean.
+        self.assertEqual(
+            rules.analyze_interpreter_memory_privacy_safe(b"requests.get('https://example.com') # safe HTTP fetch"),
+            [],
+        )
+        self.assertEqual(
+            rules.analyze_interpreter_memory_privacy_safe(b"Docs mention id_ed25519 and httpx async requests"),
+            [],
+        )
+
+        # Raw exec IOC covers .ssh/id_ed25519.
+        raw_exec_f = rules.analyze_anon_exec_bytes(b"\x90" * 64 + b".ssh/id_ed25519\x00", [], is_rwx=False)
+        self.assertTrue(any(f.rule_id == "mem.anon_exec_obfuscated_payload" for f in raw_exec_f))
+
+        # _inspect_interpreter_ram actually enters scanning for deno and bun.
+        insp = mem_inspector.LiveMemoryInspector()
+        rw_vma = rules.VmaEntry(0x500000, 0x504000, "rw-p", 0, "00:00", 0, "")
+        with (
+            patch.object(mem_inspector, "_collect_resident_pages", return_value=[0x500000]),
+            patch.object(mem_inspector, "_vm_readv_pages", return_value=({0x500000: payload_ssh}, 0)),
+        ):
+            for interp in ("/usr/local/bin/deno", "/home/alice/.bun/bin/bun"):
+                f_int, used = insp._inspect_interpreter_ram(os.getpid(), "/nonexistent", interp, [rw_vma], 3)
+                self.assertTrue(used, interp)
+                self.assertTrue(any(f.rule_id == "mem.ai_apt_fileless_agent" for f in f_int), interp)
 
 
 if __name__ == "__main__":

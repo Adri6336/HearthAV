@@ -1531,9 +1531,7 @@ pub(super) fn run() -> Result<()> {
     } else {
         hearth_fusion::mesh::MeshMode::Adaptive
     };
-    let mut mesh = hearth_fusion::mesh::MeshEngine::new(mesh_mode, hearth_fusion::mesh::MeshPower::Battery);
-    let mut last_battery: Option<bool> = None;
-    mesh_orch::init_mesh_runtime(&mut mesh, &mut host, &mut last_battery, &ids);
+    let mut mesh_rt = mesh_orch::MeshRuntime::start(mesh_mode, state, &mut host, &ids);
     let _ = pipeline.load_packages(Path::new("/etc/hearthd/package.index"));
     let mut analysis = analysis::Analysis::load(&mut pipeline, &ids, state, &mut host)?;
     let mut checkpoint = Instant::now();
@@ -1597,7 +1595,7 @@ pub(super) fn run() -> Result<()> {
         let (gate_dirty, gate_reviews) = host.drain_gate(&mut ledger_limiter);
         dirty |= gate_dirty;
         dirty |= host.wall_reviews(gate_reviews, &mut ledger_limiter);
-        host.serve_desktops(&ready, &mut mesh, &mut pipeline)?;
+        host.serve_desktops(&ready, &mut mesh_rt.mesh, &mut pipeline)?;
         let unavailable = host.zones.values().any(Zone::paused);
         if zone_warning && !unavailable {
             if let Some(sock) = &notify {
@@ -1621,7 +1619,6 @@ pub(super) fn run() -> Result<()> {
             Err(_) => host.degrade_ledger(),
         }
         if checkpoint.elapsed() >= Duration::from_secs(10) {
-            mesh_orch::sync_mesh_power(&mut mesh, host.plane.as_mut(), &mut last_battery);
             let next_mode = if safe {
                 hearth_fusion::mesh::MeshMode::Shadow
             } else if host.policy().is_some_and(|p| p.profile() == Profile::Strict) {
@@ -1629,10 +1626,8 @@ pub(super) fn run() -> Result<()> {
             } else {
                 hearth_fusion::mesh::MeshMode::Adaptive
             };
-            if mesh.mode() != next_mode {
-                mesh.set_mode(next_mode);
-            }
-            host.maybe_recover_degraded(&mut pipeline, &mut mesh)?;
+            mesh_rt.checkpoint(&mut host, &ids, next_mode);
+            host.maybe_recover_degraded(&mut pipeline, &mut mesh_rt.mesh)?;
             host.checkpoint_wall()?;
             // Use the existing checkpoint instead of polling between events.
             // The counters are cumulative, so report at most once per generation.
@@ -1693,7 +1688,7 @@ pub(super) fn run() -> Result<()> {
                 );
                 if repeat.is_some_and(|count| count > 0) {
                     let _ = host.notice("coverage.cross_view");
-                    host.ingest_integrity_fault(&mut mesh, &mut pipeline, hearth_fusion::mesh::Tactic::DefenseEvasion, 0, 0, now());
+                    host.ingest_integrity_fault(&mut mesh_rt.mesh, &mut pipeline, hearth_fusion::mesh::Tactic::DefenseEvasion, 0, 0, now());
                 }
             }
             verify = Instant::now()
@@ -1750,17 +1745,17 @@ pub(super) fn run() -> Result<()> {
             if index != 0 && index % 32 == 0 {
                 host.tick()?;
                 ready.poll(&host, &control, &feed, Duration::ZERO)?;
-                host.serve_desktops(&ready, &mut mesh, &mut pipeline)?;
+                host.serve_desktops(&ready, &mut mesh_rt.mesh, &mut pipeline)?;
                 // A burst can include synchronous ledger writes. Do not
                 // postpone root requests or health checks for a whole batch.
                 heartbeat(&mut watch);
                 dirty |= host.serve_control(&ready, &mut control)?;
             }
-            mesh_orch::handle_honey_trap(&frame, &mut mesh, &mut host, &mut pipeline);
+            mesh_orch::handle_honey_trap(&frame, &mut mesh_rt.mesh, &mut host, &mut pipeline);
             if let Some(sat) = telemetry_saturation_frame(&frame) {
                 if host.clients.contains_key(&sat.uid) {
                     host.wall.telemetry_flood_attributed(sat.uid, sat.lineage, sat.ts);
-                    let sat_v = mesh_orch::ingest_telemetry_saturation(&mut mesh, sat.pid, sat.lineage, sat.ts);
+                    let sat_v = mesh_orch::ingest_telemetry_saturation(&mut mesh_rt.mesh, sat.pid, sat.lineage, sat.ts);
                     host.dispatch_mesh_cues(&mut pipeline, Some(sat.uid), sat.lineage, &sat_v, sat.ts);
                     dirty |= host.record_ledger_limited(
                         &mut ledger_limiter, sat.uid, "coverage.telemetry_saturation",
@@ -1777,7 +1772,7 @@ pub(super) fn run() -> Result<()> {
                     dirty |= host.record_ledger("protect.rogue_bpf", json!({"uid":event.uid,"pid":event.pid,"start":event.start,"ts":event.ts}));
                     host.mark_degraded();
                     let bpf_ts = if event.ts > 0 { event.ts } else { now() };
-                    host.ingest_integrity_fault(&mut mesh, &mut pipeline, hearth_fusion::mesh::Tactic::PrivEsc, event.pid, event.start, bpf_ts);
+                    host.ingest_integrity_fault(&mut mesh_rt.mesh, &mut pipeline, hearth_fusion::mesh::Tactic::PrivEsc, event.pid, event.start, bpf_ts);
                     host.push_all_limited(&mut last_host_audit, "protect.rogue_bpf");
                     continue;
                 }
@@ -1825,12 +1820,12 @@ pub(super) fn run() -> Result<()> {
                         if path.as_deref().is_some_and(|p| ev.pid != std::process::id() && is_eligible_sibling_exec(ev.uid, p)) {
                             host.register_sibling_pid(ev.pid, ev.start);
                         }
-                        mesh.register_exec_role(ev.pid, ev.start, path.as_deref().unwrap_or(""));
+                        mesh_rt.mesh.register_exec_role(ev.pid, ev.start, path.as_deref().unwrap_or(""));
                         path
                     }
                     (hearth_abi::Kind::Exit, hearth_abi::Reason::None) => {
                         host.unregister_sibling_pid(ev.pid, ev.start);
-                        mesh.unregister_exec_role(ev.pid, ev.start);
+                        mesh_rt.mesh.unregister_exec_role(ev.pid, ev.start);
                         None
                     }
                     _ => None,
@@ -1844,7 +1839,7 @@ pub(super) fn run() -> Result<()> {
                 } else {
                     hearth_fusion::mesh::EdgeKind::None
                 };
-                let u_verdict = mesh.ingest(&hearth_fusion::mesh::MeshObservation {
+                let u_verdict = mesh_rt.mesh.ingest(&hearth_fusion::mesh::MeshObservation {
                     ts_ns: if fctx.ts > 0 { fctx.ts } else { mesh_orch::mesh_obs_now_ns() },
                     plane: hearth_fusion::mesh::Plane::Kernel,
                     tactic: hearth_fusion::mesh::Tactic::DefenseEvasion,
@@ -1853,7 +1848,7 @@ pub(super) fn run() -> Result<()> {
                     edge_kind, target_lineage: fctx.parent_lineage, session_key: fctx.session_key,
                     taint_flags: fctx.taint_flags, ..Default::default()
                 });
-                host.apply_mesh_verdict(&mut pipeline, mesh.mode(), Some(fctx.uid), fctx.pid, self_lin, &u_verdict, fctx.ts);
+                host.apply_mesh_verdict(&mut pipeline, mesh_rt.mesh.mode(), Some(fctx.uid), fctx.pid, self_lin, &u_verdict, fctx.ts);
             }
             let has_primary_card = cards
                 .iter()
@@ -1868,14 +1863,14 @@ pub(super) fn run() -> Result<()> {
                 }
                 if !(has_primary_card && c.rule == "fusion.major") {
                     let fctx = frame_ctx.unwrap_or_default();
-                    let mut mesh_verdict = mesh.ingest_fusion_card_with_context(
+                    let mut mesh_verdict = mesh_rt.mesh.ingest_fusion_card_with_context(
                         &c, verified_pkg_path.as_deref(), fctx.artifact_ino, fctx.parent_lineage,
                         fctx.session_key, fctx.taint_flags,
                         matches!(c.rule, "sensor.credential_egress" | "sensor.persistence_write"),
                     );
                     let cue_lineage = host.wall.remap_fusion_cues_for_wall(c.uid, c.pid, c.start, c.lineage, &mut mesh_verdict);
                     let cue_ts = if c.ts > 0 { c.ts } else { mesh_orch::mesh_obs_now_ns() };
-                    host.apply_mesh_verdict(&mut pipeline, mesh.mode(), Some(c.uid), c.pid, cue_lineage, &mesh_verdict, cue_ts);
+                    host.apply_mesh_verdict(&mut pipeline, mesh_rt.mesh.mode(), Some(c.uid), c.pid, cue_lineage, &mesh_verdict, cue_ts);
                     if (mesh_verdict.response_level >= 3 || mesh_verdict.rule_id == "mesh.esys_advisory_only")
                         && host.clients.contains_key(&c.uid)
                     {
@@ -1942,8 +1937,8 @@ pub(super) fn run() -> Result<()> {
                 }
             }
         }
-        dirty |= host.run_wall(samples, &mut ledger_limiter, &mut mesh, &mut pipeline)?;
-        dirty |= host.run_wall_xdp(xdp_samples, &mut ledger_limiter, &mut mesh)?;
+        dirty |= host.run_wall(samples, &mut ledger_limiter, &mut mesh_rt.mesh, &mut pipeline)?;
+        dirty |= host.run_wall_xdp(xdp_samples, &mut ledger_limiter, &mut mesh_rt.mesh)?;
         host.signal_gate_health();
     }
 }
