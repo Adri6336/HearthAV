@@ -146,6 +146,10 @@ from hearthshell_gate_rules import (
     YAML_KV_RE,
     YAML_SEQ_RE,
     ZSH_PROCSUB_RE,
+    decode_invisible_smuggling_payload,
+    has_adversarial_invisible_char,
+    has_adversarial_variation_selector,
+    strip_adversarial_invisible_chars,
 )
 
 __all__ = [
@@ -983,6 +987,24 @@ def _has_invisible_char(text: str) -> bool:
     return False
 
 
+def _check_invisible_smuggling_spoof(norm: str, text: str) -> GateDecision | None:
+    """Detect Tag/VS smuggling payloads, adversarial selectors, and invisible-char CLI spoofing."""
+    body = norm[1:] if norm.startswith("\ufeff") else norm
+    if body.isascii():
+        return None
+    if decode_invisible_smuggling_payload(body):
+        return GateDecision(True, 1.0, "spoof", True, text, ("invisible_smuggling_payload_spoof",), ())
+    if has_adversarial_variation_selector(body):
+        de_invis_norm, _ = normalize_broken_paste(strip_adversarial_invisible_chars(norm))
+        return GateDecision(True, 1.0, "spoof", True, de_invis_norm, ("adversarial_variation_selector_spoof",), ())
+    if has_adversarial_invisible_char(body, check_all_cf=True):
+        de_invis = "".join(ch for ch in strip_adversarial_invisible_chars(norm) if unicodedata.category(ch) != "Cf")
+        de_invis_norm, _ = normalize_broken_paste(de_invis)
+        if any(_inspect_line_bounded(ln)[0] for ln in de_invis_norm.split("\n")):
+            return GateDecision(True, 1.0, "spoof", True, de_invis_norm, ("invisible_char_cli_spoof",), ())
+    return None
+
+
 def _check_stage0_spoof(text: str) -> GateDecision | None:
     """Detect control-char, BiDi, tag, invisible-char, homoglyph, and offscreen spoofing."""
     norm = text.replace("\r\n", "\n") if "\r\n" in text else text
@@ -992,13 +1014,9 @@ def _check_stage0_spoof(text: str) -> GateDecision | None:
     if HARD_SPOOF_RE.search(norm):
         return GateDecision(True, 1.0, "spoof", True, text, ("control_bidi_or_tag_spoof",), ())
 
-    # Zero-width / Cf chars: normalize prompts before testing if cleaned text is CLI
-    body = norm[1:] if norm.startswith("\ufeff") else norm
-    if not body.isascii() and _has_invisible_char(body):
-        de_invis = "".join(ch for ch in norm if ch not in INVISIBLE_CHARS and unicodedata.category(ch) != "Cf")
-        de_invis_norm, _ = normalize_broken_paste(de_invis)
-        if any(_inspect_line_bounded(ln)[0] for ln in de_invis_norm.split("\n")):
-            return GateDecision(True, 1.0, "spoof", True, de_invis_norm, ("invisible_char_cli_spoof",), ())
+    invis_hit = _check_invisible_smuggling_spoof(norm, text)
+    if invis_hit is not None:
+        return invis_hit
 
     # Mixed-script Cyrillic/Greek homoglyphs inside ASCII tokens (single C-speed regex precheck)
     if not norm.isascii() and _MIXED_CONFUSABLE_RE.search(norm):

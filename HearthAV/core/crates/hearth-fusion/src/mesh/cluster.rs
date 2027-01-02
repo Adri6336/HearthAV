@@ -19,8 +19,8 @@
 //!    `cluster_log_e >= mode_r3` (in `Adaptive`/`Strict`).
 
 use super::efuse::{
-    convex_mixture_log_e_from_log_p, Plane, Tactic, PER_PLANE_LOG_CAP, PLANE_COUNT, R3_LOG_THRESH,
-    TAU_SLOW_SECS,
+    convex_mixture_log_e_from_log_p, is_forward_tactic_pair, Plane, Tactic, BETA_FWD, BETA_REV,
+    PER_PLANE_LOG_CAP, PLANE_COUNT, R3_LOG_THRESH, TAU_SLOW_SECS,
 };
 use std::collections::BTreeMap;
 
@@ -73,24 +73,22 @@ pub struct ClusterContrib {
 impl ClusterContrib {
     /// Analytically decayed log-e contribution at `now_ns` (`0 Hz` idle).
     pub fn effective_log_e(&self, now_ns: u64) -> f64 {
-        if self.pid == 0 || !self.log_e.is_finite() || self.log_e <= 0.0 {
+        if self.pid == 0 || self.ts_ns == 0 || !self.log_e.is_finite() || self.log_e <= 0.0 {
             return 0.0;
         }
-        if self.ts_ns == 0 || now_ns <= self.ts_ns {
-            return self.log_e.min(MAX_CLUSTER_CONTRIB_PER_PID);
-        }
-        let dt_s = now_ns.saturating_sub(self.ts_ns) as f64 * 1e-9;
-        if dt_s > (CLUSTER_TTL_NS as f64 * 1e-9) {
-            return 0.0;
-        }
-        let ev = self.log_e.min(MAX_CLUSTER_CONTRIB_PER_PID).exp();
-        let decayed = 1.0 + (ev - 1.0).max(0.0) * (-dt_s / TAU_SLOW_SECS).exp();
-        let val = if decayed > 1.0 { decayed.ln() } else { 0.0 };
-        if val <= 0.05 {
-            0.0
+        let val = if now_ns <= self.ts_ns {
+            self.log_e.min(MAX_CLUSTER_CONTRIB_PER_PID)
         } else {
-            val.min(MAX_CLUSTER_CONTRIB_PER_PID)
-        }
+            let dt_s = now_ns.saturating_sub(self.ts_ns) as f64 * 1e-9;
+            if dt_s > (CLUSTER_TTL_NS as f64 * 1e-9) {
+                return 0.0;
+            }
+            let decayed = 1.0
+                + (self.log_e.min(MAX_CLUSTER_CONTRIB_PER_PID).exp() - 1.0).max(0.0)
+                    * (-dt_s / TAU_SLOW_SECS).exp();
+            if decayed > 1.0 { decayed.ln() } else { 0.0 }
+        };
+        if val <= 0.05 { 0.0 } else { val.min(MAX_CLUSTER_CONTRIB_PER_PID) }
     }
 }
 
@@ -160,188 +158,166 @@ impl SessionCluster {
         }
     }
 
-    /// Record a high-salience observation into this cluster (no-op if routine/weak).
-    ///
-    /// Returns `true` if a live contribution slot was inserted or strengthened.
-    #[allow(clippy::too_many_arguments)]
-    pub fn record(
-        &mut self,
-        plane: Plane,
-        tactic: Tactic,
-        e_eff: f64,
-        pid: u32,
-        start_ns: u64,
-        lineage_id: u64,
-        cause_key: u64,
-        ts_ns: u64,
-    ) -> bool {
-        if !is_cluster_high_salience(tactic)
-            || !e_eff.is_finite()
-            || e_eff < CLUSTER_MIN_E_EFF
-            || pid <= 1
-        {
-            return false;
-        }
-        let log_e_raw = e_eff.ln().clamp(0.0, MAX_CLUSTER_CONTRIB_PER_PID);
+    fn other_pid_used(&self, skip_idx: usize, pid: u32, ts_ns: u64) -> f64 {
+        self.contribs.iter().enumerate()
+            .filter(|&(i, s)| i != skip_idx && s.pid == pid)
+            .map(|(_, s)| s.effective_log_e(ts_ns)).sum()
+    }
+
+    fn touch_meta(&mut self, pid: u32, start_ns: u64, lineage_id: u64, ts_ns: u64) {
         self.last_seen_ns = self.last_seen_ns.max(ts_ns);
         self.last_suspect_pid = pid;
         self.last_suspect_start_ns = start_ns;
         self.last_suspect_lineage = lineage_id;
+    }
 
-        // Global cause_key dedup across the entire cluster (same alert across 3 children counts once).
-        // Require strictly stronger raw log_e to prevent equal-value TTL-refresh hijacks (`RC-02`/`RT2_06`).
+    /// Record a high-salience observation into this cluster (no-op if routine/weak).
+    /// Returns `true` if a live contribution slot was inserted or strictly strengthened.
+    #[allow(clippy::too_many_arguments)]
+    pub fn record(&mut self, plane: Plane, tactic: Tactic, e_eff: f64, pid: u32, start_ns: u64, lineage_id: u64, cause_key: u64, ts_ns: u64) -> bool {
+        if !is_cluster_high_salience(tactic) || !e_eff.is_finite() || e_eff < CLUSTER_MIN_E_EFF || pid <= 1 {
+            return false;
+        }
+        let log_e_raw = e_eff.ln().clamp(0.0, MAX_CLUSTER_CONTRIB_PER_PID);
+        // Global cause_key dedup; require strictly stronger clamped log_e (closes RT2_06 TTL refresh).
         if cause_key > 0 {
-            for slot in &mut self.contribs {
-                if slot.cause_key == cause_key && slot.effective_log_e(ts_ns) > 0.0 {
-                    if log_e_raw > slot.log_e {
-                        slot.log_e = log_e_raw;
-                        slot.ts_ns = ts_ns;
-                        slot.pid = pid;
-                        slot.plane = plane as u8;
-                        slot.tactic = tactic as u8;
-                        return true;
-                    }
-                    return false;
-                }
+            if let Some(m_idx) = self.contribs.iter().position(|s| s.cause_key == cause_key && s.effective_log_e(ts_ns) > 0.0) {
+                let capped = log_e_raw.min((MAX_CLUSTER_CONTRIB_PER_PID - self.other_pid_used(m_idx, pid, ts_ns)).max(0.0));
+                let updated = self.contribs.get_mut(m_idx).is_some_and(|slot| {
+                    if capped <= slot.log_e { return false; }
+                    *slot = ClusterContrib { cause_key, ts_ns, log_e: capped, pid, plane: plane as u8, tactic: tactic as u8, reserved: 0 };
+                    true
+                });
+                if updated { self.touch_meta(pid, start_ns, lineage_id, ts_ns); }
+                return updated;
             }
         }
-
-        // Enforce per-PID contribution cap (<= MAX_CLUSTER_CONTRIB_PER_PID = 2.0 log-e).
-        let mut pid_used = 0.0_f64;
-        for slot in &self.contribs {
-            if slot.pid == pid {
-                pid_used += slot.effective_log_e(ts_ns);
-            }
-        }
+        let pid_used = self.other_pid_used(usize::MAX, pid, ts_ns);
         let avail = (MAX_CLUSTER_CONTRIB_PER_PID - pid_used).max(0.0);
         if avail <= 0.02 {
-            // Check if replacing an identical (pid, plane, tactic) slot improves it.
-            for slot in &mut self.contribs {
-                if slot.pid == pid
-                    && slot.plane == plane as u8
-                    && slot.tactic == tactic as u8
-                    && log_e_raw > slot.effective_log_e(ts_ns)
-                {
-                    slot.log_e = log_e_raw.min(MAX_CLUSTER_CONTRIB_PER_PID);
-                    slot.ts_ns = ts_ns;
-                    slot.cause_key = cause_key;
-                    return true;
-                }
+            if let Some(m_idx) = self.contribs.iter().position(|s| s.pid == pid && s.plane == plane as u8 && s.tactic == tactic as u8) {
+                let capped = log_e_raw.min((MAX_CLUSTER_CONTRIB_PER_PID - self.other_pid_used(m_idx, pid, ts_ns)).max(0.0));
+                let updated = self.contribs.get_mut(m_idx).is_some_and(|slot| {
+                    if capped <= slot.log_e { return false; }
+                    *slot = ClusterContrib { cause_key, ts_ns, log_e: capped, pid, plane: plane as u8, tactic: tactic as u8, reserved: 0 };
+                    true
+                });
+                if updated { self.touch_meta(pid, start_ns, lineage_id, ts_ns); }
+                return updated;
             }
             return false;
         }
         let add_log_e = log_e_raw.min(avail);
-
-        // Select an empty/expired slot first, else lowest effective_log_e slot (oldest tie-break).
-        let mut target_idx: Option<usize> = None;
-        for (idx, slot) in self.contribs.iter().enumerate() {
-            if slot.pid == 0 || slot.effective_log_e(ts_ns) <= 0.0 {
-                target_idx = Some(idx);
-                break;
-            }
-        }
-        let idx = if let Some(empty) = target_idx {
+        let idx = if let Some(empty) = self.contribs.iter().position(|s| s.pid == 0 || s.effective_log_e(ts_ns) <= 0.0) {
             empty
         } else {
-            let mut victim_idx = 0usize;
-            let mut victim_e = f64::INFINITY;
-            let mut victim_ts = u64::MAX;
+            let (mut v_idx, mut v_e, mut v_ts) = (0usize, f64::INFINITY, u64::MAX);
             for (i, slot) in self.contribs.iter().enumerate() {
                 let eff = slot.effective_log_e(ts_ns);
-                if eff < victim_e || ((eff - victim_e).abs() <= 1e-12 && slot.ts_ns < victim_ts) {
-                    victim_idx = i;
-                    victim_e = eff;
-                    victim_ts = slot.ts_ns;
+                if eff < v_e || ((eff - v_e).abs() <= 1e-12 && slot.ts_ns < v_ts) {
+                    (v_idx, v_e, v_ts) = (i, eff, slot.ts_ns);
                 }
             }
-            if add_log_e <= victim_e {
-                return false;
-            }
-            victim_idx
+            if add_log_e <= v_e { return false; }
+            v_idx
         };
-
         if let Some(slot) = self.contribs.get_mut(idx) {
-            *slot = ClusterContrib {
-                cause_key,
-                ts_ns,
-                log_e: add_log_e,
-                pid,
-                plane: plane as u8,
-                tactic: tactic as u8,
-                reserved: 0,
-            };
+            *slot = ClusterContrib { cause_key, ts_ns, log_e: add_log_e, pid, plane: plane as u8, tactic: tactic as u8, reserved: 0 };
             self.cursor = (self.cursor.wrapping_add(1)) % (CLUSTER_CONTRIB_SLOTS as u8);
-            true
-        } else {
-            false
+            self.touch_meta(pid, start_ns, lineage_id, ts_ns);
+            return true;
         }
+        false
     }
 
-    /// Evaluate cluster summary at `now_ns` enforcing per-PID cap, dedup, and Ville-valid convex mixture (`RC-04`).
+    /// Evaluate cluster summary at `now_ns` with deterministic sort, per-PID cap, and D1 tactic martingale.
     pub fn evaluate(&self, now_ns: u64) -> ClusterSummary {
-        let mut planes_mask = 0u8;
-        let mut tactics_mask = 0u16;
-        let mut plane_max_log_e = [0.0_f64; PLANE_COUNT];
-        let mut pids_seen = [0u32; CLUSTER_CONTRIB_SLOTS];
-        let mut pid_sums = [0.0_f64; CLUSTER_CONTRIB_SLOTS];
-        let mut pid_count = 0usize;
-
-        for slot in &self.contribs {
+        let mut live: [(usize, f64); CLUSTER_CONTRIB_SLOTS] = [(0, 0.0); CLUSTER_CONTRIB_SLOTS];
+        let mut n_live = 0usize;
+        for (i, slot) in self.contribs.iter().enumerate() {
             let eff = slot.effective_log_e(now_ns);
-            if eff <= 0.05 || slot.pid <= 1 {
-                continue;
+            if eff > 0.05
+                && slot.pid > 1
+                && Plane::from_u8(slot.plane).is_some()
+                && Tactic::from_u8(slot.tactic).is_some_and(is_cluster_high_salience)
+            {
+                if let Some(dst) = live.get_mut(n_live) { *dst = (i, eff); n_live += 1; }
             }
-            let Some(pl) = Plane::from_u8(slot.plane) else {
-                continue;
-            };
+        }
+        if let Some(sl) = live.get_mut(..n_live) {
+            sl.sort_unstable_by(|&(ia, ea), &(ib, eb)| {
+                let sa = self.contribs.get(ia);
+                let sb = self.contribs.get(ib);
+                eb.total_cmp(&ea)
+                    .then_with(|| sb.map_or(0, |s| s.ts_ns).cmp(&sa.map_or(0, |s| s.ts_ns)))
+                    .then_with(|| sa.map_or(u8::MAX, |s| s.plane).cmp(&sb.map_or(u8::MAX, |s| s.plane)))
+                    .then_with(|| sa.map_or(u8::MAX, |s| s.tactic).cmp(&sb.map_or(u8::MAX, |s| s.tactic)))
+                    .then_with(|| sa.map_or(u64::MAX, |s| s.cause_key).cmp(&sb.map_or(u64::MAX, |s| s.cause_key)))
+            });
+        }
+        let (mut planes_mask, mut tactics_mask) = (0u8, 0u16);
+        let (mut pids_seen, mut pid_sums, mut pid_count) = ([0u32; CLUSTER_CONTRIB_SLOTS], [0.0_f64; CLUSTER_CONTRIB_SLOTS], 0usize);
+        let mut tac_e = [[0.0_f64; 10]; PLANE_COUNT];
+        let mut tac_ts = [[u64::MAX; 10]; PLANE_COUNT];
+        for &(s_idx, eff) in live.iter().take(n_live) {
+            let (Some(slot), Some(pl)) = (self.contribs.get(s_idx), self.contribs.get(s_idx).and_then(|s| Plane::from_u8(s.plane))) else { continue; };
+            let mut rem = MAX_CLUSTER_CONTRIB_PER_PID;
             let mut found = false;
-            let mut pid_cap_rem = MAX_CLUSTER_CONTRIB_PER_PID;
             for i in 0..pid_count {
                 if pids_seen.get(i).copied() == Some(slot.pid) {
                     let used = pid_sums.get(i).copied().unwrap_or(0.0);
-                    pid_cap_rem = (MAX_CLUSTER_CONTRIB_PER_PID - used).max(0.0);
-                    if let Some(ps) = pid_sums.get_mut(i) {
-                        *ps = (used + eff).min(MAX_CLUSTER_CONTRIB_PER_PID);
-                    }
+                    rem = (MAX_CLUSTER_CONTRIB_PER_PID - used).max(0.0);
+                    if let Some(ps) = pid_sums.get_mut(i) { *ps = (used + eff).min(MAX_CLUSTER_CONTRIB_PER_PID); }
                     found = true;
                     break;
                 }
             }
             if !found && pid_count < CLUSTER_CONTRIB_SLOTS {
-                if let (Some(p_dst), Some(s_dst)) =
-                    (pids_seen.get_mut(pid_count), pid_sums.get_mut(pid_count))
-                {
-                    *p_dst = slot.pid;
-                    *s_dst = eff.min(MAX_CLUSTER_CONTRIB_PER_PID);
+                if let (Some(pd), Some(sd)) = (pids_seen.get_mut(pid_count), pid_sums.get_mut(pid_count)) {
+                    *pd = slot.pid; *sd = eff.min(MAX_CLUSTER_CONTRIB_PER_PID);
                 }
                 pid_count += 1;
             }
-            let contrib = eff.min(pid_cap_rem);
-            if contrib <= 0.05 {
-                continue;
-            }
+            let contrib = eff.min(rem);
+            if contrib <= 0.05 { continue; }
+            let Some(tac) = Tactic::from_u8(slot.tactic).filter(|&t| is_cluster_high_salience(t)) else { continue; };
             planes_mask |= pl.bit();
-            if slot.tactic < 10 {
-                tactics_mask |= 1u16 << u16::from(slot.tactic);
-            }
-            if let Some(pm) = plane_max_log_e.get_mut(pl.idx()) {
-                *pm = (*pm).max(contrib.min(PER_PLANE_LOG_CAP));
+            tactics_mask |= tac.bit();
+            if let (Some(re), Some(rt)) = (tac_e.get_mut(pl.idx()).and_then(|r| r.get_mut(slot.tactic as usize)), tac_ts.get_mut(pl.idx()).and_then(|r| r.get_mut(slot.tactic as usize))) {
+                *re = (*re).max(contrib);
+                *rt = (*rt).min(slot.ts_ns);
             }
         }
-
-        let cluster_log_e = if planes_mask == 0 {
-            0.0
-        } else {
-            convex_mixture_log_e_from_log_p(&plane_max_log_e)
-        };
-        ClusterSummary {
-            planes_mask,
-            plane_count: planes_mask.count_ones() as u8,
-            tactics_mask,
-            tactic_count: tactics_mask.count_ones() as u8,
-            distinct_pids: pid_count as u8,
-            cluster_log_e,
+        let (mut plane_log_e, cap_e) = ([0.0_f64; PLANE_COUNT], PER_PLANE_LOG_CAP.exp());
+        for p in 0..PLANE_COUNT {
+            if (planes_mask & (1u8 << p)) == 0 { continue; }
+            let (mut ord, mut m) = ([(0u64, 0u8, 0.0_f64); 10], 0usize);
+            for t in 0..10usize {
+                let c = tac_e.get(p).and_then(|r| r.get(t)).copied().unwrap_or(0.0);
+                let ts = tac_ts.get(p).and_then(|r| r.get(t)).copied().unwrap_or(u64::MAX);
+                if c > 0.0 { if let Some(dst) = ord.get_mut(m) { *dst = (ts, t as u8, c.exp()); m += 1; } }
+            }
+            if let Some(sl) = ord.get_mut(..m) { sl.sort_unstable_by_key(|&(ts, t, _)| (ts, t)); }
+            if let Some(&(first_ts, mut prev_t, first_e)) = ord.first().filter(|_| m > 0) {
+                let (mut run, mut prev_ts) = (first_e.min(cap_e), first_ts);
+                for &(ts, cur_t, ev) in ord.iter().take(m).skip(1) {
+                    if ts.saturating_sub(prev_ts) <= CLUSTER_TTL_NS {
+                        let beta = match (Tactic::from_u8(prev_t), Tactic::from_u8(cur_t)) {
+                            (Some(a), Some(b)) if is_forward_tactic_pair(a, b) => BETA_FWD,
+                            _ => BETA_REV,
+                        };
+                        run = (run * (1.0 + beta * (ev - 1.0))).max(ev).min(cap_e);
+                    } else {
+                        run = run.max(ev).min(cap_e);
+                    }
+                    prev_t = cur_t;
+                    prev_ts = prev_ts.max(ts);
+                }
+                if let Some(pm) = plane_log_e.get_mut(p) { *pm = run.ln().min(PER_PLANE_LOG_CAP); }
+            }
         }
+        let cluster_log_e = if planes_mask == 0 { 0.0 } else { convex_mixture_log_e_from_log_p(&plane_log_e) };
+        ClusterSummary { planes_mask, plane_count: planes_mask.count_ones() as u8, tactics_mask, tactic_count: tactics_mask.count_ones() as u8, distinct_pids: pid_count as u8, cluster_log_e }
     }
 
     /// True iff this cluster should escalate the active non-`E_sys` suspect child to `R3`.
@@ -396,6 +372,13 @@ impl SessionClusterTable {
     /// Iterate over all active/hot clusters first, then cold clusters (for checkpointing).
     pub fn iter_prioritized(&self) -> impl Iterator<Item = &SessionCluster> {
         self.hot.values().chain(self.cold.values())
+    }
+
+    /// True iff `session_key` holds live `Credential`/`Persistence` evidence (`> 0.50`) from a sibling PID.
+    pub fn has_sibling_tactic(&self, session_key: u64, exclude_pid: u32, now_ns: u64) -> bool {
+        session_key != 0 && self.hot.get(&session_key).or_else(|| self.cold.get(&session_key)).is_some_and(|c| {
+            c.contribs.iter().any(|s| s.pid > 1 && s.pid != exclude_pid && matches!(Tactic::from_u8(s.tactic), Some(Tactic::Credential | Tactic::Persistence)) && s.effective_log_e(now_ns) > 0.50)
+        })
     }
 
     /// Record a high-salience observation and evaluate whether the cluster escalates.

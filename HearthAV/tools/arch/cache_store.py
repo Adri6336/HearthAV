@@ -157,9 +157,15 @@ def source_directories(root: Path, cache: CacheStore | None = None) -> SourceTre
     """Share only the source walk within one check. Markdown and contracts use other scopes."""
     if cache and cache.enabled and root in cache._source_trees:
         return cache._source_trees[root]
+    root_str = str(root)
     rows = []
     for folder, dirs, files in os.walk(root):
-        dirs[:] = [d for d in dirs if d not in {"target", "__pycache__", "docs"}]
+        is_top = folder == root_str
+        skip_target = is_top or os.path.isfile(os.path.join(folder, "Cargo.toml"))
+        dirs[:] = [
+            d for d in dirs
+            if d != "__pycache__" and not (is_top and d == "docs") and not (skip_target and d == "target")
+        ]
         if files:
             rows.append((Path(folder), tuple(files)))
     tree = tuple(rows)

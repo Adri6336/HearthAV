@@ -289,7 +289,7 @@ fn w2_pickle_strict_allowlist_and_gguf_obfuscated_ssti() {
     assert!(!ml_artifacts::scan_gguf_header(&clean_gguf).findings.iter().any(|f| f.code == "ml.gguf.jinja_ssti"));
 
     // R2-2 MEDIUM #3: \xHH escaped sleepy dunder + __dict__ / __setattr__, and prefixed ZIP.
-    let esc_dunder = b"\x80\x04\x8c\x18\\x5f\\x5fsetattr\\x5f\\x5f}b.";
+    let esc_dunder = b"\x80\x04\x8c\x17\\x5f\\x5fsetattr\\x5f\\x5f}b.";
     assert!(ml_artifacts::scan_pickle_opcodes(esc_dunder, 64).findings.iter().any(|f| f.code == "ml.pickle.build_setstate_tamper"));
     let dict_dunder = b"\x80\x04\x8c\x08__dict__}b.";
     assert!(ml_artifacts::scan_pickle_opcodes(dict_dunder, 64).findings.iter().any(|f| f.code == "ml.pickle.build_setstate_tamper"));

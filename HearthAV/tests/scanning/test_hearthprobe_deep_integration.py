@@ -71,7 +71,7 @@ class TestHearthProbeDeepIntegration(unittest.TestCase):
         lib_rs = (ROOT / "core/crates/hearth-probe/src/lib.rs").read_text(encoding="utf-8")
         self.assertIn("pub mod deep;", lib_rs)
         deep_dir = ROOT / "core/crates/hearth-probe/src/deep"
-        expected = ("mod.rs", "stream.rs", "pelt.rs", "infotheory.rs", "ml_artifacts.rs", "subjective.rs", "tests.rs")
+        expected = ("mod.rs", "stream.rs", "pelt.rs", "infotheory.rs", "ml_artifacts.rs", "ml_gguf.rs", "ml_keras_onnx.rs", "subjective.rs", "tests.rs")
         for fname in expected:
             fpath = deep_dir / fname
             self.assertTrue(fpath.is_file(), f"missing {fpath}")

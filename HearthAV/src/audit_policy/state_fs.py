@@ -8,8 +8,10 @@ validation, and ``ensure_state_dir`` 0700 state preparation. Pure stdlib with ze
 local HearthAV imports so every stratum-0 leaf shares one contract.
 """
 import contextlib
+import grp
 import os
 from pathlib import Path
+import pwd
 import re
 import stat
 import sys
@@ -222,6 +224,23 @@ def _build_trusted_system_lib_dirs() -> tuple[str, ...]:
 _TRUSTED_SYSTEM_LIB_DIRS = _build_trusted_system_lib_dirs()
 
 
+def _is_personal_upg(uid: int, gid: int) -> bool:
+    """True only when gid >= 1000 is an exclusive single-user private group for uid."""
+    if gid < 1000:
+        return False
+    try:
+        pw = pwd.getpwuid(uid)
+        gr = grp.getgrgid(gid)
+        return (
+            pw.pw_gid == gid
+            and gr.gr_name == pw.pw_name
+            and set(gr.gr_mem) <= {pw.pw_name}
+            and not any(p.pw_gid == gid and p.pw_uid != pw.pw_uid for p in pwd.getpwall())
+        )
+    except KeyError:
+        return False
+
+
 def _verify_lib_ancestors(lib_path: Path, *, is_root: bool, allow_upg: bool) -> None:
     cur = Path("/")
     for part in lib_path.parts[1:-1]:
@@ -236,7 +255,7 @@ def _verify_lib_ancestors(lib_path: Path, *, is_root: bool, allow_upg: bool) -> 
             if (dst.st_mode & 0o002) != 0 and not (dst.st_mode & stat.S_ISVTX):
                 raise PermissionError(f"World-writable library ancestor {cur}")
             if (dst.st_mode & 0o020) != 0 and not (dst.st_mode & stat.S_ISVTX):
-                if not allow_upg or dst.st_uid != os.getuid() or dst.st_gid != os.getegid():
+                if not allow_upg or dst.st_uid != os.getuid() or not _is_personal_upg(os.getuid(), dst.st_gid):
                     raise PermissionError(f"Group-writable library ancestor {cur}")
 
 

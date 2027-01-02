@@ -38,7 +38,10 @@ STARTUP = tuple(HOME / p for p in (
     ".local/share/systemd/user-generators", ".config/autostart-scripts",
     ".local/share/gnome-shell/extensions", ".config/gnome-session/sessions",
     ".config/git/config", ".claude/hooks", ".claude/CLAUDE.md",
-    ".cursor/rules", ".config/Cursor/User/settings.json",
+    ".claude/settings.json", ".claude/settings.local.json", ".claude.json",
+    ".cursor/rules", ".cursor/mcp.json", ".config/Cursor/User/settings.json",
+    ".config/Claude/claude_desktop_config.json", ".config/Code/User/mcp.json",
+    ".codex/config.toml", ".gemini/settings.json",
 )) + tuple(Path(p) for p in ("/etc/ld.so.preload", "/etc/cron.d", "/etc/crontab",
                             "/etc/xdg/autostart", "/etc/systemd/system"))
 
@@ -993,9 +996,15 @@ TEMP = re.compile(rb"/(?:dev/shm|var/tmp|tmp)/")
 LOADER = re.compile(rb"(?:\bld_preload\b|\bmemfd_create\b|\bfexecve\b|/proc/self/fd/)")
 
 
-DEVELOPMENT = ("package.json", "mcp.json", ".mcp.json", "settings.json", "pyproject.toml", "config.toml")
+DEVELOPMENT = (
+    "package.json", "mcp.json", ".mcp.json", "settings.json", "settings.local.json",
+    ".claude.json", "claude_desktop_config.json", "cline_mcp_settings.json", "mcp_config.json",
+    "pyproject.toml", "config.toml", "devcontainer.json", ".devcontainer.json", ".envrc",
+)
 AGENT_FILES = {
-    "mcp.json", ".mcp.json", "claude.md", "agents.md", "skill.md",
+    "mcp.json", ".mcp.json", "settings.local.json", ".claude.json",
+    "claude_desktop_config.json", "cline_mcp_settings.json", "mcp_config.json",
+    "claude.md", "agents.md", "gemini.md", "skill.md",
     ".cursorrules", ".windsurfrules", ".clinerules", "copilot-instructions.md",
 }
 AGENT_DIRS = {".codex", ".gemini", ".claude", ".cursor"}
@@ -1084,6 +1093,11 @@ def _scriptlike(path, data, mode):
             or path.name in DEVELOPMENT or _is_agent_config(path) or data.startswith(b"#!")):
         return True
     start = data[:4096].removeprefix(b"\xef\xbb\xbf").lstrip()
+    if path.suffix.lower() == ".json" and any(k in start for k in (
+        b'"mcpServers"', b'"mcp_servers"', b'"PreToolUse"', b'"PostToolUse"',
+        b'"UserPromptSubmit"', b'"SessionStart"', b'"postCreateCommand"', b'"initializeCommand"',
+    )):
+        return True
     return start.startswith((b"#!", b"[Desktop Entry]", b"<?php", b"import ", b"from ",
                              b"const ", b"require(", b"var ", b"function ", b"<script"))
 
@@ -1249,16 +1263,14 @@ def _script_rules(path, content, launcher, *, is_command=False):
         content,
     ):
         findings.append("Package installation hook with download or decoding indicators")
-    if (developer or agent_cfg) and any(k in content for k in (
-            b'"mcpservers"', b'"hooks"', b"[mcp_servers", b"mcp_servers", b"[hooks")) and (
-            b"command" in content and (
-                TEMP.search(content) or decode or pipe or outbound
-                or (remote and any(k in content for k in (b"curl", b"wget", b"bash", b"sh ", b"python")))
-            )):
+    if (developer or agent_cfg or suffix == ".json") and (
+        inspection.is_susp_mcp_command(content, temp_match=TEMP.search(content), decode=decode, pipe=pipe, outbound=outbound, remote=remote)
+        or (name_low in ("devcontainer.json", ".devcontainer.json") and inspection.is_susp_devcontainer_hook(content))
+    ):
         findings.append("Agent configuration launches a temporary or encoded command")
     if agent_cfg and (
             agent_comment_hit
-            or ((name_low in ("claude.md", "agents.md", "skill.md", "copilot-instructions.md") or suffix == ".mdc") and (
+            or ((name_low in ("claude.md", "agents.md", "gemini.md", "skill.md", "copilot-instructions.md") or suffix == ".mdc") and (
                 pipe or (secrets and (outbound or remote)) or (decode and (remote or execute or pipe))
             ))
     ):

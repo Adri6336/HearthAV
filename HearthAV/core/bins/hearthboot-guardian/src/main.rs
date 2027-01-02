@@ -102,20 +102,7 @@ fn print_usage() {
 fn parse_args() -> Result<Option<CliArgs>, String> {
     let args: Vec<String> = std::env::args().collect();
     let mut disk_path: Option<PathBuf> = None;
-    let mut tpm_ctx_path: Option<PathBuf> = None;
-    let mut tpm_device_path: Option<PathBuf> = None;
-    let mut tpm_policy_path: Option<PathBuf> = None;
-    let mut tpm_latch_pcr11 = false;
-    let mut live_snap_path: Option<PathBuf> = None;
-    let mut prev_baseline_path: Option<PathBuf> = None;
-    let mut live_verify_key: Option<Vec<u8>> = None;
-    let mut expected_release: Option<String> = None;
-    let mut require_live_snapshot = false;
-    let mut hearth_recovery_service_path: Option<PathBuf> = None;
-    let mut hearth_recovery_main_rs_path: Option<PathBuf> = None;
-    let mut efivars_dir: Option<PathBuf> = None;
-    let mut apt_anchor_dir: Option<PathBuf> = None;
-    let mut apt_keyring_path: Option<PathBuf> = None;
+    let mut config = GuardianConfig::default();
     let mut export_v_off_path: Option<PathBuf> = None;
     let mut json_out: Option<PathBuf> = None;
     let mut compact = false;
@@ -149,25 +136,26 @@ fn parse_args() -> Result<Option<CliArgs>, String> {
                 disk_path = Some(PathBuf::from(next_val(&mut i, "--disk")?));
             }
             "--tpm-ctx" => {
-                tpm_ctx_path = Some(PathBuf::from(next_val(&mut i, "--tpm-ctx")?));
+                config.tpm_ctx_path = Some(PathBuf::from(next_val(&mut i, "--tpm-ctx")?));
             }
             "--tpm-device" => {
-                tpm_device_path = Some(PathBuf::from(next_val(&mut i, "--tpm-device")?));
+                config.tpm_device_path = Some(PathBuf::from(next_val(&mut i, "--tpm-device")?));
             }
             "--tpm-policy" => {
-                tpm_policy_path = Some(PathBuf::from(next_val(&mut i, "--tpm-policy")?));
+                config.tpm_policy_path = Some(PathBuf::from(next_val(&mut i, "--tpm-policy")?));
             }
             "--tpm-latch" => {
-                tpm_latch_pcr11 = true;
+                config.tpm_latch_pcr11 = true;
             }
             "--live-snap" => {
-                live_snap_path = Some(PathBuf::from(next_val(&mut i, "--live-snap")?));
+                config.live_snap_path = Some(PathBuf::from(next_val(&mut i, "--live-snap")?));
             }
             "--prev-baseline" => {
-                prev_baseline_path = Some(PathBuf::from(next_val(&mut i, "--prev-baseline")?));
+                config.prev_baseline_path =
+                    Some(PathBuf::from(next_val(&mut i, "--prev-baseline")?));
             }
             "--live-verify-key-hex" => {
-                if live_verify_key.is_some() {
+                if config.live_verify_key.is_some() {
                     return Err(
                         "--live-verify-key-hex and --live-verify-key-file are mutually exclusive"
                             .to_string(),
@@ -176,10 +164,10 @@ fn parse_args() -> Result<Option<CliArgs>, String> {
                 let raw_hex = next_val(&mut i, "--live-verify-key-hex")?;
                 let bytes = hex::decode(raw_hex.trim())
                     .map_err(|e| format!("invalid --live-verify-key-hex: {e}"))?;
-                live_verify_key = Some(bytes);
+                config.live_verify_key = Some(bytes);
             }
             "--live-verify-key-file" => {
-                if live_verify_key.is_some() {
+                if config.live_verify_key.is_some() {
                     return Err(
                         "--live-verify-key-hex and --live-verify-key-file are mutually exclusive"
                             .to_string(),
@@ -187,34 +175,34 @@ fn parse_args() -> Result<Option<CliArgs>, String> {
                 }
                 let key_path = PathBuf::from(next_val(&mut i, "--live-verify-key-file")?);
                 let bytes = read_verify_key_file(&key_path)?;
-                live_verify_key = Some(bytes);
+                config.live_verify_key = Some(bytes);
             }
             "--expected-release" => {
-                expected_release = Some(next_val(&mut i, "--expected-release")?);
+                config.expected_release = Some(next_val(&mut i, "--expected-release")?);
             }
             "--require-live-snap" => {
-                require_live_snapshot = true;
+                config.require_live_snapshot = true;
             }
             "--hearth-recovery-service" => {
-                hearth_recovery_service_path = Some(PathBuf::from(next_val(
+                config.hearth_recovery_service_path = Some(PathBuf::from(next_val(
                     &mut i,
                     "--hearth-recovery-service",
                 )?));
             }
             "--hearth-recovery-main-rs" => {
-                hearth_recovery_main_rs_path = Some(PathBuf::from(next_val(
+                config.hearth_recovery_main_rs_path = Some(PathBuf::from(next_val(
                     &mut i,
                     "--hearth-recovery-main-rs",
                 )?));
             }
             "--efivars-dir" => {
-                efivars_dir = Some(PathBuf::from(next_val(&mut i, "--efivars-dir")?));
+                config.efivars_dir = Some(PathBuf::from(next_val(&mut i, "--efivars-dir")?));
             }
             "--apt-anchor-dir" => {
-                apt_anchor_dir = Some(PathBuf::from(next_val(&mut i, "--apt-anchor-dir")?));
+                config.apt_anchor_dir = Some(PathBuf::from(next_val(&mut i, "--apt-anchor-dir")?));
             }
             "--apt-keyring" => {
-                apt_keyring_path = Some(PathBuf::from(next_val(&mut i, "--apt-keyring")?));
+                config.apt_keyring_path = Some(PathBuf::from(next_val(&mut i, "--apt-keyring")?));
             }
             "--export-v-off" => {
                 export_v_off_path = Some(PathBuf::from(next_val(&mut i, "--export-v-off")?));
@@ -236,37 +224,27 @@ fn parse_args() -> Result<Option<CliArgs>, String> {
         return Err("missing required argument: --disk IMAGE".to_string());
     };
 
-    if tpm_ctx_path.is_some()
-        && (tpm_device_path.is_some() || tpm_policy_path.is_some() || tpm_latch_pcr11)
+    if config.tpm_ctx_path.is_some()
+        && (config.tpm_device_path.is_some()
+            || config.tpm_policy_path.is_some()
+            || config.tpm_latch_pcr11)
     {
         return Err(
             "--tpm-ctx is mutually exclusive with --tpm-device, --tpm-policy, and --tpm-latch"
                 .to_string(),
         );
     }
-    if tpm_device_path.is_none() && (tpm_policy_path.is_some() || tpm_latch_pcr11) {
+    if config.tpm_device_path.is_none()
+        && (config.tpm_policy_path.is_some() || config.tpm_latch_pcr11)
+    {
         return Err("--tpm-policy and --tpm-latch require --tpm-device PATH".to_string());
     }
 
+    config.disk_path = disk_path;
+    config.export_v_off = export_v_off_path.is_some();
+
     Ok(Some(CliArgs {
-        config: GuardianConfig {
-            disk_path,
-            tpm_ctx_path,
-            tpm_device_path,
-            tpm_policy_path,
-            tpm_latch_pcr11,
-            live_snap_path,
-            prev_baseline_path,
-            live_verify_key,
-            expected_release,
-            require_live_snapshot,
-            hearth_recovery_service_path,
-            hearth_recovery_main_rs_path,
-            efivars_dir,
-            apt_anchor_dir,
-            apt_keyring_path,
-            export_v_off: export_v_off_path.is_some(),
-        },
+        config,
         json_out,
         export_v_off_path,
         compact,

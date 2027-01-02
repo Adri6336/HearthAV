@@ -17,7 +17,10 @@ use super::cluster::{
     ClusterContrib, SessionCluster, CLUSTER_CONTRIB_SLOTS, MAX_CLUSTERS,
     MAX_CLUSTER_CONTRIB_PER_PID,
 };
-use super::efuse::{CauseSlot, EntityState, Plane, Tactic, CAUSE_RING_SLOTS, MAX_PLANE_E, PLANE_COUNT};
+use super::efuse::{
+    CauseSlot, EntityState, Plane, Tactic, CALIBRATOR_MAX_MULT, CALIBRATOR_MIN_MULT,
+    CALIBRATOR_SLOTS, CAUSE_RING_SLOTS, MAX_PLANE_E, PLANE_COUNT,
+};
 use super::{BridgeEntry, MeshEngine};
 
 /// Maximum tolerated forward clock skew (`60 s`) for `saved_boottime_ns` (`RC2-06`).
@@ -340,13 +343,26 @@ pub(super) fn export_checkpoint(
         ino_count = ino_count.saturating_add(1);
     }
 
+    // 4. Optional trailing calibrator section (omitted when all slots are neutral 1.0).
+    let mut cal_bytes = Vec::new();
+    let mut cal_count = 0u8;
+    for (idx, &mult) in engine.calibrator.multipliers().iter().enumerate() {
+        if mult.is_finite() && (mult - 1.0).abs() > 1e-12 {
+            cal_bytes.push(idx as u8);
+            cal_bytes.extend_from_slice(&mult.clamp(CALIBRATOR_MIN_MULT, CALIBRATOR_MAX_MULT).to_le_bytes());
+            cal_count = cal_count.saturating_add(1);
+        }
+    }
+    let cal_overhead = if cal_count > 0 { 1 + cal_bytes.len() } else { 0 };
+
     // 3. SessionCluster summaries (hot first).
     let mut cl_bytes = Vec::new();
     let mut cl_count = 0u16;
     let cl_budget = MAX_PAYLOAD_LEN
         .saturating_sub(6)
         .saturating_sub(ent_bytes.len())
-        .saturating_sub(ino_bytes.len());
+        .saturating_sub(ino_bytes.len())
+        .saturating_sub(cal_overhead);
     for cluster in engine.clusters.iter_prioritized() {
         if cluster.session_key == 0 {
             continue;
@@ -385,6 +401,10 @@ pub(super) fn export_checkpoint(
     payload.extend_from_slice(&ino_bytes);
     payload.extend_from_slice(&cl_count.to_le_bytes());
     payload.extend_from_slice(&cl_bytes);
+    if cal_count > 0 {
+        payload.push(cal_count);
+        payload.extend_from_slice(&cal_bytes);
+    }
 
     if payload.len() > MAX_PAYLOAD_LEN {
         return Err("checkpoint exceeds 32 KiB limit");
@@ -582,6 +602,21 @@ pub(super) fn import_checkpoint(
         parsed_clusters.push(cluster);
     }
 
+    let mut parsed_cal: Vec<(u8, f64)> = Vec::new();
+    if r.pos < body_len {
+        let cal_count = r.u8()? as usize;
+        if cal_count == 0 || cal_count > CALIBRATOR_SLOTS {
+            return Err("checkpoint calibrator count out of bounds");
+        }
+        for _ in 0..cal_count {
+            let slot = r.u8()?;
+            let mult = r.f64_pos(false)?;
+            if usize::from(slot) >= CALIBRATOR_SLOTS || !(CALIBRATOR_MIN_MULT..=CALIBRATOR_MAX_MULT).contains(&mult) {
+                return Err("checkpoint invalid calibrator entry");
+            }
+            parsed_cal.push((slot, mult));
+        }
+    }
     if r.pos != body_len {
         return Err("checkpoint trailing bytes");
     }
@@ -602,6 +637,9 @@ pub(super) fn import_checkpoint(
     let mode_r3 = engine.mode.thresholds().2;
     for cluster in parsed_clusters {
         engine.clusters.store_with_thresh(cluster, now_boottime_ns, mode_r3);
+    }
+    for (slot, mult) in parsed_cal {
+        engine.calibrator.set_multiplier(slot, mult);
     }
     Ok(())
 }

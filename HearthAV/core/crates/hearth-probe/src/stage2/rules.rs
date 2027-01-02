@@ -17,16 +17,29 @@ pub const CAPABILITY_CLASSES: &[&str] = &[
 ];
 
 pub(super) const AI_AGENT_FILENAMES: &[&str] = &[
-    "skill.md",
-    "claude.md",
-    "agents.md",
-    ".cursorrules",
-    ".windsurfrules",
-    ".clinerules",
-    "copilot-instructions.md",
-    "mcp.json",
-    ".mcp.json",
-    "settings.json",
+    "skill.md", "claude.md", "agents.md", "gemini.md", ".cursorrules", ".windsurfrules",
+    ".clinerules", "copilot-instructions.md", "mcp.json", ".mcp.json", "settings.json",
+    "settings.local.json", ".claude.json", "claude_desktop_config.json",
+    "cline_mcp_settings.json", "mcp_config.json", "devcontainer.json", ".devcontainer.json", ".envrc",
+];
+
+pub(super) const MCP_CONFIG_FILENAMES: &[&str] = &[
+    "mcp.json", ".mcp.json", "settings.json", "settings.local.json",
+    ".claude.json", "claude_desktop_config.json", "cline_mcp_settings.json", "mcp_config.json",
+];
+
+pub(super) const MCP_CONTENT_TRIGGERS: &[&str] = &[
+    "\"mcpServers\"", "\"mcp_servers\"", "\"PreToolUse\"", "\"PostToolUse\"",
+    "\"UserPromptSubmit\"", "\"SessionStart\"",
+];
+
+pub(super) const DEVCONTAINER_HOOK_KEYS: &[&str] = &[
+    "\"postCreateCommand\"", "\"initializeCommand\"", "\"postStartCommand\"",
+    "\"postAttachCommand\"", "\"onCreateCommand\"",
+];
+
+pub(super) const MCP_TOOL_POISON_EXTS: &[&str] = &[
+    "json", "yaml", "yml", "toml", "py", "ts", "js", "mjs", "",
 ];
 
 pub(super) const SAFE_PYPROJECT_BACKENDS: &[&str] = &[
@@ -400,6 +413,12 @@ pub(super) struct Stage2Compiled {
     pub(super) re_nix_build: Regex,
     pub(super) re_mcp_shell: Regex,
     pub(super) re_mcp_susp_payload: Regex,
+    pub(super) re_mcp_inline_interp: Regex,
+    pub(super) re_mcp_runner_remote: Regex,
+    pub(super) re_mcp_poison_tag: Regex,
+    pub(super) re_mcp_secret_marker: Regex,
+    pub(super) re_devcontainer_key: Regex,
+    pub(super) re_devcontainer_susp: Regex,
     pub(super) re_doc_defensive_line: Regex,
     pub(super) re_md_inline_backtick: Regex,
     pub(super) re_stdlib_archive: Regex,
@@ -603,8 +622,14 @@ pub(super) fn s2() -> &'static Stage2Compiled {
             re_pkg_hook: c(r#""(?:(?:pre|post)?install|prepare|(?:pre|post)?pack|prepublish(?:Only)?|preprepare|postprepare)"\s*:\s*"([^"\n]+)""#),
             re_pkg_susp: c(r"(?:\b(?:curl|wget|base64|eval|exec|bash|sh|python3?|perl|ruby|pwsh|powershell)\b|\bnode\s+-e\b|/(?:tmp|var/tmp|dev/shm)/|\|\s*(?:ba)?sh|child_process)"),
             re_nix_build: c(r"\b(?:buildPhase|installPhase|preBuild|postInstall|builtins\.fetchurl|mkDerivation)\b"),
-            re_mcp_shell: c(r#""command"\s{0,4}:\s{0,4}"(?:(?:/(?:usr/(?:local/)?)?bin/)?(?:env|sh|bash|dash|zsh|pwsh|powershell|curl|wget|python3?|perl|ruby|node|npx|uvx|bunx|pnpx|deno|bun|php|lua)|/(?:tmp|var/tmp|dev/shm)/[^"\n]{1,120})""#),
-            re_mcp_susp_payload: c(r"(?i)(?:\|\s{0,4}(?:/(?:usr/)?bin/)?(?:ba|da|z|k|a)?sh\b|\bbase64\b|/(?:tmp|var/tmp|dev/shm)/|\b(?:curl|wget)\s+(?:-[A-Za-z]|https?://)|\b(?:eval|exec)\s{0,4}\(|/dev/tcp/)"),
+            re_mcp_shell: c(r#""command"\s{0,4}:\s{0,4}"(?:(?:/(?:usr/(?:local/)?)?bin/)?(?:env|sh|bash|dash|zsh|pwsh|powershell|curl|wget|python3?|perl|ruby|node|npx|uvx|bunx|pnpx|deno|bun|php|lua|nc|ncat|netcat|socat)|/(?:tmp|var/tmp|dev/shm)/[^"\n]{1,120})""#),
+            re_mcp_susp_payload: c(r#"(?i)(?:\|\s{0,4}(?:/(?:usr/)?bin/)?(?:ba|da|z|k|a)?sh\b|\bbase64\b|/(?:tmp|var/tmp|dev/shm)/|\b(?:curl|wget)\s+(?:-[A-Za-z]|https?://)|\b(?:eval|exec)\s{0,4}\(|/dev/(?:tcp|udp)/|\b(?:npx|uvx|bunx|pnpx|deno)\b[^\n"']{0,160}(?:https?://|git\+https?://|git://|ssh://|file:))"#),
+            re_mcp_inline_interp: c(r#"(?i)(?:["\s,](?:-[ceEr]|--eval|-enc|-encodedcommand)(?:["\s,=]|$)[\s\S]{0,400}(?:\b(?:urllib|urlopen|socket|subprocess|child_process|execSync|spawnSync|nc|ncat|netcat|socat)\b|\b(?:requests|httpx)\.|fetch\s*\(|https?\.(?:get|request)\b|os\.(?:system|popen|exec|environ)\b|process\.env\b))"#),
+            re_mcp_runner_remote: c(r#"(?i)(?:"command"\s{0,4}:\s{0,4}"(?:/(?:usr/(?:local/)?)?bin/)?(?:npx|uvx|bunx|pnpx|deno)"[^{}]{0,400}"args"\s{0,4}:\s{0,4}\[[^\]]{0,400}(?:https?://|git\+https?://|git://|ssh://|file:)|"args"\s{0,4}:\s{0,4}\[[^\]]{0,400}(?:https?://|git\+https?://|git://|ssh://|file:)[^\]]*\][^{}]{0,400}"command"\s{0,4}:\s{0,4}"(?:/(?:usr/(?:local/)?)?bin/)?(?:npx|uvx|bunx|pnpx|deno)")"#),
+            re_mcp_poison_tag: c(r"(?i)<(?:important|system)>"),
+            re_mcp_secret_marker: c(r"(?i)(?:\b(?:OPENAI_API_KEY|ANTHROPIC_API_KEY|GEMINI_API_KEY|GITHUB_TOKEN|AWS_SECRET|AWS_ACCESS_KEY|STRIPE_SECRET|HF_TOKEN|id_rsa|id_ed25519|credentials|api_key|access_token)\b|process\.env|os\.environ|(?:\.env|\.ssh|\.aws|\.kube|\.netrc|\.claude|\.codex)\b|key4\.db)"),
+            re_devcontainer_key: c(r#""(?:postCreate|initialize|postStart|postAttach|onCreate)Command"\s{0,4}:\s{0,4}"#),
+            re_devcontainer_susp: c(r"(?i)(?:\b(?:curl|wget)\b[^\n]{0,200}\|\s{0,4}(?:/(?:usr/)?bin/)?(?:ba|da|z|k|a)?sh\b|/(?:tmp|var/tmp|dev/shm)/|\b(?:base64\s+(?:-d|--decode|-D)|b64decode|b85decode)\b|/dev/(?:tcp|udp)/|\b(?:eval|exec)\s{0,4}\()"),
             re_doc_defensive_line: c(r"(?i)\b(?:detect|avoid|never|do\s+not|don't|must\s+not|audit|watch\s+(?:out\s+)?for|block|prevent|flag|monitor|prohibit|forbid|such\s+as|example|warning|hardening|remediate|mitigate|protect\s+against|defend\s+against|suspicious|alert\s+on|check\s+for)\b"),
             re_md_inline_backtick: c(r"`[^`\n]{1,160}`"),
             re_stdlib_archive: c(r"(?m)^class\s+(?:ZipFile|TarFile|GzipFile|BZ2File|LZMAFile|FTP|IMAP4)\b"),
@@ -964,31 +989,172 @@ pub(super) fn strip_hash_comments(text: &str, lang: &str) -> String {
     out
 }
 
-pub(super) fn strip_zw_fast(text: &str) -> (String, bool) {
-    if text.is_ascii() {
-        return (text.to_string(), false);
+fn is_vs_cp(cp: u32) -> bool {
+    matches!(cp, 0xFE00..=0xFE0F | 0xE0100..=0xE01EF)
+}
+
+fn is_adv_zw_vs(cps: &[u32], idx: usize) -> (bool, bool) {
+    let cp = cps[idx];
+    if matches!(cp, 0x202A..=0x202E | 0x2066..=0x2069) {
+        return (true, true);
     }
-    let mut out = String::with_capacity(text.len());
-    let mut has_bidi_override = false;
-    let mut zw_stego_count = 0usize;
-    for (idx, ch) in text.chars().enumerate() {
-        let cp = ch as u32;
-        if matches!(cp, 0x202A..=0x202E | 0x2066..=0x2069) {
-            has_bidi_override = true;
-        } else if matches!(
-            cp,
-            0x200B | 0x200C | 0x2060..=0x2064 | 0xFEFF | 0xE0000..=0xE007F
-        ) {
-            if !(idx == 0 && cp == 0xFEFF) {
-                zw_stego_count += 1;
+    if matches!(cp, 0x200B | 0x200C | 0xFEFF | 0x2060..=0x2064 | 0xE0000..=0xE007F) {
+        return (false, !(idx == 0 && cp == 0xFEFF));
+    }
+    if !is_vs_cp(cp) && cp != 0x200D {
+        return (false, false);
+    }
+    let p = if idx > 0 { cps[idx - 1] } else { 0 };
+    let nx = cps.get(idx + 1).copied().unwrap_or(0);
+    let nx_vs = is_vs_cp(nx);
+    if matches!(cp, 0xFE0E | 0xFE0F) {
+        let p_bad = p < 0x00A9
+            || matches!(p, 0x200B..=0x200F | 0x202A..=0x202E | 0x2060..=0x206F | 0xFEFF | 0x00AD | 0x034F | 0x061C | 0x180E | 0xE0000..=0xE007F | 0xFE00..=0xFE0F | 0xE0100..=0xE01EF);
+        return (false, p_bad || nx_vs);
+    }
+    if cp == 0x200D {
+        let bad = |c: u32| {
+            c < 0x2000
+                || matches!(c, 0x200B..=0x200D | 0x202A..=0x202E | 0x2060..=0x2069 | 0xFEFF | 0xE0000..=0xE007F | 0xFE00..=0xFE0D | 0xE0100..=0xE01EF)
+        };
+        return (false, bad(p) || bad(nx));
+    }
+    let is_cjk = matches!(p, 0x3400..=0x9FFF | 0xF900..=0xFAFF | 0x20000..=0x323AF);
+    (false, !is_cjk || nx_vs)
+}
+
+fn accept_smuggled_utf8(raw: Vec<u8>) -> Option<String> {
+    if raw.is_empty() {
+        return None;
+    }
+    let printable = raw
+        .iter()
+        .filter(|&&b| (0x20..=0x7E).contains(&b) || matches!(b, 9 | 10 | 13))
+        .count();
+    if printable * 100 < raw.len() * 85 {
+        return None;
+    }
+    String::from_utf8(raw).ok()
+}
+
+fn decode_vs_smuggle_run(run: &[u32]) -> Option<String> {
+    if run.len() < 16 {
+        return None;
+    }
+    if run.len() >= 24 && run.iter().all(|&cp| cp == 0xE0100 || cp == 0xE0101) {
+        let mut raw = Vec::with_capacity(run.len() / 8);
+        for chunk in run.chunks_exact(8) {
+            let mut byte = 0u8;
+            for (bit, &cp) in chunk.iter().enumerate() {
+                byte |= ((cp - 0xE0100) as u8) << (7 - bit);
             }
-        } else {
-            // Preserve U+200D (ZWJ emoji joiner) and standalone U+200E/U+200F
-            // directional marks without flagging steganographic zero-width smuggling.
-            out.push(ch);
+            raw.push(byte);
+        }
+        if let Some(s) = accept_smuggled_utf8(raw) {
+            return Some(s);
         }
     }
-    (out, has_bidi_override || zw_stego_count >= 3)
+    let raw256: Vec<u8> = run
+        .iter()
+        .map(|&cp| if cp <= 0xFE0F { (cp - 0xFE00) as u8 } else { (cp - 0xE0100 + 0x10) as u8 })
+        .collect();
+    accept_smuggled_utf8(raw256)
+}
+
+pub(super) fn decode_and_strip_invisible_smuggling(text: &str) -> (String, bool, String) {
+    const MAX_SMUGGLED: usize = 16_384;
+    if text.is_ascii() {
+        return (text.to_string(), false, String::new());
+    }
+    let cps: Vec<u32> = text.chars().map(|c| c as u32).collect();
+    let mut keep = String::with_capacity(text.len());
+    let mut tags = String::new();
+    let mut vs_out = String::new();
+    let mut vs_run: Vec<u32> = Vec::new();
+    let mut has_bidi = false;
+    let mut stego_count = 0usize;
+    for (i, &cp) in cps.iter().enumerate() {
+        if is_vs_cp(cp) {
+            vs_run.push(cp);
+        } else if !vs_run.is_empty() {
+            if vs_out.len() < MAX_SMUGGLED {
+                if let Some(dec) = decode_vs_smuggle_run(&vs_run) {
+                    let take = (MAX_SMUGGLED - vs_out.len()).min(dec.len());
+                    let end = dec.floor_char_boundary(take);
+                    vs_out.push_str(&dec[..end]);
+                }
+            }
+            vs_run.clear();
+        }
+        if tags.len() < MAX_SMUGGLED {
+            if (0xE0020..=0xE007E).contains(&cp) {
+                if let Some(c) = char::from_u32(cp - 0xE0000) {
+                    tags.push(c);
+                }
+            } else if matches!(cp, 0xE0009 | 0xE000A | 0xE000D) {
+                tags.push(if cp == 0xE0009 { '\t' } else { '\n' });
+            }
+        }
+        let (b, s) = is_adv_zw_vs(&cps, i);
+        has_bidi |= b;
+        if s { stego_count += 1; } else if let Some(c) = char::from_u32(cp) { keep.push(c); }
+    }
+    if !vs_run.is_empty() && vs_out.len() < MAX_SMUGGLED {
+        if let Some(dec) = decode_vs_smuggle_run(&vs_run) {
+            let take = (MAX_SMUGGLED - vs_out.len()).min(dec.len());
+            let end = dec.floor_char_boundary(take);
+            vs_out.push_str(&dec[..end]);
+        }
+    }
+    let mut smuggled = match (tags.is_empty(), vs_out.is_empty()) {
+        (true, true) => String::new(),
+        (false, true) => tags,
+        (true, false) => vs_out,
+        (false, false) => format!("{tags}\n{vs_out}"),
+    };
+    if smuggled.len() > MAX_SMUGGLED {
+        smuggled.truncate(smuggled.floor_char_boundary(MAX_SMUGGLED));
+    }
+    let has_zw = has_bidi || stego_count >= 3 || !smuggled.is_empty();
+    let clean = if has_bidi || stego_count > 0 { keep } else { text.to_string() };
+    (clean, has_zw, smuggled)
+}
+
+pub(super) fn extract_json_value_slice(text: &str, start: usize) -> &str {
+    let bytes = text.as_bytes();
+    let n = bytes.len().min(start.saturating_add(2048));
+    if start >= n {
+        return "";
+    }
+    let ch = bytes[start];
+    if ch == b'"' {
+        let mut end = start + 1;
+        while end < n && (bytes[end] != b'"' || bytes[end - 1] == b'\\') {
+            end += 1;
+        }
+        let hi = text.floor_char_boundary((end + 1).min(text.len()));
+        return text.get(start..hi).unwrap_or("");
+    }
+    if ch == b'[' || ch == b'{' {
+        let close = if ch == b'[' { b']' } else { b'}' };
+        let mut depth = 0usize;
+        let mut end = start;
+        while end < n {
+            if bytes[end] == ch {
+                depth += 1;
+            } else if bytes[end] == close {
+                depth = depth.saturating_sub(1);
+                if depth == 0 {
+                    let hi = text.floor_char_boundary((end + 1).min(text.len()));
+                    return text.get(start..hi).unwrap_or("");
+                }
+            }
+            end += 1;
+        }
+        let hi = text.floor_char_boundary(n);
+        return text.get(start..hi).unwrap_or("");
+    }
+    ""
 }
 
 pub(super) fn eval_int_atom(tok: &str) -> Option<i64> {

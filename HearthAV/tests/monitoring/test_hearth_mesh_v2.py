@@ -898,6 +898,131 @@ class TestHearthMeshV2BridgeAndDesktop(unittest.TestCase):
         self.assertIsNotNone(obs_nt)
         self.assertEqual(obs_nt.e_value, 4.2)
 
+    def test_wave3_parity_1a_to_1h_and_defenses_d1_to_d4(self) -> None:
+        t0 = 10_000 * SEC
+
+        # 1A/1B: Finding 3 4-event 0.0301 residual dropped identically & tombstone ordering parity.
+        cl_res = hearth_mesh._SessionCluster(session_key=0x3101, last_seen_ns=t0)
+        for i, (pl, tac, le) in enumerate((
+            (rules.PLANE_KERNEL, rules.TAC_CREDENTIAL, 0.70),
+            (rules.PLANE_NETWORK, rules.TAC_EXFIL_C2, 0.65),
+            (rules.PLANE_STATIC, rules.TAC_PERSISTENCE, 0.6199),
+            (rules.PLANE_MEMORY, rules.TAC_DEFENSE_EVASION, 0.50),
+        )):
+            cl_res.records.append(hearth_mesh._ClusterRecord(9100 + i, 5001, pl, tac, le, t0 + i * SEC))
+        _, pc, tc, _, _ = cl_res.summary(t0 + 4 * SEC)
+        self.assertEqual((pc, tc), (3, 3))
+
+        r0 = hearth_mesh._ClusterRecord(11, 5002, rules.PLANE_KERNEL, rules.TAC_CREDENTIAL, 1.1, t0 + SEC)
+        r1 = hearth_mesh._ClusterRecord(12, 5002, rules.PLANE_NETWORK, rules.TAC_EXFIL_C2, 1.3, t0 + 2 * SEC)
+        r2 = hearth_mesh._ClusterRecord(13, 5003, rules.PLANE_STATIC, rules.TAC_PERSISTENCE, 1.2, t0 + 3 * SEC)
+        sa = hearth_mesh._SessionCluster(session_key=0x3102, records=[r0, r1, r2]).summary(t0 + 4 * SEC)
+        sb = hearth_mesh._SessionCluster(session_key=0x3102, records=[r2, r0, r1]).summary(t0 + 4 * SEC)
+        self.assertEqual(sa[1:], sb[1:])
+        self.assertAlmostEqual(sa[0], sb[0], places=12)
+
+        # 1A/1C: cross-PID cause_key protection, RT2_06 TTL non-refresh, and <= 0.05 floor.
+        cl_cap = hearth_mesh._SessionCluster(session_key=0x3103, last_seen_ns=t0)
+        cl_cap.record(777, 5010, 10, 10, rules.PLANE_KERNEL, rules.TAC_CREDENTIAL, math.exp(1.0), t0)
+        cl_cap.record(778, 5011, 11, 11, rules.PLANE_NETWORK, rules.TAC_EXFIL_C2, math.exp(1.8), t0 + SEC)
+        cl_cap.record(777, 5011, 11, 11, rules.PLANE_KERNEL, rules.TAC_CREDENTIAL, math.exp(1.8), t0 + 2 * SEC)
+        self.assertEqual(cl_cap.records[0].pid, 5010)
+        self.assertEqual(cl_cap.last_seen_ns, t0 + SEC)
+        cl_cap.record(777, 5010, 10, 10, rules.PLANE_KERNEL, rules.TAC_CREDENTIAL, math.exp(1.0), t0 + 50 * SEC)
+        self.assertEqual(cl_cap.last_seen_ns, t0 + SEC)
+        self.assertEqual(cl_cap._eff_log_e(hearth_mesh._ClusterRecord(1, 5, rules.PLANE_KERNEL, rules.TAC_CREDENTIAL, 1.5, 0), t0), 0.0)
+        self.assertEqual(cl_cap._eff_log_e(hearth_mesh._ClusterRecord(1, 5, rules.PLANE_KERNEL, rules.TAC_CREDENTIAL, 0.04, t0), t0), 0.0)
+
+        # 1E: 1.05 < e < 1.75 empty-tactic spacer between Credential & ExfilC2 preserves BETA_FWD & R3.
+        eng_sp = hearth_mesh.HearthMeshEngine(mode="adaptive", power="battery")
+        eng_sp.ingest(rules.MeshObservation(ts_ns=t0, plane=rules.PLANE_KERNEL, tactic=rules.TAC_CREDENTIAL, e_value=4.0, pid=5100, start_ns=1, lineage_id=5100, cause_key=51001))
+        eng_sp.ingest(rules.MeshObservation(ts_ns=t0 + SEC, plane=rules.PLANE_KERNEL, tactic=rules.TAC_RECON, e_value=1.5, pid=5100, start_ns=1, lineage_id=5100, cause_key=51002))
+        eng_sp.ingest(rules.MeshObservation(ts_ns=t0 + 2 * SEC, plane=rules.PLANE_KERNEL, tactic=rules.TAC_EXFIL_C2, e_value=4.0, pid=5100, start_ns=1, lineage_id=5100, cause_key=51003))
+        ent_sp = eng_sp._latch.get(5100) or eng_sp._cold.get(5100)
+        self.assertGreater(ent_sp.plane_effective_e(rules.PLANE_KERNEL, t0 + 2 * SEC)[0], 7.5)
+        v_sp = eng_sp.ingest(rules.MeshObservation(ts_ns=t0 + 3 * SEC, plane=rules.PLANE_NETWORK, tactic=rules.TAC_EXFIL_C2, e_value=4.0, pid=5100, start_ns=1, lineage_id=5100, cause_key=51004))
+        self.assertEqual(v_sp.response_level, 3)
+
+        # 1F: AcPower -> Battery soc_frac=0.80 & sensor.credential_local_dns out_of_envelope parity.
+        eng_p = hearth_mesh.HearthMeshEngine(mode="adaptive", power="ac")
+        self.assertAlmostEqual(eng_p.power_telemetry().soc_frac, 1.0)
+        eng_p.set_power("battery")
+        self.assertAlmostEqual(eng_p.power_telemetry().soc_frac, 0.80)
+        obs_dns = bridge.observation_from_alert("sensor.credential_local_dns", "dns", pid=8301, start_ns=1, exe="/usr/bin/code", ts_ns=t0)
+        obs_egr = bridge.observation_from_alert("sensor.credential_egress", "egr", pid=8302, start_ns=2, exe="/usr/bin/python3", ts_ns=t0)
+        obs_per = bridge.observation_from_alert("sensor.persistence_write", "per", pid=8303, start_ns=3, exe="/usr/bin/python3", ts_ns=t0)
+        self.assertFalse(obs_dns.out_of_envelope)
+        self.assertTrue(obs_egr.out_of_envelope)
+        self.assertTrue(obs_per.out_of_envelope)
+
+        # 1G: Deception 72h slow decay in unkeyed merge & 1H: pid == 0 desktop isolation.
+        ent_d = hearth_mesh._EntityState(entity_key=3106, last_seen_ns=t0)
+        eng_p._merge_plane(ent_d, rules.PLANE_DECEPTION, 10.0, t0, 0, rules.TAC_CREDENTIAL)
+        eng_p._merge_plane(ent_d, rules.PLANE_DECEPTION, 1.1, t0 + 86_400 * SEC, 0, rules.TAC_CREDENTIAL)
+        exp_72h = 1.0 + 9.0 * math.exp(-86_400.0 / rules.TAU_DECEPTION_SLOW_SECS)
+        self.assertAlmostEqual(ent_d.plane_effective_e(rules.PLANE_DECEPTION, t0 + 86_400 * SEC)[0], exp_72h, places=9)
+        eng_iso = hearth_mesh.HearthMeshEngine(mode="adaptive", power="battery")
+        v_iso = eng_iso.ingest_raw({"ts_ns": t0, "plane": rules.PLANE_STATIC, "tactic": rules.TAC_EXECUTION, "e_value": 4.0, "pid": 0, "artifact_ino": 999, "cause_key": 999})
+        self.assertEqual(v_iso.cues, ())
+        self.assertIn(0x6000_0000_0000_0000 | 999, eng_iso._desktop)
+
+        # D1: 3-PID Sybil fork-split (Credential -> Persistence -> ExfilC2) -> R3.
+        syb = hearth_mesh.HearthMeshEngine(mode="adaptive", power="battery")
+        syb.ingest(rules.MeshObservation(ts_ns=t0, plane=rules.PLANE_KERNEL, tactic=rules.TAC_CREDENTIAL, e_value=4.0, pid=4101, start_ns=1, lineage_id=41001, session_key=0x57B1, cause_key=41001))
+        syb.ingest(rules.MeshObservation(ts_ns=t0 + SEC, plane=rules.PLANE_KERNEL, tactic=rules.TAC_PERSISTENCE, e_value=4.0, pid=4102, start_ns=2, lineage_id=41002, session_key=0x57B1, cause_key=41002))
+        v_syb = syb.ingest(rules.MeshObservation(ts_ns=t0 + 2 * SEC, plane=rules.PLANE_NETWORK, tactic=rules.TAC_EXFIL_C2, e_value=4.0, pid=4103, start_ns=3, lineage_id=41003, session_key=0x57B1, cause_key=41003))
+        self.assertEqual(v_syb.response_level, 3)
+        self.assertGreaterEqual(v_syb.log_e_total, 2.65)
+
+        # D2: 2-child hijacked Build role split (Credential + fw.uncategorized) -> R3.
+        d2_s = hearth_mesh.HearthMeshEngine(mode="strict", power="battery")
+        d2_s.ingest(rules.MeshObservation(ts_ns=t0, plane=rules.PLANE_KERNEL, tactic=rules.TAC_CREDENTIAL, e_value=5.0, pid=4201, start_ns=1, lineage_id=42001, benign_role="build", out_of_envelope=True, session_key=0xD201, cause_key=42001))
+        v_d2s = d2_s.ingest(rules.MeshObservation(ts_ns=t0 + SEC, plane=rules.PLANE_NETWORK, tactic=rules.TAC_EXFIL_C2, e_value=3.2, pid=4202, start_ns=2, lineage_id=42002, benign_role="build", session_key=0xD201, cause_key=42002))
+        self.assertEqual(v_d2s.response_level, 3)
+        self.assertTrue(d2_s._latch[42002].discount_revoked)
+
+        # D3: Graph::serial parent -> (ppid, pstart) Spawn bridge + /proc cgroup session_key helper.
+        sp = hearth_mesh.HearthMeshEngine(mode="adaptive", power="battery")
+        ppid, pstart = 4300, 999_123
+        sp.ingest(rules.MeshObservation(ts_ns=t0, plane=rules.PLANE_STATIC, tactic=rules.TAC_EXECUTION, e_value=5.5, pid=ppid, start_ns=pstart, lineage_id=42, cause_key=430001))
+        sp.ingest(rules.MeshObservation(ts_ns=t0 + SEC, plane=rules.PLANE_KERNEL, tactic=rules.TAC_EXECUTION, e_value=1.5, pid=4301, start_ns=999_456, lineage_id=43, edge_kind="spawn", target_lineage=pstart ^ (ppid << 32), cause_key=430101))
+        child = sp._latch.get(43) or sp._cold.get(43)
+        self.assertGreater(child.plane_effective_e(rules.PLANE_STATIC, t0 + SEC)[0], 4.0)
+
+        fake_proc = {
+            "/proc/991/cgroup": "0::/user.slice/user-1000.slice/session-2.scope\n",
+            "/proc/991/stat": "991 (bash) S 500 991 991 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 12345 0\n",
+            "/proc/992/cgroup": "0::/init.scope\n",
+            "/proc/992/stat": "992 (sh) S 500 992 777 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 12346 0\n",
+        }
+        with patch.object(bridge, "_read_proc_text", side_effect=lambda p, limit=1024: fake_proc.get(p, "")), \
+                patch.object(bridge, "read_proc_start_ticks", return_value=888):
+            sk1, ek1, tl1 = bridge._derive_proc_session_and_spawn(991)
+            sk2, ek2, tl2 = bridge._derive_proc_session_and_spawn(992)
+        self.assertTrue(sk1 > 0 and sk2 > 0 and sk1 != sk2)
+        self.assertEqual((ek1, tl1), ("spawn", 888 ^ (500 << 32)))
+        self.assertEqual((ek2, tl2), ("spawn", 888 ^ (500 << 32)))
+
+        # D4: fusion.ai_cadence helper boosts high-salience only.
+        e_b, tf_b = rules.apply_ai_cadence_boost(rules.PLANE_KERNEL, rules.TAC_CREDENTIAL, 4.0, 0, [("fusion.ai_cadence", 1.0)])
+        self.assertAlmostEqual(e_b, 5.0)
+        self.assertEqual(tf_b, rules.TAINT_AGENT)
+        e_ex, tf_ex = rules.apply_ai_cadence_boost(rules.PLANE_KERNEL, rules.TAC_EXECUTION, 4.0, 0, [("fusion.ai_cadence", 1.0)])
+        self.assertEqual((e_ex, tf_ex), (4.0, 0))
+
+        # 64-child make -j16 Execution/Recon benign swarm -> <= R1 (0 false escalations).
+        mk = hearth_mesh.HearthMeshEngine(mode="adaptive", power="battery")
+        for i in range(64):
+            vm = mk.ingest(rules.MeshObservation(
+                ts_ns=t0 + i * 10 * MS,
+                plane=rules.PLANE_KERNEL if i % 2 == 0 else rules.PLANE_STATIC,
+                tactic=rules.TAC_RECON if i % 3 == 0 else rules.TAC_EXECUTION,
+                e_value=2.5, pid=14000 + i, start_ns=1400 + i,
+                lineage_id=140_000 + i, session_key=0x1616,
+                cause_key=140_000 + i, benign_role="build",
+            ))
+            self.assertLessEqual(vm.response_level, 1)
+
 
 if __name__ == "__main__":
     unittest.main()

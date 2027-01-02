@@ -24,25 +24,25 @@ When orienting in this repository, follow this strict authority order:
 | Metric | Measured Value |
 | :--- | :--- |
 | Classified Subsystems | **12** (0 unclassified files) |
-| Root Python Modules (non-test / test) | **182** (160,378 LOC) / **212** test suites |
-| Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (162,223 LOC across 226 `.rs` files) |
+| Root Python Modules (non-test / test) | **182** (161,934 LOC) / **214** test suites |
+| Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (163,062 LOC across 227 `.rs` files) |
 | Systemd Units / Privileged-Cap Units | **27** total / **13** holding Linux capabilities |
 | eBPF Kernel Hooks / C `_Static_assert` Contracts | **117** `SEC(...)` hooks / **525** ABI static asserts |
 | Python `ctypes` FFI Bridges | **16** modules |
-| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **182/182** (100%) / **44.2%** / **56.2%** |
+| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **182/182** (100%) / **44.6%** / **56.1%** |
 
 ### Architecture Health (HearthScale v1)
 
 | Indicator | Value |
 | :--- | :--- |
-| Composite AHI (`DL_DRH` / `DL_undir`) | **66.26** / **56.55** (0–100) |
-| Python Root DSM (`PC` / `DL_DRH` / `DL_undir`) | **9.17%** / **0.6058** / **0.1347** |
-| Subsystem Python DSM (`PC` / max SCC / `Q` / upward edges) | **37.50%** / **1** / **0.4381** / **0** |
+| Composite AHI (`DL_DRH` / `DL_undir`) | **66.29** / **56.58** (0–100) |
+| Python Root DSM (`PC` / `DL_DRH` / `DL_undir`) | **9.26%** / **0.6058** / **0.1347** |
+| Subsystem Python DSM (`PC` / max SCC / `Q` / upward edges) | **37.50%** / **1** / **0.4395** / **0** |
 | Rust Workspace DSM (`PC` / `DL_DRH` / `DL_undir`) | **11.98%** / **0.3438** / **0.5035** |
-| Python Complexity (`CogC > 50` / nest `>= 6` / params `> 7` / orphans) | **263** / **165** / **117** / **0** |
+| Python Complexity (`CogC > 50` / nest `>= 6` / params `> 7` / orphans) | **262** / **165** / **121** / **0** |
 | Rust Hygiene (`fn >= 300` / `unsafe` tokens / non-test `.unwrap(`) | **40** / **164** / **280** |
 | C11/eBPF & Shell LOC (`C/H` total / `> 2500` / `.sh` total / largest `.sh`) | **24,423** / **1** / **6,596** / **719** |
-| Privileged-Kernel TCB LOC (Py / Rust / C / Total) | **9,742** / **127,424** / **10,259** / **147,425** |
+| Privileged-Kernel TCB LOC (Py / Rust / C / Total) | **9,742** / **127,437** / **10,259** / **147,438** |
 
 ## 3. Subsystem Context Graph
 
@@ -166,40 +166,40 @@ Static drift gates in [`python_graph.py`](../../tools/python_graph.py) and [`gen
 - **Privilege-tier alignment:** Any systemd unit holding Linux capabilities (`PRIVILEGED_CAPS`) must belong to a `privileged-kernel` subsystem.
 - **Shipment closure:** Every shipped Python module's imports are statically verified across `desktop`, `portable`, `setup`, `offline`, and `rescue` editions.
 - **Modularity & size ratchets (`size_budgets` in [`subsystems.json`](../subsystems.json)):**
-  - Python runtime modules: `<= 2,000` LOC (**0** over budget; largest: `1,998` LOC)
+  - Python runtime modules: `<= 2,000` LOC (**0** over budget; largest: `1,994` LOC)
   - Python functions/methods: `< 300` LOC (**2** grandfathered legacy caps; strictly non-growing ratchet)
-  - Rust workspace `.rs` files: `<= 2,500` LOC (**0** over budget; largest: `2,470` LOC)
+  - Rust workspace `.rs` files: `<= 2,500` LOC (**0** over budget; largest: `2,461` LOC)
   - Python module docstrings: **100% required** (`182/182`)
 
 ### Largest Python Modules & Grandfathered Functions (>= 300 LOC)
 
 | Module | LOC | Subsystem | Longest Functions (>= 300 LOC) |
 | :--- | :---: | :--- | :--- |
-| [`hearthprobe_binary_elf.py`](../../src/scanning/hearthprobe_binary_elf.py) | **1,998** | `scanning_engines` | — |
 | [`behavior.py`](../../src/monitoring/behavior.py) | **1,994** | `monitoring_response` | — |
 | [`guard.py`](../../src/audit_policy/guard.py) | **1,994** | `integrity_substrate` | — |
 | [`monitor.py`](../../src/monitoring/monitor.py) | **1,990** | `monitoring_response` | — |
+| [`hearthprobe_acg_rules.py`](../../src/scanning/hearthprobe_acg_rules.py) | **1,988** | `scanning_engines` | — |
+| [`hearthshell_translate_commands.py`](../../src/hearthshell/hearthshell_translate_commands.py) | **1,984** | `bash_inspector` | — |
 | [`setup_desktop.py`](../../src/setup/setup_desktop.py) | **1,982** | `desktop_ux` | — |
-| [`hearthprobe_acg.py`](../../src/scanning/hearthprobe_acg.py) | **1,964** | `scanning_engines` | — |
-| [`hearthshell_translate_commands.py`](../../src/hearthshell/hearthshell_translate_commands.py) | **1,962** | `bash_inspector` | — |
-| [`scanner.py`](../../src/scanning/scanner.py) | **1,942** | `scanning_engines` | — |
-| [`hearth_mesh.py`](../../src/monitoring/hearth_mesh.py) | **1,935** | `monitoring_response` | — |
-| [`hearthprobe_binary_cpu.py`](../../src/scanning/hearthprobe_binary_cpu.py) | **1,916** | `scanning_engines` | — |
+| [`hearthprobe_deep_rules.py`](../../src/scanning/hearthprobe_deep_rules.py) | **1,973** | `scanning_engines` | — |
+| [`hearth_mesh.py`](../../src/monitoring/hearth_mesh.py) | **1,968** | `monitoring_response` | — |
+| [`hearthprobe_binary_elf.py`](../../src/scanning/hearthprobe_binary_elf.py) | **1,963** | `scanning_engines` | — |
+| [`scanner.py`](../../src/scanning/scanner.py) | **1,954** | `scanning_engines` | — |
 
 ### Largest Rust Source Files (`HearthAV/core`)
 
 | Source File | LOC | Crate / Binary | Subsystem |
 | :--- | :---: | :--- | :--- |
-| [`bins/hearthd/src/service.rs`](../../core/bins/hearthd/src/service.rs) | **2,470** | `hearthd` | `unified_core_bpf` |
 | [`crates/hearth-probe/src/lib.rs`](../../core/crates/hearth-probe/src/lib.rs) | **2,461** | `hearth-probe` | `scanning_engines` |
-| [`crates/hearth-provenance/src/apt_anchor.rs`](../../core/crates/hearth-provenance/src/apt_anchor.rs) | **2,461** | `hearth-provenance` | `offline_boot_rescue` |
 | [`crates/hearth-probe/src/codecs.rs`](../../core/crates/hearth-probe/src/codecs.rs) | **2,439** | `hearth-probe` | `scanning_engines` |
+| [`bins/hearthd/src/service.rs`](../../core/bins/hearthd/src/service.rs) | **2,438** | `hearthd` | `unified_core_bpf` |
+| [`crates/hearth-provenance/src/apt_anchor.rs`](../../core/crates/hearth-provenance/src/apt_anchor.rs) | **2,430** | `hearth-provenance` | `offline_boot_rescue` |
 | [`crates/hearth-bpf/src/live.rs`](../../core/crates/hearth-bpf/src/live.rs) | **2,339** | `hearth-bpf` | `unified_core_bpf` |
 | [`crates/hearth-kernel-forensics/src/initramfs.rs`](../../core/crates/hearth-kernel-forensics/src/initramfs.rs) | **2,268** | `hearth-kernel-forensics` | `offline_boot_rescue` |
 | [`crates/hearth-netlink/src/tests.rs`](../../core/crates/hearth-netlink/src/tests.rs) | **2,205** | `hearth-netlink` | `unified_core_bpf` |
 | [`crates/hearth-probe/src/stage3/slicers.rs`](../../core/crates/hearth-probe/src/stage3/slicers.rs) | **2,179** | `hearth-probe` | `scanning_engines` |
-| [`crates/hearth-fusion/src/mesh/mod.rs`](../../core/crates/hearth-fusion/src/mesh/mod.rs) | **2,172** | `hearth-fusion` | `unified_core_bpf` |
-| [`crates/hearth-probe/src/stage3/elf.rs`](../../core/crates/hearth-probe/src/stage3/elf.rs) | **2,125** | `hearth-probe` | `scanning_engines` |
+| [`crates/hearth-fusion/src/mesh/mod.rs`](../../core/crates/hearth-fusion/src/mesh/mod.rs) | **2,149** | `hearth-fusion` | `unified_core_bpf` |
+| [`crates/hearth-probe/src/stage2/extract.rs`](../../core/crates/hearth-probe/src/stage2/extract.rs) | **2,139** | `hearth-probe` | `scanning_engines` |
 
 ## 7. Canonical Verification & Doc Commands
 

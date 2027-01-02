@@ -423,7 +423,9 @@ class Plans(unittest.TestCase):
                 setup.native_plan("apt")
 
     def test_steam_app_has_no_network_and_updater_has_no_home(self):
-        with patch.dict(os.environ, {"WAYLAND_DISPLAY": "", "DISPLAY": ":1", "XAUTHORITY": "/missing"}):
+        with patch.dict(os.environ, {"WAYLAND_DISPLAY": "", "DISPLAY": ":1", "XAUTHORITY": "/missing"}), \
+                patch.object(steam, "_is_dir_nofollow", return_value=True), \
+                patch.object(steam, "_is_socket_nofollow", side_effect=lambda p: str(p) == "/tmp/.X11-unix/X1"):
             gui = steam.run(IMAGE, "hearthav", "gui", app=Path("/test"), database=steam.DATABASE, display=True)
         self.assertIn("--network=none", gui)
         self.assertIn("--userns=keep-id", gui)
@@ -448,6 +450,8 @@ class Plans(unittest.TestCase):
             with patch.multiple(steam, __file__=str(root/"steam.py"), DATABASE=db), patch.object(
                     steam, "notify") as notice, patch.dict(os.environ, HOME=temp, WAYLAND_DISPLAY="", DISPLAY=":1",
                                                  XAUTHORITY="/missing"), patch.object(
+                    steam, "_is_dir_nofollow", return_value=True), patch.object(
+                    steam, "_is_socket_nofollow", side_effect=lambda p: str(p) == "/tmp/.X11-unix/X1"), patch.object(
                     steam.subprocess, "Popen", side_effect=FileNotFoundError), patch.object(
                     steam.subprocess, "run") as run:
                 steam.launch()

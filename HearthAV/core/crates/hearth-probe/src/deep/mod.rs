@@ -9,6 +9,7 @@
 pub mod infotheory;
 pub mod ml_artifacts;
 mod ml_gguf;
+pub mod ml_keras_onnx;
 pub mod pelt;
 pub mod stream;
 pub mod subjective;
@@ -17,13 +18,15 @@ pub mod subjective;
 mod tests;
 
 pub use infotheory::{
-    bigram_mutual_info_mm, friedman_ioc_xor_probe, renyi_spectrum, substream_packing_metrics,
-    InfoTheoryReport, RenyiSpectrum, SubstreamMetrics, XorProbeResult,
+    bigram_mutual_info_mm, detect_entropy_camouflaged_loader, friedman_ioc_xor_probe,
+    renyi_spectrum, substream_packing_metrics, InfoTheoryReport, RenyiSpectrum, SubstreamMetrics,
+    XorProbeResult,
 };
 pub use ml_artifacts::{
-    scan_gguf_header, scan_pickle_opcodes, scan_safetensors_header, GgufScanResult,
-    MlArtifactFinding, PickleScanResult, SafetensorsScanResult,
+    scan_gguf_header, scan_pickle_opcodes, scan_pickle_opcodes_mode, scan_safetensors_header,
+    GgufScanResult, MlArtifactFinding, PickleScanResult, SafetensorsScanResult,
 };
+pub use ml_keras_onnx::{scan_keras_zip, scan_onnx_bytes};
 pub use pelt::{haar_entropy_wavelet_energy, pelt_l2_segment, PeltSegment};
 pub use stream::{
     hypergeometric_hit_prob, plan_sparse_chunks, ChunkWindow, DEFAULT_CHUNK_BYTES,
@@ -162,13 +165,28 @@ pub fn analyze_deep_bytes(data: &[u8], hint_name: &str, budget: DeepProbeBudget)
         if let Some(pkl) = ml_artifacts::scan_pytorch_zip_pickle_inner(view, is_ml_container) {
             ml_findings.extend(pkl.findings);
         }
-    } else if lower_hint.ends_with(".pkl")
-        || lower_hint.ends_with(".pickle")
-        || is_ml_container
-        || ml_artifacts::is_pickle_stream_head(view)
-    {
-        let pkl = scan_pickle_opcodes(view, 16_384);
-        ml_findings.extend(pkl.findings);
+        let ext = lower_hint.rsplit('.').next().unwrap_or("");
+        ml_findings.extend(ml_keras_onnx::scan_keras_zip(view, ext));
+    } else {
+        let is_bin_pkl = view.len() >= 2 && view.first() == Some(&0x80) && view.get(1).is_some_and(|&v| v <= 5);
+        let known_pickle = lower_hint.ends_with(".pkl")
+            || lower_hint.ends_with(".pickle")
+            || lower_hint.ends_with(".ckp")
+            || ((lower_hint.ends_with(".pt") || lower_hint.ends_with(".ckpt")) && is_bin_pkl);
+        if known_pickle || ml_artifacts::is_pickle_stream_head(view) {
+            let pkl = scan_pickle_opcodes_mode(view, 16_384, known_pickle);
+            ml_findings.extend(pkl.findings);
+        }
+    }
+    if lower_hint.ends_with(".onnx") {
+        ml_findings.extend(ml_keras_onnx::scan_onnx_bytes(view, "onnx"));
+    }
+    if view.len() >= 4096 && infotheory::detect_entropy_camouflaged_loader(view) {
+        ml_findings.push(MlArtifactFinding {
+            code: "obf.entropy_camouflaged_loader",
+            severity: 7.8,
+            detail: "Buffer combines entropy-camouflaged statistical distribution with dynamic loader/exec sink.".to_string(),
+        });
     }
     if lower_hint.ends_with(".safetensors") || view.get(..8).is_some() {
         let st = scan_safetensors_header(view, 8 * 1024 * 1024, Some(data.len() as u64));
@@ -176,8 +194,9 @@ pub fn analyze_deep_bytes(data: &[u8], hint_name: &str, budget: DeepProbeBudget)
             ml_findings.extend(st.findings);
         }
     }
-    if lower_hint.ends_with(".gguf") || view.get(..4) == Some(b"GGUF") {
-        let gg = scan_gguf_header(view);
+    let known_gguf = lower_hint.ends_with(".gguf");
+    if known_gguf || ml_gguf::is_gguf_header(view, false) {
+        let gg = ml_gguf::scan_gguf_header_mode(view, known_gguf);
         ml_findings.extend(gg.findings);
     }
 

@@ -99,6 +99,9 @@ class TestSeam1PrivilegeAndPolkit(unittest.TestCase):
 
     def test_polkit_policies_packaged_in_guard_and_build_core(self):
         self.assertIn(f"{guard.LIB}/org.hearthav.authority.policy", guard.SOURCES)
+        self.assertIn("usr/share/polkit-1/actions/org.hearthav.authority.policy", guard.SOURCES)
+        self.assertIn(guard.CONTROL_POLICY, guard.UNIFIED_FILES)
+        self.assertNotIn(guard.CONTROL_POLICY, guard.CORE_FILES)
         build_core = (HEARTH_ROOT / "packaging" / "build-core.py").read_text(encoding="utf-8")
         self.assertIn("org.hearthav.control.policy", build_core)
 
@@ -304,13 +307,9 @@ class TestSeam3Regime3Parity(unittest.TestCase):
         self.assertEqual([c for c, _, _ in emitted_ml], ["ml.pickle.unreadable_member"])
 
     def test_python_vs_rust_worker_differential_parity(self):
-        candidates = [
-            Path("/tmp/hearth-seam-target/debug/hearth-scan-worker"),
-            HEARTH_ROOT / "core" / "target" / "debug" / "hearth-scan-worker",
-        ]
-        worker = next((p for p in candidates if p.is_file() and os.access(p, os.X_OK)), None)
-        if worker is None:
-            self.skipTest("hearth-scan-worker debug binary not built")
+        from scanning.test_py_rust_differential_parity import resolve_worker_binary
+
+        worker = resolve_worker_binary()
         vectors = [
             ("benign", b"hello world\njust ordinary documentation text.\n", "clean"),
             ("eicar", b"#!/bin/sh\n# EICAR-STANDARD-ANTIVIRUS-TEST-FILE!\nexit 0\n", "sig"),

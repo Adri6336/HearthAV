@@ -24,11 +24,6 @@ class SteamProgress(unittest.TestCase):
         enter(patch.dict(os.environ, HOME=str(home), WAYLAND_DISPLAY="wayland-0", clear=True))
         enter(patch.object(steam, "_is_socket_nofollow", return_value=True))
         enter(patch.object(steam, "_is_dir_nofollow", return_value=True))
-        real_lexists = os.path.lexists
-        enter(patch.object(
-            os.path, "lexists",
-            side_effect=lambda p: str(p).endswith("/wayland-0") or real_lexists(p),
-        ))
         self.image = "a" * 64
         (home / "image.id").write_text(self.image)
         db = home / "lists"

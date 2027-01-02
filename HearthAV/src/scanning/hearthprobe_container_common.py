@@ -726,3 +726,124 @@ def _looks_like_container(data: bytes, name_hint: str = "") -> bool:
                      ".zst", ".zstd", ".tzst", ".deb", ".ar", ".cpio")):
         return True
     return False
+
+
+_KERAS_LAMBDA_RE = re.compile(r'"class_name"\s*:\s*"Lambda"')
+_KERAS_CODE_SINK_RE = re.compile(r"\b(?:exec|eval|subprocess)\b|os\.system")
+_KERAS_DANGEROUS_MOD_RE = re.compile(r'"module"\s*:\s*"(?:builtins|posix|nt|os|subprocess|ctypes)"')
+_KERAS_B64_RE = re.compile(r"[A-Za-z0-9+/]{8,}={0,2}")
+_MAX_KERAS_CONFIG_BYTES = 2 * 1024 * 1024
+
+
+def _keras_has_marshal_b64(text: str) -> bool:
+    import base64
+
+    for idx, m in enumerate(_KERAS_B64_RE.finditer(text)):
+        if idx >= 64:
+            break
+        tok = m.group(0)
+        if len(tok) > 87_384:
+            continue
+        pad = tok + "=" * ((-len(tok)) % 4)
+        try:
+            raw = base64.b64decode(pad, validate=True)
+        except Exception:
+            continue
+        if len(raw) >= 4 and raw[0] == 0xE3 and raw[1] <= 0x10:
+            return True
+    return False
+
+
+def audit_keras_zip(data: bytes, *, ext: str = "") -> list[tuple[str, float, str, str]]:
+    """Inspect Keras v3 ZIP (`config.json`) for Lambda bytecode or dangerous module hooks."""
+    import io
+    import zipfile
+
+    if not data.startswith(b"PK\x03\x04"):
+        return []
+    try:
+        zf = zipfile.ZipFile(io.BytesIO(data), "r")
+    except Exception:
+        return []
+    cfg_raw = b""
+    meta_raw = b""
+    with zf:
+        for info in zf.infolist()[:1024]:
+            if info.is_dir() or (info.flag_bits & 0x1):
+                continue
+            low = info.filename.lower()
+            is_cfg = low == "config.json" or low.endswith("/config.json")
+            is_meta = low == "metadata.json" or low.endswith("/metadata.json")
+            if not (is_cfg or is_meta):
+                continue
+            cap = _MAX_KERAS_CONFIG_BYTES if is_cfg else 65_536
+            if info.file_size > cap or (info.compress_size > 0 and info.file_size > 65_536 and info.file_size / info.compress_size > 200):
+                continue
+            try:
+                with zf.open(info, "r") as fh:
+                    blob = fh.read(cap)
+            except Exception:
+                continue
+            if is_cfg and not cfg_raw:
+                cfg_raw = blob
+            elif is_meta and not meta_raw:
+                meta_raw = blob
+    if not cfg_raw:
+        return []
+    if ext.lower() != ".keras" and b'"keras_version"' not in meta_raw:
+        return []
+    text = cfg_raw.decode("utf-8", errors="ignore")
+    dangerous_mod = bool(_KERAS_DANGEROUS_MOD_RE.search(text))
+    dangerous_lambda = bool(_KERAS_LAMBDA_RE.search(text)) and (
+        bool(_KERAS_CODE_SINK_RE.search(text)) or _keras_has_marshal_b64(text)
+    )
+    if dangerous_mod or dangerous_lambda:
+        return [(
+            "ml.keras.lambda_code_exec",
+            8.8,
+            "T1059",
+            "Keras v3 model config embeds Lambda bytecode/code execution or dangerous Python module reference.",
+        )]
+    return []
+
+
+def _read_proto_varint(buf: bytes, pos: int) -> tuple[int, int] | None:
+    val = 0
+    for shift in range(0, 64, 7):
+        if pos >= len(buf):
+            return None
+        b = buf[pos]
+        pos += 1
+        val |= (b & 0x7F) << shift
+        if not (b & 0x80):
+            return val, pos
+    return None
+
+
+def audit_onnx_bytes(data: bytes, *, ext: str = "") -> list[tuple[str, float, str, str]]:
+    """Audit `.onnx` Protobuf `ModelProto` `external_data` `location` entries for path traversal."""
+    if ext.lower() != ".onnx" or len(data) < 2:
+        return []
+    head = data[:16]
+    if not any(head[i] == 0x08 and 1 <= head[i + 1] <= 15 for i in range(len(head) - 1)):
+        return []
+    capped = data[: 4 * 1024 * 1024]
+    needle = b"\x0a\x08location\x12"
+    pos = 0
+    while (idx := capped.find(needle, pos)) != -1:
+        pos = idx + len(needle)
+        parsed = _read_proto_varint(capped, pos)
+        if parsed is None:
+            continue
+        vlen, vstart = parsed
+        if vlen == 0 or vlen > 4096 or vstart + vlen > len(capped):
+            continue
+        loc = capped[vstart : vstart + vlen].decode("utf-8", errors="ignore")
+        if loc.startswith(("/", "~/")) or ".." in loc:
+            return [(
+                "ml.onnx.external_data_traversal",
+                8.0,
+                "T1083",
+                "ONNX external_data location escapes model directory via absolute, home, or '..' path.",
+            )]
+    return []

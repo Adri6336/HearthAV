@@ -1297,6 +1297,18 @@ def _compute_xor_scan_cap(ctx: _ElfContext) -> int:
     return MAX_RODATA_XOR_BYTES
 
 
+def _check_raw_syscall_fileless_net(
+    ctx: _ElfContext, syscall_caps: set[str], starved_or_stripped: bool, eff_arch: str,
+) -> None:
+    if (
+        starved_or_stripped
+        and not ctx.has_interp
+        and "execveat" not in syscall_caps
+        and {"memfd_create", "socket", "connect"}.issubset(syscall_caps)
+    ):
+        ctx.signals.append(("elf.raw_syscall_fileless_net", 8.5, "T1620", f"Stripped static {eff_arch} ELF combines inline raw syscalls memfd_create + socket + connect"))
+
+
 def _analyze_elf_syscalls_and_xor(ctx: _ElfContext) -> None:
     """Phases 8-9: Multi-arch static raw-syscall slicing and .rodata/.data XOR IOC recovery."""
     syscalls: set[int] = set()
@@ -1353,67 +1365,20 @@ def _analyze_elf_syscalls_and_xor(ctx: _ElfContext) -> None:
         else arch_label
     )
 
-    if {"memfd_create", "execveat"}.issubset(syscall_caps) or (
-        starved_or_stripped and {"memfd_create", "execve"}.issubset(syscall_caps)
-    ):
+    if {"memfd_create", "execveat"}.issubset(syscall_caps) or (starved_or_stripped and {"memfd_create", "execve"}.issubset(syscall_caps)):
         exec_name = "execveat" if "execveat" in syscall_caps else "execve"
-        ctx.signals.append(
-            (
-                "elf.raw_syscall_fileless",
-                9.0,
-                "T1620",
-                f"Inline raw {eff_arch} syscalls memfd_create + {exec_name} recovered without symbols",
-            )
-        )
+        ctx.signals.append(("elf.raw_syscall_fileless", 9.0, "T1620", f"Inline raw {eff_arch} syscalls memfd_create + {exec_name} recovered without symbols"))
+    _check_raw_syscall_fileless_net(ctx, syscall_caps, starved_or_stripped, eff_arch)
     if {"ptrace", "process_vm_writev"}.issubset(syscall_caps):
-        ctx.signals.append(
-            (
-                "elf.raw_syscall_injection",
-                9.0,
-                "T1055",
-                f"Inline raw {eff_arch} syscalls ptrace + process_vm_writev recovered without symbols",
-            )
-        )
+        ctx.signals.append(("elf.raw_syscall_injection", 9.0, "T1055", f"Inline raw {eff_arch} syscalls ptrace + process_vm_writev recovered without symbols"))
     if {"bpf", "init_module"}.issubset(syscall_caps) or {"bpf", "finit_module"}.issubset(syscall_caps):
-        ctx.signals.append(
-            (
-                "elf.raw_syscall_kernel_implant",
-                9.0,
-                "T1014",
-                f"Inline raw {eff_arch} syscalls bpf + init_module/finit_module recovered",
-            )
-        )
-    if (
-        ({"socket", "connect"}.issubset(syscall_caps) or "socketcall" in syscall_caps)
-        and ("dup2" in syscall_caps or "dup3" in syscall_caps)
-        and "execve" in syscall_caps
-    ):
-        ctx.signals.append(
-            (
-                "elf.raw_syscall_net_shell",
-                9.0,
-                "T1059.004",
-                f"Inline raw {eff_arch} reverse-shell syscall cluster socket/socketcall+dup+execve",
-            )
-        )
+        ctx.signals.append(("elf.raw_syscall_kernel_implant", 9.0, "T1014", f"Inline raw {eff_arch} syscalls bpf + init_module/finit_module recovered"))
+    if ({"socket", "connect"}.issubset(syscall_caps) or "socketcall" in syscall_caps) and ("dup2" in syscall_caps or "dup3" in syscall_caps) and "execve" in syscall_caps:
+        ctx.signals.append(("elf.raw_syscall_net_shell", 9.0, "T1059.004", f"Inline raw {eff_arch} reverse-shell syscall cluster socket/socketcall+dup+execve"))
     if {"io_uring_setup", "userfaultfd"}.issubset(syscall_caps):
-        ctx.signals.append(
-            (
-                "elf.raw_syscall_evasion_primitives",
-                9.0,
-                "T1055",
-                f"Inline raw {eff_arch} stealth syscalls io_uring_setup + userfaultfd recovered",
-            )
-        )
+        ctx.signals.append(("elf.raw_syscall_evasion_primitives", 9.0, "T1055", f"Inline raw {eff_arch} stealth syscalls io_uring_setup + userfaultfd recovered"))
     if {"unshare", "setns", "mount"}.issubset(syscall_caps):
-        ctx.signals.append(
-            (
-                "elf.raw_syscall_container_escape",
-                9.0,
-                "T1611",
-                f"Inline raw {eff_arch} namespace escape syscalls unshare+setns+mount",
-            )
-        )
+        ctx.signals.append(("elf.raw_syscall_container_escape", 9.0, "T1611", f"Inline raw {eff_arch} namespace escape syscalls unshare+setns+mount"))
 
     if (
         ctx.e_machine == EM_X86_64

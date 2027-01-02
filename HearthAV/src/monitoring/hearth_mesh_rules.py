@@ -196,6 +196,21 @@ CLUSTER_HIGH_SALIENCE_TACTICS: frozenset[str] = frozenset({
     TAC_EXFIL_C2,
     TAC_IMPACT,
 })
+AI_CADENCE_HIGH_SALIENCE_TACTICS: frozenset[str] = frozenset({
+    TAC_CREDENTIAL,
+    TAC_PERSISTENCE,
+    TAC_EXFIL_C2,
+    TAC_DEFENSE_EVASION,
+})
+PLANE_ORD: dict[str, int] = {
+    PLANE_STATIC: 0, PLANE_KERNEL: 1, PLANE_MEMORY: 2, PLANE_NETWORK: 3,
+    PLANE_DECEPTION: 4, PLANE_INTENT: 5, PLANE_IMMUNE: 6, PLANE_INTEGRITY: 7,
+}
+TACTIC_ORD: dict[str, int] = {
+    TAC_RECON: 0, TAC_INITIAL_ACCESS: 1, TAC_EXECUTION: 2, TAC_PERSISTENCE: 3,
+    TAC_PRIV_ESC: 4, TAC_DEFENSE_EVASION: 5, TAC_CREDENTIAL: 6, TAC_LATERAL: 7,
+    TAC_EXFIL_C2: 8, TAC_IMPACT: 9,
+}
 TAINT_MEMFD: int = 1 << 0
 TAINT_DOWNLOAD: int = 1 << 1
 TAINT_AGENT: int = 1 << 2
@@ -765,11 +780,14 @@ def should_revoke_benign_discount(
     *,
     strong_prior_cred: bool = False,
     strong_prior_persist: bool = False,
+    sibling_cred_persist: bool = False,
 ) -> bool:
     """Return True when a compromised BenignRole must immediately lose contextual discounting."""
     if role not in REVOCABLE_CRED_ROLES:
         return False
-    if e_raw >= 3.2 and is_new_plane and tactic == TAC_EXFIL_C2 and (strong_prior_cred or strong_prior_persist):
+    if e_raw >= 3.2 and is_new_plane and tactic == TAC_EXFIL_C2 and (
+        strong_prior_cred or strong_prior_persist or sibling_cred_persist
+    ):
         return True
     if e_raw < 3.5:
         return False
@@ -804,7 +822,10 @@ def restore_discounted_entity_evidence(ent: Any, role: str, now_ns: int) -> None
         return False
 
     for p_name, pe in ent.planes.items():
-        pe.decay_to(now_ns)
+        pe.decay_to(
+            now_ns,
+            tau_slow=(TAU_DECEPTION_SLOW_SECS if p_name == PLANE_DECEPTION else TAU_SLOW_SECS),
+        )
         if pe.last_ts_ns > 0:
             ev = max(pe.fast_e, pe.slow_e)
             if ev > 1.05 and not _skip(p_name, ev):
@@ -965,6 +986,94 @@ def hop_attenuation_for_taint(taint_flags: int) -> float:
     """Return taint-conditioned causal hop attenuation matching DESIGN_CONTRACT.md."""
     flags = sanitize_u64(taint_flags, maximum=0xFFFF_FFFF)
     return HOP_ATTENUATION_TAINTED if (flags & TAINT_HIGH_RISK) != 0 else HOP_ATTENUATION
+
+
+def apply_ai_cadence_boost(
+    plane: str,
+    tactic: str,
+    e_value: float,
+    taint_flags: int,
+    factors: Any,
+) -> tuple[float, int]:
+    """Boost high-salience e-value by 1.25x (capped at MAX_PLANE_E) and tag TAINT_AGENT on `fusion.ai_cadence`."""
+    salient = tactic in AI_CADENCE_HIGH_SALIENCE_TACTICS or plane == PLANE_MEMORY
+    if not salient or not factors:
+        return e_value, taint_flags
+    if any((item[0] if isinstance(item, (tuple, list)) and item else item) == "fusion.ai_cadence" for item in factors):
+        return min(sanitize_e_value(e_value) * 1.25, MAX_PLANE_E), taint_flags | TAINT_AGENT
+    return e_value, taint_flags
+
+
+def find_spawn_parent(
+    target_lineage: int,
+    entity_key: int,
+    latch: dict[int, Any],
+    cold: Any,
+    pid_index_latch: dict[tuple[int, int], tuple[int, int]],
+    pid_index_cold: Any,
+) -> Any:
+    """Resolve `EdgeKind::Spawn` parent by direct lineage key or zero-ABI `(ppid, pstart)` fallback."""
+    parent = latch.get(target_lineage) or cold.get(target_lineage)
+    if parent is not None:
+        return parent
+    for idx_map in (pid_index_latch, pid_index_cold):
+        for (pid, start_ns), (ek, _) in idx_map.items():
+            if start_ns > 0 and (start_ns ^ ((pid & 0xFFFF_FFFF) << 32)) == target_lineage:
+                return None if ek == entity_key else (latch.get(ek) or cold.get(ek))
+    return None
+
+
+def eval_cluster_summary(records: list[Any], eff_fn: Any) -> tuple[float, int, int, int, tuple[str, ...]]:
+    """Evaluate SessionCluster with deterministic sort, per-PID cap, `> 0.05` floor, and D1 tactic martingale."""
+    live: list[tuple[float, Any]] = []
+    for rec in records:
+        if rec.pid <= 1 or rec.plane not in PLANE_ORD or rec.tactic not in CLUSTER_HIGH_SALIENCE_TACTICS:
+            continue
+        eff_le = eff_fn(rec)
+        if eff_le > 0.05:
+            live.append((eff_le, rec))
+    live.sort(
+        key=lambda pair: (
+            -pair[0],
+            -pair[1].ts_ns,
+            PLANE_ORD[pair[1].plane],
+            TACTIC_ORD[pair[1].tactic],
+            pair[1].cause_key,
+        )
+    )
+    pid_used: dict[int, float] = {}
+    tactics: set[str] = set()
+    pids: set[int] = set()
+    plane_tac: dict[str, dict[str, tuple[int, float]]] = {}
+    for eff_le, rec in live:
+        used = pid_used.get(rec.pid, 0.0)
+        rem = max(0.0, MAX_CLUSTER_CONTRIB_PER_PID - used)
+        pid_used[rec.pid] = min(MAX_CLUSTER_CONTRIB_PER_PID, used + eff_le)
+        pids.add(rec.pid)
+        contrib = min(eff_le, rem)
+        if contrib <= 0.05:
+            continue
+        tactics.add(rec.tactic)
+        bucket = plane_tac.setdefault(rec.plane, {})
+        prev = bucket.get(rec.tactic)
+        bucket[rec.tactic] = (rec.ts_ns, contrib) if prev is None else (min(prev[0], rec.ts_ns), max(prev[1], contrib))
+    cap_e = math.exp(PER_PLANE_LOG_CAP)
+    plane_e: dict[str, float] = {}
+    for pl, tmap in plane_tac.items():
+        ordered = sorted(((ts, TACTIC_ORD[t], t, math.exp(c)) for t, (ts, c) in tmap.items()), key=lambda x: (x[0], x[1]))
+        prev_ts, _, prev_t, run = ordered[0]
+        run = min(run, cap_e)
+        for ts, _, cur_t, ev in ordered[1:]:
+            if max(0, ts - prev_ts) <= CLUSTER_TTL_NS:
+                beta = BETA_FWD if is_forward_tactic_pair(prev_t, cur_t) else BETA_REV
+                run = min(max(run * (1.0 + beta * (ev - 1.0)), ev), cap_e)
+            else:
+                run = min(max(run, ev), cap_e)
+            prev_t = cur_t
+            prev_ts = max(prev_ts, ts)
+        plane_e[pl] = math.exp(min(math.log(run), PER_PLANE_LOG_CAP))
+    log_e = convex_mixture_log_e(plane_e) if plane_e else 0.0
+    return log_e, len(plane_e), len(tactics), len(pids), tuple(sorted(plane_e))
 
 
 def convex_mixture_log_e(

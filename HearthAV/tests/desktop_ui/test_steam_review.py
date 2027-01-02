@@ -45,11 +45,6 @@ class Launcher(unittest.TestCase):
             side_effect=lambda p: str(p) == "/tmp/.X11-unix/X2",
         ))
         enter(patch.object(steam, "_is_dir_nofollow", return_value=True))
-        real_lexists = os.path.lexists
-        self.lexists = enter(patch.object(
-            os.path, "lexists",
-            side_effect=lambda p: str(p) in ("/tmp/.X11-unix/X2", f"/run/user/{os.getuid()}/wayland-3") or real_lexists(p),
-        ))
         self.dialogs = {KDE, ZEN}
         original = Path.is_file
 
@@ -118,8 +113,8 @@ class Launcher(unittest.TestCase):
 
     def test_missing_display_or_image_never_starts_an_update(self):
         self.files[0].unlink()
-        for display, image, expected in (("", IMAGE, "Desktop Mode"), (":2", "", "setup"),
-                                         (":2", None, "setup")):
+        for display, image, expected in (("", IMAGE, "Desktop Mode"), (":9", IMAGE, "Desktop Mode"),
+                                         (":2", "", "setup"), (":2", None, "setup")):
             with self.subTest(display=display, image=image), patch.dict(os.environ, DISPLAY=display):
                 self.run.reset_mock()
                 if image is None:
@@ -349,11 +344,6 @@ class SteamSetup(unittest.TestCase):
             enter(patch.dict(os.environ, WAYLAND_DISPLAY="wayland-0"))
             enter(patch.object(steam, "_is_socket_nofollow", return_value=True))
             enter(patch.object(steam, "_is_dir_nofollow", return_value=True))
-            real_lexists = os.path.lexists
-            enter(patch.object(
-                os.path, "lexists",
-                side_effect=lambda p: str(p).endswith("/wayland-0") or real_lexists(p),
-            ))
             notice = enter(patch.object(steam, "notify"))
             self.assertEqual(trial.perform()[0], 1)  # Updater exited zero but left an empty folder.
             self.assertFalse(trial.app.exists() or trial.menu.exists())

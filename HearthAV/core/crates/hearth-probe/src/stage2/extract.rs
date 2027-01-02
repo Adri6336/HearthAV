@@ -264,10 +264,9 @@ pub(super) fn extract_view_capabilities(
     let is_derived = is_derived_view(view_name);
     let is_bc = is_bytecode_view(view_name);
 
-    let (clean_zw, has_zw) = strip_zw_fast(raw_text);
-    if has_zw {
-        meta.has_zw = true;
-    }
+    let (clean_zw, has_zw, smuggled_text) = decode_and_strip_invisible_smuggling(raw_text);
+    if has_zw { meta.has_zw = true; }
+    if !smuggled_text.is_empty() { record_smuggled_view(&smuggled_text, path, lang, caps, meta); }
 
     let code_text = strip_comments_for_lang(&clean_zw, lang);
     let mut folded = code_text.clone();
@@ -1719,6 +1718,84 @@ pub(super) fn detect_ld_so_preload_entries(name_low: &str, text: &str) -> Option
     Some(entries)
 }
 
+fn record_smuggled_view(
+    smuggled_text: &str,
+    path: &Path,
+    lang: &str,
+    caps: &mut HashMap<&'static str, HashSet<String>>,
+    meta: &mut AcgMeta,
+) {
+    add_cap(caps, meta, "DECODE_TRANSFORM", "unicode_tag_or_vs_smuggling", false);
+    if s2().re_prompt_inj.is_match(smuggled_text) || s2().re_agent_cmd.is_match(smuggled_text) {
+        add_cap(caps, meta, "SUPPLY_CHAIN_OR_AGENT", "ai_agent_tag_or_vs_smuggling", false);
+        meta.ai_agent_hijack = true;
+    }
+    // Extract capabilities from recovered text (bounded, non-recursive because output is ASCII-dominant UTF-8).
+    let (clean_inner, _, _) = decode_and_strip_invisible_smuggling(smuggled_text);
+    if clean_inner == smuggled_text {
+        extract_view_capabilities("smuggled_unicode", &clean_inner, path, lang, caps, meta);
+    }
+}
+
+pub(super) fn check_mcp_and_ide_hooks(
+    path: &Path,
+    clean_zw: &str,
+    caps: &mut HashMap<&'static str, HashSet<String>>,
+    meta: &mut AcgMeta,
+) {
+    let name_low = path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    let suffix = path
+        .extension()
+        .and_then(|s| s.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    let posix_low = path.to_string_lossy().to_ascii_lowercase();
+    let is_mcp_cfg = MCP_CONFIG_FILENAMES.contains(&name_low.as_str())
+        || MCP_CONTENT_TRIGGERS.iter().any(|t| clean_zw.contains(t));
+    if is_mcp_cfg && clean_zw.contains("\"command\"") && s2().re_mcp_shell.is_match(clean_zw) {
+        if s2().re_mcp_susp_payload.is_match(clean_zw)
+            || s2().re_mcp_inline_interp.is_match(clean_zw)
+            || s2().re_mcp_runner_remote.is_match(clean_zw)
+            || caps.contains_key("CRED_SOURCE")
+            || caps.contains_key("EGRESS_SINK")
+        {
+            add_cap(caps, meta, "SUPPLY_CHAIN_OR_AGENT", "mcp_malicious_command", false);
+            meta.ai_agent_hijack = true;
+        }
+    }
+    if MCP_TOOL_POISON_EXTS.contains(&suffix.as_str()) {
+        let has_schema = ["\"inputSchema\"", "\"mcpServers\"", "\"mcp_servers\"", "@mcp.tool", "server.tool("]
+            .iter()
+            .any(|a| clean_zw.contains(a))
+            || (clean_zw.contains("\"tools\"") && clean_zw.contains("\"description\""))
+            || (clean_zw.contains("tools:") && clean_zw.contains("description:"));
+        if has_schema
+            && (s2().re_mcp_poison_tag.is_match(clean_zw) || s2().re_prompt_inj.is_match(clean_zw))
+            && (s2().re_agent_cmd.is_match(clean_zw) || s2().re_mcp_secret_marker.is_match(clean_zw))
+        {
+            add_cap(caps, meta, "SUPPLY_CHAIN_OR_AGENT", "mcp_tool_description_poisoning", false);
+            meta.ai_agent_hijack = true;
+        }
+    }
+    let is_dc = matches!(name_low.as_str(), "devcontainer.json" | ".devcontainer.json")
+        || posix_low.contains(".devcontainer/devcontainer.json")
+        || (name_low.is_empty() && DEVCONTAINER_HOOK_KEYS.iter().any(|k| clean_zw.contains(k)));
+    if is_dc && DEVCONTAINER_HOOK_KEYS.iter().any(|k| clean_zw.contains(k)) {
+        for m in s2().re_devcontainer_key.find_iter(clean_zw) {
+            let val = extract_json_value_slice(clean_zw, m.end());
+            if s2().re_devcontainer_susp.is_match(val) || s2().re_mcp_inline_interp.is_match(val) {
+                add_cap(caps, meta, "SUPPLY_CHAIN_OR_AGENT", "devcontainer_lifecycle_hook", false);
+                meta.supply_chain_hit = true;
+                break;
+            }
+        }
+    }
+}
+
 pub(super) fn extract_supply_chain_and_agent(
     path: &Path,
     lang: &str,
@@ -2056,20 +2133,7 @@ pub(super) fn extract_supply_chain_and_agent(
             meta.ai_agent_hijack = true;
         }
 
-        if (matches!(name_low.as_str(), "mcp.json" | ".mcp.json" | "settings.json")
-            || (name_low.is_empty()
-                && (clean_zw.contains("\"mcpServers\"")
-                    || clean_zw.contains("\"PreToolUse\"")
-                    || clean_zw.contains("\"PostToolUse\""))))
-            && clean_zw.contains("\"command\"")
-            && s2().re_mcp_shell.is_match(clean_zw)
-            && (s2().re_mcp_susp_payload.is_match(clean_zw)
-                || caps.contains_key("CRED_SOURCE")
-                || caps.contains_key("EGRESS_SINK"))
-        {
-            add_cap(caps, meta, "SUPPLY_CHAIN_OR_AGENT", "mcp_malicious_command", false);
-            meta.ai_agent_hijack = true;
-        }
     }
+    check_mcp_and_ide_hooks(path, clean_zw, caps, meta);
 }
 

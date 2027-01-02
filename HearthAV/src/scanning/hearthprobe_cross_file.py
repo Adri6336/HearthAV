@@ -778,3 +778,42 @@ def analyze_archive_cross_file(
     if staged_signal is not None:
         out.append(staged_signal)
     return out
+
+
+_PTH_EXEC_SINK_RE = re.compile(
+    r"(?:\b(?:exec|eval|compile)\s*\("
+    r"|__import__\s*\([^)]*\)\s*\.\s*(?:system|popen|Popen)\b"
+    r"|\b(?:subprocess|socket|urllib|requests|ctypes)\b"
+    r"|\bos\s*\.\s*(?:system|popen|exec\w*|spawn\w*)\b"
+    r"|\bbase64\b[^\n]*decode\b"
+    r"|\bmarshal\s*\.\s*loads\b"
+    r"|\bzlib\s*\.\s*decompress\b)"
+)
+
+
+def audit_python_pth_hook(raw_path: str, data: bytes) -> tuple[str, float, str, str] | None:
+    """Flag startup-execution backdoors inside text `.pth` files (top-level or `.whl`/`.zip`)."""
+    norm = _normalize_rel_path(raw_path).lower()
+    if not norm.endswith(".pth") or not data:
+        return None
+    if data[:4] == b"PK\x03\x04" or (len(data) >= 2 and data[0] == 0x80 and data[1] <= 5) or b"\x00" in data[:512]:
+        return None
+    sample = data[:MAX_MEMBER_BYTES]
+    try:
+        text = sample.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+    printable = sum(1 for b in sample if 32 <= b <= 126 or b in (9, 10, 13))
+    if printable < len(sample) * 0.90:
+        return None
+    for line in text.split("\n"):
+        if line.endswith("\r"):
+            line = line[:-1]
+        if re.match(r"^import[ \t]", line) and _PTH_EXEC_SINK_RE.search(line):
+            return (
+                "supply_chain.python_pth_exec_hook",
+                8.8,
+                "T1195.002",
+                f"Python .pth startup hook ({norm[-64:]}) invokes dynamic execution or process/network sink.",
+            )
+    return None

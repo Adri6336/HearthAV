@@ -35,7 +35,8 @@ from typing import Any, Callable
 from hearthprobe_containers import has_archive_header, inspect_containers_and_carve
 from hearthprobe_deobfuscate import deobfuscate_views
 from hearthprobe_acg import analyze_script_acg
-from hearthprobe_cross_file import analyze_archive_cross_file
+from hearthprobe_cross_file import analyze_archive_cross_file, audit_python_pth_hook
+from hearthprobe_container_common import audit_keras_zip, audit_onnx_bytes
 from hearthprobe_binary import analyze_binary_and_bytecode
 from hearthprobe_ml import score_unknown_script_obfuscation
 from hearthprobe_explain import (
@@ -606,6 +607,53 @@ def _emit_pickle_signals(
         _handle_pytorch_member_findings(f, is_ml_container, src_label, _push, add_limit)
 
 
+def _run_novel_static_checks(
+    path: Path, data: bytes, ext: str, is_zip: bool, ml_rules: Any, collector: list[dict[str, Any]],
+) -> None:
+    pth_sig = audit_python_pth_hook(str(path), data)
+    if pth_sig is not None:
+        code, sev, mitre, detail = pth_sig
+        collector.append({"code": code, "severity": sev, "mitre": mitre, "detail": detail, "stage": "stage2"})
+    if is_zip:
+        for code, sev, mitre, detail in audit_keras_zip(data, ext=ext):
+            collector.append({"code": code, "severity": sev, "mitre": mitre, "detail": detail, "stage": "stage3"})
+    if ext == ".onnx":
+        for code, sev, mitre, detail in audit_onnx_bytes(data, ext=ext):
+            collector.append({"code": code, "severity": sev, "mitre": mitre, "detail": detail, "stage": "stage3"})
+    if len(data) >= 4096 and ml_rules is not None and ml_rules.detect_entropy_camouflaged_loader(data):
+        collector.append({
+            "code": "obf.entropy_camouflaged_loader",
+            "severity": 7.8,
+            "mitre": "T1027",
+            "detail": "Buffer combines entropy-camouflaged statistical distribution with dynamic loader/exec sink.",
+            "stage": "stage4b",
+        })
+
+
+def _emit_gguf_and_safetensors(
+    res_g: dict[str, Any] | None, res_s: dict[str, Any] | None,
+    collector: list[dict[str, Any]], add_limit: Callable[[str], None] | None,
+) -> None:
+    if res_g is not None:
+        gg_findings = list(res_g.get("findings", ()))
+        if any(f.startswith("gguf.unexpected_version:") for f in gg_findings):
+            collector.append({"code": "ml.gguf.unexpected_version", "severity": 4.5, "mitre": "T1499", "detail": "GGUF header reports an unsupported format version.", "stage": "stage3"})
+        if "gguf.header_count_anomaly" in gg_findings:
+            collector.append({"code": "ml.gguf.header_count_anomaly", "severity": 6.5, "mitre": "T1499", "detail": "GGUF header declares an abnormally large tensor or metadata count.", "stage": "stage3"})
+        if any(f.startswith("gguf.jinja2_ssti") for f in gg_findings):
+            collector.append({"code": "ml.gguf.jinja_ssti", "severity": 8.5, "mitre": "T1059", "detail": "GGUF metadata/chat template contains Jinja2 SSTI markers.", "stage": "stage3"})
+    if res_s is not None:
+        if res_s.get("incomplete") and add_limit is not None:
+            add_limit("ml.safetensors.truncated_header")
+        for f in res_s.get("findings", ()):
+            if "overlapping_spans" in f:
+                collector.append({"code": "ml.safetensors.span_overlap", "severity": 7.0, "mitre": "T1203", "detail": "Safetensors header declares overlapping tensor byte ranges.", "stage": "stage3"})
+            elif "offset_oob" in f or "header_oob" in f:
+                collector.append({"code": "ml.safetensors.span_oob", "severity": 7.5, "mitre": "T1203", "detail": "Safetensors tensor span is inverted or extends beyond file bounds.", "stage": "stage3"})
+            elif "trailing_payload" in f:
+                collector.append({"code": "ml.safetensors.trailing_payload", "severity": 8.0, "mitre": "T1027", "detail": "Safetensors file carries embedded pickle/archive/ELF payload past declared tensor data.", "stage": "stage3"})
+
+
 def _run_ml_artifact_checks(
     path: Path,
     data: bytes,
@@ -613,94 +661,36 @@ def _run_ml_artifact_checks(
     add_limit: Callable[[str], None] | None = None,
     total_file_size: int | None = None,
 ) -> None:
-    """Wire live zero-execution ML artifact auditors (Pickle/PyTorch/Safetensors/GGUF)."""
+    """Wire live zero-execution ML artifact auditors (Pickle/PyTorch/Safetensors/GGUF/Keras/ONNX/.pth)."""
     ext = path.suffix.lower()
     is_zip = data.startswith(b"PK\x03\x04")
-    is_gguf = ext == ".gguf" or data.startswith(b"GGUF")
-    is_pickle_magic = len(data) >= 2 and data[0] == 0x80 and 2 <= data[1] <= 5
+    is_pickle_magic = len(data) >= 2 and data[0] == 0x80 and data[1] <= 5
     is_safetensors = ext == ".safetensors" or (
         len(data) >= 24
         and data[8:9] == b"{"
-        and 16 <= int.from_bytes(data[:8], "little") <= 64 * 1024 * 1024
-        and b'"data_offsets"' in data[8 : min(len(data), 4096)]
+        and 16 <= int.from_bytes(data[:8], "little") <= 100 * 1024 * 1024
+        and (b'"data_offsets"' in data[8 : min(len(data), 4096)] or b'"__metadata__"' in data[8 : min(len(data), 4096)])
     )
     try:
         import hearthprobe_deep_rules as _ml_rules  # type: ignore[import-not-found]
     except Exception:
+        _run_novel_static_checks(path, data, ext, is_zip, None, collector)
         return
-    is_pickle = not is_zip and (
-        ext in (".pkl", ".pickle")
-        or is_pickle_magic
-        or _ml_rules._looks_like_pickle_stream(data[:256])
-    )
-    if not (is_pickle or is_zip or is_gguf or is_safetensors):
-        return
+    _run_novel_static_checks(path, data, ext, is_zip, _ml_rules, collector)
+    known_gguf = ext == ".gguf"
+    is_gguf = known_gguf or _ml_rules._is_gguf_header(data, known_gguf=False)
+    known_pickle = ext in (".pkl", ".pickle", ".ckp") or (ext in (".pt", ".ckpt") and is_pickle_magic)
+    is_pickle = not is_zip and (known_pickle or _ml_rules._looks_like_pickle_stream(data[:256]))
     if is_pickle:
-        res = _ml_rules.audit_pickle_bytes(data)
+        res = _ml_rules.audit_pickle_bytes(data, known_pickle=known_pickle)
         _emit_pickle_signals(list(res.get("findings", ())), collector, add_limit, "Pickle stream")
     elif is_zip:
-        res = _ml_rules.audit_pytorch_zip(data)
-        _emit_pickle_signals(
-            list(res.get("findings", ())),
-            collector,
-            add_limit,
-            "PyTorch ZIP pickle member",
-            is_ml_container=ext in (".pt", ".pth", ".ckpt", ".bin"),
-        )
-    if is_gguf:
-        res = _ml_rules.audit_gguf_bytes(data)
-        gg_findings = list(res.get("findings", ()))
-        if any(f.startswith("gguf.unexpected_version:") for f in gg_findings):
-            collector.append({
-                "code": "ml.gguf.unexpected_version",
-                "severity": 4.5,
-                "mitre": "T1499",
-                "detail": "GGUF header reports an unsupported format version.",
-                "stage": "stage3",
-            })
-        if "gguf.header_count_anomaly" in gg_findings:
-            collector.append({
-                "code": "ml.gguf.header_count_anomaly",
-                "severity": 6.5,
-                "mitre": "T1499",
-                "detail": "GGUF header declares an abnormally large tensor or metadata count.",
-                "stage": "stage3",
-            })
-        if any(f.startswith("gguf.jinja2_ssti") for f in gg_findings):
-            collector.append({
-                "code": "ml.gguf.jinja_ssti",
-                "severity": 8.5,
-                "mitre": "T1059",
-                "detail": "GGUF metadata/chat template contains Jinja2 SSTI markers.",
-                "stage": "stage3",
-            })
-    if is_safetensors:
-        res = _ml_rules.audit_safetensors_bytes(data, total_file_size=total_file_size)
-        for f in res.get("findings", ()):
-            if "overlapping_spans" in f:
-                collector.append({
-                    "code": "ml.safetensors.span_overlap",
-                    "severity": 7.0,
-                    "mitre": "T1203",
-                    "detail": "Safetensors header declares overlapping tensor byte ranges.",
-                    "stage": "stage3",
-                })
-            elif "offset_oob" in f or "header_oob" in f:
-                collector.append({
-                    "code": "ml.safetensors.span_oob",
-                    "severity": 7.5,
-                    "mitre": "T1203",
-                    "detail": "Safetensors tensor span is inverted or extends beyond file bounds.",
-                    "stage": "stage3",
-                })
-            elif "trailing_payload" in f:
-                collector.append({
-                    "code": "ml.safetensors.trailing_payload",
-                    "severity": 8.0,
-                    "mitre": "T1027",
-                    "detail": "Safetensors file carries embedded pickle/archive/ELF payload past declared tensor data.",
-                    "stage": "stage3",
-                })
+        is_ml = ext in (".pt", ".pth", ".ckpt", ".bin")
+        res = _ml_rules.audit_pytorch_zip(data, is_ml_container=is_ml)
+        _emit_pickle_signals(list(res.get("findings", ())), collector, add_limit, "PyTorch ZIP pickle member", is_ml_container=is_ml)
+    res_g = _ml_rules.audit_gguf_bytes(data, known_gguf=known_gguf) if is_gguf else None
+    res_s = _ml_rules.audit_safetensors_bytes(data, total_file_size=total_file_size) if is_safetensors else None
+    _emit_gguf_and_safetensors(res_g, res_s, collector, add_limit)
 
 
 def _primary_archive_skip_flags(
@@ -752,6 +742,8 @@ def scan_bytes(
     data: bytes,
     raw_size: int | None = None,
     initial_limits: list[str] | None = None,
+    *,
+    total_file_size: int | None = None,
 ) -> dict[str, Any]:
     """Scan already-read bytes through HearthProbe v4 (Stages 0 -> 1 -> 2 -> 3 -> 4).
 
@@ -761,6 +753,7 @@ def scan_bytes(
     p = path if isinstance(path, Path) else Path(path)
     limits: list[str] = list(initial_limits) if initial_limits else []
     total_size = len(data) if raw_size is None else int(raw_size)
+    ml_total_size = total_size if total_file_size is None else max(int(total_file_size), len(data))
     if total_size != len(data):
         limits.append("file:size_mismatch")
     if len(data) > MAX_READ_BYTES:
@@ -807,7 +800,7 @@ def scan_bytes(
     # already unpacked the archive members into extracted_views.
     stage3_runs = 0
     reentry_queue: list[tuple[str, bytes]] = []
-    _run_ml_artifact_checks(p, data, collected_signals, _add_limit, total_file_size=total_size)
+    _run_ml_artifact_checks(p, data, collected_signals, _add_limit, total_file_size=ml_total_size)
     _pure_outer_archive, _failed_comp_stream = _primary_archive_skip_flags(s0, data, limits)
     if _is_binary_or_bytecode(p, data):
         stage3_runs += 1
@@ -919,6 +912,17 @@ _SAMPLED_CARRIER_PREFIXES = (
 def _is_sampled_carrier(head: bytes) -> bool:
     if head.startswith(_SAMPLED_CARRIER_PREFIXES):
         return True
+    if len(head) >= 24 and head[:4] == b"GGUF" and head[5:8] == b"\x00\x00\x00" and head[4] in (1, 2, 3):
+        return True
+    if len(head) >= 3 and head[0] == 0x80 and head[1] <= 5:
+        return True
+    if (
+        len(head) >= 24
+        and head[8:9] == b"{"
+        and 16 <= int.from_bytes(head[:8], "little") <= 100 * 1024 * 1024
+        and (b'"data_offsets"' in head[:4096] or b'"__metadata__"' in head[:4096])
+    ):
+        return True
     if len(head) >= 4 and head[2:4] == b"\r\n":
         magic_num = int.from_bytes(head[:2], "little")
         if 3000 <= magic_num <= 3800:
@@ -947,7 +951,7 @@ def inspect_fd(
     # script/binary window gap separately and uses only a prefix for other
     # formats. Report an incomplete recognized archive, polyglot media/PDF
     # carrier, or bytecode object even when the sample looks well-formed.
-    result = scan_bytes(path, content)
+    result = scan_bytes(path, content, total_file_size=size)
     if limits is not None:
         # `elf:malformed_header` is a structural parse warning on an already-buffered
         # file, not a scanner I/O or truncation gap; keep it in scan_bytes()["limits"]

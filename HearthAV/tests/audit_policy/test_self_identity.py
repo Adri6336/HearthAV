@@ -277,6 +277,88 @@ class SelfIdentitySecurityTests(unittest.TestCase):
         with patch.object(Path, "read_text", fake_read), patch.object(Path, "is_file", fake_isfile):
             self.assertEqual(response.headroom(), 4000000 * 1024)
 
+    def test_rejects_ld_gconv_and_ptrace_on_python_and_native_procs(self):
+        """S2: non-root Python and native processes fail closed on LD_*/GCONV_PATH or TracerPid != 0."""
+        here_in_tmp = str(self_identity.HERE).startswith(("/tmp/", "/var/tmp/"))
+        real_verified_dir = self_identity._is_verified_hearth_dir
+
+        def verified_dir_for_here(directory, uid):
+            resolved = Path(directory).resolve()
+            here_resolved = self_identity.HERE.resolve()
+            if here_in_tmp and (resolved == here_resolved or resolved.parent == here_resolved / "src"):
+                return True
+            return real_verified_dir(directory, uid)
+
+        bad_envs = (
+            b"LD_PRELOAD=/tmp/evil.so\x00",
+            b"LD_LIBRARY_PATH=/tmp/evil\x00",
+            b"GCONV_PATH=/tmp/evil\x00",
+        )
+        with tempfile.TemporaryDirectory(prefix="hearthav-s2-") as tmp:
+            root = Path(tmp)
+            # 1. Python entrypoint
+            py_proc = root / "99990"
+            py_proc.mkdir()
+            (py_proc / "cmdline").write_bytes(
+                b"/usr/bin/python3\x00-I\x00" + os.fsencode(self_identity.HERE / "hearthav") + b"\x00scan\x00"
+            )
+            with patch.object(self_identity.os, "readlink", return_value="/usr/bin/python3"), \
+                    patch.object(self_identity, "_is_verified_hearth_dir", side_effect=verified_dir_for_here):
+                (py_proc / "status").write_text("Name:\tpython3\nTracerPid:\t0\n", encoding="utf-8")
+                (py_proc / "environ").write_bytes(b"PATH=/usr/bin\x00LD_PRELOAD=\x00")
+                self.assertTrue(self_identity.is_hearthav_process(py_proc))
+                for env_bytes in bad_envs:
+                    (py_proc / "environ").write_bytes(env_bytes)
+                    self.assertFalse(self_identity.is_hearthav_process(py_proc), env_bytes)
+                (py_proc / "environ").write_bytes(b"PATH=/usr/bin\x00")
+                (py_proc / "status").write_text("Name:\tpython3\nTracerPid:\t1234\n", encoding="utf-8")
+                self.assertFalse(self_identity.is_hearthav_process(py_proc))
+                # Strict mode fails closed when status file is absent.
+                (py_proc / "status").unlink()
+                self.assertFalse(self_identity._proc_is_untraced(py_proc, strict=True))
+                self.assertTrue(self_identity._proc_is_untraced(py_proc, strict=False))
+
+            # 2. Branch 1 (SYSTEM_EXECUTABLES)
+            sys_bin = root / "hearth-ctl"
+            sys_bin.write_bytes(b"\x7fELF")
+            os.chmod(sys_bin, 0o755)
+            sys_proc = root / "99991"
+            sys_proc.mkdir()
+            sys_uid = os.getuid()
+            with patch.object(self_identity, "SYSTEM_EXECUTABLES", frozenset({str(sys_bin)})), \
+                    patch.object(self_identity, "_system_root_uids", return_value=frozenset({sys_uid})), \
+                    patch.object(self_identity.os, "readlink", return_value=str(sys_bin)):
+                (sys_proc / "status").write_text("Name:\thearth-ctl\nTracerPid:\t0\n", encoding="utf-8")
+                (sys_proc / "environ").write_bytes(b"PATH=/usr/bin\x00")
+                self.assertTrue(self_identity.is_hearthav_process(sys_proc))
+                for env_bytes in bad_envs:
+                    (sys_proc / "environ").write_bytes(env_bytes)
+                    self.assertFalse(self_identity.is_hearthav_process(sys_proc), env_bytes)
+                (sys_proc / "environ").write_bytes(b"PATH=/usr/bin\x00")
+                (sys_proc / "status").write_text("Name:\thearth-ctl\nTracerPid:\t555\n", encoding="utf-8")
+                self.assertFalse(self_identity.is_hearthav_process(sys_proc))
+
+            # 3. Branch 2 (LOCAL_NATIVE_NAMES)
+            local_dir = root / "local"
+            local_dir.mkdir(mode=0o700)
+            local_bin = local_dir / "hearth-engine"
+            local_bin.write_bytes(b"\x7fELF")
+            os.chmod(local_bin, 0o755)
+            nat_proc = root / "99992"
+            nat_proc.mkdir()
+            with patch.object(self_identity, "SYSTEM_EXECUTABLES", frozenset()), \
+                    patch.object(self_identity, "_is_verified_hearth_dir", return_value=True), \
+                    patch.object(self_identity.os, "readlink", return_value=str(local_bin)):
+                (nat_proc / "status").write_text("Name:\thearth-engine\nTracerPid:\t0\n", encoding="utf-8")
+                (nat_proc / "environ").write_bytes(b"PATH=/usr/bin\x00")
+                self.assertTrue(self_identity.is_hearthav_process(nat_proc))
+                for env_bytes in bad_envs:
+                    (nat_proc / "environ").write_bytes(env_bytes)
+                    self.assertFalse(self_identity.is_hearthav_process(nat_proc), env_bytes)
+                (nat_proc / "environ").write_bytes(b"PATH=/usr/bin\x00")
+                (nat_proc / "status").write_text("Name:\thearth-engine\nTracerPid:\t777\n", encoding="utf-8")
+                self.assertFalse(self_identity.is_hearthav_process(nat_proc))
+
 
 if __name__ == "__main__":
     unittest.main()

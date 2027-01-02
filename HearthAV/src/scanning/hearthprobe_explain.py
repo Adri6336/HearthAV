@@ -773,6 +773,11 @@ SIGNAL_CATALOG: dict[str, dict[str, Any]] = {
         "ELF machine code invokes inline memfd_create/execveat syscalls without imported symbols",
         mitre="T1620", family="Binary or bytecode implant",
     ),
+    "elf.raw_syscall_fileless_net": _entry(
+        "fileless", "Raw-syscall fileless network ELF loader",
+        "Stripped static ELF combines inline memfd_create, socket, and connect syscalls without symbols",
+        mitre="T1620", family="Binary or bytecode implant",
+    ),
     "elf.raw_syscall_net_shell": _entry(
         "reverse_shell", "Raw-syscall network shell ELF",
         "ELF machine code performs inline socket/connect/dup2/execve syscalls without libc imports",

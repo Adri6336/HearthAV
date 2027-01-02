@@ -377,6 +377,16 @@ impl RuleCalibrator {
             *m = (*m * 1.01).clamp(CALIBRATOR_MIN_MULT, CALIBRATOR_MAX_MULT);
         }
     }
+
+    pub(super) const fn multipliers(&self) -> &[f64; CALIBRATOR_SLOTS] {
+        &self.multipliers
+    }
+
+    pub(super) fn set_multiplier(&mut self, rule_slot: u8, mult: f64) {
+        if let Some(m) = self.multipliers.get_mut(usize::from(rule_slot)) {
+            *m = mult.clamp(CALIBRATOR_MIN_MULT, CALIBRATOR_MAX_MULT);
+        }
+    }
 }
 
 /// Verified benign actor roles eligible for contextual NoDoze/CRC discounting.
@@ -1018,7 +1028,7 @@ impl EntityState {
 
         if cause_key == 0 {
             if let Some(pe) = self.planes.get_mut(plane.idx()) {
-                pe.decay_to(ts_ns);
+                pe.decay_to_with_tau(ts_ns, if matches!(plane, Plane::Deception) { TAU_DECEPTION_SLOW_SECS } else { TAU_SLOW_SECS });
                 if pe.last_ts_ns == 0 {
                     pe.fast_e = e_clamped;
                     pe.slow_e = e_clamped;
@@ -1243,7 +1253,7 @@ impl EntityState {
         };
         for plane in Plane::ALL {
             if let Some(pe) = self.planes.get_mut(plane.idx()) {
-                pe.decay_to(now_ns);
+                pe.decay_to_with_tau(now_ns, if matches!(plane, Plane::Deception) { TAU_DECEPTION_SLOW_SECS } else { TAU_SLOW_SECS });
                 if pe.last_ts_ns > 0 {
                     let ev = pe.fast_e.max(pe.slow_e);
                     if ev > 1.05 && !should_skip(plane, ev) {

@@ -798,6 +798,76 @@ class TestAuditPolicyRegressions(unittest.TestCase):
                 bad_script,
             )
 
+    def test_w4_mcp_advisories_block_persistence_and_hook_suppression(self) -> None:
+        import decisions
+        import events
+        import monitor
+        import scanner
+
+        removed = (
+            "developer.agent_command",
+            "developer.install_hook",
+            "developer.python_startup",
+            "browser.native_messaging",
+            "startup.added",
+            "startup.changed",
+            "startup.removed",
+        )
+        state_dir = self.root / "w4_state"
+        patches = [patch.object(m, "STATE", state_dir) for m in (audit, events, monitor, scanner)]
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+        log = events.Log()
+        self.addCleanup(log.close)
+
+        sample = self.root / "hook.py"
+        sample.write_text("print('hook')\n", encoding="utf-8")
+        sha = hashlib.sha256(sample.read_bytes()).hexdigest()
+
+        srv = audit_mcp.Server(allow_decisions=True, authority_verifier=lambda *_a: True)
+        srv.handle({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-11-25"}})
+
+        for ident, rid in enumerate(removed, 1):
+            with self.subTest(rule_id=rid):
+                self.assertNotIn(rid, decisions.MCP_ADVISORIES)
+                level = "change" if rid.startswith("startup.") else "review"
+                self.assertTrue(decisions.mcp_restricted(level, rid))
+                log.emit(level, sample, f"Test finding for {rid}", sha, rule_id=rid)
+                detail = audit.invoke("hearthav_get_event", {"id": ident})
+                self.assertFalse(detail["decision"]["mcp_mark_eligible"])
+                token = detail["decision"]["review_token"]
+
+                # MCP hearthav_mark_safe must be rejected even with allow_decisions=True
+                resp = srv.handle({
+                    "jsonrpc": "2.0",
+                    "id": 100 + ident,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "hearthav_mark_safe",
+                        "arguments": {"id": ident, "review_token": token},
+                    },
+                })
+                self.assertTrue(resp["result"]["isError"])
+
+                # Local CLI mark-safe succeeds
+                local = audit.invoke("hearthav_mark_safe", {"id": ident, "review_token": token}, writer="cli")
+                self.assertTrue(local["decision"]["marked_safe"])
+
+                # MCP hearthav_undo_safe still succeeds
+                undo_resp = srv.handle({
+                    "jsonrpc": "2.0",
+                    "id": 200 + ident,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "hearthav_undo_safe",
+                        "arguments": {"id": ident, "review_token": local["decision"]["review_token"]},
+                    },
+                })
+                self.assertFalse(undo_resp["result"]["isError"])
+                after = audit.invoke("hearthav_get_event", {"id": ident})
+                self.assertFalse(after["decision"]["marked_safe"])
+
 
 if __name__ == "__main__":
     unittest.main()

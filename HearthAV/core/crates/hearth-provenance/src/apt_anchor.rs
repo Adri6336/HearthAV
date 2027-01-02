@@ -1895,53 +1895,54 @@ mod tests {
     }
 
     fn build_ed25519_pubkey_pkt(pk: &[u8]) -> Vec<u8> {
-        let mut body = Vec::new();
-        body.push(4); // v4
-        body.extend_from_slice(&1_700_000_000u32.to_be_bytes());
-        body.push(22); // EdDSA
-        body.push(OID_ED25519.len() as u8);
-        body.extend_from_slice(OID_ED25519);
-        let mut q = Vec::with_capacity(33);
-        q.push(0x40);
-        q.extend_from_slice(pk);
-        body.extend_from_slice(&encode_mpi(&q));
-        encode_new_packet(6, &body)
+        encode_new_packet(6, &build_ed25519_key_body(pk, 1_700_000_000))
+    }
+
+    fn v4_sig_payload_and_digest(
+        doc: &[u8],
+        sig_type: u8,
+        pub_alg: u8,
+        hashed_sub: &[u8],
+    ) -> (Vec<u8>, Vec<u8>, [u8; 32]) {
+        let mut hh = vec![4, sig_type, pub_alg, 8]; // v4, sig_type, pub_alg, SHA-256
+        hh.extend_from_slice(&(hashed_sub.len() as u16).to_be_bytes());
+        hh.extend_from_slice(hashed_sub);
+        let mut payload = Vec::with_capacity(doc.len() + hh.len() + 6);
+        payload.extend_from_slice(doc);
+        payload.extend_from_slice(&hh);
+        payload.push(0x04);
+        payload.push(0xFF);
+        payload.extend_from_slice(&(hh.len() as u32).to_be_bytes());
+        let digest: [u8; 32] = Sha256::digest(&payload).into();
+        (hh, payload, digest)
+    }
+
+    fn finish_v4_sig_packet(
+        mut body: Vec<u8>,
+        unhashed_sub: &[u8],
+        digest: &[u8; 32],
+        mpis: &[&[u8]],
+    ) -> Vec<u8> {
+        body.extend_from_slice(&(unhashed_sub.len() as u16).to_be_bytes());
+        body.extend_from_slice(unhashed_sub);
+        body.extend_from_slice(digest.get(0..2).unwrap_or_default());
+        for mpi in mpis {
+            body.extend_from_slice(&encode_mpi(mpi));
+        }
+        encode_new_packet(2, &body)
     }
 
     fn sign_openpgp_ed25519(kp: &Ed25519KeyPair, data: &[u8], sig_type: u8, fp: &[u8; 20]) -> Vec<u8> {
-        let mut hashed_sub = Vec::new();
+        let mut hashed_sub = Vec::with_capacity(23);
         // Subpacket 33: IssuerFingerprint (len=22, type=33, ver=4, fp[20])
-        hashed_sub.push(22);
-        hashed_sub.push(33);
-        hashed_sub.push(4);
+        hashed_sub.extend_from_slice(&[22, 33, 4]);
         hashed_sub.extend_from_slice(fp);
-
-        let mut header_and_hashed = vec![4, sig_type, 22, 8]; // v4, sig_type, EdDSA, SHA-256
-        header_and_hashed.extend_from_slice(&(hashed_sub.len() as u16).to_be_bytes());
-        header_and_hashed.extend_from_slice(&hashed_sub);
-
         let doc_bytes = if sig_type == 0x01 {
             canonicalize_text_document(data)
         } else {
             data.to_vec()
         };
-        let mut payload = Vec::new();
-        payload.extend_from_slice(&doc_bytes);
-        payload.extend_from_slice(&header_and_hashed);
-        payload.push(0x04);
-        payload.push(0xFF);
-        payload.extend_from_slice(&(header_and_hashed.len() as u32).to_be_bytes());
-
-        let digest = Sha256::digest(&payload);
-        let sig = kp.sign(&digest);
-        let sb = sig.as_ref();
-
-        let mut body = header_and_hashed;
-        body.extend_from_slice(&0u16.to_be_bytes()); // unhashed len
-        body.extend_from_slice(digest.get(0..2).unwrap_or_default());
-        body.extend_from_slice(&encode_mpi(sb.get(0..32).unwrap_or_default()));
-        body.extend_from_slice(&encode_mpi(sb.get(32..64).unwrap_or_default()));
-        encode_new_packet(2, &body)
+        sign_ed25519_raw_prefix(kp, &doc_bytes, sig_type, &hashed_sub, &[])
     }
 
     fn build_ecdsa_p256_pubkey_pkt(uncompressed: &[u8]) -> Vec<u8> {
@@ -1961,31 +1962,23 @@ mod tests {
         data: &[u8],
         sig_type: u8,
     ) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
-        let mut header_and_hashed = vec![4, sig_type, 19, 8];
-        header_and_hashed.extend_from_slice(&0u16.to_be_bytes());
-
         let doc_bytes = if sig_type == 0x01 {
             canonicalize_text_document(data)
         } else {
             data.to_vec()
         };
-        let mut payload = Vec::new();
-        payload.extend_from_slice(&doc_bytes);
-        payload.extend_from_slice(&header_and_hashed);
-        payload.push(0x04);
-        payload.push(0xFF);
-        payload.extend_from_slice(&(header_and_hashed.len() as u32).to_be_bytes());
-
-        let digest = Sha256::digest(&payload);
+        let (hh, payload, digest) = v4_sig_payload_and_digest(&doc_bytes, sig_type, 19, &[]);
         let sig = kp.sign(rng, &payload).map_err(|_| "ecdsa sign failed")?;
         let sb = sig.as_ref();
-
-        let mut body = header_and_hashed;
-        body.extend_from_slice(&0u16.to_be_bytes());
-        body.extend_from_slice(digest.get(0..2).unwrap_or_default());
-        body.extend_from_slice(&encode_mpi(sb.get(0..32).unwrap_or_default()));
-        body.extend_from_slice(&encode_mpi(sb.get(32..64).unwrap_or_default()));
-        Ok(encode_new_packet(2, &body))
+        Ok(finish_v4_sig_packet(
+            hh,
+            &[],
+            &digest,
+            &[
+                sb.get(0..32).unwrap_or_default(),
+                sb.get(32..64).unwrap_or_default(),
+            ],
+        ))
     }
 
     fn build_synthetic_deb(md5sums_text: &str) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
@@ -2178,25 +2171,11 @@ mod tests {
         let keyring = parse_openpgp_keyring(&encode_new_packet(6, &pk_body))?;
 
         let release = b"Origin: Ubuntu\nSuite: noble\nSHA256:\n";
-        let mut hh = vec![4, 0x00, 1, 8]; // v4, binary doc, RSA, SHA-256
-        hh.extend_from_slice(&0u16.to_be_bytes());
-
-        let mut payload = release.to_vec();
-        payload.extend_from_slice(&hh);
-        payload.push(0x04);
-        payload.push(0xFF);
-        payload.extend_from_slice(&(hh.len() as u32).to_be_bytes());
-        let digest = Sha256::digest(&payload);
-
+        let (hh, payload, digest) = v4_sig_payload_and_digest(release, 0x00, 1, &[]);
         let mut sig_out = vec![0u8; kp.public_modulus_len()];
         kp.sign(&RSA_PKCS1_SHA256, &rng, &payload, &mut sig_out)
             .map_err(|_| "rsa sign")?;
-
-        let mut sig_body = hh;
-        sig_body.extend_from_slice(&0u16.to_be_bytes());
-        sig_body.extend_from_slice(digest.get(0..2).unwrap_or_default());
-        sig_body.extend_from_slice(&encode_mpi(&sig_out));
-        let sig_pkt = encode_new_packet(2, &sig_body);
+        let sig_pkt = finish_v4_sig_packet(hh, &[], &digest, &[&sig_out]);
 
         let fp = verify_detached_signature(release, &sig_pkt, &keyring)?;
         assert_eq!(fp.len(), 40);
@@ -2224,28 +2203,18 @@ mod tests {
         hashed_sub: &[u8],
         unhashed_sub: &[u8],
     ) -> Vec<u8> {
-        let mut hh = vec![4, sig_type, 22, 8];
-        hh.extend_from_slice(&(hashed_sub.len() as u16).to_be_bytes());
-        hh.extend_from_slice(hashed_sub);
-
-        let mut payload = Vec::with_capacity(prefix.len() + hh.len() + 6);
-        payload.extend_from_slice(prefix);
-        payload.extend_from_slice(&hh);
-        payload.push(0x04);
-        payload.push(0xFF);
-        payload.extend_from_slice(&(hh.len() as u32).to_be_bytes());
-
-        let digest = Sha256::digest(&payload);
+        let (hh, _payload, digest) = v4_sig_payload_and_digest(prefix, sig_type, 22, hashed_sub);
         let sig = kp.sign(&digest);
         let sb = sig.as_ref();
-
-        let mut body = hh;
-        body.extend_from_slice(&(unhashed_sub.len() as u16).to_be_bytes());
-        body.extend_from_slice(unhashed_sub);
-        body.extend_from_slice(digest.get(0..2).unwrap_or_default());
-        body.extend_from_slice(&encode_mpi(sb.get(0..32).unwrap_or_default()));
-        body.extend_from_slice(&encode_mpi(sb.get(32..64).unwrap_or_default()));
-        encode_new_packet(2, &body)
+        finish_v4_sig_packet(
+            hh,
+            unhashed_sub,
+            &digest,
+            &[
+                sb.get(0..32).unwrap_or_default(),
+                sb.get(32..64).unwrap_or_default(),
+            ],
+        )
     }
 
     #[test]

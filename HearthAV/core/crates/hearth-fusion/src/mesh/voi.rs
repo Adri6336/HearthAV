@@ -429,6 +429,8 @@ impl VoiGovernor {
         self.telemetry.on_ac = matches!(power, MeshPower::AcPower);
         if self.telemetry.on_ac {
             self.telemetry.soc_frac = 1.0;
+        } else if self.telemetry.soc_frac >= 0.999 {
+            self.telemetry.soc_frac = 0.80;
         }
         let (cap, ecap) = match power {
             MeshPower::Battery => (BATTERY_BUCKET_CAP, EMERGENCY_BUCKET_CAP_BATTERY),

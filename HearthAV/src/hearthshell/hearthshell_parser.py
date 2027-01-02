@@ -12,6 +12,7 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
+import hearthshell_gate_rules as hs_gate_rules
 import hearthshell_lex as hs_lex
 from hearthshell_ast import (
     AnsiCQuotedPart,
@@ -1609,6 +1610,31 @@ def _detect_evidence_wipe_tail(ast: Script) -> bool:
 # ============================================================================
 
 
+def _filter_benign_emoji_spoof(
+    data: bytes, c11: dict[str, Any], flags_set: set[str], vt: dict[str, Any]
+) -> None:
+    """Clear HS_FLAG_ZERO_WIDTH and ZW-only visual_mismatch when all ZW/VS chars are benign emoji/IVS."""
+    if "HS_FLAG_ZERO_WIDTH" not in flags_set:
+        return
+    if any(
+        c11.get(k)
+        for k in (
+            "bidi_count", "unicode_tag_count", "ansi_csi_count", "ansi_osc_count",
+            "ansi_dcs_apc_count", "cr_overwrite_detected", "bracketed_paste_count", "homoglyph_count",
+        )
+    ):
+        return
+    text = data[:MAX_INPUT_BYTES].decode("utf-8", errors="surrogateescape")
+    if hs_gate_rules.has_adversarial_invisible_char(text, check_all_cf=True):
+        return
+    flags_set.discard("HS_FLAG_ZERO_WIDTH")
+    rendered_norm = "\n".join(ln.rstrip(" ") for ln in str(vt.get("rendered_visual_preview", "")).split("\n"))
+    logical_clean = hs_gate_rules.strip_benign_emoji_selectors(str(vt.get("actual_logical_command", "")))
+    logical_norm = "\n".join(ln.rstrip(" ") for ln in logical_clean.split("\n"))
+    if rendered_norm == logical_norm:
+        vt["visual_mismatch"] = False
+
+
 def analyze_pillar_a(
     raw_bytes: bytes | str,
     *,
@@ -1659,6 +1685,7 @@ def analyze_pillar_a(
             severity_rank = 1
 
     flags_set = set(c11["flags"])
+    _filter_benign_emoji_spoof(data, c11, flags_set, vt)
 
     if "HS_FLAG_BRACKETED_PASTE_BREAK" in flags_set:
         add_spoof("HS_SPOOF_BRACKETED_PASTE_BREAK", 4)

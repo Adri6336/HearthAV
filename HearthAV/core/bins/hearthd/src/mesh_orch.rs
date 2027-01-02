@@ -325,25 +325,6 @@ impl MeshQuarantines {
     }
 }
 
-/// Check that `/proc/<pid>/status` reports real/effective/saved/fs UID all equal to `uid`.
-pub(super) fn status_belongs_to_uid(status: &[u8], uid: u32) -> bool {
-    let Ok(text) = std::str::from_utf8(status) else {
-        return false;
-    };
-    let expected = uid.to_string();
-    let Some(uid_line) = text.lines().find_map(|l| l.strip_prefix("Uid:")) else {
-        return false;
-    };
-    let mut count = 0usize;
-    for field in uid_line.split_ascii_whitespace() {
-        if field != expected {
-            return false;
-        }
-        count += 1;
-    }
-    count == 4
-}
-
 /// Verify via `/proc/<pid>/status` that `pid` is owned exclusively by `uid`.
 pub(super) fn pid_belongs_to_uid(pid: u32, uid: u32) -> bool {
     if pid <= 1 || pid > i32::MAX as u32 {
@@ -352,7 +333,7 @@ pub(super) fn pid_belongs_to_uid(pid: u32, uid: u32) -> bool {
     let Ok(raw) = fs::read(format!("/proc/{pid}/status")) else {
         return false;
     };
-    status_belongs_to_uid(&raw, uid)
+    super::defenses::status_belongs_to_uid(&raw, uid)
 }
 
 /// Pure ownership check for incoming `wall-cues` `mesh-obs` frames (H1).
@@ -478,10 +459,6 @@ pub(super) fn parse_mesh_obs(payload: &[u8], fallback_ts: u64) -> Option<MeshObs
         taint_flags: u32,
         #[serde(default)]
         out_of_envelope: bool,
-        #[serde(default)]
-        verified_trap: bool,
-        #[serde(default)]
-        hard_invariant: bool,
         #[serde(default = "default_true")]
         independent_physical: bool,
     }
@@ -797,9 +774,9 @@ mod tests {
         let own_status = b"Name:\tpython3\nUid:\t1000\t1000\t1000\t1000\n";
         let other_status = b"Name:\tsshd\nUid:\t1001\t1001\t1001\t1001\n";
         let setuid_status = b"Name:\tpasswd\nUid:\t1000\t0\t0\t0\n";
-        assert!(status_belongs_to_uid(own_status, 1000));
-        assert!(!status_belongs_to_uid(other_status, 1000));
-        assert!(!status_belongs_to_uid(setuid_status, 1000));
+        assert!(super::super::defenses::status_belongs_to_uid(own_status, 1000));
+        assert!(!super::super::defenses::status_belongs_to_uid(other_status, 1000));
+        assert!(!super::super::defenses::status_belongs_to_uid(setuid_status, 1000));
 
         // Process-less observation allowed (cannot trigger quarantine because lineage == 0).
         let no_proc = MeshObservation::default();

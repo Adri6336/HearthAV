@@ -86,6 +86,9 @@ from hearthshell_translate_rules import (
     _normalize_rm_target,
     _safe,
     _sed_has_exec_flag,
+    extract_indirect_secret_env_refs,
+    extract_secret_env_refs,
+    is_official_secret_egress,
 )
 
 
@@ -137,6 +140,109 @@ class _NetAndDestructiveMixin:
             return True
         return False
 
+    def _layer_source_text(self, lid: int) -> str:
+        for lyr in self.pillar_b.get("layers", ()):
+            if int(lyr.get("layer_id", -1)) == lid:
+                return str(lyr.get("source_text", ""))
+        return ""
+
+    def _check_secret_env_egress(
+        self,
+        b: str,
+        raw_cmd: str,
+        lid: int,
+        taint_srcs: list[str],
+        urls_here: list[str],
+        hosts_here: list[str],
+        *,
+        is_dns: bool = False,
+        allow_official_medium: bool = False,
+    ) -> bool:
+        """Detect secret env-var egress; return True if handled as threat or official API auth."""
+        secret_vars = extract_secret_env_refs(raw_cmd, taint_srcs)
+        if "$" in raw_cmd:
+            layer_src = self._layer_source_text(lid)
+            for sv in extract_indirect_secret_env_refs(raw_cmd, layer_src):
+                if sv not in secret_vars:
+                    secret_vars.append(sv)
+        if not secret_vars:
+            return False
+        default_tgt = "an external domain" if is_dns else "a remote server"
+        target_label = _safe(hosts_here[0], max_len=96) if hosts_here else default_tgt
+        var_list = _fmt_list_safe([f"${v}" for v in secret_vars])
+        if not is_dns and is_official_secret_egress(secret_vars, urls_here):
+            if not allow_official_medium:
+                return False
+            self._add_effect(
+                effect_type=EFFECT_NETWORK_DOWNLOAD,
+                severity="MEDIUM",
+                is_threat=False,
+                layer_id=lid,
+                command=b,
+                summary=f"Sends an authenticated HTTPS request to official API host `{target_label}` using {var_list}.",
+                targets=urls_here or hosts_here or [b],
+                evidence=f"official_secret_api:{b}",
+            )
+            return True
+        for v in secret_vars[:4]:
+            self.sensitive_paths.add(f"${v}")
+        self._add_effect(
+            effect_type=EFFECT_CREDENTIAL_SECRET_ACCESS,
+            severity="HIGH",
+            is_threat=True,
+            layer_id=lid,
+            command=b,
+            summary=f"Reads sensitive secret environment variable(s) ({var_list}) in `{_safe(b)}`.",
+            targets=[f"${v}" for v in secret_vars[:4]],
+            evidence=f"secret_env_access:{b}",
+        )
+        exfil_summary = (
+            f"Exfiltrates secret environment variable(s) ({var_list}) inside DNS lookup subdomains sent to `{target_label}` via `{_safe(b)}`."
+            if is_dns
+            else f"Exfiltrates secret environment variable(s) ({var_list}) to unverified or non-HTTPS destination `{target_label}` using `{_safe(b)}`."
+        )
+        self._add_effect(
+            effect_type=EFFECT_NETWORK_EXFIL_UPLOAD,
+            severity="CRITICAL",
+            is_threat=True,
+            layer_id=lid,
+            command=b,
+            summary=exfil_summary,
+            targets=urls_here or hosts_here or [b],
+            evidence=f"dns_secret_exfil:{b}" if is_dns else f"secret_env_exfil:{b}",
+        )
+        return True
+
+    def _maybe_handle_curl_config_stdin(
+        self,
+        b: str,
+        args: list[str],
+        cmd_redirs: list[dict[str, Any]],
+        lid: int,
+        cmd: dict[str, Any] | None,
+    ) -> bool:
+        if b != "curl":
+            return False
+        has_config_stdin = any(
+            a in ("-K", "--config")
+            or a.startswith("--config=")
+            or (a.startswith("-") and not a.startswith("--") and "K" in a[1:])
+            for a in args
+        )
+        if not has_config_stdin:
+            return False
+        cfg_chunks = [
+            str(r.get("target", "")).replace("\\n", "\n").replace("\\t", "\t")
+            for r in cmd_redirs
+            if str(r.get("op", "")) in ("<<<", "<<")
+        ]
+        return bool(
+            cfg_chunks
+            and self._inspect_curl_config_stdin(
+                "\n".join(cfg_chunks), lid, cmd, evidence="redir:curl_config_stdin_exfil"
+            )
+        )
+
     def _lower_download_or_exfil_cmd(
         self,
         b: str,
@@ -152,23 +258,8 @@ class _NetAndDestructiveMixin:
         redirs: list[dict[str, Any]] | None = None,
     ) -> None:
         cmd_redirs = redirs or []
-        if b == "curl":
-            has_config_stdin = any(
-                a in ("-K", "--config")
-                or a.startswith("--config=")
-                or (a.startswith("-") and not a.startswith("--") and "K" in a[1:])
-                for a in args
-            )
-            if has_config_stdin:
-                cfg_chunks = [
-                    str(r.get("target", "")).replace("\\n", "\n").replace("\\t", "\t")
-                    for r in cmd_redirs
-                    if str(r.get("op", "")) in ("<<<", "<<")
-                ]
-                if cfg_chunks and self._inspect_curl_config_stdin(
-                    "\n".join(cfg_chunks), lid, cmd, evidence="redir:curl_config_stdin_exfil"
-                ):
-                    return
+        if self._maybe_handle_curl_config_stdin(b, args, cmd_redirs, lid, cmd):
+            return
         urls_here: list[str] = []
         hosts_here: list[str] = []
         out_file: str | None = None
@@ -268,6 +359,16 @@ class _NetAndDestructiveMixin:
             d == "-" or d.startswith("@") or "=@" in d or d.startswith("/") or d.startswith("~")
             for d in upload_data_args
         )
+        if self._check_secret_env_egress(
+            b,
+            raw_cmd,
+            lid,
+            taint_srcs,
+            urls_here,
+            hosts_here,
+            allow_official_medium=not (uploads_file_or_stdin or cred_hit or has_upload_flag or tainted),
+        ):
+            return
         has_cmd_sub_in_raw = "$(" in raw_cmd or "`" in raw_cmd
         is_exfil = (
             (has_upload_flag and (uploads_file_or_stdin or tainted or cred_hit or has_cmd_sub_in_raw or not is_localhost))
@@ -475,6 +576,11 @@ class _NetAndDestructiveMixin:
         has_cmdsub_in_raw = "$(" in raw_cmd or "`" in raw_cmd
         has_ping_payload = b in ("ping", "ping6") and ("-p" in args or any(a.startswith("-p") for a in args))
         is_dns_tool = b in ("dig", "nslookup", "host", "drill", "kdig")
+
+        if is_dns_tool and self._check_secret_env_egress(
+            b, raw_cmd, lid, taint_srcs, [], hosts, is_dns=True
+        ):
+            return
 
         if is_dns_tool and (tainted or has_cmdsub_in_raw):
             tgt = _safe(hosts[0], max_len=96) if hosts else "an external domain"

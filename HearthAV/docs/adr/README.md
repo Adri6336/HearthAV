@@ -35,6 +35,7 @@ This directory stores concise, immutable Architecture Decision Records (ADRs) do
 | [0026](0026-cross-cutting-seams-security-and-parity-audit.md) | Cross-Cutting Seams Security, Contract, Parity & Boundary Audit | Accepted | CIRS T3 / Seams 1–4 / Regime-3 Parity / TCB Freeze | 2027-01-01 |
 | [0027](0027-hdrap-v1-systemwide-deep-repairing-audit.md) | HDRAP-v1 Systemwide Deep Repairing Audit, Governance Drain & Consolidation | Accepted | CIRS T3 / Strata 0–3 / TCB Freeze / Ratchet Drain | 2027-01-01 |
 | [0028](0028-package-headroom-and-templated-slice-identity-parity.md) | Package Headroom Release & Templated Systemd Slice Identity Parity | Accepted | CIRS T3 / Regime-3 / Packaging & Self-Identity | 2027-01-01 |
+| [0029](0029-homefront-ai-defense-parity-and-zero-fp-closure.md) | Homefront AI-Adversary Defense, Regime-3 Parity & Zero-FP Closure | Accepted | CIRS T3 / Strata 0–3 / Regime-3 / TCB Freeze / Zero-FP | 2027-01-01 |
 
 ## Mandatory ADR Triggers (Pillar `O2`)
 

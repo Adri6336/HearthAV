@@ -746,7 +746,7 @@ def _classify_nature_with_fallback(head: bytes, mid: bytes, tail: bytes, filenam
     if head.startswith(b"\x7fELF"):
         is_so = ".so" in filename.lower() and len(head) >= 18 and struct.unpack_from("<H", head, 16)[0] == 3
         return ("shared_lib" if is_so else "elf_bin"), ext in (".png", ".jpg", ".jpeg", ".gif", ".txt", ".pdf", ".log")
-    if head.startswith(b"GGUF") or ext in (".pkl", ".pickle", ".pt", ".pth", ".safetensors", ".gguf"):
+    if _is_gguf_head(head) or ext in (".pkl", ".pickle", ".ckp", ".pt", ".pth", ".ckpt", ".safetensors", ".gguf", ".keras", ".onnx"):
         return "ml_artifact", False
     if head.startswith(b"#!") or ext in _SCRIPT_SUFFIXES:
         return "script", False
@@ -759,26 +759,25 @@ def _classify_nature_with_fallback(head: bytes, mid: bytes, tail: bytes, filenam
     return "unknown", False
 
 
-_PKL_PROTO0_RE = re.compile(rb"(?:^|[\x00-\x1f(])(?:c|i)[A-Za-z_][A-Za-z0-9_.]*\n[A-Za-z_][A-Za-z0-9_.]*\n")
-
-
 def _looks_like_safetensors(data: bytes) -> bool:
     if len(data) < 12 or data[8:9] != b"{":
         return False
     hdr_len = struct.unpack_from("<Q", data, 0)[0]
-    if not (2 <= hdr_len <= 100 * 1024 * 1024 and 8 + hdr_len <= len(data)):
+    if not (2 <= hdr_len <= 100 * 1024 * 1024):
         return False
     head = data[8: min(len(data), 8 + min(hdr_len, 4096))]
     return b"data_offsets" in head or b"__metadata__" in head
 
 
-def _looks_like_pickle(data: bytes) -> bool:
-    if not data:
-        return False
-    if data[:2] in (b"\x80\x00", b"\x80\x01", b"\x80\x02", b"\x80\x03", b"\x80\x04", b"\x80\x05"):
-        return True
-    head = data[:256]
-    return bool(_PKL_PROTO0_RE.search(head)) or (head.startswith((b"(S'", b"(V", b"}q", b"]q")) and b"." in data[-16:])
+def _looks_like_pickle_stream_safe(data: bytes) -> bool:
+    rules = _optional_import("hearthprobe_deep_rules")
+    if rules is not None and hasattr(rules, "_looks_like_pickle_stream"):
+        return bool(rules._looks_like_pickle_stream(data[:256]))
+    return len(data) >= 3 and data[0] == 0x80 and data[1] <= 5
+
+
+def _is_gguf_head(data: bytes) -> bool:
+    return len(data) >= 24 and data[:4] == b"GGUF" and data[5:8] == b"\x00\x00\x00" and data[4] in (1, 2, 3)
 
 
 def _is_structured_container(data: bytes) -> bool:
@@ -786,11 +785,11 @@ def _is_structured_container(data: bytes) -> bool:
     if not data:
         return False
     if data.startswith((
-        b"PK\x03\x04", b"PK\x05\x06", b"GGUF", b"\x7fELF",
+        b"PK\x03\x04", b"PK\x05\x06", b"\x7fELF",
         b"\x80\x02", b"\x80\x03", b"\x80\x04", b"\x80\x05",
         b"\x89PNG", b"\xff\xd8\xff", b"GIF8", b"%PDF",
         b"\x1f\x8b", b"BZh", b"\xfd7zXZ", b"\x28\xb5\x2f\xfd",
-    )):
+    )) or _is_gguf_head(data):
         return True
     return _looks_like_safetensors(data)
 
@@ -863,6 +862,96 @@ def _select_xor_probe_buf(
     return b"" if is_non_xor_structured else data
 
 
+_ML_SEV_RULES: tuple[tuple[str, float, bool], ...] = (
+    ("ml.pickle.unsafe_callable_exec", 9.0, False),
+    ("pickle.call_sink:", 9.0, False),
+    ("pickle.inst_call:", 9.0, False),
+    ("pickle.build_setstate_tamper", 8.5, False),
+    ("gguf.jinja2_ssti", 8.5, False),
+    ("pickle.sleepy_gadget:", 8.0, False),
+    ("pickle.sleepy_token:", 8.0, False),
+    ("safetensors.trailing_payload", 8.0, False),
+    ("pickle.persid", 7.5, False),
+    ("safetensors.offset_oob", 7.5, False),
+    ("safetensors.header_oob", 7.5, False),
+    ("pytorch.pkl_bomb", 7.5, False),
+    ("pytorch.pkl_oversized", 7.5, False),
+    ("safetensors.overlapping_spans", 7.0, False),
+    ("pickle.ext_ref:", 6.5, False),
+    ("pickle.op_limit_exceeded", 6.5, False),
+    ("pickle.memo_limit_exceeded", 6.5, False),
+    ("pickle.stack_limit_exceeded", 6.5, False),
+    ("gguf.header_count_anomaly", 6.5, False),
+    ("safetensors.invalid_json_header", 6.5, False),
+    ("safetensors.non_object_header", 6.5, False),
+    ("safetensors.bad_", 6.5, False),
+    ("pickle.unknown_opcode", 6.0, True),
+    ("pickle.dangerous_global:", 5.5, False),
+    ("pytorch.member_count_limit", 5.5, False),
+    ("pytorch.multiple_pkl_members", 5.5, False),
+    ("gguf.unexpected_version", 4.5, False),
+)
+
+
+def _score_ml_finding(f: str, *, known_pickle: bool, is_ml_container: bool) -> float:
+    if "pytorch.encrypted_member" in f or "pytorch.unreadable_member" in f:
+        mem = f.split(":", 1)[1].lower() if ":" in f else ""
+        return 6.5 if (is_ml_container or mem.endswith((".pkl", ".pickle")) or mem == "data.pkl") else 0.0
+    if "pytorch.trailing_eocd_overlay" in f:
+        return 6.0 if is_ml_container else 0.0
+    if "safetensors.trailing_unreferenced_data" in f:
+        return 0.0
+    for needle, sev, need_known in _ML_SEV_RULES:
+        if needle in f and (known_pickle or not need_known):
+            return sev
+    return 0.0
+
+
+def _run_ml_auditors(
+    rules: Any, data: bytes, *, name: str = "", is_pickle: bool, is_zip: bool, is_safetensors: bool,
+    is_gguf: bool, known_pickle: bool, is_ml_container: bool, known_gguf: bool,
+    total_file_size: int | None,
+) -> tuple[float, list[str]]:
+    mal_sev, findings = 0.0, []
+    calls = (
+        ("audit_pickle_bytes", is_pickle and not is_zip, {"known_pickle": known_pickle}),
+        ("audit_pytorch_zip", is_zip, {"is_ml_container": is_ml_container}),
+        ("audit_safetensors_bytes", is_safetensors, {"total_file_size": total_file_size}),
+        ("audit_gguf_bytes", is_gguf, {"known_gguf": known_gguf}),
+    )
+    for fn_name, cond, kw in calls:
+        if not cond or not hasattr(rules, fn_name):
+            continue
+        try:
+            mr = _call_with_supported_kwargs(getattr(rules, fn_name), data, **kw)
+            if isinstance(mr, dict) and bool(mr.get("threat")):
+                for raw_f in mr.get("findings") or []:
+                    fs = str(raw_f)
+                    sv = _score_ml_finding(fs, known_pickle=known_pickle, is_ml_container=is_ml_container)
+                    if sv > 0.0:
+                        mal_sev = max(mal_sev, sv)
+                        findings.append(fs)
+        except Exception:
+            pass
+    if hasattr(rules, "detect_entropy_camouflaged_loader") and len(data) >= 4096:
+        try:
+            if rules.detect_entropy_camouflaged_loader(data):
+                mal_sev = max(mal_sev, 7.8)
+                findings.append("obf.entropy_camouflaged_loader")
+        except Exception:
+            pass
+    cc = _optional_import("hearthprobe_container_common")
+    if cc is not None:
+        ext = Path(name).suffix.lower() if name else ""
+        for code, sev, _mitre, _detail in (
+            (cc.audit_keras_zip(data, ext=ext) if is_zip else [])
+            + (cc.audit_onnx_bytes(data, ext=ext) if ext == ".onnx" else [])
+        ):
+            mal_sev = max(mal_sev, float(sev))
+            findings.append(code)
+    return mal_sev, findings
+
+
 def _run_deep_rules_on_bytes(data: bytes, name: str, *, total_file_size: int | None = None) -> dict[str, Any]:
     rules = _optional_import("hearthprobe_deep_rules")
     if rules is None:
@@ -870,9 +959,13 @@ def _run_deep_rules_on_bytes(data: bytes, name: str, *, total_file_size: int | N
     findings: list[str] = []
     mal_sev, is_opaque, low = 0.0, False, name.lower()
     is_safetensors = low.endswith(".safetensors") or _looks_like_safetensors(data)
+    is_ml_container = low.endswith((".pt", ".pth", ".ckpt", ".bin"))
     is_zip = data[:4] == b"PK\x03\x04" or (low.endswith((".pt", ".pth", ".ckpt", ".pth.tar", ".zip", ".bin")) and b"PK\x05\x06" in data[-65557:])
-    is_gguf = low.endswith(".gguf") or data[:4] == b"GGUF"
-    is_pickle = low.endswith((".pkl", ".pickle")) or _looks_like_pickle(data)
+    known_gguf = low.endswith(".gguf")
+    is_gguf = known_gguf or _is_gguf_head(data)
+    is_bin_pkl = len(data) >= 2 and data[0] == 0x80 and data[1] <= 5
+    known_pickle = low.endswith((".pkl", ".pickle", ".ckp")) or (low.endswith((".pt", ".ckpt")) and is_bin_pkl)
+    is_pickle = known_pickle or _looks_like_pickle_stream_safe(data)
     is_non_xor_structured = is_safetensors or is_zip or is_gguf or is_pickle or data.startswith((b"\x89PNG", b"\xff\xd8\xff", b"GIF8", b"%PDF"))
 
     probe_buf = _select_xor_probe_buf(data, data[:4] == b"\x7fELF", is_non_xor_structured)
@@ -898,26 +991,12 @@ def _run_deep_rules_on_bytes(data: bytes, name: str, *, total_file_size: int | N
                 findings.append(f"xor:repeating_key_len_{int(xr.get('key_len', 0))}")
         except Exception:
             pass
-    for fn_name, cond in (
-        ("audit_pickle_bytes", is_pickle and not is_zip),
-        ("audit_pytorch_zip", is_zip),
-        ("audit_safetensors_bytes", is_safetensors),
-        ("audit_gguf_bytes", is_gguf),
-    ):
-        if cond and hasattr(rules, fn_name):
-            try:
-                fn = getattr(rules, fn_name)
-                mr = (
-                    _call_with_supported_kwargs(fn, data, total_file_size=total_file_size)
-                    if fn_name == "audit_safetensors_bytes"
-                    else fn(data)
-                )
-                if isinstance(mr, dict) and bool(mr.get("threat")):
-                    mal_sev = max(mal_sev, 8.6)
-                    findings.extend(str(f) for f in (mr.get("findings") or [fn_name]))
-            except Exception:
-                pass
-    return {"mal_severity": mal_sev, "is_opaque": is_opaque, "findings": sorted(set(findings))}
+    ml_sev, ml_findings = _run_ml_auditors(
+        rules, data, name=name, is_pickle=is_pickle, is_zip=is_zip, is_safetensors=is_safetensors,
+        is_gguf=is_gguf, known_pickle=known_pickle, is_ml_container=is_ml_container,
+        known_gguf=known_gguf, total_file_size=total_file_size,
+    )
+    return {"mal_severity": max(mal_sev, ml_sev), "is_opaque": is_opaque, "findings": sorted(set(findings + ml_findings))}
 
 
 def _compute_opinion(mal_evidence: float, benign_evidence: float, coverage_ratio: float, semantic_clarity: float, *, is_opaque_unpacked: bool = False) -> dict[str, Any]:
@@ -1218,7 +1297,7 @@ def _stream_large_file(
         if off in seen or not (win := _read_fd_bounded(fd, CARVED_WINDOW_BYTES, off)):
             continue
         seen.add(off)
-        w_ev, w_opq = _inspect_window_bytes(win, p.name, len(win), file_nature, findings, specialists, limits)
+        w_ev, w_opq = _inspect_window_bytes(win, p.name, file_size, file_nature, findings, specialists, limits)
         mal_ev, is_opaque = max(mal_ev, w_ev), (is_opaque or w_opq)
     return _fuse_and_build(
         name=p.name, mal_evidence=mal_ev, file_nature=file_nature, chameleon=chameleon,

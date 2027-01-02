@@ -426,3 +426,51 @@ pub fn analyze_info_theory(data: &[u8]) -> InfoTheoryReport {
         opaque_label,
     }
 }
+
+fn has_word_token(data: &[u8], token: &[u8]) -> bool {
+    let is_word = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
+    let mut pos = 0usize;
+    while let Some(rel) = data.get(pos..).and_then(|s| memchr::memmem::find(s, token)) {
+        let start = pos.saturating_add(rel);
+        let end = start.saturating_add(token.len());
+        let prev_ok = start == 0 || !data.get(start - 1).copied().is_some_and(is_word);
+        let next_ok = !data.get(end).copied().is_some_and(is_word);
+        if prev_ok && next_ok {
+            return true;
+        }
+        pos = start.saturating_add(1);
+    }
+    false
+}
+
+fn has_camo_loader_sink(data: &[u8]) -> bool {
+    const LITERALS: &[&[u8]] = &[b"ctypes", b"memfd_create", b"mprotect", b"dlopen", b"Function("];
+    LITERALS.iter().any(|n| memchr::memmem::find(data, n).is_some())
+        || has_word_token(data, b"exec")
+        || has_word_token(data, b"eval")
+}
+
+/// Dual-gated adversarial entropy-camouflaged loader detector (`>= 4096` B + exec/loader sink).
+#[must_use]
+pub fn detect_entropy_camouflaged_loader(data: &[u8]) -> bool {
+    if data.len() < 4096 {
+        return false;
+    }
+    let view = data.get(..data.len().min(262_144)).unwrap_or(data);
+    if !has_camo_loader_sink(view) {
+        return false;
+    }
+    let spec = renyi_spectrum(view);
+    let printable = view.iter().filter(|&&b| is_printable_ascii(b)).count() as f64 / view.len() as f64;
+    if printable >= 0.92
+        && (4.2..=5.6).contains(&spec.h1)
+        && spec.h1 > 0.0
+        && (spec.h2 / spec.h1) >= 0.94
+        && bigram_mutual_info_mm(view) < 0.035
+    {
+        return true;
+    }
+    let sub = substream_packing_metrics(view);
+    let nz_count = view.iter().filter(|&&b| b != 0).count();
+    sub.zero_ratio >= 0.30 && spec.h1 <= 5.8 && nz_count >= 256 && sub.nonzero_h1 >= 7.45
+}

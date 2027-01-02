@@ -25,25 +25,35 @@ def _verified_xauthority(home):
     if not auth.is_absolute() or auth.is_symlink():
         return None
     with suppress(OSError):
-        if stat.S_ISREG(auth.lstat().st_mode):
+        st = auth.lstat()
+        if stat.S_ISREG(st.st_mode) and getattr(st, "st_uid", os.getuid()) == os.getuid():
             return auth
     return None
 
 
-def _is_dir_nofollow(path):
-    """Return True only when path exists, is not a symlink, and is a directory."""
+def _is_dir_nofollow(path, *, private=False):
+    """Return True only when path exists, is not a symlink, and is a trusted directory."""
     try:
-        return stat.S_ISDIR(Path(path).lstat().st_mode)
+        st = Path(path).lstat()
     except OSError:
         return False
+    if not stat.S_ISDIR(st.st_mode):
+        return False
+    uid = os.getuid()
+    if private:
+        return st.st_uid == uid and (st.st_mode & 0o022) == 0
+    if (st.st_mode & 0o002) and not (st.st_mode & stat.S_ISVTX):
+        return False
+    return st.st_uid in (0, uid)
 
 
 def _is_socket_nofollow(path):
-    """Return True only when path exists, is not a symlink, and is a Unix socket."""
+    """Return True only when path exists, is not a symlink, and is a trusted Unix socket."""
     try:
-        return stat.S_ISSOCK(Path(path).lstat().st_mode)
+        st = Path(path).lstat()
     except OSError:
         return False
+    return stat.S_ISSOCK(st.st_mode) and getattr(st, "st_uid", 0) in (0, os.getuid())
 
 
 def run(image, *command, app=None, database=None, display=False):
@@ -64,17 +74,16 @@ def run(image, *command, app=None, database=None, display=False):
         wl_dir = Path("/run/user") / str(os.getuid())
         wl_sock = wl_dir / wayland
         if (re.fullmatch(r"wayland-[0-9]+", wayland)
-                and (not os.path.lexists(wl_dir) or _is_dir_nofollow(wl_dir))
-                and os.path.lexists(wl_sock)
+                and _is_dir_nofollow("/run")
+                and _is_dir_nofollow("/run/user")
+                and _is_dir_nofollow(wl_dir, private=True)
                 and _is_socket_nofollow(wl_sock)):
             args += ["-v", f"{wl_sock}:/tmp/{wayland}:ro",
                      "-e", "XDG_RUNTIME_DIR=/tmp", "-e", "WAYLAND_DISPLAY", "-e", "GDK_BACKEND=wayland"]
         elif re.fullmatch(r":[0-9]+(?:\.[0-9]+)?", x11):
             x11_dir = Path("/tmp/.X11-unix")
-            if os.path.lexists(x11_dir) and not _is_dir_nofollow(x11_dir):
-                raise ValueError("Switch to Desktop Mode before opening HearthAV.")
             sock = "/tmp/.X11-unix/X" + x11[1:].split(".")[0]
-            if os.path.lexists(sock) and not _is_socket_nofollow(sock):
+            if not (_is_dir_nofollow("/tmp") and _is_dir_nofollow(x11_dir) and _is_socket_nofollow(sock)):
                 raise ValueError("Switch to Desktop Mode before opening HearthAV.")
             args += ["-v", f"{sock}:{sock}:ro", "-e", "DISPLAY", "-e", "GDK_BACKEND=x11"]
             auth = _verified_xauthority(home)
