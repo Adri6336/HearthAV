@@ -152,7 +152,7 @@ const MESH_CUE_TABLE_CAP: usize = 64;
 const MESH_CUE_PER_UID_CAP: usize = 16;
 const MESH_CUE_TTL_NS: u64 = 120 * SECOND;
 const MESH_CUE_MAX_TTL_NS: u64 = 600 * SECOND;
-const WATCH_IOC_TTL_NS: u64 = 300 * SECOND;
+pub const WATCH_IOC_TTL_NS: u64 = 300 * SECOND;
 const UNATTRIBUTED_LOSS_TTL_NS: u64 = 120 * SECOND;
 
 fn fnv1a64(bytes: &[u8]) -> u64 {
