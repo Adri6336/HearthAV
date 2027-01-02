@@ -39,13 +39,13 @@ class TestS2UnifiedCoreBpfRegressions(unittest.TestCase):
         self.assertNotIn("peer.family == 2) head.family = 2;", wall_id)
         self.assertIn("if (!head.family) head.family = peer.family;", wall_id)
 
-    def test_xdp_mirage_uses_atomic_fetch_add_return_value(self) -> None:
+    def test_xdp_mirage_uses_bpf_v1_compatible_atomic_add(self) -> None:
         xdp = (REPO / "HearthAV/core/bpf/wall_xdp.bpf.c").read_text(encoding="utf-8")
-        self.assertIn("__u32 prev_zwp = __sync_fetch_and_add(&peer->zwp_sent, 1);", xdp)
-        self.assertIn("if (prev_zwp < (__u32)peer->zwp_max)", xdp)
-        self.assertIn("if (__sync_fetch_and_add(&peer->synack_sent, 1) < (__u32)peer->synack_max)", xdp)
-        self.assertNotIn("peer->zwp_sent <= (__u32)peer->zwp_max", xdp)
-        self.assertNotIn("peer->synack_sent <= (__u32)peer->synack_max", xdp)
+        # BPF v1/v2 (-mcpu=generic) forbids using the return value of XADD (BPF_FETCH).
+        self.assertIn("__sync_fetch_and_add(&peer->zwp_sent, 1);", xdp)
+        self.assertIn("__sync_fetch_and_add(&peer->synack_sent, 1);", xdp)
+        self.assertNotIn("= __sync_fetch_and_add(&peer->zwp_sent", xdp)
+        self.assertNotIn("__sync_fetch_and_add(&peer->synack_sent, 1) <", xdp)
 
     def test_hearth_wall_cue_matching_prevents_pid_reuse_bleed(self) -> None:
         wall_lib = (REPO / "HearthAV/core/crates/hearth-wall/src/lib.rs").read_text(encoding="utf-8")
