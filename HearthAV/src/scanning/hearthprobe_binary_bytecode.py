@@ -24,6 +24,65 @@ from hearthprobe_binary_defs import (
 # ---------------------------------------------------------------------------
 # Safe Zero-Execution Bytecode Analyzers (.pyc, .wasm, .class, .luac)
 # ---------------------------------------------------------------------------
+_MARSHAL_SINGLETON_TAGS = frozenset((0x30, 0x4E, 0x53, 0x2E, 0x46, 0x54))
+_MARSHAL_FIXED_SKIP: dict[int, int] = {0x69: 4, 0x72: 4, 0x49: 8, 0x67: 8, 0x79: 16}
+
+
+def _marshal_read_u32(data: bytes, pos: int, n: int) -> tuple[int | None, int]:
+    if pos + 4 > n:
+        return None, pos
+    return struct.unpack_from("<I", data, pos)[0], pos + 4
+
+
+def _marshal_read_string(
+    data: bytes, tag: int, pos: int, n: int, strings: list[str]
+) -> tuple[bool, int]:
+    """Decode bounded short/long marshal string or printable bytes literal."""
+    if tag in (0x7A, 0x5A):
+        if pos >= n:
+            return False, pos
+        ln = data[pos]
+        pos += 1
+        if pos + ln > n:
+            return False, pos
+        s = data[pos : pos + ln].decode("latin1", errors="replace")
+        if s:
+            strings.append(s)
+        return True, pos + ln
+    ln, pos = _marshal_read_u32(data, pos, n)
+    if ln is None or ln > 65536 or pos + ln > n:
+        return False, pos
+    raw = data[pos : pos + ln]
+    pos += ln
+    if tag != 0x73:
+        s = raw.decode("utf-8", errors="replace")
+        if s:
+            strings.append(s)
+    elif len(raw) >= 4 and sum(1 for b in raw if 32 <= b <= 126) / len(raw) >= 0.85:
+        strings.append(raw.decode("latin1", errors="replace"))
+    return True, pos
+
+
+def _marshal_skip_scalar(data: bytes, tag: int, pos: int, n: int) -> tuple[bool | None, int]:
+    if tag in _MARSHAL_SINGLETON_TAGS:
+        return True, pos
+    fixed = _MARSHAL_FIXED_SKIP.get(tag)
+    if fixed is not None:
+        return (False, pos) if pos + fixed > n else (True, pos + fixed)
+    if tag == 0x66:  # FLOAT ('f') 1-byte len + ascii
+        if pos >= n:
+            return False, pos
+        end = pos + 1 + data[pos]
+        return end <= n, end
+    if tag == 0x6C:  # LONG ('l') signed 32-bit digit count * 2 bytes
+        if pos + 4 > n:
+            return False, pos
+        nd = struct.unpack_from("<i", data, pos)[0]
+        end = pos + 4 + abs(nd) * 2
+        return end <= n, end
+    return None, pos
+
+
 def _walk_pyc_marshal_strings_detailed(data: bytes, offset: int) -> tuple[list[str], bool, int, int]:
     """Bounded static marshal string extractor returning `(strings, walk_ok, end_pos, nodes)`."""
     n = min(len(data), MAX_BYTECODE_SCAN_BYTES)
@@ -31,103 +90,34 @@ def _walk_pyc_marshal_strings_detailed(data: bytes, offset: int) -> tuple[list[s
     strings: list[str] = []
     nodes = 0
 
-    def _read_u32() -> int | None:
-        nonlocal pos
-        if pos + 4 > n:
-            return None
-        val = struct.unpack_from("<I", data, pos)[0]
-        pos += 4
-        return val
+    def _visit_seq(cnt: int, depth: int) -> bool:
+        for _ in range(cnt):
+            if not _visit(depth + 1):
+                return False
+        return True
 
     def _visit(depth: int) -> bool:
         nonlocal pos, nodes
         if depth > MAX_MARSHAL_DEPTH or nodes >= MAX_MARSHAL_NODES or pos >= n:
             return False
         nodes += 1
-        raw_tag = data[pos]
+        tag = data[pos] & 0x7F  # strip FLAG_REF (0x80)
         pos += 1
-        tag = raw_tag & 0x7F  # strip FLAG_REF (0x80)
-
-        # Zero-payload singletons: NULL, NONE, STOPITER, ELLIPSIS, FALSE, TRUE
-        if tag in (0x30, 0x4E, 0x53, 0x2E, 0x46, 0x54):
-            return True
-        # 4-byte scalars: INT ('i'), REF ('r'), BINARY_FLOAT? no 'g' is 8B
-        if tag in (0x69, 0x72):  # 'i', 'r'
-            if pos + 4 > n:
-                return False
-            pos += 4
-            return True
-        if tag in (0x49, 0x67):  # INT64 ('I'), BINARY_FLOAT ('g')
-            if pos + 8 > n:
-                return False
-            pos += 8
-            return True
-        if tag == 0x79:  # BINARY_COMPLEX ('y')
-            if pos + 16 > n:
-                return False
-            pos += 16
-            return True
-        if tag == 0x66:  # FLOAT ('f') 1-byte len + ascii
-            if pos >= n:
-                return False
-            ln = data[pos]
-            pos += 1 + ln
-            return pos <= n
-        if tag == 0x6C:  # LONG ('l') signed 32-bit digit count * 2 bytes
-            if pos + 4 > n:
-                return False
-            nd = struct.unpack_from("<i", data, pos)[0]
-            pos += 4 + abs(nd) * 2
-            return pos <= n
-        # Short ASCII strings: 'z' (0x7a), 'Z' (0x5a) -> 1-byte length
-        if tag in (0x7A, 0x5A):
-            if pos >= n:
-                return False
-            ln = data[pos]
-            pos += 1
-            if pos + ln > n:
-                return False
-            s = data[pos : pos + ln].decode("latin1", errors="replace")
-            pos += ln
-            if s:
-                strings.append(s)
-            return True
-        # 4-byte length strings/bytes: 's', 't', 'u', 'a', 'A'
-        if tag in (0x73, 0x74, 0x75, 0x61, 0x41):
-            ln = _read_u32()
-            if ln is None or ln > 65536 or pos + ln > n:
-                return False
-            raw = data[pos : pos + ln]
-            pos += ln
-            if tag != 0x73:  # 's' is often bytecode co_code, keep printable strings from t/u/a/A
-                s = raw.decode("utf-8", errors="replace")
-                if s:
-                    strings.append(s)
-            else:
-                # Could be a bytes literal constant; keep if mostly printable
-                if len(raw) >= 4 and sum(1 for b in raw if 32 <= b <= 126) / len(raw) >= 0.85:
-                    strings.append(raw.decode("latin1", errors="replace"))
-            return True
-        # Small tuple: ')' with 1-byte length -> tag 0x29 is 4-byte, 0x29|0x80=0xA9 is SMALL_TUPLE!
-        # Wait: TYPE_SMALL_TUPLE is literally ')' + 0x80 = 0xA9 (masked tag 0x29 with raw_tag == 0xA9? No:
-        # In CPython marshal.c: TYPE_TUPLE = '(', 0x28; TYPE_SMALL_TUPLE = ')', 0x29!)
+        scalar_ok, pos = _marshal_skip_scalar(data, tag, pos, n)
+        if scalar_ok is not None:
+            return scalar_ok
+        if tag in (0x7A, 0x5A, 0x73, 0x74, 0x75, 0x61, 0x41):
+            ok, pos = _marshal_read_string(data, tag, pos, n, strings)
+            return ok
         if tag == 0x29:  # TYPE_SMALL_TUPLE (1-byte length)
             if pos >= n:
                 return False
             cnt = data[pos]
             pos += 1
-            for _ in range(cnt):
-                if not _visit(depth + 1):
-                    return False
-            return True
-        if tag in (0x28, 0x5B, 0x3C, 0x3E):  # TUPLE '(', LIST '[', SET '<', FROZENSET '>'
-            cnt = _read_u32()
-            if cnt is None or cnt > 4096:
-                return False
-            for _ in range(cnt):
-                if not _visit(depth + 1):
-                    return False
-            return True
+            return _visit_seq(cnt, depth)
+        if tag in (0x28, 0x5B, 0x3C, 0x3E):  # TUPLE, LIST, SET, FROZENSET
+            cnt, pos = _marshal_read_u32(data, pos, n)
+            return False if (cnt is None or cnt > 4096) else _visit_seq(cnt, depth)
         if tag == 0x7B:  # DICT '{' terminated by TYPE_NULL ('0')
             while pos < n and nodes < MAX_MARSHAL_NODES:
                 if (data[pos] & 0x7F) == 0x30:
@@ -137,21 +127,13 @@ def _walk_pyc_marshal_strings_detailed(data: bytes, offset: int) -> tuple[list[s
                     return False
             return False
         if tag == 0x63:  # TYPE_CODE ('c' / 0xe3 with FLAG_REF)
-            # Python 3.8-3.10 code object: 6 u32 ints (argcount, posonlyargcount,
-            # kwonlyargcount, nlocals, stacksize, flags) + 8 objects + 1 u32 (firstlineno) + 1 object (lnotab)
-            # Python 3.11+ adds qualname/exceptiontable; if structure drifts, fallback catches all strings cleanly.
             if pos + 24 > n:
                 return False
             pos += 24
-            for _ in range(8):  # code, consts, names, varnames, freevars, cellvars, filename, name
-                if not _visit(depth + 1):
-                    return False
-            if pos + 4 > n:
+            if not _visit_seq(8, depth) or pos + 4 > n:
                 return False
-            pos += 4  # firstlineno
-            if not _visit(depth + 1):  # lnotab / linetable
-                return False
-            return True
+            pos += 4
+            return _visit(depth + 1)
         return False
 
     ok = _visit(0)
@@ -305,6 +287,121 @@ def _read_uleb128(data: bytes, pos: int) -> tuple[int | None, int]:
     return None, pos
 
 
+def _skip_wasm_import_desc(data: bytes, p: int, sec_end: int) -> tuple[bool, int]:
+    if p >= sec_end:
+        return False, p
+    kind = data[p]
+    p += 1
+    if kind == 0:
+        _, p = _read_uleb128(data, p)
+        return True, p
+    if kind in (1, 2):
+        if kind == 1:
+            p += 1
+        if p < sec_end:
+            lim_f = data[p]
+            p += 1
+            _, p = _read_uleb128(data, p)
+            if lim_f & 1:
+                _, p = _read_uleb128(data, p)
+        return True, p
+    if kind == 3:
+        return True, p + 2
+    return False, p
+
+
+def _parse_wasm_imports(
+    data: bytes, sec_start: int, sec_end: int, features: dict[str, Any], extracted: list[str]
+) -> None:
+    cnt, p = _read_uleb128(data, sec_start)
+    if cnt is None:
+        return
+    for _ in range(min(cnt, MAX_WASM_ENTRIES)):
+        mlen, p = _read_uleb128(data, p)
+        if mlen is None or p + mlen > sec_end:
+            break
+        mod = data[p : p + mlen].decode("utf-8", errors="replace")
+        p += mlen
+        flen, p = _read_uleb128(data, p)
+        if flen is None or p + flen > sec_end:
+            break
+        fld = data[p : p + flen].decode("utf-8", errors="replace")
+        p += flen
+        pair = f"{mod}.{fld}"
+        features["imports"].append(pair)
+        extracted.append(pair)
+        ok, p = _skip_wasm_import_desc(data, p, sec_end)
+        if not ok:
+            break
+
+
+def _parse_wasm_exports(
+    data: bytes, sec_start: int, sec_end: int, features: dict[str, Any], extracted: list[str]
+) -> None:
+    cnt, p = _read_uleb128(data, sec_start)
+    if cnt is None:
+        return
+    for _ in range(min(cnt, MAX_WASM_ENTRIES)):
+        elen, p = _read_uleb128(data, p)
+        if elen is None or p + elen > sec_end:
+            break
+        ename = data[p : p + elen].decode("utf-8", errors="replace")
+        p += elen
+        features["exports"].append(ename)
+        extracted.append(ename)
+        if p >= sec_end:
+            break
+        p += 1
+        _, p = _read_uleb128(data, p)
+
+
+def _parse_jvm_cp(
+    data: bytes, cp_count: int, n: int
+) -> tuple[dict[int, str], dict[int, int], dict[int, tuple[int, int]], list[tuple[int, int]]]:
+    pos = 10
+    utf8_pool: dict[int, str] = {}
+    class_refs: dict[int, int] = {}
+    nat_refs: dict[int, tuple[int, int]] = {}
+    method_refs: list[tuple[int, int]] = []
+    idx = 1
+    limit = min(cp_count, MAX_JVM_CP_ENTRIES)
+    while idx < limit and pos < n:
+        tag = data[pos]
+        pos += 1
+        if tag == 1:
+            if pos + 2 > n:
+                break
+            ln = struct.unpack_from(">H", data, pos)[0]
+            pos += 2
+            if pos + ln > n:
+                break
+            utf8_pool[idx] = data[pos : pos + ln].decode("utf-8", errors="replace")
+            pos += ln
+        elif tag in (3, 4) and pos + 4 <= n:
+            pos += 4
+        elif tag in (5, 6) and pos + 8 <= n:
+            pos += 8
+            idx += 1
+        elif tag in (7, 8, 16, 19, 20) and pos + 2 <= n:
+            ref = struct.unpack_from(">H", data, pos)[0]
+            pos += 2
+            if tag == 7:
+                class_refs[idx] = ref
+        elif tag in (9, 10, 11, 12, 17, 18) and pos + 4 <= n:
+            a, b = struct.unpack_from(">HH", data, pos)
+            pos += 4
+            if tag == 12:
+                nat_refs[idx] = (a, b)
+            elif tag in (10, 11):
+                method_refs.append((a, b))
+        elif tag == 15 and pos + 3 <= n:
+            pos += 3
+        else:
+            break
+        idx += 1
+    return utf8_pool, class_refs, nat_refs, method_refs
+
+
 def _analyze_wasm(path: Path, data: bytes) -> dict[str, Any]:
     signals: list[tuple[str, float, str, str]] = []
     recovered_views: list[tuple[str, bytes]] = []
@@ -350,63 +447,9 @@ def _analyze_wasm(path: Path, data: bytes) -> dict[str, Any]:
                 for r in _extract_ascii_runs(payload, min_len=3, max_runs=512):
                     extracted.append(r.decode("utf-8", errors="replace"))
         elif sec_id == 2:  # Import section
-            cnt, p = _read_uleb128(data, sec_start)
-            if cnt is not None:
-                for _ in range(min(cnt, MAX_WASM_ENTRIES)):
-                    mlen, p = _read_uleb128(data, p)
-                    if mlen is None or p + mlen > sec_end:
-                        break
-                    mod = data[p : p + mlen].decode("utf-8", errors="replace")
-                    p += mlen
-                    flen, p = _read_uleb128(data, p)
-                    if flen is None or p + flen > sec_end:
-                        break
-                    fld = data[p : p + flen].decode("utf-8", errors="replace")
-                    p += flen
-                    pair = f"{mod}.{fld}"
-                    features["imports"].append(pair)
-                    extracted.append(pair)
-                    if p >= sec_end:
-                        break
-                    kind = data[p]
-                    p += 1
-                    # Skip import descriptor cleanly
-                    if kind == 0:  # func typeidx
-                        _, p = _read_uleb128(data, p)
-                    elif kind == 1:  # table: elemtype + limits
-                        p += 1
-                        if p < sec_end:
-                            lim_f = data[p]
-                            p += 1
-                            _, p = _read_uleb128(data, p)
-                            if lim_f & 1:
-                                _, p = _read_uleb128(data, p)
-                    elif kind == 2:  # mem: limits
-                        if p < sec_end:
-                            lim_f = data[p]
-                            p += 1
-                            _, p = _read_uleb128(data, p)
-                            if lim_f & 1:
-                                _, p = _read_uleb128(data, p)
-                    elif kind == 3:  # global: valtype + mut
-                        p += 2
-                    else:
-                        break
+            _parse_wasm_imports(data, sec_start, sec_end, features, extracted)
         elif sec_id == 7:  # Export section
-            cnt, p = _read_uleb128(data, sec_start)
-            if cnt is not None:
-                for _ in range(min(cnt, MAX_WASM_ENTRIES)):
-                    elen, p = _read_uleb128(data, p)
-                    if elen is None or p + elen > sec_end:
-                        break
-                    ename = data[p : p + elen].decode("utf-8", errors="replace")
-                    p += elen
-                    features["exports"].append(ename)
-                    extracted.append(ename)
-                    if p >= sec_end:
-                        break
-                    p += 1  # kind
-                    _, p = _read_uleb128(data, p)  # index
+            _parse_wasm_exports(data, sec_start, sec_end, features, extracted)
         elif sec_id == 11:  # Data section
             for r in _extract_ascii_runs(data[sec_start:sec_end], min_len=4, max_runs=512):
                 extracted.append(r.decode("utf-8", errors="replace"))
@@ -475,61 +518,9 @@ def _analyze_jvm_class(path: Path, data: bytes) -> dict[str, Any]:
     if size_capped:
         limits.append("bytecode:size_capped")
     n = min(len(data), MAX_BYTECODE_SCAN_BYTES)
-    pos = 10
-
-    utf8_pool: dict[int, str] = {}
-    class_refs: dict[int, int] = {}
-    nat_refs: dict[int, tuple[int, int]] = {}
-    method_refs: list[tuple[int, int]] = []
-
-    idx = 1
     if cp_count > MAX_JVM_CP_ENTRIES and "bytecode:size_capped" not in limits:
         limits.append("bytecode:size_capped")
-    limit = min(cp_count, MAX_JVM_CP_ENTRIES)
-    while idx < limit and pos < n:
-        tag = data[pos]
-        pos += 1
-        if tag == 1:  # CONSTANT_Utf8
-            if pos + 2 > n:
-                break
-            ln = struct.unpack_from(">H", data, pos)[0]
-            pos += 2
-            if pos + ln > n:
-                break
-            utf8_pool[idx] = data[pos : pos + ln].decode("utf-8", errors="replace")
-            pos += ln
-        elif tag in (3, 4):  # Integer, Float
-            if pos + 4 > n:
-                break
-            pos += 4
-        elif tag in (5, 6):  # Long, Double (2 slots)
-            if pos + 8 > n:
-                break
-            pos += 8
-            idx += 1
-        elif tag in (7, 8, 16, 19, 20):  # Class, String, MethodType, Module, Package
-            if pos + 2 > n:
-                break
-            ref = struct.unpack_from(">H", data, pos)[0]
-            pos += 2
-            if tag == 7:
-                class_refs[idx] = ref
-        elif tag in (9, 10, 11, 12, 17, 18):  # Fieldref, Methodref, InterfaceMethodref, NameAndType, Dynamic
-            if pos + 4 > n:
-                break
-            a, b = struct.unpack_from(">HH", data, pos)
-            pos += 4
-            if tag == 12:
-                nat_refs[idx] = (a, b)
-            elif tag in (10, 11):
-                method_refs.append((a, b))
-        elif tag == 15:  # MethodHandle
-            if pos + 3 > n:
-                break
-            pos += 3
-        else:
-            break
-        idx += 1
+    utf8_pool, class_refs, nat_refs, method_refs = _parse_jvm_cp(data, cp_count, n)
 
     resolved_edges: list[str] = []
     for cls_i, nat_i in method_refs:

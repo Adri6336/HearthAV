@@ -93,7 +93,7 @@ def updater(image):
 def notify(text, error=False):
     # A passive progress popup must not hold up a refresh. Errors await dismissal.
     dialogs = (["/usr/bin/kdialog", "--title", "HearthAV", "--error" if error else "--passivepopup", html.escape(str(text))],
-               ["/usr/bin/zenity", "--title=HearthAV", "--no-markup", "--error" if error else "--notification", "--text", "--", str(text)])
+               ["/usr/bin/zenity", "--title=HearthAV", "--no-markup", "--error" if error else "--notification", f"--text={text}"])
     for command in dialogs:
         try:
             if not Path(command[0]).is_file():

@@ -97,9 +97,24 @@ class Launcher(unittest.TestCase):
                 self.assertEqual([c.args[0][0] for c in self.run.call_args_list], expected)
                 for call in self.run.call_args_list:
                     self.assertIn("--error", call.args[0])
-                    self.assertIn("Open failed", call.args[0])
+                    if call.args[0][0] == ZEN:
+                        self.assertIn("--text=Open failed", call.args[0])
+                    else:
+                        self.assertIn("Open failed", call.args[0])
                     self.assertIsNone(call.kwargs.get("timeout"))
                 self.assertEqual(err.getvalue(), "" if 0 in codes else "Open failed\n")
+
+    def test_zenity_notify_preserves_leading_dashes_in_single_text_arg(self):
+        self.dialogs = {ZEN}
+        self.run.reset_mock()
+        self.run.side_effect = [SimpleNamespace(returncode=0)]
+        msg = "--window-icon=evil"
+        steam.notify(msg, True)
+        self.run.assert_called_once()
+        argv = self.run.call_args.args[0]
+        self.assertEqual(argv[0], ZEN)
+        self.assertIn(f"--text={msg}", argv)
+        self.assertNotIn("--", argv)
 
     def test_missing_display_or_image_never_starts_an_update(self):
         self.files[0].unlink()

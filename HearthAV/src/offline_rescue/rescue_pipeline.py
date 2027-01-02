@@ -517,33 +517,16 @@ def scan_initramfs_bytes(raw: bytes, *, max_bytes: int = MAX_INITRAMFS_BYTES) ->
         if len(entries) < 65536:
             entries.append(name)
         norm_raw = name.replace("\\", "/")
-        raw_parts = norm_raw.split("/")
-        if ".." in raw_parts or name.startswith(".."):
-            if "cpio_path_traversal" not in reasons:
-                reasons.append("cpio_path_traversal")
-        norm_name = _canon_posix_path(norm_raw)
-        if norm_name in _INITRAMFS_INIT_NAMES:
+        if "cpio_path_traversal" not in reasons and (".." in norm_raw.split("/") or name.startswith("..")):
+            reasons.append("cpio_path_traversal")
+        if _canon_posix_path(norm_raw) in _INITRAMFS_INIT_NAMES:
             shadow = False
             if stat.S_ISLNK(c_mode):
-                raw_target = data[data_start : min(data_end, data_start + 4096)].decode("utf-8", "replace").strip()
-                target_raw_norm = raw_target.replace("\\", "/")
-                target_norm = _canon_posix_path(target_raw_norm)
-                if (
-                    not target_raw_norm
-                    or ".." in target_raw_norm.split("/")
-                    or target_norm not in _STANDARD_INITRAMFS_EXECS
-                ):
-                    shadow = True
+                target_raw_norm = data[data_start : min(data_end, data_start + 4096)].decode("utf-8", "replace").strip().replace("\\", "/")
+                shadow = not target_raw_norm or ".." in target_raw_norm.split("/") or _canon_posix_path(target_raw_norm) not in _STANDARD_INITRAMFS_EXECS
             else:
                 body = data[data_start : min(data_end, data_start + 65536)].decode("utf-8", "replace")
-                for m in _INITRAMFS_EXEC_RE.finditer(body):
-                    target_raw = m.group(1).strip()
-                    target_norm = _canon_posix_path(target_raw)
-                    if target_norm not in _STANDARD_INITRAMFS_EXECS:
-                        shadow = True
-                        break
-                if not shadow and "/." in body and ("exec" in body or "early" in body or "stage" in body):
-                    shadow = True
+                shadow = any(_canon_posix_path(m.group(1).strip()) not in _STANDARD_INITRAMFS_EXECS for m in _INITRAMFS_EXEC_RE.finditer(body)) or ("/." in body and any(k in body for k in ("exec", "early", "stage")))
             if shadow and "initramfs_shadow_init_redirect" not in reasons:
                 reasons.append("initramfs_shadow_init_redirect")
         pos = (data_end + 3) & ~3
