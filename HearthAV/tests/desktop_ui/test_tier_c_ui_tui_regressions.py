@@ -66,6 +66,70 @@ class TestTierCUiTuiRegressions(unittest.TestCase):
             with patch.dict(os.environ, {"XAUTHORITY": f"{home}/a,b"}):
                 self.assertIsNone(steam._verified_xauthority(home))
 
+    def test_steam_rejects_symlink_and_non_socket_display_paths(self) -> None:
+        import stat
+        from types import SimpleNamespace
+
+        image = "a" * 64
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            target = root / "real"
+            target.write_bytes(b"x")
+            sym = root / "sym"
+            sym.symlink_to(target)
+            real_lstat = Path.lstat
+            real_lexists = os.path.lexists
+
+            def fake_lexists(p):
+                if str(p) in ("/tmp/.X11-unix", "/tmp/.X11-unix/X9", f"/run/user/{os.getuid()}/wayland-9"):
+                    return True
+                return real_lexists(p)
+
+            # Symlinked /tmp/.X11-unix must fail closed.
+            def lstat_x11_dir_sym(self):
+                if str(self) == "/tmp/.X11-unix":
+                    return SimpleNamespace(st_mode=stat.S_IFLNK | 0o777)
+                return real_lstat(self)
+
+            with patch.dict(os.environ, {"WAYLAND_DISPLAY": "", "DISPLAY": ":9", "XAUTHORITY": "/missing"}), \
+                 patch.object(os.path, "lexists", side_effect=fake_lexists), \
+                 patch.object(Path, "lstat", lstat_x11_dir_sym):
+                with self.assertRaises(ValueError):
+                    steam.run(image, "hearthav", "gui", app=root, display=True)
+
+            # Symlink, regular file, FIFO, or dir at X11 socket path must fail closed.
+            for mode in (stat.S_IFLNK | 0o777, stat.S_IFREG | 0o600, stat.S_IFIFO | 0o600, stat.S_IFDIR | 0o755):
+                with self.subTest(mode=oct(mode)):
+                    def lstat_x11_bad(self, _mode=mode):
+                        if str(self) == "/tmp/.X11-unix":
+                            return SimpleNamespace(st_mode=stat.S_IFDIR | 0o1777)
+                        if str(self) == "/tmp/.X11-unix/X9":
+                            return SimpleNamespace(st_mode=_mode)
+                        return real_lstat(self)
+
+                    with patch.dict(os.environ, {"WAYLAND_DISPLAY": "", "DISPLAY": ":9", "XAUTHORITY": "/missing"}), \
+                         patch.object(os.path, "lexists", side_effect=fake_lexists), \
+                         patch.object(Path, "lstat", lstat_x11_bad):
+                        with self.assertRaises(ValueError):
+                            steam.run(image, "hearthav", "gui", app=root, display=True)
+
+            # Symlinked Wayland socket must NOT be accepted (falls through to X11/ValueError).
+            def lstat_wl_sym(self):
+                if str(self) == f"/run/user/{os.getuid()}/wayland-9":
+                    return SimpleNamespace(st_mode=stat.S_IFLNK | 0o777)
+                if str(self) == f"/run/user/{os.getuid()}":
+                    return SimpleNamespace(st_mode=stat.S_IFDIR | 0o700)
+                return real_lstat(self)
+
+            with patch.dict(os.environ, {"WAYLAND_DISPLAY": "wayland-9", "DISPLAY": "", "XAUTHORITY": "/missing"}), \
+                 patch.object(os.path, "lexists", side_effect=fake_lexists), \
+                 patch.object(Path, "lstat", lstat_wl_sym):
+                with self.assertRaises(ValueError):
+                    steam.run(image, "hearthav", "gui", app=root, display=True)
+
+            # Real symlink on disk is directly rejected by _is_socket_nofollow.
+            self.assertFalse(steam._is_socket_nofollow(sym))
+
 
 if __name__ == "__main__":
     unittest.main()
