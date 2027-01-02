@@ -352,7 +352,7 @@ def notice_title(level, rule_id=None):
         if rule.startswith("startup."):
             return "Startup settings changed"
         if rule.startswith("browser."):
-            return "Browser extension updated"
+            return "Browser policy changed" if rule == "browser.policy_change" else "Browser extension updated"
         if rule.startswith("fw."):
             return "Firewall status changed"
         return "System activity logged"
@@ -373,7 +373,7 @@ def _notice_class(level, path, rule_id):
             return None
         if rule.startswith("startup."):
             return "change.startup"
-        if rule == "browser.native_messaging":
+        if rule in ("browser.native_messaging", "browser.policy_change"):
             return "change.browser"
         if rule.startswith("fw."):
             return "change.firewall"

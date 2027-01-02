@@ -750,17 +750,25 @@ fn ipv4_match_ends(text: &[u8]) -> Vec<usize> {
             let mut dots = 0usize;
             let mut oct_digits = 0usize;
             let mut oct_val = 0u32;
+            let mut oct_first = 0u8;
             let mut ok = true;
             while i < text.len() {
                 let c = text[i];
                 if c.is_ascii_digit() {
+                    if oct_digits == 0 {
+                        oct_first = c;
+                    }
                     oct_digits += 1;
                     oct_val = oct_val * 10 + u32::from(c - b'0');
-                    if oct_digits > 3 || oct_val > 255 { ok = false; break; }
+                    if oct_digits > 3 || oct_val > 255 || (oct_digits == 3 && oct_first == b'0') {
+                        ok = false;
+                        break;
+                    }
                 } else if c == b'.' && oct_digits > 0 && dots < 3 {
                     dots += 1;
                     oct_digits = 0;
                     oct_val = 0;
+                    oct_first = 0;
                 } else {
                     break;
                 }
@@ -892,10 +900,16 @@ fn collect_obf_ends(buf: &[u8]) -> [Vec<usize>; 3] {
             let s = i;
             i += 1;
             while buf.get(i).is_some_and(|&c| c.is_ascii_alphanumeric() || c == b'_') { i += 1; }
-            if let Some(tok) = buf.get(s..i) {
-                if (10..=48).contains(&tok.len()) && !seen_hi.contains(tok) && is_hi_ent_ident_bytes(tok) {
-                    seen_hi.insert(tok);
-                    hi_e.push(i);
+            let prev_ok = s == 0
+                || !buf
+                    .get(s - 1)
+                    .is_some_and(|&c| c.is_ascii_alphanumeric() || c == b'_');
+            if prev_ok {
+                if let Some(tok) = buf.get(s..i) {
+                    if (10..=48).contains(&tok.len()) && !seen_hi.contains(tok) && is_hi_ent_ident_bytes(tok) {
+                        seen_hi.insert(tok);
+                        hi_e.push(i);
+                    }
                 }
             }
         } else {
@@ -1338,6 +1352,12 @@ mod tests {
         with_ff.extend_from_slice(&b"x = 1\n".repeat(40));
         with_ff.push(0xFF);
         assert!(is_script_text_routable(Path::new("sneaky.py"), &with_ff));
+        // RT3 parity: leading-zero 3-digit IPv4 octets rejected, digit-prefixed idents rejected.
+        assert!(ipv4_match_ends(b"001.2.3.4 ").is_empty());
+        assert!(ipv4_match_ends(b"192.008.1.1 ").is_empty());
+        assert_eq!(ipv4_match_ends(b"192.168.0.1 ").len(), 1);
+        assert!(collect_obf_ends(b"1aB2cD3eF4gH ")[0].is_empty());
+        assert_eq!(collect_obf_ends(b" aB2cD3eF4gH ")[0].len(), 1);
     }
 }
 

@@ -418,6 +418,13 @@ pub(super) fn apply_mesh_cut_the_fuse(
             for exited in quarantines.prune_exited(now_ns) {
                 let _ = p.quarantine_lineage(exited, false);
             }
+            if quarantines.is_full() {
+                eprintln!(
+                    "hearthd: mesh quarantine tracker saturated ({}/{MAX_TRACKED_QUARANTINES} active); skipping BPF insert for lineage={lineage}",
+                    quarantines.lineages.len()
+                );
+                return false;
+            }
         }
         if p.quarantine_lineage(lineage, true).is_ok() {
             for exited in quarantines.track(lineage, pid, now_ns) {
@@ -966,7 +973,7 @@ pub(super) fn handle_honey_trap(
         host.wall.kernel_lineage_for(uid, pid, start)
     }) {
         let hv = mesh.ingest(&hobs);
-        host.dispatch_mesh_cues(pipeline, Some(huid), hlin, &hv, hobs.ts_ns);
+        host.apply_mesh_verdict(pipeline, mesh.mode(), Some(huid), hobs.pid, hlin, &hv, hobs.ts_ns);
     }
 }
 
@@ -1010,6 +1017,7 @@ pub(super) fn enroll_honey_decoys(plane: Option<&mut hearth_bpf::Plane>, uids: &
     let Ok(passwd) = fs::read_to_string("/etc/passwd") else { return };
     let mut anchors = Vec::new();
     let mut seen = BTreeSet::new();
+    let per_user_cap = (64 / uids.len().max(1)).max(1);
     for &uid in uids {
         if anchors.len() >= 64 {
             break;
@@ -1021,7 +1029,7 @@ pub(super) fn enroll_honey_decoys(plane: Option<&mut hearth_bpf::Plane>, uids: &
             (h.starts_with('/') && h != "/").then(|| Path::new(h))
         });
         if let Some(h) = home {
-            for a in enroll_user_honey_decoys(uid, h, 64 - anchors.len()) {
+            for a in enroll_user_honey_decoys(uid, h, (64 - anchors.len()).min(per_user_cap)) {
                 push_unique_anchor(&mut anchors, &mut seen, a, 64);
             }
         }

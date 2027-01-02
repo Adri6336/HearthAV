@@ -262,6 +262,8 @@ impl Identity {
                     if e.kind != Kind::Fork || p.exec_cgroup == 0 || p.exec_cgroup != e.cgroup {
                         p.image_since = 0;
                         p.exec_cgroup = 0;
+                    }
+                    if e.kind != Kind::Fork {
                         p.lineage_cred = 0;
                     }
                     p
@@ -279,7 +281,6 @@ impl Identity {
         match (e.kind, e.class) {
             (Kind::Exec, class) => {
                 let prev_role = p.role;
-                let prev_cgroup = p.exec_cgroup;
                 let image = Image::from_event(e);
                 p.role = verified
                     .filter(|(key, ts, exe, _)| *key == task && *ts == e.ts && *exe == image)
@@ -288,11 +289,8 @@ impl Identity {
                 p.image_since = e.ts;
                 p.exec_cgroup = e.cgroup;
                 // Preserve a bounded 60s causal credential-read taint across execve()
-                // within the same UID and cgroup (excluding protected roles and browsers).
-                let self_cred = if !inserted_from_parent
-                    && !prev_role.protected()
-                    && (prev_cgroup == 0 || prev_cgroup == e.cgroup)
-                {
+                // within the same UID (excluding protected roles and browsers).
+                let self_cred = if !inserted_from_parent && !prev_role.protected() {
                     p.credential
                 } else {
                     0
@@ -300,7 +298,6 @@ impl Identity {
                 let parent_cred = parent
                     .filter(|par| {
                         !par.role.protected()
-                            && (par.exec_cgroup == 0 || par.exec_cgroup == e.cgroup)
                             && recent(e.ts, par.credential, LINEAGE_CRED_WINDOW)
                     })
                     .map_or(0, |par| par.credential);
@@ -558,6 +555,15 @@ mod tests {
         id2.event(&ex_missed, &mut stats);
         let a_missed = id2.sample(&mk_sample(5 * SECOND, 22, 220, 30));
         assert!(a_missed.lineage_credential);
+
+        // 5. Same-UID cgroup migration across execve() preserves 60s lineage_credential taint.
+        let mut mig = mk_event(5 * SECOND, 23, 230, 20, 200, 30, Kind::Exec, Class::Other);
+        mig.cgroup = 99;
+        id2.verify(&mig, "/usr/bin/curl");
+        id2.event(&mig, &mut stats);
+        let mut mig_s = mk_sample(6 * SECOND, 23, 230, 30);
+        mig_s.cgroup = 99;
+        assert!(id2.sample(&mig_s).lineage_credential);
     }
 
     #[test]

@@ -98,7 +98,7 @@ class FormatPhysicsTests(unittest.TestCase):
         zip_bad = zip_ok[:4100] + os.urandom(len(cd_entry) + len(zip_eocd_ok))
         self.assertGreaterEqual(dc.analyze_structural_damage(dc.format_profile_from_bytes(".zip", zip_ok), dc.format_profile_from_bytes(".zip", zip_bad)), 0.80)
 
-        pdf_body = os.urandom(1225) + b"xref\n0 1\n" + os.urandom(4096 - 1225 - 9)
+        pdf_body = os.urandom(1225) + b"xref\n0 1\n0000000000 65535 f \ntrailer\n<<>>\n" + os.urandom(4096 - 1225 - 42)
         pdf_ok = b"%PDF-1.7\n" + pdf_body + b"\nstartxref\n1234\n%%EOF\n"
         pdf_bad = pdf_ok[:4105] + os.urandom(24)
         self.assertGreaterEqual(dc.analyze_structural_damage(dc.format_profile_from_bytes(".pdf", pdf_ok), dc.format_profile_from_bytes(".pdf", pdf_bad)), 0.80)
@@ -141,7 +141,7 @@ class FormatPhysicsTests(unittest.TestCase):
             bad = Path(td) / "a.pdf.bak"
             bad.write_bytes(b"\x00" * 128)
             good = Path(td) / "b.pdf.bak"
-            good.write_bytes(b"%PDF-1.7\nxref\n" + b"x" * 128 + b"\nstartxref\n9\n%%EOF\n")
+            good.write_bytes(b"%PDF-1.7\nxref\n0 1\n0000000000 65535 f \ntrailer\n<<>>\n" + b"x" * 128 + b"\nstartxref\n9\n%%EOF\n")
             self.assertTrue(dc.routine_rename_damaged(Path(td) / "a.pdf", bad, ".bak", scanner.regular, lambda _: nullcontext()))
             self.assertFalse(dc.routine_rename_damaged(Path(td) / "b.pdf", good, ".bak", scanner.regular, lambda _: nullcontext()))
             real_gz = Path(td) / "c.txt.gz"

@@ -234,6 +234,8 @@ def _detect_typosquat(host: str) -> str | None:
             return target
         if _is_single_transposition(h, target):
             return target
+        if len(target) < 7:
+            continue
         dist = _levenshtein(h, target, max_dist=2)
         if 1 <= dist <= 2:
             # Avoid noisy false positives between short unrelated domains
@@ -508,21 +510,39 @@ def classify_url_offline(url: str, *, blocked_host: bool | None = None) -> dict[
             "warnings": warnings + ["Multi-tenant hosting is capped at P1 unless cryptographically attested."],
         }
 
-    # 9. Official provider registry -> P2
+    # 9. Official provider registry -> P2 (standard HTTPS port 443 only)
     entry = _HOST_TO_PROVIDER.get(host)
     if entry is not None:
         if not entry.path_prefixes or any(path.startswith(pfx) for pfx in entry.path_prefixes):
+            try:
+                https_port = parsed.port
+            except ValueError:
+                https_port = -1
+            if https_port in (None, 443):
+                return {
+                    "url": display_url,
+                    "host": _safe(host, 120),
+                    "scheme": scheme,
+                    "tier": "P2",
+                    "certified_provider": True,
+                    "provider_name": entry.vendor,
+                    "multi_tenant": False,
+                    "has_sensitive_query": has_sensitive_query,
+                    "reason": f"Recognized official distribution endpoint for {entry.vendor} over HTTPS (`P2`; TLS verifies transport only, not offline artifact signing).",
+                    "warnings": warnings,
+                }
+            port_lbl = "invalid" if https_port == -1 else str(https_port)
             return {
                 "url": display_url,
                 "host": _safe(host, 120),
                 "scheme": scheme,
-                "tier": "P2",
-                "certified_provider": True,
+                "tier": "P1",
+                "certified_provider": False,
                 "provider_name": entry.vendor,
                 "multi_tenant": False,
                 "has_sensitive_query": has_sensitive_query,
-                "reason": f"Recognized official distribution endpoint for {entry.vendor} over HTTPS (`P2`; TLS verifies transport only, not offline artifact signing).",
-                "warnings": warnings,
+                "reason": f"Official provider host `{_safe(host, 80)}` requested over non-standard HTTPS port ({port_lbl}); downgraded from `P2` to `P1`.",
+                "warnings": warnings + [f"Non-standard HTTPS port ({port_lbl}) on official provider host."],
             }
 
     # 10. Unrecognized third-party HTTPS origin -> P1

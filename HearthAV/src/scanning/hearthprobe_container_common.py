@@ -795,7 +795,7 @@ def _keras_has_marshal_b64(text: str) -> bool:
     import base64
 
     for idx, m in enumerate(_KERAS_B64_RE.finditer(text)):
-        if idx >= 64:
+        if idx >= 512:
             break
         tok = m.group(0)
         if len(tok) > 87_384:
@@ -850,6 +850,50 @@ def _walk_keras_json_obj(root: object) -> dict[str, bool]:
     return flags
 
 
+def _read_keras_zip_entries(zf: object) -> tuple[list[bytes], bytes, bool, bool, bool]:
+    cfg_blobs: list[bytes] = []
+    meta_raw = b""
+    cfg_oversized = False
+    cfg_encrypted = False
+    entry_cap_exceeded = False
+    infos = zf.infolist()  # type: ignore[attr-defined]
+    if len(infos) > 1024:
+        entry_cap_exceeded = True
+        infos = infos[:1024]
+    for info in infos:
+        if info.is_dir():
+            continue
+        low = info.filename.lower()
+        is_cfg = low == "config.json" or low.endswith("/config.json")
+        is_meta = low == "metadata.json" or low.endswith("/metadata.json")
+        if not (is_cfg or is_meta):
+            continue
+        if info.flag_bits & 0x1:
+            if is_cfg:
+                cfg_encrypted = True
+            continue
+        cap = _MAX_KERAS_CONFIG_BYTES if is_cfg else 65_536
+        if info.file_size > cap or (info.compress_size > 0 and info.file_size > 65_536 and info.file_size / info.compress_size > 200):
+            if is_cfg:
+                cfg_oversized = True
+            continue
+        try:
+            with zf.open(info, "r") as fh:  # type: ignore[attr-defined]
+                blob = fh.read(cap + 1)
+        except Exception:
+            continue
+        if is_cfg and len(blob) > _MAX_KERAS_CONFIG_BYTES:
+            cfg_oversized = True
+        elif is_cfg:
+            if len(cfg_blobs) < 8:
+                cfg_blobs.append(blob)
+            else:
+                entry_cap_exceeded = True
+        elif is_meta and (not meta_raw or b'"keras_version"' in blob):
+            meta_raw = blob
+    return cfg_blobs, meta_raw, cfg_oversized, cfg_encrypted, entry_cap_exceeded
+
+
 def audit_keras_zip(
     data: bytes,
     *,
@@ -867,65 +911,54 @@ def audit_keras_zip(
         zf = zipfile.ZipFile(io.BytesIO(data), "r")
     except Exception:
         return []
-    cfg_raw = b""
-    meta_raw = b""
-    cfg_oversized = False
     with zf:
-        for info in zf.infolist()[:1024]:
-            if info.is_dir() or (info.flag_bits & 0x1):
-                continue
-            low = info.filename.lower()
-            is_cfg = low == "config.json" or low.endswith("/config.json")
-            is_meta = low == "metadata.json" or low.endswith("/metadata.json")
-            if not (is_cfg or is_meta):
-                continue
-            cap = _MAX_KERAS_CONFIG_BYTES if is_cfg else 65_536
-            if info.file_size > cap or (info.compress_size > 0 and info.file_size > 65_536 and info.file_size / info.compress_size > 200):
-                if is_cfg:
-                    cfg_oversized = True
-                continue
-            try:
-                with zf.open(info, "r") as fh:
-                    blob = fh.read(cap + 1)
-            except Exception:
-                continue
-            if is_cfg and len(blob) > _MAX_KERAS_CONFIG_BYTES:
-                cfg_oversized = True
-            elif is_cfg and not cfg_raw:
-                cfg_raw = blob
-            elif is_meta and not meta_raw:
-                meta_raw = blob
+        cfg_blobs, meta_raw, cfg_oversized, cfg_encrypted, entry_cap_exceeded = _read_keras_zip_entries(zf)
     is_keras = ext.lower() == ".keras" or b'"keras_version"' in meta_raw
     if not is_keras:
         return []
-    if cfg_oversized and gaps is not None and "ml.keras.config_size_exceeded" not in gaps:
-        gaps.append("ml.keras.config_size_exceeded")
-    if not cfg_raw:
+    if gaps is not None:
+        for cond, gname in (
+            (cfg_oversized, "ml.keras.config_size_exceeded"),
+            (cfg_encrypted, "ml.keras.encrypted_config"),
+            (entry_cap_exceeded, "ml.keras.entry_limit_exceeded"),
+        ):
+            if cond and gname not in gaps:
+                gaps.append(gname)
+    if not cfg_blobs:
         return []
-    text = cfg_raw.decode("utf-8", errors="ignore")
-    try:
-        flags = _walk_keras_json_obj(json.loads(cfg_raw.decode("utf-8")))
-    except (ValueError, UnicodeDecodeError, RecursionError):
-        flags = {"dangerous_mod": False, "unknown_mod": False, "has_lambda": False, "unknown_class": False, "lambda_exec": False, "invalid": True}
-    dangerous_mod = flags["dangerous_mod"] or bool(_KERAS_DANGEROUS_MOD_RE.search(text))
-    dangerous_lambda = (flags["has_lambda"] or bool(_KERAS_LAMBDA_RE.search(text))) and (
-        flags["lambda_exec"] or bool(_KERAS_CODE_SINK_RE.search(text)) or _keras_has_marshal_b64(text)
-    )
-    if dangerous_mod or dangerous_lambda:
+    any_exec = any_custom = any_lambda = any_invalid = False
+    for cfg_raw in cfg_blobs:
+        text = cfg_raw.decode("utf-8", errors="ignore")
+        try:
+            flags = _walk_keras_json_obj(json.loads(cfg_raw.decode("utf-8")))
+        except (ValueError, UnicodeDecodeError, RecursionError):
+            flags = {"dangerous_mod": False, "unknown_mod": False, "has_lambda": False, "unknown_class": False, "lambda_exec": False, "invalid": True}
+        dangerous_mod = flags["dangerous_mod"] or bool(_KERAS_DANGEROUS_MOD_RE.search(text))
+        dangerous_lambda = (flags["has_lambda"] or bool(_KERAS_LAMBDA_RE.search(text))) and (
+            flags["lambda_exec"] or bool(_KERAS_CODE_SINK_RE.search(text)) or _keras_has_marshal_b64(text)
+        )
+        if dangerous_mod or dangerous_lambda:
+            any_exec = True
+            break
+        if flags["has_lambda"] or flags["unknown_class"] or flags["unknown_mod"]:
+            any_custom = True
+            any_lambda = any_lambda or flags["has_lambda"]
+        any_invalid = any_invalid or flags["invalid"]
+    if any_exec:
         return [(
             "ml.keras.lambda_code_exec",
             8.8,
             "T1059",
             "Keras v3 model config embeds Lambda bytecode/code execution or dangerous Python module reference.",
         )]
-    if flags["has_lambda"] or flags["unknown_class"] or flags["unknown_mod"]:
+    if any_custom:
         return [(
             "ml.keras.unsafe_custom_layer",
-            7.5 if flags["has_lambda"] else 7.2,
+            7.5 if any_lambda else 7.2,
             "T1059",
             "Keras v3 model config declares Lambda or non-allowlisted custom layer/module.",
         )]
-    if flags["invalid"] and gaps is not None and "ml.keras.invalid_config_json" not in gaps:
+    if any_invalid and gaps is not None and "ml.keras.invalid_config_json" not in gaps:
         gaps.append("ml.keras.invalid_config_json")
     return []
 
@@ -966,7 +999,7 @@ def _skip_proto_field(buf: bytes | memoryview, wt: int, pos: int, end: int) -> t
 
 def _parse_string_entry_proto(buf: bytes | memoryview, start: int, end: int) -> tuple[bytes, bytes] | None:
     pos, key, val, steps = start, None, None, 0
-    while pos < end and steps < 16:
+    while pos < end and steps < 64:
         steps += 1
         parsed = _read_proto_varint(buf, pos, end)
         if parsed is None:
@@ -988,15 +1021,17 @@ def _parse_string_entry_proto(buf: bytes | memoryview, start: int, end: int) -> 
 
 
 def _is_unsafe_onnx_location(loc: str) -> bool:
+    loc = loc.strip()
     low = loc.lower()
     has_drive = len(loc) >= 2 and loc[0].isascii() and loc[0].isalpha() and loc[1] == ":"
     return (
         "\x00" in loc
-        or loc.startswith(("/", "\\", "~/"))
-        or loc == "~"
+        or loc.startswith(("/", "\\", "~"))
         or has_drive
         or ".." in loc
         or "%2e%2e" in low
+        or "%252e" in low
+        or "%2f" in low
         or low.startswith("file://")
         or any(seg in low for seg in ("/etc/", "/proc/", "/dev/", "/.ssh/", "/.aws/"))
     )
@@ -1069,7 +1104,8 @@ def _scan_onnx_proto_frame(
             continue
         s0, s1 = span
         slen = s1 - s0
-        if slen <= 8192:
+        is_entry = (depth == 0 and fnum in (3, 14)) or (depth >= 2 and fnum == 13)
+        if is_entry and slen <= 8192:
             kv = _parse_string_entry_proto(mv, s0, s1)
             if kv is not None:
                 if kv[0] == b"location" and _is_unsafe_onnx_location(kv[1].decode("utf-8", errors="ignore")):

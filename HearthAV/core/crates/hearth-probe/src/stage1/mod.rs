@@ -384,6 +384,43 @@ fn printable_ratio(buf: &[u8]) -> f64 {
     ok as f64 / sample.len() as f64
 }
 
+fn dedup_stage1_signals(signals: Vec<(String, f64, String)>) -> Vec<(String, f64, String)> {
+    let mut dedup: HashMap<String, (f64, String)> = HashMap::new();
+    for (c, s, d) in signals {
+        dedup
+            .entry(c)
+            .and_modify(|e| {
+                if s > e.0 {
+                    *e = (s, d.clone());
+                }
+            })
+            .or_insert((s, d));
+    }
+    dedup.into_iter().map(|(c, (s, d))| (c, s, d)).collect()
+}
+
+fn try_push_reentry_candidate(
+    dec: &[u8],
+    dec_h: u64,
+    label: String,
+    reentry_views: &mut Vec<(String, Vec<u8>)>,
+    seen_hashes: &mut HashSet<u64>,
+    total_decoded_bytes: &mut usize,
+) -> bool {
+    if reentry_views.len() >= MAX_REENTRY_VIEWS
+        || *total_decoded_bytes >= MAX_TOTAL_DECODED_BYTES
+        || !seen_hashes.insert(dec_h)
+    {
+        return false;
+    }
+    let len = dec.len().min(MAX_REENTRY_VIEW_BYTES);
+    if push_reentry(reentry_views, label, dec.to_vec()) {
+        *total_decoded_bytes += len;
+        return true;
+    }
+    false
+}
+
 fn is_valid_gif_structure(data: &[u8]) -> bool {
     if data.len() < 15 || (!data.starts_with(b"GIF89a") && !data.starts_with(b"GIF87a")) {
         return false;
@@ -1239,7 +1276,14 @@ fn try_raw_opaque_fast_path(
                 format!("Recovered raw encrypted/obfuscated stream ({}, {} B)", hit.tag, hit.decrypted.len()),
             ));
             if hit.is_binary_reentry {
-                reentry_views.push((hit.tag, hit.decrypted));
+                let h = fnv1a_64(&hit.decrypted);
+                let len = hit.decrypted.len().min(MAX_REENTRY_VIEW_BYTES);
+                if *total_decoded_bytes < MAX_TOTAL_DECODED_BYTES
+                    && seen_hashes.insert(h)
+                    && push_reentry(reentry_views, hit.tag, hit.decrypted)
+                {
+                    *total_decoded_bytes += len;
+                }
                 return Some(Stage1Result {
                     views: Vec::new(),
                     obfuscation_signals: std::mem::take(signals),
@@ -1456,12 +1500,13 @@ pub fn deobfuscate_views(path: &Path, data: &[u8]) -> Stage1Result {
                 }
                 ReversedItem::DecodedBinary(bin) => {
                     let h = fnv1a_64(&bin);
+                    let len = bin.len().min(MAX_REENTRY_VIEW_BYTES);
                     if reentry_views.len() < MAX_REENTRY_VIEWS
-                        && seen_hashes.insert(h)
                         && total_decoded_bytes < MAX_TOTAL_DECODED_BYTES
+                        && seen_hashes.insert(h)
+                        && push_reentry(&mut reentry_views, format!("rev_l{}_bin", depth + 1), bin)
                     {
-                        total_decoded_bytes += bin.len();
-                        push_reentry(&mut reentry_views, format!("rev_l{}_bin", depth + 1), bin);
+                        total_decoded_bytes += len;
                     }
                 }
                 ReversedItem::XorBlob(blob) => {
@@ -1491,8 +1536,18 @@ pub fn deobfuscate_views(path: &Path, data: &[u8]) -> Stage1Result {
                 }
                 let pr = printable_ratio(&pem_raw);
                 let is_reentry = is_reentry_artifact(&pem_raw);
-                if is_reentry && reentry_views.len() < MAX_REENTRY_VIEWS {
-                    push_reentry(&mut reentry_views, format!("pem_b64_l{}_bin", depth + 1), pem_raw.clone());
+                let pem_h = fnv1a_64(&pem_raw);
+                let mut pem_counted = false;
+                if is_reentry
+                    && reentry_views.len() < MAX_REENTRY_VIEWS
+                    && total_decoded_bytes < MAX_TOTAL_DECODED_BYTES
+                    && seen_hashes.insert(pem_h)
+                {
+                    let len = pem_raw.len().min(MAX_REENTRY_VIEW_BYTES);
+                    if push_reentry(&mut reentry_views, format!("pem_b64_l{}_bin", depth + 1), pem_raw.clone()) {
+                        total_decoded_bytes += len;
+                        pem_counted = true;
+                    }
                 }
                 if pr >= 0.72 {
                     if xor_candidate_blobs.len() < MAX_XOR_BLOBS
@@ -1501,16 +1556,16 @@ pub fn deobfuscate_views(path: &Path, data: &[u8]) -> Stage1Result {
                     {
                         xor_candidate_blobs.push(pem_raw.clone());
                     }
-                    let h = fnv1a_64(&pem_raw);
-                    if seen_hashes.insert(h) {
-                        total_decoded_bytes += pem_raw.len();
+                    if pem_counted || seen_hashes.insert(pem_h) {
+                        if !pem_counted {
+                            total_decoded_bytes += pem_raw.len();
+                        }
                         let tag = format!("pem_b64_l{}", depth + 1);
                         views.push((tag.clone(), pem_raw.clone()));
                         queue.push_back((tag, pem_raw, depth + 1));
                     }
                 } else if is_reentry {
-                    let h = fnv1a_64(&pem_raw);
-                    if seen_hashes.insert(h) {
+                    if !pem_counted && seen_hashes.insert(pem_h) {
                         total_decoded_bytes += pem_raw.len();
                     }
                 } else if xor_candidate_blobs.len() < MAX_XOR_BLOBS {
@@ -1580,12 +1635,16 @@ pub fn deobfuscate_views(path: &Path, data: &[u8]) -> Stage1Result {
             // Validate decoded payload usefulness; re-enter ALL structured formats (incl. printable Pickle/SafeTensors)
             let pr = printable_ratio(&dec);
             let is_reentry = is_reentry_artifact(&dec);
-            if is_reentry && reentry_views.len() < MAX_REENTRY_VIEWS {
-                let rh = fnv1a_64(&dec);
-                if !seen_hashes.contains(&rh) || pr >= 0.72 {
-                    push_reentry(&mut reentry_views, format!("{kind}_l{}_bin", depth + 1), dec.clone());
-                }
-            }
+            let dec_h = fnv1a_64(&dec);
+            let dec_counted = is_reentry
+                && try_push_reentry_candidate(
+                    &dec,
+                    dec_h,
+                    format!("{kind}_l{}_bin", depth + 1),
+                    &mut reentry_views,
+                    &mut seen_hashes,
+                    &mut total_decoded_bytes,
+                );
             if pr >= 0.72 {
                 let next_depth = depth + 1;
                 if next_depth > max_depth_reached {
@@ -1608,16 +1667,16 @@ pub fn deobfuscate_views(path: &Path, data: &[u8]) -> Stage1Result {
                 {
                     xor_candidate_blobs.push(dec.clone());
                 }
-                let h = fnv1a_64(&dec);
-                if seen_hashes.insert(h) {
-                    total_decoded_bytes += dec.len();
+                if dec_counted || seen_hashes.insert(dec_h) {
+                    if !dec_counted {
+                        total_decoded_bytes += dec.len();
+                    }
                     let tag = format!("{kind}_l{next_depth}");
                     views.push((tag.clone(), dec.clone()));
                     queue.push_back((tag, dec, next_depth));
                 }
             } else if is_reentry {
-                let h = fnv1a_64(&dec);
-                if seen_hashes.insert(h) {
+                if !dec_counted && seen_hashes.insert(dec_h) {
                     total_decoded_bytes += dec.len();
                 }
             } else if matches!(kind, "b64" | "hex" | "b32" | "b85" | "a85")
@@ -1685,18 +1744,9 @@ pub fn deobfuscate_views(path: &Path, data: &[u8]) -> Stage1Result {
             if raw_crypt_tries < 4 {
                 raw_crypt_tries += 1;
                 if let Some(hit) = cryptanalyze_raw_buffer(blob) {
-                    let h = fnv1a_64(&hit.decrypted);
-                    if seen_hashes.insert(h) {
+                    if seen_hashes.insert(fnv1a_64(&hit.decrypted)) {
                         total_decoded_bytes += hit.decrypted.len();
-                        signals.push((
-                            "obf.raw_stream_recovered".to_string(),
-                            3.5,
-                            format!(
-                                "Recovered encrypted stream inside encoded blob ({}, {} B)",
-                                hit.tag,
-                                hit.decrypted.len()
-                            ),
-                        ));
+                        signals.push(("obf.raw_stream_recovered".to_string(), 3.5, format!("Recovered encrypted stream inside encoded blob ({}, {} B)", hit.tag, hit.decrypted.len())));
                         if hit.is_binary_reentry || is_reentry_artifact(&hit.decrypted) {
                             push_reentry(&mut reentry_views, hit.tag, hit.decrypted);
                         } else {
@@ -1708,19 +1758,7 @@ pub fn deobfuscate_views(path: &Path, data: &[u8]) -> Stage1Result {
         }
     }
 
-    // Deduplicate signals
-    let mut dedup: HashMap<String, (f64, String)> = HashMap::new();
-    for (c, s, d) in signals {
-        dedup
-            .entry(c)
-            .and_modify(|e| {
-                if s > e.0 {
-                    *e = (s, d.clone());
-                }
-            })
-            .or_insert((s, d));
-    }
-    let obfuscation_signals = dedup.into_iter().map(|(c, (s, d))| (c, s, d)).collect();
+    let obfuscation_signals = dedup_stage1_signals(signals);
 
     Stage1Result {
         views,

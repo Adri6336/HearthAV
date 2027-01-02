@@ -259,10 +259,13 @@ pub fn scan_safetensors_header(data: &[u8], max_header_bytes: u64, total_file_si
                     }
                     if json_ok && !has_off {
                         push_st_finding(&mut result, "ml.safetensors.bad_tensor_entry", 6.5, "Safetensors tensor entry lacks data_offsets.");
-                    } else if json_ok && (!has_dtype || !has_shape) {
-                        // Sparse test headers like `{"a":{"data_offsets":[0,8]}}` omit dtype/shape
-                        // — keep parity with existing Rust unit tests while flagging invalid values above.
-                        let _ = (has_dtype, has_shape);
+                    } else if json_ok {
+                        if !has_dtype {
+                            push_st_finding(&mut result, "ml.safetensors.bad_dtype", 6.5, "Safetensors tensor entry lacks dtype.");
+                        }
+                        if !has_shape {
+                            push_st_finding(&mut result, "ml.safetensors.bad_shape", 6.5, "Safetensors tensor entry lacks shape.");
+                        }
                     }
                 }
             }
@@ -276,8 +279,11 @@ pub fn scan_safetensors_header(data: &[u8], max_header_bytes: u64, total_file_si
         }
     }
     st_skip_ws(hdr, &mut pos);
-    if !json_ok || (entries < 16_384 && pos != hdr.len()) {
+    if !json_ok || pos != hdr.len() {
         push_st_finding(&mut result, "ml.safetensors.invalid_json_header", 6.5, "Safetensors header failed strict JSON validation.");
+    }
+    if entries >= 16_384 && pos != hdr.len() {
+        result.truncated = true;
     }
     spans.sort_unstable();
     let max_end = spans.iter().map(|&(_, e)| e).max().unwrap_or(0);

@@ -583,6 +583,11 @@ def invoke(
             if enrolled or require_physical_touch or authority_verifier is not None:
                 # Fail closed on ineligible or stale-token writes BEFORE prompting the user (anti-prompt-bombing).
                 with history() as db:
+                    if not ledger.verify(db)["valid"]:
+                        raise AuditError(
+                            "decision_rejected",
+                            "Audit integrity check failed. Review activity before changing approvals.",
+                        )
                     rule = "rule_id" if ledger.has_rule_ids(db) else "NULL"
                     row = db.execute(f"SELECT safety_key,level,{rule} FROM events WHERE id=?", (arguments["id"],)).fetchone()
                     if row is None:

@@ -547,6 +547,23 @@ class TestAUD016And017And038Immune(unittest.TestCase):
             cb2.reset("user", authorized=True)
             self.assertFalse(hearth_immune.AutonomyCircuitBreaker(ledger=al).is_open)
 
+            # Canary strikes persist across same-boot restarts and clear across boot_id change.
+            import hearth_immune_ipc as hipc
+            with patch.object(hipc, "read_boot_id", return_value="boot-a"):
+                cb_c1 = hearth_immune.AutonomyCircuitBreaker(ledger=al, max_canary_m3=2)
+                self.assertFalse(cb_c1.record_m3_execution("lin-c1", canary_tripped=True))
+                cb_c2 = hearth_immune.AutonomyCircuitBreaker(ledger=al, max_canary_m3=2)
+                cb_c2.reload_from_ledger()
+                self.assertTrue(cb_c2.record_m3_execution("lin-c2", canary_tripped=True))
+                self.assertTrue(cb_c2.is_open)
+                cb_c2.reset("user", authorized=True)
+                self.assertFalse(cb_c2.record_m3_execution("lin-c3", canary_tripped=True))
+            with patch.object(hipc, "read_boot_id", return_value="boot-b"):
+                cb_reboot = hearth_immune.AutonomyCircuitBreaker(ledger=al, max_canary_m3=2)
+                self.assertFalse(cb_reboot.record_m3_execution("lin-c4", canary_tripped=True))
+                self.assertFalse(cb_reboot.is_open)
+                cb_reboot.reset("user", authorized=True)
+
             # Tail deletion MUST be caught by verify_chain()
             al._conn.execute("DELETE FROM ledger_entries WHERE seq = 2")
             al._conn.commit()

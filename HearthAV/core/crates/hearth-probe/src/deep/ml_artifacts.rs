@@ -23,6 +23,7 @@ pub struct PickleScanResult { pub steps_inspected: usize, pub truncated: bool, p
 pub struct SafetensorsScanResult {
     pub parsed_header: bool,
     pub trailing_start: Option<usize>,
+    pub truncated: bool,
     pub findings: Vec<MlArtifactFinding>,
 }
 /// Output of [`scan_gguf_header`].

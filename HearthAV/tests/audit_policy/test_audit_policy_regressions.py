@@ -109,8 +109,12 @@ class TestAuditPolicyRegressions(unittest.TestCase):
         self.assertEqual(reloaded["last_counter"], 42)
         self.assertEqual(reloaded["consumed_nonces"], {"live-nonce": 5000})
 
-        # Enrolling a different key resets state cleanly
-        gate.enroll_fido2(pub_b, initial_counter=0)
+        # Overwriting an existing enrolled key without allow_rotate fails closed
+        with self.assertRaises(PermissionError):
+            gate.enroll_fido2(pub_b, initial_counter=0)
+
+        # Explicitly authorized rotation resets state cleanly
+        gate.enroll_fido2(pub_b, initial_counter=0, allow_rotate=True)
         reset_st = ag._read_private_json(gate.state_path)
         self.assertEqual(reset_st["last_counter"], 0)
         self.assertEqual(reset_st["consumed_nonces"], {})

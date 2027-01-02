@@ -95,13 +95,12 @@ def _process_exe_identity(context, rule_id):
     if obj is not None:
         exe_sha = obj.get("exe_sha256")
         ctx_rule = obj.get("rule_id")
-        args_digest = obj.get("args_digest", "")
+        args_digest = obj.get("args_digest")
         if (isinstance(exe_sha, str) and DIGEST.fullmatch(exe_sha)
                 and isinstance(ctx_rule, str) and RULE_ID.fullmatch(ctx_rule)
-                and (rule_id is None or ctx_rule == rule_id)):
-            if args_digest and not (isinstance(args_digest, str) and DIGEST.fullmatch(args_digest)):
-                return None
-            return exe_sha.lower(), ctx_rule, args_digest.lower() if args_digest else ""
+                and (rule_id is None or ctx_rule == rule_id)
+                and isinstance(args_digest, str) and DIGEST.fullmatch(args_digest)):
+            return exe_sha.lower(), ctx_rule, args_digest.lower()
         return None
     # Reject legacy wildcard exe:<sha>:<rule_id> strings with empty args_digest.
     return None

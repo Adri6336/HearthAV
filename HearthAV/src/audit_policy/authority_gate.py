@@ -1074,7 +1074,30 @@ class AuthorityGate:
         expected_sha = doc.get("pubkey_sha256")
         if not isinstance(expected_sha, str) or not hmac.compare_digest(expected_sha, parsed.sha256_hex):
             raise ValueError("Enrolled FIDO2 public key digest mismatch")
+        if os.path.lexists(self.sentinel_path):
+            sentinel = _read_private_json(self.sentinel_path)
+            if not isinstance(sentinel, dict) or sentinel.get("enrolled") is not True:
+                raise ValueError("Invalid authority.enrolled sentinel")
+            sentinel_sha = sentinel.get("pubkey_sha256")
+            if not isinstance(sentinel_sha, str) or not hmac.compare_digest(sentinel_sha, parsed.sha256_hex):
+                raise ValueError("Enrolled FIDO2 sentinel key mismatch")
         return parsed
+
+    def _refuse_enrollment_overwrite(self, new_sha: str) -> None:
+        checked = False
+        for marker_path in (self.sentinel_path, self.config_path):
+            if not os.path.lexists(marker_path):
+                continue
+            checked = True
+            existing = _read_private_json(marker_path)
+            ex_sha = existing.get("pubkey_sha256") if isinstance(existing, dict) else None
+            if not isinstance(ex_sha, str) or not hmac.compare_digest(ex_sha, new_sha):
+                raise PermissionError("Cannot overwrite enrolled authority key without explicit rotation")
+        if not checked and os.path.lexists(self.state_path):
+            existing = _read_private_json(self.state_path)
+            ex_sha = existing.get("pubkey_sha256") if isinstance(existing, dict) else None
+            if not isinstance(ex_sha, str) or not hmac.compare_digest(ex_sha, new_sha):
+                raise PermissionError("Cannot overwrite enrolled authority state without explicit rotation")
 
     def enroll_fido2(
         self,
@@ -1082,6 +1105,7 @@ class AuthorityGate:
         *,
         verify_required: bool = True,
         initial_counter: int = 0,
+        allow_rotate: bool = False,
     ) -> dict[str, Any]:
         """Enroll a FIDO2 `sk-ssh-ed25519@openssh.com` key atomically into private state."""
         parsed = parse_sk_pubkey(pubkey_line, verify_required=bool(verify_required))
@@ -1101,6 +1125,8 @@ class AuthorityGate:
             if anchor is None or not hmac.compare_digest(anchor.sha256_hex, parsed.sha256_hex):
                 raise PermissionError("Cannot override root-anchored system authority key")
         with self._locked():
+            if not allow_rotate:
+                self._refuse_enrollment_overwrite(parsed.sha256_hex)
             cfg = {
                 "v": 1,
                 "enrolled": True,

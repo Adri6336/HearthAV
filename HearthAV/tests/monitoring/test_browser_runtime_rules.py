@@ -78,7 +78,10 @@ class TestBrowserRuntimeRules(unittest.TestCase):
         self.assertTrue(brr.is_suspicious_asar_path_and_mode("/opt/Discord/resources/app.asar", 0, 0o104644))
         self.assertTrue(brr.is_suspicious_asar_path_and_mode("/opt/Discord/resources/app.asar", 0, 0o102644))
         self.assertTrue(brr.is_suspicious_asar_path_and_mode("/usr/share/app/app.asar", 0, stat.S_IFLNK | 0o777))
-        self.assertTrue(brr.is_suspicious_asar_path_and_mode("/usr/lib/../tmp/app.asar", 1000, 0o100644))
+        self.assertFalse(brr.is_system_electron_asar("/usr/lib/../tmp/app.asar"))
+        self.assertFalse(brr.is_suspicious_asar_path_and_mode("/usr/lib/../tmp/app.asar", 1000, 0o100644))
+        self.assertTrue(brr.is_system_electron_asar("/usr/lib/obsidian/app.asar (deleted)"))
+        self.assertFalse(brr.is_system_electron_asar("/usr/lib/../tmp/app.asar (deleted)"))
         self.assertTrue(brr.is_suspicious_asar_path_and_mode("/usr/lib/app/app.asar", True, 0o100644))
 
     def test_ai_ide_config_paths_and_behavior_wiring(self) -> None:
@@ -103,6 +106,9 @@ class TestBrowserRuntimeRules(unittest.TestCase):
         self.assertTrue(brr.is_ai_ide_config_target("/home/u/repo/AGENTS.md"))
         self.assertTrue(brr.is_ai_ide_config_target("/home/u/.config/Claude/claude_desktop_config.json"))
         self.assertTrue(brr.is_ai_ide_config_target("/home/u/.github/copilot-instructions.md"))
+        self.assertTrue(brr.is_ai_ide_config_target("/tmp/repo/.claude/AGENTS.md"))
+        self.assertFalse(brr.is_ai_ide_config_target("/tmp/some-cloned-repo/AGENTS.md"))
+        self.assertFalse(brr.is_ai_ide_config_target("/var/tmp/some-cloned-repo/GEMINI.md"))
         self.assertFalse(brr.is_ai_ide_config_target("/home/u/repo/myAGENTS.md"))
         self.assertTrue(behavior._is_persistence_target("/home/u/.gemini/antigravity/mcp_config.json"))
         self.assertTrue(behavior._is_persistence_target("/home/u/.zed/settings.json"))
@@ -113,6 +119,23 @@ class TestBrowserRuntimeRules(unittest.TestCase):
             brr.BROWSER_DEBUG_FLAG,
             behavior.process_rules("/usr/bin/google-chrome", [b"google-chrome", b"--remote-debugging-port=9222"], []),
         )
+        import audit_records
+        import decisions
+        import hearth_mesh_bridge as bridge
+        for reason in (
+            brr.BROWSER_DEBUG_FLAG,
+            brr.BROWSER_LOAD_EXT_FLAG,
+            brr.BROWSER_DISABLE_WEBSEC_FLAG,
+            brr.BROWSER_TEMP_PROFILE_FLAG,
+            brr.ELECTRON_ASAR_TAMPER,
+        ):
+            with self.subTest(reason=reason):
+                rid = behavior._PROCESS_RULE_IDS[reason]
+                self.assertEqual(alert_rules.SIGNALS[reason], rid)
+                self.assertIn(rid, audit_records.RULE_GUIDANCE)
+                self.assertIn(rid, bridge._EXACT_ALERT_SPECS)
+                self.assertNotIn(rid, decisions.MCP_ADVISORIES)
+                self.assertNotIn(rid, events._ROUTINE_CHANGE_RULES)
 
     def test_behavior_launch_evidence_checks_browser_cmdline_and_asar(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -161,6 +184,14 @@ class TestBrowserHardeningAndRuleIds(unittest.TestCase):
         manifest.write_text(json.dumps({
             "permissions": ["cookies", "declarativeNetRequestWithHostAccess"],
             "host_permissions": ["<all_urls>"],
+            "declarative_net_request": {
+                "rule_resources": [
+                    {"id": "r1", "enabled": True, "path": "_locales/en/hidden_block.json"},
+                    {"id": "r2", "enabled": True, "path": "data/custom.json"},
+                    {"id": "bad1", "enabled": True, "path": "../escape.json"},
+                    {"id": "bad2", "enabled": True, "path": "/etc/passwd.json"},
+                ],
+            },
         }))
         w = self.make_watch()
         list(w.check())
@@ -173,18 +204,23 @@ class TestBrowserHardeningAndRuleIds(unittest.TestCase):
                          ("browser", "browser.permissions"))
 
         self.emitted.clear()
+        self.scans.clear()
         (ext / "worker.cjs").write_text("// cjs worker")
         (ext / "rules.json").write_text("[]")
+        (ext / "data").mkdir()
+        (ext / "data" / "custom.json").write_text("[]")
         (ext / "_locales" / "en").mkdir(parents=True)
+        (ext / "_locales" / "en" / "hidden_block.json").write_text("[]")
         (ext / "_locales" / "en" / "messages.json").write_text("{}")
         list(w.check())
         changes = [e for e in self.emitted if e[0] == "change"]
-        self.assertEqual(len(changes), 1)
-        self.assertEqual(changes[0][4]["rule_id"], "browser.extension_change")
+        self.assertTrue(any(e[4]["rule_id"] == "browser.extension_change" for e in changes))
         self.assertIsNone(events._notice_class("change", changes[0][1], "browser.extension_change"))
         scanned = {Path(s[0]).name for s in self.scans}
         self.assertIn("worker.cjs", scanned)
         self.assertIn("rules.json", scanned)
+        self.assertIn("custom.json", scanned)
+        self.assertIn("hidden_block.json", scanned)
         self.assertNotIn("messages.json", scanned)
 
     def test_native_messaging_manifest_flags_risky_targets_and_uses_exact_rule_id(self) -> None:
@@ -206,12 +242,18 @@ class TestBrowserHardeningAndRuleIds(unittest.TestCase):
             ("shm.json", {"path": "/dev/shm/evil_host"}),
             ("dl.json", {"path": str(self.home / "Downloads/evil_host")}),
             ("interp.json", {"path": "/usr/bin/python3"}),
+            ("perl5.json", {"path": "/usr/bin/perl5"}),
+            ("ruby3.json", {"path": "/usr/bin/ruby3"}),
+            ("php8.json", {"path": "/usr/bin/php8"}),
+            ("lua5.json", {"path": "/usr/bin/lua5"}),
+            ("missing_home.json", {"path": str(self.home / ".local/bin/missing_host")}),
             ("rel.json", {"path": "relative/host"}),
             ("writable.json", {"path": str(user_bin)}),
         )
         for name, doc in cases:
             (host_dir / name).write_text(json.dumps(doc))
         (sys_bridge / "clean.json").write_text(json.dumps({"path": "/usr/bin/true"}))
+        (sys_bridge / "missing_sys.json").write_text(json.dumps({"path": "/usr/bin/nonexistent-hearth-test-host"}))
         (sys_policy / "managed.json").write_text(json.dumps({"ExtensionInstallForcelist": []}))
         list(w.check())
 
@@ -219,13 +261,18 @@ class TestBrowserHardeningAndRuleIds(unittest.TestCase):
         for name, _ in cases:
             self.assertIn(name, reviews)
             self.assertEqual(reviews[name][4]["rule_id"], "browser.native_messaging")
+        self.assertNotIn("missing_sys.json", reviews)
         changes = {Path(e[1]).name: e for e in self.emitted if e[0] == "change"}
         self.assertIn("clean.json", changes)
         self.assertEqual(changes["clean.json"][4]["rule_id"], "browser.native_messaging")
         self.assertEqual(events._notice_class("change", changes["clean.json"][1], "browser.native_messaging"),
                          "change.browser")
+        import decisions
         self.assertIn("managed.json", changes)
-        self.assertEqual(changes["managed.json"][4]["rule_id"], "browser.extension_change")
+        self.assertEqual(changes["managed.json"][4]["rule_id"], "browser.policy_change")
+        self.assertEqual(events._notice_class("change", changes["managed.json"][1], "browser.policy_change"),
+                         "change.browser")
+        self.assertTrue(decisions.mcp_restricted("change", "browser.policy_change"))
 
         # Oversize/malformed bridge JSON counts as a gap without failing the walk.
         (host_dir / "bad.json").write_bytes(b" " * (browser.MAX_BRIDGE_MANIFEST + 1))
@@ -246,7 +293,7 @@ class TestBrowserHardeningAndRuleIds(unittest.TestCase):
         w = self.make_watch()
         list(w.check())
         reviews = [e for e in self.emitted if e[0] == "review"]
-        self.assertTrue(any(e[4]["rule_id"] == "browser.extension_change" and "Secure Preferences" in str(e[1])
+        self.assertTrue(any(e[4]["rule_id"] == "browser.extension_review" and "Secure Preferences" in str(e[1])
                             for e in reviews))
         scanned_strs = {str(s[0]) for s in self.scans}
         for rel in browser.FIREFOX_DIRECT:

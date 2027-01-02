@@ -10,6 +10,43 @@ const PKG_ARCHIVE_EXTS: &[&str] = &["nupkg", "jar", "zap"];
 const MAX_PKG_ARCHIVE_VIEWS: usize = 128;
 const MAX_PKG_ARCHIVE_STAGE1_BYTES: usize = 1024 * 1024;
 const MAX_ST_TAIL_SCAN_BYTES: usize = 4 * 1024 * 1024;
+const MAX_ST_TAIL_HALF_BYTES: usize = 2 * 1024 * 1024;
+
+fn scan_st_tail_chunk(
+    path: &Path,
+    tail: &[u8],
+    collector: &mut Vec<Signal>,
+    coverage_gaps: &mut Vec<String>,
+    tail_label: &str,
+) {
+    if tail.len() < 2 {
+        return;
+    }
+    let s0 = crate::stage0::inspect_containers_and_carve(path, tail);
+    for lim in s0.limits {
+        crate::push_unique_gap(coverage_gaps, lim);
+    }
+    for (code, sev, detail) in s0.signals {
+        let mitre = crate::map_mitre(&code, "");
+        collector.push(Signal::new(code, sev, mitre, format!("[{tail_label}] {detail}"), "stage0"));
+    }
+    if crate::stage3::is_binary_or_bytecode(path, tail) {
+        crate::run_binary_pipeline(path, tail, collector, coverage_gaps, tail_label);
+    } else {
+        crate::run_text_pipeline(path, tail, collector, coverage_gaps, None, tail_label);
+    }
+    for (ivname, ivbytes) in s0.extracted_views.into_iter().take(16) {
+        if ivbytes.len() < 2 { continue; }
+        let ivpath = crate::virtual_path_from_view(&ivname, path);
+        let lbl = format!("{tail_label}!{ivname}");
+        let _ = run_ml_artifact_checks(&ivpath, &ivbytes, Some(ivbytes.len() as u64), collector, coverage_gaps);
+        if crate::stage3::is_binary_or_bytecode(&ivpath, &ivbytes) {
+            crate::run_binary_pipeline(&ivpath, &ivbytes, collector, coverage_gaps, &lbl);
+        } else {
+            crate::run_text_pipeline(&ivpath, &ivbytes, collector, coverage_gaps, None, &lbl);
+        }
+    }
+}
 
 /// Run ML artifact checks and scan any non-zero unreferenced SafeTensors trailing tail via Stages 0..3.
 pub(crate) fn run_ml_and_tail(
@@ -23,8 +60,7 @@ pub(crate) fn run_ml_and_tail(
     let Some(tail_off) = run_ml_artifact_checks(path, data, total_file_size, collector, coverage_gaps) else {
         return;
     };
-    let end = data.len().min(tail_off.saturating_add(MAX_ST_TAIL_SCAN_BYTES));
-    let Some(tail) = data.get(tail_off..end).filter(|s| s.len() >= 2) else {
+    let Some(rem) = data.get(tail_off..).filter(|s| s.len() >= 2) else {
         return;
     };
     let tail_label = if view_label.is_empty() {
@@ -32,29 +68,15 @@ pub(crate) fn run_ml_and_tail(
     } else {
         format!("{view_label}!st_tail")
     };
-    let s0 = crate::stage0::inspect_containers_and_carve(path, tail);
-    for lim in s0.limits {
-        crate::push_unique_gap(coverage_gaps, lim);
-    }
-    for (code, sev, detail) in s0.signals {
-        let mitre = crate::map_mitre(&code, "");
-        collector.push(Signal::new(code, sev, mitre, format!("[{tail_label}] {detail}"), "stage0"));
-    }
-    if crate::stage3::is_binary_or_bytecode(path, tail) {
-        crate::run_binary_pipeline(path, tail, collector, coverage_gaps, &tail_label);
-    } else {
-        crate::run_text_pipeline(path, tail, collector, coverage_gaps, None, &tail_label);
-    }
-    for (ivname, ivbytes) in s0.extracted_views.into_iter().take(16) {
-        if ivbytes.len() < 2 { continue; }
-        let ivpath = crate::virtual_path_from_view(&ivname, path);
-        let lbl = format!("{tail_label}!{ivname}");
-        let _ = run_ml_artifact_checks(&ivpath, &ivbytes, Some(ivbytes.len() as u64), collector, coverage_gaps);
-        if crate::stage3::is_binary_or_bytecode(&ivpath, &ivbytes) {
-            crate::run_binary_pipeline(&ivpath, &ivbytes, collector, coverage_gaps, &lbl);
-        } else {
-            crate::run_text_pipeline(&ivpath, &ivbytes, collector, coverage_gaps, None, &lbl);
+    if rem.len() > MAX_ST_TAIL_SCAN_BYTES {
+        if let Some(head) = rem.get(..MAX_ST_TAIL_HALF_BYTES) {
+            scan_st_tail_chunk(path, head, collector, coverage_gaps, &tail_label);
         }
+        if let Some(tail) = rem.get(rem.len().saturating_sub(MAX_ST_TAIL_HALF_BYTES)..) {
+            scan_st_tail_chunk(path, tail, collector, coverage_gaps, &tail_label);
+        }
+    } else {
+        scan_st_tail_chunk(path, rem, collector, coverage_gaps, &tail_label);
     }
 }
 

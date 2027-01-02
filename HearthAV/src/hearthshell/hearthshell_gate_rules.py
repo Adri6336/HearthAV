@@ -139,7 +139,7 @@ SMUGGLED_HEREDOC_LINE_RE = re.compile(
 SMUGGLED_EXEC_LINE_RE = re.compile(
     r"^[ \t]*(?:(?:[A-Za-z_]\w*=\S+[ \t]+)*(?:nohup|setsid|sudo|doas|pkexec|runuser|env|command|exec|builtin|"
     r"timeout|nice|flock|script|strace|ltrace|gdb|watch|stdbuf|ionice|bwrap|unshare|chroot|systemd-run)"
-    r"(?:[ \t]+(?:-[A-Za-z0-9_.-]+|\d+[smhd]?|/\S|\./\S)){0,6}[ \t]+)?"
+    r"(?:[ \t]+(?:-[A-Za-z0-9_.-]+|\d+[smhd]?|[A-Za-z_]\w*=\S+|/\S|\./\S)){0,6}[ \t]+){0,4}"
     r"(?:(?:/usr)?/s?bin/)?(?:python[23]?(?:\.\d+)?|pypy3?|perl|ruby|php|node|nodejs|deno|bun|lua|luajit|"
     r"pwsh|powershell|bash|sh|zsh|ksh|mksh|dash|rbash|fish|ash|csh|tcsh|busybox)[ \t]+"
     r"(?:-[ceirfE]\b|--?[A-Za-z]|/|\./|eval\b|run\b|sh\b|ash\b)",
@@ -156,11 +156,13 @@ SMUGGLED_DANGEROUS_CLI_LINE_RE = re.compile(
     re.MULTILINE,
 )
 SMUGGLED_TOOL_SUBCMD_LINE_RE = re.compile(
-    r"^[ \t]*(?:git[ \t]+(?:clone|config|-c\b)|make[ \t]+(?:SHELL=|MAKEFLAGS=|-f[ \t]+-|--eval\b)|"
+    r"^[ \t]*(?:git[ \t]+(?:-C[ \t]+\S+[ \t]+)*(?:clone|config|-c\b)|"
+    r"(?:[A-Za-z_]\w*=\S+[ \t]+)*(?:g|b)?make[ \t]+(?:SHELL=|MAKEFLAGS=|-f[ \t]+-|--eval\b|-E\b)|"
+    r"MAKEFLAGS=\S+[ \t]+(?:[A-Za-z_]\w*=\S+[ \t]+)*(?:g|b)?make(?:\s|$)|"
     r"docker[ \t]+(?:run|exec)|podman[ \t]+(?:run|exec)|kubectl[ \t]+(?:exec|apply|run)|"
-    r"helm[ \t]+(?:install|upgrade|template)|(?:npm|npx|pip3?|cargo|uv)[ \t]+(?:install|add|run|exec|tool|pip)|"
-    r"uvx[ \t]+\S|nix[ \t]+(?:eval|run|shell|develop)|ansible-playbook[ \t]+\S|"
-    r"jq[ \t]+(?:--rawfile|--slurpfile|['\"][^'\n]{0,64}\benv\b))",
+    r"helm[ \t]+(?:install|upgrade|template)|(?:npm|npx|pnpm|yarn|pip3?|cargo|uv)[ \t]+(?:install|add|run|exec|dlx|tool|pip|binstall)\b|"
+    r"(?:uvx|bunx|cargo-binstall)[ \t]+\S|nix[ \t]+(?:eval|run|shell|develop)|ansible-playbook[ \t]+\S|"
+    r"jq[ \t]+(?:--rawfile|--slurpfile|--argfile|['\"][^'\n]{0,64}\benv\b))",
     re.MULTILINE,
 )
 SMUGGLED_HERESTRING_RE = re.compile(

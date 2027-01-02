@@ -20,6 +20,7 @@ fn read_proto_varint(buf: &[u8], mut pos: usize) -> Option<(u64, usize)> {
 }
 
 fn is_unsafe_onnx_location(loc: &str) -> bool {
+    let loc = loc.trim();
     let low = loc.to_ascii_lowercase();
     let has_drive = loc.len() >= 2
         && loc.as_bytes().first().is_some_and(u8::is_ascii_alphabetic)
@@ -27,11 +28,12 @@ fn is_unsafe_onnx_location(loc: &str) -> bool {
     loc.contains('\0')
         || loc.starts_with('/')
         || loc.starts_with('\\')
-        || loc.starts_with("~/")
-        || loc == "~"
+        || loc.starts_with('~')
         || has_drive
         || loc.contains("..")
         || low.contains("%2e%2e")
+        || low.contains("%252e")
+        || low.contains("%2f")
         || low.starts_with("file://")
         || low.contains("/etc/")
         || low.contains("/proc/")
@@ -43,7 +45,7 @@ fn is_unsafe_onnx_location(loc: &str) -> bool {
 fn parse_string_entry_proto(buf: &[u8]) -> Option<(&[u8], &[u8])> {
     let (mut pos, mut key, mut val) = (0usize, None, None);
     let mut steps = 0usize;
-    while pos < buf.len() && steps < 16 {
+    while pos < buf.len() && steps < 64 {
         steps += 1;
         let (tag, p1) = read_proto_varint(buf, pos)?;
         let fnum = tag >> 3;
@@ -110,7 +112,8 @@ fn walk_onnx_msg(buf: &[u8], depth: usize, steps: &mut usize, hit: &mut bool, tr
         };
         pos = p2;
         if let Some(sub) = bytes_opt {
-            if sub.len() <= 8192 {
+            let is_entry = (depth == 0 && matches!(fnum, 3 | 14)) || (depth >= 2 && fnum == 13);
+            if is_entry && sub.len() <= 8192 {
                 if let Some((k, v)) = parse_string_entry_proto(sub) {
                     if k == b"location" && is_unsafe_onnx_location(&String::from_utf8_lossy(v)) {
                         *hit = true;

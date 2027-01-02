@@ -192,6 +192,60 @@ class TestStage4MlTrees(unittest.TestCase):
         self.assertEqual(len(feats), 31)
         self.assertLess(elapsed_ms, 120.0, f"worst-case extract too slow: {elapsed_ms:.2f} ms")
 
+    def test_rt3_custom_cipher_rewrite_ff_and_fp_guards(self) -> None:
+        # Case-insensitive 0xFF mask must still trigger.
+        ci_0xff = (
+            "import os, pathlib\n"
+            "s = [(i * 13 + 5) & 0xFF for i in range(256)]\n"
+            "def xf(d):\n"
+            "    a = bytearray(d)\n"
+            "    for i in range(len(a)): a[i] = (a[i] + s[i]) & 0xFF\n"
+            "    return bytes(a)\n"
+            "for r, _, fs in os.walk(pathlib.Path.home() / 'Documents'):\n"
+            "    for f in fs:\n"
+            "        fp = pathlib.Path(r) / f\n"
+            "        fp.write_bytes(xf(fp.read_bytes()))\n"
+            "        fp.rename(str(fp) + '.enc')\n"
+        ).encode("utf-8")
+        codes = {s[0] for s in hpm.score_unknown_script_obfuscation(Path("ci.py"), ci_0xff)["signals"]}
+        self.assertIn("stat.unknown_custom_cipher_rewrite", codes)
+
+        # str.replace on p.name writing into out_dir is NOT a ransomware commit.
+        benign_str_rep = (
+            "import os, pathlib\n"
+            "s = [(i * 13 + 5) & 0xFF for i in range(256)]\n"
+            "out_dir = pathlib.Path('/tmp/out')\n"
+            "def xf(d):\n"
+            "    a = bytearray(d)\n"
+            "    for i in range(len(a)): a[i] = (a[i] ^ s[i & 0xFF])\n"
+            "    return bytes(a)\n"
+            "for p in pathlib.Path('/data/docs').rglob('*.pdf'):\n"
+            "    dst = out_dir / p.name.replace('.pdf', '.enc')\n"
+            "    dst.write_bytes(xf(p.read_bytes()))\n"
+        ).encode("utf-8")
+        codes_ok = {s[0] for s in hpm.score_unknown_script_obfuscation(Path("ok.py"), benign_str_rep)["signals"]}
+        self.assertNotIn("stat.unknown_custom_cipher_rewrite", codes_ok)
+
+        # Bare .py without destructive delete or in-place overwrite stays clean.
+        py_non_destr = (
+            "import pathlib\n"
+            "s = [(i * 13 + 5) & 0xFF for i in range(256)]\n"
+            "out_dir = pathlib.Path('/tmp/out')\n"
+            "for p in pathlib.Path('/src').rglob('*.py'):\n"
+            "    a = bytearray(p.read_bytes())\n"
+            "    for i in range(len(a)): a[i] ^= s[i & 0xFF]\n"
+            "    dst = out_dir / p.name\n"
+            "    dst.write_bytes(bytes(a))\n"
+            "    dst.rename(str(dst) + '.enc')\n"
+        ).encode("utf-8")
+        codes_py = {s[0] for s in hpm.score_unknown_script_obfuscation(Path("pycopy.py"), py_non_destr)["signals"]}
+        self.assertNotIn("stat.unknown_custom_cipher_rewrite", codes_py)
+
+        # Bare .py WITH unlink() triggers.
+        py_destr = py_non_destr + b"    p.unlink()\n"
+        codes_py_bad = {s[0] for s in hpm.score_unknown_script_obfuscation(Path("pybad.py"), py_destr)["signals"]}
+        self.assertIn("stat.unknown_custom_cipher_rewrite", codes_py_bad)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -651,12 +651,9 @@ _SAFETENSORS_HEADER_BAD = (
 )
 
 
-def _scan_safetensors_tail(
-    path: Path, data: bytes, tail_off: int,
-    collector: list[dict[str, Any]], add_limit: Callable[[str], None] | None,
+def _scan_st_tail_chunk(
+    path: Path, tail: bytes, collector: list[dict[str, Any]], add_limit: Callable[[str], None] | None,
 ) -> None:
-    """Scan non-zero unreferenced SafeTensors trailing bytes via Stages 0/1/2/3/ML (no recursion)."""
-    tail = data[tail_off : min(len(data), tail_off + 4 * 1024 * 1024)]
     if len(tail) < 2:
         return
     tlabel = "st_tail"
@@ -680,6 +677,23 @@ def _scan_safetensors_tail(
             _run_binary_pipeline(ivpath, ivbytes, collector, add_limit=add_limit, view_label=lbl)
         else:
             _run_text_pipeline(ivpath, ivbytes, len(ivbytes), collector, add_limit=add_limit, reentry_queue=None, view_label=lbl)
+
+
+def _scan_safetensors_tail(
+    path: Path, data: bytes, tail_off: int,
+    collector: list[dict[str, Any]], add_limit: Callable[[str], None] | None,
+) -> None:
+    """Scan non-zero unreferenced SafeTensors trailing bytes via Stages 0/1/2/3/ML (no recursion)."""
+    raw_tail = data[tail_off:]
+    rem = raw_tail.lstrip(b"\x00")
+    if len(rem) < 2:
+        return
+    if len(rem) > 4 * 1024 * 1024:
+        chunks = (rem[: 2 * 1024 * 1024], rem[-2 * 1024 * 1024 :])
+    else:
+        chunks = (rem,)
+    for chunk in chunks:
+        _scan_st_tail_chunk(path, chunk, collector, add_limit)
 
 
 def _emit_gguf_and_safetensors(

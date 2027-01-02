@@ -1039,6 +1039,28 @@ time.sleep(30)
             self.assertEqual(iml._boottime_now(), 99.25)
             fake_time.monotonic.assert_called_once()
 
+    def test_rt1_obs_ts_clamp_and_sustained_high_entropy_write_escalation(self) -> None:
+        # Backdated/replayed obs_ts clamps dt_f=0.0 and does not rewind last_obs_ts or inflate accumulator.
+        s_ts = iml.LiquidImmuneSentinel()
+        in_place = [0.0] * 12 + [0.0, 1.0, 0.0, 0.0]
+        s_ts.observe("ts-lin", in_place, 3.0, obs_ts=100.0)
+        acc0 = s_ts._lineages["ts-lin"].ent_write_acc
+        s_ts.observe("ts-lin", in_place, 60.0, obs_ts=90.0)
+        self.assertEqual(s_ts._lineages["ts-lin"].last_obs_ts, 100.0)
+        self.assertEqual(s_ts._lineages["ts-lin"].ent_write_acc, acc0)
+
+        # Sustained in-place (ren=0.0, ent=1.0) and slow (ren=0.011, ent=1.0) escalate to M1/M2.
+        for ren in (0.0, 0.011):
+            s_atk = iml.LiquidImmuneSentinel()
+            vec = [0.0] * 12 + [ren, 1.0, 0.0, 0.0]
+            peak = max(s_atk.observe(f"enc-{ren}", vec, 3.0).recommended_level for _ in range(45))
+            self.assertIn(peak, (1, 2), ren)
+
+        # Benign gzip/gpg/ffmpeg (ent=0.90, ren=0.01) remains strictly M0 even over 120 ticks.
+        s_ben = iml.LiquidImmuneSentinel()
+        gzip_v = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.8, 0.0, 0.0, 0.0, 0.01, 0.9, 0.0, 0.0]
+        self.assertEqual(max(s_ben.observe("gzip", gzip_v, 3.0).recommended_level for _ in range(120)), 0)
+
 
 if __name__ == "__main__":
     unittest.main()

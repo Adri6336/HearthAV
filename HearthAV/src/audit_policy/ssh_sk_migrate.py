@@ -753,6 +753,7 @@ def _handle_enroll(
     verify_req = not args.no_verify_required
     parsed_pub = authority_gate.parse_sk_pubkey(pub_line, verify_required=verify_req)
     gate = authority_gate.AuthorityGate(sdir)
+    has_existing = False
     if require_auth:
         has_existing = gate.has_enrolled_file()
         action_name = "rotate_fido2" if has_existing else "enroll_fido2"
@@ -782,7 +783,7 @@ def _handle_enroll(
             else:
                 print(f"FIDO2 enrollment denied · {err_out['reason']}")
             return 2
-    cfg = gate.enroll_fido2(pub_line, verify_required=verify_req)
+    cfg = gate.enroll_fido2(pub_line, verify_required=verify_req, allow_rotate=has_existing)
     if args.json:
         print(json.dumps(cfg, sort_keys=True, indent=2))
     else:

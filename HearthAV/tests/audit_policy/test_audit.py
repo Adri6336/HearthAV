@@ -258,20 +258,33 @@ class Audit(unittest.TestCase):
             context={"extension_id": "bad id/..", "permissions_digest": perm_a},
             rule_id="browser.permissions",
         ))
-        # Process key bound to verified exe_sha256 + rule_id works across PIDs
+        # Process key bound to verified exe_sha256 + rule_id + args_digest works across PIDs
+        args_dig = "d" * 64
         p1 = decisions.key(
             "review", b"/usr/bin/tool", "Unusual process activity for this device (PID 101)", "",
-            context={"exe_sha256": exe_sha, "rule_id": "adaptive.process"},
+            context={"exe_sha256": exe_sha, "rule_id": "adaptive.process", "args_digest": args_dig},
             rule_id="adaptive.process",
         )
         p2 = decisions.key(
             "review", b"/usr/bin/tool", "Unusual process activity for this device (PID 202)", "",
-            context={"exe_sha256": exe_sha, "rule_id": "adaptive.process"},
+            context={"exe_sha256": exe_sha, "rule_id": "adaptive.process", "args_digest": args_dig},
             rule_id="adaptive.process",
         )
         self.assertIsNotNone(p1)
         self.assertTrue(p1.startswith("process:"))
         self.assertEqual(p1, p2)
+        # Missing or non-digest args_digest fails closed
+        for bad_ctx in (
+            {"exe_sha256": exe_sha, "rule_id": "adaptive.process"},
+            {"exe_sha256": exe_sha, "rule_id": "adaptive.process", "args_digest": ""},
+            {"exe_sha256": exe_sha, "rule_id": "adaptive.process", "args_digest": None},
+            {"exe_sha256": exe_sha, "rule_id": "adaptive.process", "args_digest": False},
+            {"exe_sha256": exe_sha, "rule_id": "adaptive.process", "args_digest": 0},
+        ):
+            self.assertIsNone(decisions.key(
+                "review", b"/usr/bin/tool", "Unusual process activity for this device (PID 101)", "",
+                context=bad_ctx, rule_id="adaptive.process",
+            ))
         # Mismatched rule_id fails closed
         self.assertIsNone(decisions.key(
             "review", b"/usr/bin/tool", "Unusual process activity for this device (PID 202)", "",

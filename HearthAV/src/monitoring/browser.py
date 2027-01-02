@@ -94,6 +94,8 @@ def _trusted_system_symlink(path):
 
 
 _EXT_ID_RE = re.compile(r"[A-Za-z0-9._@+-]{1,128}")
+_VERSIONED_INTERP_RE = re.compile(r"(?:python|perl|ruby|php|lua|node|tclsh)\d+(?:\.\d+)*")
+_MAX_DNR_RESOURCES = 128
 
 
 def _clean_extension_id(raw):
@@ -185,10 +187,42 @@ def wide_permissions(data):
     return broad
 
 
-def _is_dnr_json(path):
-    """Return True for MV3 declarativeNetRequest rule JSONs, excluding translation packs."""
+def _manifest_dnr_paths(ext_root, data):
+    """Extract normalized relative declarativeNetRequest rule JSON paths inside ext_root."""
+    try:
+        doc = json.loads(data)
+    except (ValueError, RecursionError):
+        return frozenset()
+    dnr = doc.get("declarative_net_request") if isinstance(doc, dict) else None
+    resources = dnr.get("rule_resources") if isinstance(dnr, dict) else None
+    if not isinstance(resources, list):
+        return frozenset()
+    paths = set()
+    for item in resources[:_MAX_DNR_RESOURCES]:
+        if not isinstance(item, dict):
+            continue
+        raw = item.get("path")
+        if not isinstance(raw, str) or not raw or len(raw) > 512 or "\x00" in raw or "\\" in raw:
+            continue
+        if raw.startswith("/") or ".." in raw.split("/"):
+            continue
+        norm = os.path.normpath(raw)
+        if norm in (".", "..") or norm.startswith("/") or norm.startswith("../"):
+            continue
+        if norm == "manifest.json" or not norm.lower().endswith(".json"):
+            continue
+        candidate = ext_root / norm
+        if candidate.is_relative_to(ext_root):
+            paths.add(candidate)
+    return frozenset(paths)
+
+
+def _is_dnr_json(path, dnr_paths=None):
+    """Return True for MV3 declarativeNetRequest rule JSONs, excluding non-declared locales."""
     if path.suffix.lower() != ".json" or path.name == "manifest.json":
         return False
+    if dnr_paths and path in dnr_paths:
+        return True
     if "_locales" in path.parts:
         return False
     name = path.name.lower()
@@ -216,6 +250,7 @@ class Browser:
         self.checkpoint = None
         self.dirty = False
         self.retry = set()
+        self._dnr_cache = {}
         self.iterator = None
         self.next_at = 0
         self.normal_at = 0
@@ -268,10 +303,12 @@ class Browser:
         except OSError:
             self.gaps += 1
 
-    def extension(self, path, depth=0):
+    def extension(self, path, depth=0, dnr_paths=frozenset()):
         if depth > 10:
             self.gaps += 1
             return
+        cached = self._dnr_cache.get(path)
+        active_dnr = dnr_paths | cached[1] if cached else dnr_paths
         # One scheduling point per directory entry, including skipped files.
         for child, mode in self.children(path, progress=True):
             if child is None:
@@ -279,11 +316,11 @@ class Browser:
                 continue
             if stat.S_ISDIR(mode):
                 yield None
-                yield from self.extension(child, depth+1)
+                yield from self.extension(child, depth + 1, active_dnr)
                 continue
             suffix = child.suffix.lower()
             is_manifest = child.name == "manifest.json"
-            eligible = is_manifest or suffix in CODE_SUFFIXES or _is_dnr_json(child)
+            eligible = is_manifest or suffix in CODE_SUFFIXES or _is_dnr_json(child, active_dnr)
             if eligible and stat.S_ISREG(mode):
                 yield child, "manifest" if is_manifest else "code"
             else:
@@ -416,9 +453,29 @@ class Browser:
             loc = meta.get("location")
             if loc in (3, 4, 6, 7) and _clean_extension_id(ext_id):
                 msg = f"Browser extension loaded via {'unpacked' if loc == 4 else 'external'} source"
-                self._emit_browser("review", path, msg, rule_id="browser.extension_change",
+                self._emit_browser("review", path, msg, rule_id="browser.extension_review",
                                    context={"extension_id": ext_id, "location": loc})
         return True
+
+    def _is_writable_parent(self, norm):
+        target = Path(norm)
+        try:
+            if target.is_relative_to(self.home):
+                return True
+        except ValueError:
+            pass
+        uid = os.getuid()
+        for parent in list(target.parents)[:16]:
+            try:
+                pst = os.lstat(parent)
+            except OSError:
+                continue
+            if stat.S_ISLNK(pst.st_mode):
+                return not _trusted_system_symlink(parent)
+            if pst.st_mode & 0o022:
+                return True
+            return uid != 0 and pst.st_uid == uid and bool(pst.st_mode & 0o200)
+        return False
 
     def _is_suspicious_bridge_target(self, target):
         if not isinstance(target, str) or not target.strip() or "\x00" in target:
@@ -436,12 +493,12 @@ class Browser:
         except ValueError:
             pass
         base = os.path.basename(norm).lower()
-        if base in BRIDGE_INTERPRETERS or base.startswith("python3."):
+        if base in BRIDGE_INTERPRETERS or _VERSIONED_INTERP_RE.fullmatch(base) is not None:
             return True
         try:
             tst = os.lstat(norm)
         except OSError:
-            return False
+            return self._is_writable_parent(norm)
         if stat.S_ISLNK(tst.st_mode):
             return not _trusted_system_symlink(Path(norm))
         if tst.st_mode & 0o022:
@@ -476,12 +533,12 @@ class Browser:
         partial = hashlib.sha256(b"partial:" + identity.encode()).hexdigest()
         if cached == partial:
             self.gaps += 1
-            return partial, True
+            return partial, True, frozenset()
         if st.st_size > MAX_MANIFEST:
             self.gaps += 1
-            return identity, unchanged
+            return identity, unchanged, frozenset()
         if unchanged and not self.force_scan:
-            return identity, unchanged
+            return identity, unchanged, frozenset()
         data = os.pread(fd, st.st_size, 0)
         if len(data) != st.st_size or stamp(os.fstat(fd)) != stamp(st):
             raise ValueError("Manifest changed during inspection")
@@ -498,12 +555,20 @@ class Browser:
             sha = hashlib.sha256(data).hexdigest()
             ctx = {"extension_id": ext_id, "permissions_digest": perm_digest} if (ext_id and perm_digest) else None
             self._emit_browser("review", path, BROAD, sha, rule_id="browser.permissions", context=ctx)
-        return identity, unchanged
+        dnr_paths = _manifest_dnr_paths(path.parent, data)
+        if dnr_paths:
+            if len(self._dnr_cache) >= MAX_FILES:
+                self._dnr_cache.clear()
+            self._dnr_cache[path.parent] = (identity, dnr_paths)
+        else:
+            self._dnr_cache.pop(path.parent, None)
+        return identity, unchanged, dnr_paths
 
     def _handle_regular_target(self, fd, path, st, kind, cached, identity, unchanged, changed_extensions):
         bridge_reviewed = False
+        dnr_paths = frozenset()
         if kind == "manifest":
-            identity, unchanged = self._handle_manifest_file(fd, path, st, cached, identity, unchanged)
+            identity, unchanged, dnr_paths = self._handle_manifest_file(fd, path, st, cached, identity, unchanged)
         elif kind == "bridge":
             bridge_reviewed = self._inspect_bridge_file(fd, path, st, unchanged)
         elif kind in ("code", "policy") and path.suffix.lower() == ".json" and st.st_size > MAX_MANIFEST:
@@ -512,14 +577,14 @@ class Browser:
             if kind == "bridge":
                 self._emit_browser("change", path, BRIDGE, rule_id="browser.native_messaging")
             elif kind == "policy":
-                self._emit_browser("change", path, POLICY, rule_id="browser.extension_change")
+                self._emit_browser("change", path, POLICY, rule_id="browser.policy_change")
             else:
                 # Coalesce multi-file extension auto-updates to one notice per extension folder.
                 ext_group = path.parent
                 if ext_group not in changed_extensions:
                     changed_extensions.add(ext_group)
                     self._emit_browser("change", path, CODE, rule_id="browser.extension_change")
-        return identity, unchanged
+        return identity, unchanged, dnr_paths
 
     def _handle_aux_target(self, fd, path, st, kind, unchanged, current, key, identity) -> None:
         ok = self._inspect_prefs_file(fd, path, st, unchanged) if kind == "prefs" else True
@@ -553,6 +618,43 @@ class Browser:
                 self.dirty = True
                 self.gaps += 1
 
+    def _inspect_extra_dnr(self, extra_dnr, seen_targets, current, attempts, changed_extensions):
+        for dnr_path in extra_dnr:
+            if dnr_path in seen_targets:
+                continue
+            if attempts >= MAX_FILES:
+                self.gaps += 1
+                break
+            seen_targets.add(dnr_path)
+            try:
+                mode = dnr_path.lstat().st_mode
+            except FileNotFoundError:
+                continue
+            except OSError:
+                self.gaps += 1
+                continue
+            if not stat.S_ISREG(mode):
+                if not (stat.S_ISLNK(mode) and _trusted_system_symlink(dnr_path)):
+                    self.gaps += 1
+                continue
+            attempts += 1
+            key = hashlib.sha256(os.fsencode(dnr_path)).hexdigest()
+            try:
+                with regular(dnr_path) as fd:
+                    st = os.fstat(fd)
+                    identity = hashlib.sha256(repr(stamp(st)).encode()).hexdigest()
+                    cached = self.checkpoint.get(key) if self.checkpoint is not None else None
+                    unchanged = cached == identity
+                    identity, unchanged, _ = self._handle_regular_target(
+                        fd, dnr_path, st, "code", cached, identity, unchanged, changed_extensions,
+                    )
+                    if not unchanged or self.force_scan or key in self.retry:
+                        self.submit(dnr_path, False, st.st_size)
+                    current[key] = identity
+            except (OSError, ValueError, RecursionError):
+                self.gaps += 1
+        return attempts
+
     def check(self):
         self.entries = self.gaps = self.observed = 0
         read_error = False
@@ -580,6 +682,8 @@ class Browser:
                 self.gaps += 1
         reference_gaps = self.gaps
         current = {}
+        seen_targets = set()
+        extra_dnr = []
         attempts = 0
         changed_extensions = set()
         try:
@@ -593,6 +697,7 @@ class Browser:
                     break
                 attempts += 1
                 path, kind = target
+                seen_targets.add(path)
                 key = hashlib.sha256(os.fsencode(path)).hexdigest()
                 try:
                     with regular(path) as fd:
@@ -603,14 +708,17 @@ class Browser:
                         if kind in ("prefs", "userjs"):
                             self._handle_aux_target(fd, path, st, kind, unchanged, current, key, identity)
                             continue
-                        identity, unchanged = self._handle_regular_target(
+                        identity, unchanged, dnr_paths = self._handle_regular_target(
                             fd, path, st, kind, cached, identity, unchanged, changed_extensions,
                         )
+                        if dnr_paths:
+                            extra_dnr.extend(dnr_paths)
                         if not unchanged or self.force_scan or key in self.retry:
                             self.submit(path, False, st.st_size)
                         current[key] = identity
                 except (OSError, ValueError, RecursionError):
                     self.gaps += 1
+            self._inspect_extra_dnr(extra_dnr, seen_targets, current, attempts, changed_extensions)
         except OverflowError:
             pass
         self.force_scan = read_error

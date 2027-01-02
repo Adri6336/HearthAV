@@ -31,10 +31,16 @@ struct Stage4Regexes {
     re_byte_recon: Regex,
     re_rw_walk: Regex,
     re_rw_doc_ext: Regex,
+    re_rw_py_ext: Regex,
     re_rw_read: Regex,
     re_rw_xor_byte_loop: Regex,
     re_rw_write: Regex,
     re_rw_commit: Regex,
+    re_rw_destructive: Regex,
+    re_rw_read_tgt: Regex,
+    re_rw_write_tgt: Regex,
+    re_rw_dot_replace: Regex,
+    re_mask_255: Regex,
 }
 
 fn ml_rx() -> &'static Stage4Regexes {
@@ -53,11 +59,17 @@ fn ml_rx() -> &'static Stage4Regexes {
             re_loop: c(r"\b(?:for|while|foreach)\b|\.(?:map|forEach|reduce|each(?:_with_index|_byte)?)\s*(?:\(|\{)"),
             re_byte_recon: c(r"(?:\bbytearray\s*\(|\bbytes\s*\(|\bchr\s*\(|\bfromCharCode\b|\bstring\.char\b|\.decode\s*\(|\bBuffer\.from\s*\(|\bTextDecoder\b)"),
             re_rw_walk: c(r"\b[A-Za-z_][A-Za-z0-9_]{0,16}\.(?:walk|scandir)\s*\(|\bscandir\s*\(|\.(?:r)?glob\s*\(|\bDir\.glob\s*\(|\bFind\.find\s*\(|\bFile::Find\b|\bfs\.(?:promises\.)?readdir(?:Sync)?\s*\(|\breaddirSync\s*\("),
-            re_rw_doc_ext: c(r#"(?i)(?:[\({][^)}\n]{0,60}\b(?:pdf|docx?|xlsx?|pptx?|kdbx|sqlite3?|db|jpg|jpeg|py|wallet|parquet)\b[^)}\n]{0,60}[)}])|\.(?:pdf|docx?|xlsx?|pptx?|odt|rtf|kdbx|sqlite3?|db|git|jpe?g|py|wallet|parquet)\b|['"](?:Documents|Desktop|Pictures|Downloads)['"]"#),
+            re_rw_doc_ext: c(r#"(?i)(?:[\({][^)}\n]{0,60}\b(?:pdf|docx?|xlsx?|pptx?|kdbx|sqlite3?|db|jpg|jpeg|wallet|parquet)\b[^)}\n]{0,60}[)}])|\.(?:pdf|docx?|xlsx?|pptx?|odt|rtf|kdbx|sqlite3?|db|git|jpe?g|wallet|parquet)\b|['"](?:Documents|Desktop|Pictures|Downloads)['"]"#),
+            re_rw_py_ext: c(r"(?i)(?:[\({][^)}\n]{0,60}\bpy\b[^)}\n]{0,60}[)}]|\.py\b)"),
             re_rw_read: c(r#"\.read_bytes\s*\(|\bFile\.(?:bin)?read\s*\(|\b(?:fs\.)?readFile(?:Sync)?\s*\(|\bopen\s*\([^)\n]{1,100}(?:['"]rb?['"]|['"]<:?(?:raw|bytes)?['"])"#),
-            re_rw_xor_byte_loop: c(r"\^=?\s*\$?[A-Za-z_][A-Za-z0-9_]{0,16}\s*\[[^\]]{1,24}\]|\$?key\s*\[[^\]]{1,24}\]\s*\^|[+-]\s*\$?[A-Za-z_][A-Za-z0-9_]{0,16}\s*\[[^\]]{1,24}\]\s*\)?\s*(?:&\s*(?:0xff|255)|%\s*256)|\b(?:s_?box|sub_?box|SBOX|cipher_?tbl)\s*\[[^\]]{1,24}\]"),
+            re_rw_xor_byte_loop: c(r"\^=?\s*\$?[A-Za-z_][A-Za-z0-9_]{0,16}\s*\[[^\]]{1,24}\]|\$?key\s*\[[^\]]{1,24}\]\s*\^|[+-]\s*\$?[A-Za-z_][A-Za-z0-9_]{0,16}\s*\[[^\]]{1,24}\]\s*\)?\s*(?:&\s*(?:0[xX][fF][fF]|255)|%\s*256)|\b(?:s_?box|sub_?box|SBOX|cipher_?tbl)\s*\[[^\]]{1,24}\]"),
             re_rw_write: c(r#"\.write_bytes\s*\(|\bFile\.(?:bin)?write\s*\(|\b(?:fs\.)?writeFile(?:Sync)?\s*\(|\bopen\s*\([^)\n]{1,100}(?:['"]w\+?(?:b)?['"]|['"]>:?(?:raw|bytes)?['"])|\bsyswrite\s*\("#),
-            re_rw_commit: c(r"\bFile\.(?:rename|delete|unlink)\s*\(|\b(?:fs\.)?(?:rename|unlink|rm)Sync\s*\(|\bshutil\.move\s*\(|\b(?:os\.)?(?:replace|rename|remove|unlink)\s*\(|\.(?:replace|rename|unlink|with_name|with_suffix)\s*\(|\brename\s*\(|\bunlink\s*(?:\(|\$[A-Za-z_])"),
+            re_rw_commit: c(r"\bFile\.(?:rename|delete|unlink)\s*\(|\b(?:fs\.)?(?:rename|unlink|rm)Sync\s*\(|\bshutil\.move\s*\(|\bos\.(?:replace|rename|remove|unlink)\s*\(|\.(?:rename|unlink)\s*\(|\brename\s*\(|\bunlink\s*(?:\(|\$[A-Za-z_])"),
+            re_rw_destructive: c(r#"(?i)\bFile\.(?:delete|unlink)\s*\(|\b(?:fs\.)?(?:unlink|rm)Sync\s*\(|\b(?:os\.)?(?:remove|unlink)\s*\(|\.unlink\s*\(|\bunlink\s*(?:\(|\$[A-Za-z_])|\.truncate\s*\(|['"]r\+b?['"]|['"]rb\+['"]"#),
+            re_rw_read_tgt: c(r#"(?:\b([A-Za-z_][A-Za-z0-9_.]*)\.(?:read_bytes|read_text)\s*\(|\bopen\s*\(\s*([A-Za-z_][A-Za-z0-9_.]*)\s*,\s*['"]r|\b(?:fs\.)?readFile(?:Sync)?\s*\(\s*([A-Za-z_][A-Za-z0-9_.]*)|\bFile\.(?:bin)?read\s*\(\s*([A-Za-z_][A-Za-z0-9_.]*))"#),
+            re_rw_write_tgt: c(r#"(?:\b([A-Za-z_][A-Za-z0-9_.]*)\.(?:write_bytes|write_text)\s*\(|\bopen\s*\(\s*([A-Za-z_][A-Za-z0-9_.]*)\s*,\s*['"]w|\b(?:fs\.)?writeFile(?:Sync)?\s*\(\s*([A-Za-z_][A-Za-z0-9_.]*)|\bFile\.(?:bin)?write\s*\(\s*([A-Za-z_][A-Za-z0-9_.]*))"#),
+            re_rw_dot_replace: c(r"([A-Za-z_][A-Za-z0-9_.]*|\))\s*\.\s*replace\s*\("),
+            re_mask_255: c(r"(?i)(?:&\s*(?:0xff|255)\b|%\s*256\b)"),
         }
     })
 }
@@ -271,6 +283,14 @@ fn has_active_code_trigger(head: &[u8]) -> bool {
 /// FP calibration guard: exempt APT RFC-822 stanzas, GNU Info/Texinfo/troff manpages
 /// (e.g. `coreutils.*.gz` -> `coreutils.info`/`coreutils.1`), and clean named doc prose.
 fn is_benign_apt_doc_or_manual(path: &Path, data: &[u8]) -> bool {
+    const SCRIPT_EXTS: &[&str] = &["py", "sh", "js", "ts", "rb", "pl", "php", "lua", "ps1"];
+    if path
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| SCRIPT_EXTS.contains(&e.to_ascii_lowercase().as_str()))
+    {
+        return false;
+    }
     if data.starts_with(b"#!") {
         return false;
     }
@@ -406,6 +426,150 @@ fn max_window_high_ent_ratio(bytes: &[u8]) -> f64 {
     best
 }
 
+fn has_single_bitor(text: &str) -> bool {
+    let b = text.as_bytes();
+    for (i, &c) in b.iter().enumerate() {
+        if c == b'|'
+            && (i == 0 || b.get(i - 1) != Some(&b'|'))
+            && b.get(i + 1) != Some(&b'|')
+        {
+            return true;
+        }
+    }
+    false
+}
+
+fn contains_word_bounded(text: &str, needle: &str) -> bool {
+    let bytes = text.as_bytes();
+    let mut start = 0usize;
+    while let Some(rel) = text.get(start..).and_then(|s| s.find(needle)) {
+        let pos = start + rel;
+        let prev_ok = pos == 0
+            || !bytes
+                .get(pos - 1)
+                .is_some_and(|b| b.is_ascii_alphanumeric() || *b == b'_');
+        if prev_ok {
+            return true;
+        }
+        start = pos + needle.len();
+    }
+    false
+}
+
+fn extract_rw_targets(rx: &Regex, code: &str) -> HashSet<String> {
+    let mut out = HashSet::new();
+    for cap in rx.captures_iter(code) {
+        for idx in 1..=4 {
+            if let Some(m) = cap.get(idx) {
+                let s = m.as_str().trim();
+                if !s.is_empty() {
+                    out.insert(s.to_string());
+                    break;
+                }
+            }
+        }
+    }
+    out
+}
+
+fn call_has_top_level_comma(code: &str, start: usize) -> bool {
+    let bytes = code.as_bytes();
+    let end = bytes.len().min(start.saturating_add(240));
+    let mut depth = 1usize;
+    let mut quote: Option<u8> = None;
+    let mut i = start;
+    while i < end && depth > 0 {
+        let Some(&c) = bytes.get(i) else { break };
+        if let Some(q) = quote {
+            if c == b'\\' && i + 1 < end {
+                i += 2;
+                continue;
+            }
+            if c == q {
+                quote = None;
+            }
+        } else if matches!(c, b'\'' | b'"') {
+            quote = Some(c);
+        } else if c == b'(' {
+            depth += 1;
+        } else if c == b')' {
+            depth = depth.saturating_sub(1);
+        } else if c == b',' && depth == 1 {
+            return true;
+        }
+        i += 1;
+    }
+    false
+}
+
+fn has_path_replace_commit(rx: &Regex, code: &str) -> bool {
+    const STR_RECVS: &[&str] = &[
+        "name", "fname", "filename", "stem", "ext", "suffix", "s", "str", "text",
+        "txt", "content", "data", "line", "msg", "raw", "buf", "out", "val", "body",
+        "payload", "key", "url", "os",
+    ];
+    if !code.contains(".replace") {
+        return false;
+    }
+    for cap in rx.captures_iter(code) {
+        let (Some(whole), Some(recv_m)) = (cap.get(0), cap.get(1)) else {
+            continue;
+        };
+        let recv = recv_m.as_str();
+        if recv == ")" {
+            let p_start = code.floor_char_boundary(whole.start().saturating_sub(64));
+            let prefix = code.get(p_start..whole.start()).unwrap_or("").to_ascii_lowercase();
+            if ["str(", ".lower(", ".upper(", ".strip(", ".as_posix(", ".decode("]
+                .iter()
+                .any(|k| prefix.contains(k))
+            {
+                continue;
+            }
+        } else {
+            let rl = recv.to_ascii_lowercase();
+            if STR_RECVS.contains(&rl.as_str())
+                || [".name", ".stem", ".suffix", ".as_posix"].iter().any(|s| rl.ends_with(s))
+            {
+                continue;
+            }
+        }
+        if call_has_top_level_comma(code, whole.end()) {
+            continue;
+        }
+        return true;
+    }
+    false
+}
+
+fn matches_custom_cipher_rewrite(rx: &Stage4Regexes, code: &str) -> bool {
+    if !(code.contains('^')
+        || code.contains('&')
+        || code.contains('%')
+        || code.contains("box")
+        || code.contains("BOX"))
+    {
+        return false;
+    }
+    if !(rx.re_rw_walk.is_match(code)
+        && rx.re_rw_xor_byte_loop.is_match(code)
+        && rx.re_loop.is_match(code)
+        && rx.re_rw_read.is_match(code)
+        && rx.re_rw_write.is_match(code))
+    {
+        return false;
+    }
+    let read_tgts = extract_rw_targets(&rx.re_rw_read_tgt, code);
+    let write_tgts = extract_rw_targets(&rx.re_rw_write_tgt, code);
+    let has_same_target = read_tgts.iter().any(|t| write_tgts.contains(t));
+    let has_destructive = rx.re_rw_destructive.is_match(code);
+    let doc_ok = rx.re_rw_doc_ext.is_match(code)
+        || (rx.re_rw_py_ext.is_match(code) && (has_destructive || has_same_target));
+    if !doc_ok {
+        return false;
+    }
+    has_same_target || rx.re_rw_commit.is_match(code) || has_path_replace_commit(&rx.re_rw_dot_replace, code)
+}
+
 pub fn extract_features(text: &str) -> MlFeatureSummary {
     let has_loop = ml_rx().re_loop.is_match(text);
     let mut summary = MlFeatureSummary { has_loop, ..MlFeatureSummary::default() };
@@ -413,29 +577,28 @@ pub fn extract_features(text: &str) -> MlFeatureSummary {
     if has_rshift { bit_kinds += 1; }
     if has_lshift { bit_kinds += 1; }
     if text.contains('^') { summary.has_xor = true; bit_kinds += 1; }
-    if text.contains(" | ") || text.contains(")|(") || text.contains("| (") { bit_kinds += 1; }
-    let has_mask255 = text.contains("& 255") || text.contains("&255") || text.contains("& 0xff")
-        || text.contains("& 0xFF") || text.contains("&0xff") || text.contains("% 256");
+    if has_single_bitor(text) { bit_kinds += 1; }
+    let has_mask255 = ml_rx().re_mask_255.is_match(text);
     if has_mask255 { bit_kinds += 1; }
     summary.bitshift_op_kinds = bit_kinds;
 
-    summary.has_vm_exec = text.contains("vm.runInThisContext(")
-        || text.contains("vm.runInNewContext(")
-        || text.contains("vm.runInContext(")
-        || text.contains("vm.compileFunction(")
-        || text.contains("vm.Script(");
+    summary.has_vm_exec = contains_word_bounded(text, "vm.runInThisContext(")
+        || contains_word_bounded(text, "vm.runInNewContext(")
+        || contains_word_bounded(text, "vm.runInContext(")
+        || contains_word_bounded(text, "vm.compileFunction(")
+        || contains_word_bounded(text, "vm.Script(");
     summary.has_dynamic_reflection = summary.has_vm_exec
-        || text.contains("vars(__builtins__)")
-        || text.contains("vars(builtins)")
-        || text.contains("__builtins__.__dict__")
-        || text.contains("__builtins__[")
-        || text.contains("builtins.__dict__")
-        || text.contains("builtins[")
-        || text.contains("getattr(__builtins__")
-        || text.contains("getattr(builtins")
-        || text.contains("globals()[")
-        || text.contains("locals()[")
-        || text.contains("globalThis[")
+        || contains_word_bounded(text, "vars(__builtins__)")
+        || contains_word_bounded(text, "vars(builtins)")
+        || contains_word_bounded(text, "__builtins__.__dict__")
+        || contains_word_bounded(text, "__builtins__[")
+        || contains_word_bounded(text, "builtins.__dict__")
+        || contains_word_bounded(text, "builtins[")
+        || contains_word_bounded(text, "getattr(__builtins__")
+        || contains_word_bounded(text, "getattr(builtins")
+        || contains_word_bounded(text, "globals()[")
+        || contains_word_bounded(text, "locals()[")
+        || contains_word_bounded(text, "globalThis[")
         || (text.contains("window") && ml_rx().re_window_reflect.is_match(text))
         || has_aliased_builtins_reflection(text);
     summary.has_dyn_exec = summary.has_vm_exec
@@ -627,8 +790,7 @@ pub fn extract_features(text: &str) -> MlFeatureSummary {
         0.0
     };
     let has_shift = text.contains(">>") || text.contains("<<");
-    let has_mask255 = text.contains("& 255") || text.contains("&255") || text.contains("& 0xff")
-        || text.contains("& 0xFF") || text.contains("&0xff") || text.contains("% 256");
+    let has_mask255 = ml_rx().re_mask_255.is_match(text);
     let f_bit = if summary.has_loop
         && summary.has_byte_decode_sink
         && (summary.bitshift_op_kinds >= 4 || (has_shift && summary.has_xor && has_mask255))
@@ -701,15 +863,7 @@ pub fn score_unknown_script_signals(path: &Path, data: &[u8]) -> Vec<Signal> {
     let mut out: Vec<Signal> = Vec::new();
     let rx = ml_rx();
     // 0. Cross-language IOC-free custom-cipher recursive file-rewrite convergence
-    if (stripped.contains('^') || stripped.contains('&') || stripped.contains('%') || stripped.contains("box") || stripped.contains("BOX"))
-        && rx.re_rw_walk.is_match(&stripped)
-        && rx.re_rw_doc_ext.is_match(&stripped)
-        && rx.re_rw_xor_byte_loop.is_match(&stripped)
-        && rx.re_loop.is_match(&stripped)
-        && rx.re_rw_read.is_match(&stripped)
-        && rx.re_rw_write.is_match(&stripped)
-        && rx.re_rw_commit.is_match(&stripped)
-    {
+    if matches_custom_cipher_rewrite(rx, &stripped) {
         out.push(Signal::new(
             "stat.unknown_custom_cipher_rewrite",
             8.5,
@@ -735,8 +889,7 @@ pub fn score_unknown_script_signals(path: &Path, data: &[u8]) -> Vec<Signal> {
         return out;
     }
     let has_shift = stripped.contains(">>") || stripped.contains("<<");
-    let has_mask255 = stripped.contains("& 255") || stripped.contains("&255") || stripped.contains("& 0xff")
-        || stripped.contains("& 0xFF") || stripped.contains("&0xff") || stripped.contains("% 256");
+    let has_mask255 = ml_rx().re_mask_255.is_match(&stripped);
     let reasons = usize::from(f.has_dynamic_reflection || f.has_vm_exec || f.has_dyn_exec)
         + usize::from((f.high_ent_idents >= 2 && f.high_ent_ident_ratio >= 0.15) || f.hex_obf_idents >= 2)
         + usize::from(f.has_loop && f.bitshift_op_kinds >= 3 && f.has_byte_decode_sink)
@@ -787,4 +940,33 @@ pub fn score_unknown_script_signals(path: &Path, data: &[u8]) -> Vec<Signal> {
 #[cfg(test)]
 pub fn score_unknown_script_obfuscation(path: &Path, data: &[u8]) -> Option<Signal> {
     score_unknown_script_signals(path, data).into_iter().next()
+}
+
+#[cfg(test)]
+mod rt3_tests {
+    use super::*;
+
+    #[test]
+    fn apt_doc_guard_never_exempts_scripts_and_boundaries_match() {
+        let apt_body = b"Package: foo\nVersion: 1.0\nDescription-en: harmless\n";
+        for name in ["readme.py", "sources.sh", "translation-en.js", "a.ts", "b.rb", "c.pl", "d.php", "e.lua", "f.ps1"] {
+            assert!(!is_benign_apt_doc_or_manual(Path::new(name), apt_body), "{name}");
+        }
+        assert!(has_single_bitor("a|b"));
+        assert!(!has_single_bitor("a||b"));
+        assert!(!contains_word_bounded("my_builtins[0]", "builtins["));
+        assert!(contains_word_bounded("x = builtins['eval']", "builtins["));
+        assert!(!contains_word_bounded("myvm.Script(x)", "vm.Script("));
+        assert!(contains_word_bounded("new vm.Script(x)", "vm.Script("));
+
+        let ci_0xff = b"import os, pathlib\ns = [(i * 13 + 5) & 0xFF for i in range(256)]\ndef xf(d):\n    a = bytearray(d)\n    for i in range(len(a)): a[i] = (a[i] + s[i]) & 0xFF\n    return bytes(a)\nfor r, _, fs in os.walk(pathlib.Path.home() / 'Documents'):\n    for f in fs:\n        fp = pathlib.Path(r) / f\n        fp.write_bytes(xf(fp.read_bytes()))\n        fp.rename(str(fp) + '.enc')\n";
+        assert!(score_unknown_script_signals(Path::new("ci.py"), ci_0xff)
+            .iter()
+            .any(|s| s.code == "stat.unknown_custom_cipher_rewrite"));
+
+        let benign_str_rep = b"import os, pathlib\ns = [(i * 13 + 5) & 0xFF for i in range(256)]\nout_dir = pathlib.Path('/tmp/out')\ndef xf(d):\n    a = bytearray(d)\n    for i in range(len(a)): a[i] = (a[i] ^ s[i & 0xFF])\n    return bytes(a)\nfor p in pathlib.Path('/data/docs').rglob('*.pdf'):\n    dst = out_dir / p.name.replace('.pdf', '.enc')\n    dst.write_bytes(xf(p.read_bytes()))\n";
+        assert!(!score_unknown_script_signals(Path::new("ok.py"), benign_str_rep)
+            .iter()
+            .any(|s| s.code == "stat.unknown_custom_cipher_rewrite"));
+    }
 }

@@ -267,6 +267,7 @@ class _LineageState:
         "enc_ticks",
         "last_enc_ts",
         "last_obs_ts",
+        "ent_write_acc",
     )
 
     def __init__(self, family: str) -> None:
@@ -285,6 +286,7 @@ class _LineageState:
         self.enc_ticks: int = 0
         self.last_enc_ts: float = 0.0
         self.last_obs_ts: float | None = None
+        self.ent_write_acc: float = 0.0
 
 
 def _sigmoid(v: float) -> float:
@@ -964,9 +966,14 @@ class LiquidImmuneSentinel:
         with self._lock:
             st = self._get_or_create_lineage(key)
             if obs_ts is not None and math.isfinite(obs_ts):
-                if st.last_obs_ts is not None and obs_ts > st.last_obs_ts:
-                    dt_f = max(0.1, min(3600.0, float(obs_ts - st.last_obs_ts)))
-                st.last_obs_ts = float(obs_ts)
+                if st.last_obs_ts is not None:
+                    if obs_ts <= st.last_obs_ts:
+                        dt_f = 0.0
+                    else:
+                        dt_f = max(0.1, min(3600.0, float(obs_ts - st.last_obs_ts)))
+                        st.last_obs_ts = float(obs_ts)
+                else:
+                    st.last_obs_ts = float(obs_ts)
             st.ticks_seen += 1
             self._total_ticks += 1
 
@@ -995,6 +1002,7 @@ class LiquidImmuneSentinel:
                 st.u_mid = min(1.0, lam_m * st.u_mid + bat_m * h9_prev)
                 st.u_lat = min(1.0, lam_u * st.u_lat + bat_u * h9_prev)
                 st.slow_norm = slow_max
+                st.ent_write_acc *= math.exp(-dt_f / 1800.0)
                 st.e_val = max(1.0, 1.0 + (st.e_val - 1.0) * s_dec_e)
                 snorm = max((abs(v) for v in h_cur), default=0.0)
                 m2_thr = min(0.76, max(self._anchor_m2, self._q_m1 + 0.35))
@@ -1017,6 +1025,15 @@ class LiquidImmuneSentinel:
 
             phi = _project_phi(xv)
             raw_prob = self._liquid_step(st, phi, dt_f)
+            if dt_f > 0.0:
+                ent_hi = max(0.0, (xv[13] - 0.93) / 0.07)
+                drive = ent_hi * (1.0 + 10.0 * min(0.05, xv[12]))
+                st.ent_write_acc = min(
+                    1.0,
+                    math.exp(-dt_f / 1800.0) * st.ent_write_acc + (1.0 - math.exp(-min(dt_f, 15.0) / 45.0)) * drive,
+                )
+            if st.ent_write_acc > 0.35:
+                raw_prob = min(1.0, raw_prob + min(0.55, (st.ent_write_acc - 0.35) * 0.90))
             swarm_bonus = self._update_enc_swarm_locked(key, st, phi)
             if swarm_bonus > 0.0:
                 raw_prob = min(1.0, raw_prob + swarm_bonus)

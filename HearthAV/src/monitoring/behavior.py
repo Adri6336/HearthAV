@@ -952,12 +952,14 @@ def _process_exe_sha256(base, exe):
 
 
 def _process_exe_context(base, exe, rule_id):
-    if not rule_id:
-        return ""
-    exe_sha = _process_exe_sha256(base, exe)
+    exe_sha = _process_exe_sha256(base, exe) if rule_id else ""
     if not exe_sha:
         return ""
-    return {"exe_sha256": exe_sha, "rule_id": rule_id}
+    try:
+        raw_cmd = Path(base, "cmdline").read_bytes()[:4096]
+    except OSError:
+        raw_cmd = b""
+    return {"exe_sha256": exe_sha, "rule_id": rule_id, "args_digest": hashlib.sha256(raw_cmd).hexdigest()}
 
 
 def risky_origin(exe, downloads, *, strict_mount=False, proc_base=None):
@@ -1065,16 +1067,15 @@ def launch_evidence(base, identity, downloads):
 
 
 _PROCESS_RULE_IDS = {
-    inspection.STDIO_TCP: "process.remote_stdio",
-    inspection.CREDENTIAL_TCP: "process.remote_credentials",
-    inspection.ORIGIN_TCP: "process.remote_origin",
-    inspection.LAUNCH_TCP: "process.remote_launch",
-    inspection.PIPED_INTERPRETER: "process.piped_interpreter",
-    CREDENTIAL_THEN_TCP: "process.credential_then_tcp",
-    MAPPING_THEN_TCP: "process.mapping_then_tcp",
-    TEMP_MAPPING: "process.temporary_mapping",
-    DELETED_MAPPING: "process.deleted_mapping",
-    adaptive.LIVE: "adaptive.process",
+    inspection.STDIO_TCP: "process.remote_stdio", inspection.CREDENTIAL_TCP: "process.remote_credentials",
+    inspection.ORIGIN_TCP: "process.remote_origin", inspection.LAUNCH_TCP: "process.remote_launch",
+    inspection.PIPED_INTERPRETER: "process.piped_interpreter", CREDENTIAL_THEN_TCP: "process.credential_then_tcp",
+    MAPPING_THEN_TCP: "process.mapping_then_tcp", TEMP_MAPPING: "process.temporary_mapping",
+    DELETED_MAPPING: "process.deleted_mapping", adaptive.LIVE: "adaptive.process",
+    _brr.BROWSER_DEBUG_FLAG: "browser.debug_flag", _brr.BROWSER_LOAD_EXT_FLAG: "browser.load_extension_flag",
+    _brr.BROWSER_DISABLE_WEBSEC_FLAG: "browser.disable_web_security",
+    _brr.BROWSER_TEMP_PROFILE_FLAG: "browser.temp_profile",
+    _brr.ELECTRON_ASAR_TAMPER: "browser.electron_asar_tamper",
 }
 
 _IMMUNE_DELTA_INDEX = {
@@ -1313,7 +1314,7 @@ class Processes:
             partial |= len(reasons) > remaining
             selected = reasons[:remaining]
             for reason in selected:
-                if self.emit("review", identity[2], reason + f" (PID {number})", context=context) is not False:
+                if self.emit("review", identity[2], reason + f" (PID {number})", context=context, **({"rule_id": _PROCESS_RULE_IDS[reason]} if reason in _PROCESS_RULE_IDS else {})) is not False:
                     self.stats["rapid_alerts"] += 1
             remaining -= len(selected)
             self.rapid_reported[identity] = context, selected
@@ -1928,9 +1929,10 @@ class Processes:
                 reasons, context = launch_evidence(item.path, identity, self.downloads)
                 if reasons:
                     self.flagged_launches.add(identity)
-                    for reason in reasons:
-                        if context != prior_context or reason not in prior:
-                            self.emit("review", identity[2], reason + f" (PID {item.name})", context=context)
+                for reason in reasons:
+                    if context != prior_context or reason not in prior:
+                        kw = {"rule_id": _PROCESS_RULE_IDS[reason]} if reason in _PROCESS_RULE_IDS else {}
+                        self.emit("review", identity[2], reason + f" (PID {item.name})", context=context, **kw)
             except (OSError, IndexError):
                 continue
         self.inspect_mappings(current)

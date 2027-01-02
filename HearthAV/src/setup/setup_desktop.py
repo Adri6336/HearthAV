@@ -528,7 +528,7 @@ def protection_plan(options, args):
         current = preferences.DEFAULTS.copy()
         saved = False
     root = scanner.response_root(home=Path.home())
-    can_inspect = platform.machine() == "x86_64"
+    can_inspect = platform.machine() in ("x86_64", "aarch64", "ppc64le", "riscv64")
     can_immune = platform.machine() in ("x86_64", "aarch64", "ppc64le", "riscv64")
     manual = getattr(args, "scanner_only", False) or getattr(args, "no_autostart", False)
 

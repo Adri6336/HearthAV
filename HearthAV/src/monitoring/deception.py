@@ -121,26 +121,6 @@ CRED_WATCH_MASK = READ_MASK | MUTATION_MASK | IN_ATTRIB | IN_DONT_FOLLOW
 RANSOM_WATCH_MASK = MUTATION_MASK | IN_ATTRIB | IN_DONT_FOLLOW
 COLD_WATCH_MASK = READ_MASK | MUTATION_MASK | IN_DONT_FOLLOW
 META_WATCH_MASK = READ_MASK | MUTATION_MASK | IN_ATTRIB | IN_DONT_FOLLOW
-_VERIFIED_HEARTHD_EXES = frozenset({"/usr/lib/hearthav-core/hearthd", "/usr/libexec/hearthd"})
-
-
-def _is_verified_root_hearthd(pid: int | None) -> bool:
-    """Return True iff pid resolves to a root-owned non-writable hearthd binary."""
-    if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 1:
-        return False
-    proc_dir = Path(f"/proc/{pid}")
-    try:
-        if proc_dir.lstat().st_uid != 0:
-            return False
-        exe = os.readlink(proc_dir / "exe")
-        if exe not in _VERIFIED_HEARTHD_EXES:
-            return False
-        est = os.lstat(exe)
-        if not stat.S_ISREG(est.st_mode) or est.st_uid != 0 or (est.st_mode & 0o022):
-            return False
-        return os.path.samestat(os.stat(proc_dir / "exe"), est)
-    except OSError:
-        return False
 
 _INOTIFY_HDR = struct.Struct("iIII")
 _libc = ctypes.CDLL(None, use_errno=True)
@@ -829,9 +809,6 @@ class DeceptionManager:
 
         # Pillar 4: Anti-AV / private state probe
         if pillar == PILLAR_META_RECON:
-            if (not is_mutation and not (mask & IN_ATTRIB) and not tainted
-                    and path.name in (STATE_FILE, KEY_FILE) and _is_verified_root_hearthd(pid)):
-                return
             decision = self.engine.record(
                 PILLAR_META_RECON,
                 now,

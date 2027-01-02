@@ -259,6 +259,8 @@ class _X64SliceState:
         if disp <= 0 or tgt <= self.pos or tgt > self.n:
             if disp < 0 or uncond:
                 self.reset_all()
+                if uncond:
+                    self.path_dead = True
             return
         if tgt in self.cfg_edges:
             er, el, es, ek = self.cfg_edges[tgt]
@@ -272,6 +274,7 @@ class _X64SliceState:
         else:
             if uncond:
                 self.reset_all()
+                self.path_dead = True
             return
         if uncond:
             self.path_dead = True
@@ -1619,7 +1622,7 @@ def _arm64_record_branch(
         return False, off, blocks, regs
     if simm < 0 or uncond:
         regs = [None] * 31
-    return False, off, blocks, regs
+    return uncond, off, blocks, regs
 
 
 def _eval_arm64_slice(buf: bytes, svc_off: int) -> int | None:

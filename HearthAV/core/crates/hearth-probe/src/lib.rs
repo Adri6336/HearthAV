@@ -642,7 +642,10 @@ fn run_text_pipeline_dec(
     let s1 = stage1::deobfuscate_views(vpath, data);
     if let Some(out) = decoded_out {
         for (tag, bytes) in &s1.views {
-            if tag != "raw" && tag != "norm" && !bytes.is_empty() && out.len() < 8 {
+            let tl = tag.to_ascii_lowercase();
+            let is_raw = matches!(tl.as_str(), "raw" | "text" | "utf8" | "head" | "tail" | "window" | "sampled")
+                || ["raw_", "window_", "slice_", "norm", "fold", "gapless_anchors"].iter().any(|p| tl.starts_with(p));
+            if !bytes.is_empty() && !is_raw && out.len() < 8 {
                 out.push(bytes.clone());
             }
         }

@@ -7,6 +7,7 @@ import base64
 import bz2
 import itertools
 import lzma
+import operator
 import re
 import struct
 import zlib
@@ -532,6 +533,66 @@ def _alpha_ratio(buf: bytes) -> float:
     return len(sample.translate(None, _NON_ALPHA_BYTES)) / len(sample)
 
 
+def _mo_rev1_check_sysdep_str(data: bytes, endian: str, sp: int, n_seg: int) -> int | None:
+    """Validate one GNU Gettext rev-1 sysdep_string entry and return its max end offset."""
+    n = len(data)
+    if sp < 48 or sp + 4 > n:
+        return None
+    cur_off = int.from_bytes(data[sp : sp + 4], endian)
+    if cur_off < 48 or cur_off > n:
+        return None
+    pos, mx = sp + 4, cur_off
+    for _ in range(256):
+        if pos + 8 > n:
+            return None
+        sl = int.from_bytes(data[pos : pos + 4], endian)
+        sref = int.from_bytes(data[pos + 4 : pos + 8], endian)
+        pos += 8
+        cur_off += sl
+        if cur_off > n:
+            return None
+        mx = max(mx, cur_off, pos)
+        if sref == 0xFFFFFFFF:
+            return mx
+        if sref >= n_seg:
+            return None
+    return None
+
+
+def _mo_rev1_sysdep_end(data: bytes, endian: str, orig_off: int, trans_off: int) -> int | None:
+    """Validate GNU Gettext rev-1 sysdep segment/string tables and return max end offset."""
+    n = len(data)
+    if n < 48 or orig_off < 48 or trans_off < 48:
+        return None
+    n_seg, seg_off, n_sys, o_sys, t_sys = (int.from_bytes(data[i : i + 4], endian) for i in range(28, 48, 4))
+    if n_seg > 65_536 or n_sys > 65_536:
+        return None
+    mx = 48
+    if n_seg > 0:
+        if seg_off < 48 or seg_off + n_seg * 8 > n:
+            return None
+        mx = max(mx, seg_off + n_seg * 8)
+        for i in range(n_seg):
+            slen = int.from_bytes(data[seg_off + i * 8 : seg_off + i * 8 + 4], endian)
+            soff = int.from_bytes(data[seg_off + i * 8 + 4 : seg_off + i * 8 + 8], endian)
+            if soff < 48 or soff + slen > n:
+                return None
+            mx = max(mx, soff + slen)
+    for tbl in (o_sys, t_sys):
+        if n_sys == 0:
+            continue
+        if tbl < 48 or tbl + n_sys * 4 > n:
+            return None
+        mx = max(mx, tbl + n_sys * 4)
+        for j in range(min(n_sys, 256)):
+            sp = int.from_bytes(data[tbl + j * 4 : tbl + j * 4 + 4], endian)
+            end = _mo_rev1_check_sysdep_str(data, endian, sp, n_seg)
+            if end is None:
+                return None
+            mx = max(mx, end)
+    return mx
+
+
 def _is_valid_gettext_mo(data: bytes) -> bool:
     """Structurally validate a GNU Gettext .mo binary catalog (anti-spoofing)."""
     n = len(data)
@@ -544,7 +605,8 @@ def _is_valid_gettext_mo(data: bytes) -> bool:
         endian = "big"
     else:
         return False
-    if int.from_bytes(data[4:8], endian) > 1:
+    rev = int.from_bytes(data[4:8], endian)
+    if rev > 1:
         return False
     nstrings = int.from_bytes(data[8:12], endian)
     orig_off = int.from_bytes(data[12:16], endian)
@@ -558,6 +620,11 @@ def _is_valid_gettext_mo(data: bytes) -> bool:
     if orig_end > n or trans_end > n or (orig_off < trans_end and trans_off < orig_end):
         return False
     max_end = max(orig_end, trans_end)
+    if rev == 1:
+        sys_end = _mo_rev1_sysdep_end(data, endian, orig_off, trans_off)
+        if sys_end is None:
+            return False
+        max_end = max(max_end, sys_end)
     if hash_sz > 0:
         hend = hash_off + hash_sz * 4
         if hash_off < 28 or hend > n:
@@ -1452,7 +1519,7 @@ def _is_reentry_artifact(data: bytes) -> bool:
     if n >= 24 and data[8:9] == b"{":
         hdr_len = struct.unpack_from("<Q", data, 0)[0]
         if 16 <= hdr_len <= 100 * 1024 * 1024:
-            head = data[8 : min(n, 4096)]
+            head = data[8 : min(n, 8 + min(hdr_len, 4096))]
             if b'"data_offsets"' in head or b'"__metadata__"' in head:
                 return True
     return _looks_like_pickle_head_fast(data[:256])
@@ -1493,13 +1560,21 @@ def _accept_recovered_raw_text(dec: bytes) -> bool:
     n = len(dec)
     if n < 16:
         return False
-    pr = sum(1 for b in dec if _IS_PRINTABLE[b]) / n
-    if dec.startswith(b"#!/") and pr >= 0.85 and b"\n" in dec:
+    hist = Counter(dec)
+    w = _RAW_ASCII_WEIGHTS
+    pr = ws = alpha = 0
+    wsum = 0.0
+    for b, cnt in hist.items():
+        if _IS_PRINTABLE[b]:
+            pr += cnt
+        if b in (32, 10, 13, 9):
+            ws += cnt
+        if 65 <= b <= 90 or 97 <= b <= 122:
+            alpha += cnt
+        wsum += w[b] * cnt
+    if dec.startswith(b"#!/") and pr / n >= 0.85 and b"\n" in dec:
         return True
-    alpha = sum(1 for b in dec if 65 <= b <= 90 or 97 <= b <= 122) / n
-    ws = sum(1 for b in dec if b in (32, 10, 13, 9)) / n
-    mean_w = sum(_RAW_ASCII_WEIGHTS[b] for b in dec) / n
-    return pr >= 0.88 and alpha >= 0.30 and ws >= 0.04 and mean_w >= 1.25 and _count_cribs(dec) >= 1
+    return pr / n >= 0.88 and alpha / n >= 0.30 and ws / n >= 0.04 and wsum / n >= 1.25 and _count_cribs(dec) >= 1
 
 
 def _has_known_raw_plaintext_header(buf: bytes) -> bool:
@@ -1508,44 +1583,145 @@ def _has_known_raw_plaintext_header(buf: bytes) -> bool:
     return _is_likely_binary_non_script(buf) or buf.startswith((b"%PDF-", b"#!/", b"!<arch>\n", b"070701", b"070702")) or _is_valid_tar_fast(buf)
 
 
+def _is_valid_printable_utf8_sample(sample: bytes) -> bool:
+    if not sample or sample.isascii():
+        return False
+    try:
+        text = sample.decode("utf-8", errors="strict")
+    except UnicodeDecodeError as exc:
+        if exc.reason == "unexpected end of data" and exc.start >= len(sample) - 3:
+            try:
+                text = sample[: exc.start].decode("utf-8", errors="strict")
+            except UnicodeDecodeError:
+                return False
+        else:
+            return False
+    if not text:
+        return False
+    non_ascii = 0
+    for ch in text:
+        cp = ord(ch)
+        if cp < 0x80:
+            if not _IS_PRINTABLE[cp]:
+                return False
+        elif 0x80 <= cp <= 0x9F:
+            return False
+        else:
+            non_ascii += 1
+    return non_ascii > 0
+
+
 def _looks_like_raw_readable_text(buf: bytes) -> bool:
     sample = buf[:4096]
     n = len(sample)
     if n == 0:
         return False
-    pr = sum(1 for b in sample if _IS_PRINTABLE[b]) / n
-    ws = sum(1 for b in sample if b in (32, 10, 13, 9)) / n
-    alpha = sum(1 for b in sample if 65 <= b <= 90 or 97 <= b <= 122) / n
-    b64_r = sum(1 for b in sample if b in _RAW_B64_BYTES) / n
-    mean_w = sum(_RAW_ASCII_WEIGHTS[b] for b in sample) / n
-    if pr >= 0.95 and (b64_r >= 0.96 or sample.startswith(b"-----BEGIN ")):
+    hist = Counter(sample)
+    w = _RAW_ASCII_WEIGHTS
+    pr = ws = alpha = b64_r = 0
+    wsum = 0.0
+    for b, cnt in hist.items():
+        if _IS_PRINTABLE[b]:
+            pr += cnt
+        if b in (32, 10, 13, 9):
+            ws += cnt
+        if 65 <= b <= 90 or 97 <= b <= 122:
+            alpha += cnt
+        if b in _RAW_B64_BYTES:
+            b64_r += cnt
+        wsum += w[b] * cnt
+    if pr / n >= 0.95 and (b64_r / n >= 0.96 or sample.startswith(b"-----BEGIN ")):
         return True
-    return pr >= 0.85 and ws >= 0.045 and alpha >= 0.30 and mean_w >= 1.20
+    if pr / n >= 0.85 and ws / n >= 0.045 and alpha / n >= 0.30 and wsum / n >= 1.20:
+        return True
+    return _is_valid_printable_utf8_sample(sample)
+
+
+_SORTED_RAW_WEIGHTS: tuple[float, ...] = tuple(sorted(_RAW_ASCII_WEIGHTS, reverse=True))
+_RAW_WEIGHT_CACHE: tuple[tuple[tuple[float, ...], ...], tuple[tuple[float, ...], ...]] | None = None
+_LINEAR_STEP_CACHE: dict[int, bytes] = {}
+_RAW_MAGIC4_SPECS: tuple[tuple[int, int, int, int, int], ...] = (
+    (0x7F, 69, 76, 70, 4),
+    (35, 33, 47, 0, 3),
+    (80, 75, 3, 4, 4),
+    (0x1F, 0x8B, 0x08, 0, 3),
+    (0x28, 0xB5, 0x2F, 0xFD, 4),
+)
+
+
+def _raw_weight_tables() -> tuple[tuple[tuple[float, ...], ...], tuple[tuple[float, ...], ...]]:
+    global _RAW_WEIGHT_CACHE
+    if _RAW_WEIGHT_CACHE is None:
+        w = _RAW_ASCII_WEIGHTS
+        xor_t = tuple(tuple(w[b ^ k] for b in range(256)) for k in range(256))
+        sub_t = tuple(tuple(w[(b - k) & 0xFF] for b in range(256)) for k in range(256))
+        _RAW_WEIGHT_CACHE = (xor_t, sub_t)
+    return _RAW_WEIGHT_CACHE
+
+
+def _vec_sub_mod256(a: bytes, b: bytes) -> bytes:
+    """Exact lane-wise `(a[i] - b[i]) & 0xFF` in C using bigint arithmetic (no cross-byte borrows)."""
+    n = len(a)
+    hi = int.from_bytes(b"\x80" * n, "big")
+    lo = int.from_bytes(b"\x7f" * n, "big")
+    ai = int.from_bytes(a, "big")
+    bi = int.from_bytes(b, "big")
+    t = (ai | hi) - (bi & lo)
+    return (t ^ ((ai ^ bi ^ hi) & hi)).to_bytes(n, "big")
+
+
+def _hist_bounds(hist: Counter[int], threshold: float, denom: float) -> tuple[bool, int, float]:
+    """Lossless rearrangement bound returning `(feasible, top_byte, min_top_weight)`."""
+    sc = sorted(hist.values(), reverse=True)
+    if sum(map(operator.mul, sc, _SORTED_RAW_WEIGHTS)) < threshold * denom:
+        return False, 0, 99.0
+    top_b = max(hist, key=hist.__getitem__)
+    rest_ub = sum(map(operator.mul, sc[1:], _SORTED_RAW_WEIGHTS))
+    min_top_w = (threshold * denom - rest_ub) / sc[0]
+    return True, top_b, min_top_w
+
+
+def _counts_list_from_hist(hist: Counter[int]) -> list[int]:
+    counts = [0] * 256
+    for b, cnt in hist.items():
+        counts[b] = cnt
+    return counts
 
 
 def _cryptanalyze_raw_cbc_xor(blob: bytes, sample: bytes, text_cap: int) -> tuple[str, bool, bytes] | None:
     if len(sample) < 24:
         return None
-    dhist = Counter(cur ^ prev for prev, cur in zip(sample, sample[1:]))
-    denom = float(len(sample) - 1)
-    best_w, best_k = -1e9, 0
+    n = len(sample) - 1
+    diffs = (int.from_bytes(sample[1:], "big") ^ int.from_bytes(sample[:-1], "big")).to_bytes(n, "big")
+    dhist = Counter(diffs)
+    denom = float(n)
+    ok, top_b, min_w = _hist_bounds(dhist, 1.10, denom)
+    if not ok:
+        return None
+    xor_t, _ = _raw_weight_tables()
+    dcounts = _counts_list_from_hist(dhist)
+    mul = operator.mul
     w = _RAW_ASCII_WEIGHTS
+    best_w, best_k = -1e9, 0
     for k in range(256):
-        mw = sum(cnt * w[b ^ k] for b, cnt in dhist.items()) / denom
+        if w[top_b ^ k] < min_w:
+            continue
+        mw = sum(map(mul, dcounts, xor_t[k]))
         if mw > best_w:
             best_w, best_k = mw, k
-    if best_w < 1.10:
+    if best_w / denom < 1.10:
         return None
 
     def _dec_cbc(src: bytes) -> bytes:
-        out = bytearray(len(src))
-        if src:
-            out[0] = src[0] ^ best_k
-            for i in range(1, len(src)):
-                out[i] = src[i] ^ src[i - 1] ^ best_k
-            if out[1:3] == b"!/":
-                out[0] = ord("#")
-        return bytes(out)
+        if not src:
+            return b""
+        xt = _XOR_TABLES[best_k]
+        if len(src) == 1:
+            return bytes((src[0] ^ best_k,))
+        sd = (int.from_bytes(src[1:], "big") ^ int.from_bytes(src[:-1], "big")).to_bytes(len(src) - 1, "big")
+        body = sd.translate(xt)
+        b0 = ord("#") if body[:2] == b"!/" else (src[0] ^ best_k)
+        return bytes((b0,)) + body
 
     dec_s = _dec_cbc(sample)
     if _accept_recovered_raw_text(dec_s) or _accept_recovered_raw_text(dec_s[1:]):
@@ -1578,27 +1754,40 @@ def _cryptanalyze_raw_add_rot(
 ) -> tuple[str, bool, bytes] | None:
     slen = float(len(sample))
     b0, b1, b2, b3 = sample[0], sample[1], sample[2], sample[3]
+    for r in range(8):
+        rtbl = _ROR8_TABLES[r]
+        r0, r1, r2, r3 = rtbl[b0], rtbl[b1], rtbl[b2], rtbl[b3]
+        for m0, m1, m2, m3, mlen in _RAW_MAGIC4_SPECS:
+            k = (r0 - m0) & 0xFF
+            if (r == 0 and k == 0) or ((r1 - k) & 0xFF) != m1 or ((r2 - k) & 0xFF) != m2:
+                continue
+            if mlen == 4 and ((r3 - k) & 0xFF) != m3:
+                continue
+            tbl = _SUB8_TABLES[k]
+            fn = lambda src, _rt=rtbl, _st=tbl: src.translate(_rt).translate(_st)
+            hit = _check_raw_binary_or_text(blob, f"raw_add_rot_r{r}_k{k:02x}", fn(sample), fn, text_cap, bin_cap)
+            if hit is not None:
+                return hit
+    ok, top_b, min_w = _hist_bounds(hist, 1.15, slen)
+    if not ok:
+        return None
+    _, sub_t = _raw_weight_tables()
     w = _RAW_ASCII_WEIGHTS
+    mul = operator.mul
     best_w, best_r, best_k = -1e9, 0, 0
     for r in range(8):
         rtbl = _ROR8_TABLES[r]
-        rhist = Counter()
+        rcounts = [0] * 256
         for b, cnt in hist.items():
-            rhist[rtbl[b]] += cnt
-        r0, r1, r2, r3 = rtbl[b0], rtbl[b1], rtbl[b2], rtbl[b3]
-        for k in range(256):
-            if r == 0 and k == 0:
+            rcounts[rtbl[b]] = cnt
+        rtop = rtbl[top_b]
+        for k in range(1 if r == 0 else 0, 256):
+            if w[(rtop - k) & 0xFF] < min_w:
                 continue
-            if _quick_magic4((r0 - k) & 0xFF, (r1 - k) & 0xFF, (r2 - k) & 0xFF, (r3 - k) & 0xFF):
-                tbl = _SUB8_TABLES[k]
-                fn = lambda src, _rt=rtbl, _st=tbl: src.translate(_rt).translate(_st)
-                hit = _check_raw_binary_or_text(blob, f"raw_add_rot_r{r}_k{k:02x}", fn(sample), fn, text_cap, bin_cap)
-                if hit is not None:
-                    return hit
-            mw = sum(cnt * w[(b - k) & 0xFF] for b, cnt in rhist.items()) / slen
+            mw = sum(map(mul, rcounts, sub_t[k]))
             if mw > best_w:
                 best_w, best_r, best_k = mw, r, k
-    if best_w >= 1.15 and (best_r != 0 or best_k != 0):
+    if best_w / slen >= 1.15 and (best_r != 0 or best_k != 0):
         rtbl, stbl = _ROR8_TABLES[best_r], _SUB8_TABLES[best_k]
         dec_s = sample.translate(rtbl).translate(stbl)
         if _accept_recovered_raw_text(dec_s):
@@ -1609,11 +1798,29 @@ def _cryptanalyze_raw_add_rot(
 def _try_linear_add_rot_step(
     blob: bytes, sample: bytes, rot_p: bytes, rtbl: bytes, r: int, step: int, plen: float, text_cap: int,
 ) -> tuple[str, bool, bytes] | None:
-    uh = Counter((v - (i * step)) & 0xFF for i, v in enumerate(rot_p))
+    base_ramp = _LINEAR_STEP_CACHE.get(step)
+    if base_ramp is None:
+        base_ramp = bytes((i * step) & 0xFF for i in range(256))
+        if len(_LINEAR_STEP_CACHE) < 256:
+            _LINEAR_STEP_CACHE[step] = base_ramp
+    reps = (len(rot_p) + 255) >> 8
+    ramp = (base_ramp * reps)[: len(rot_p)]
+    uh = Counter(_vec_sub_mod256(rot_p, ramp))
+    ok, top_b, min_w = _hist_bounds(uh, 1.25, plen)
+    if not ok:
+        return None
+    _, sub_t = _raw_weight_tables()
+    ucounts = _counts_list_from_hist(uh)
     w = _RAW_ASCII_WEIGHTS
-    best_b = max(range(256), key=lambda bias: sum(c * w[(v - bias) & 0xFF] for v, c in uh.items()))
-    best_bw = sum(c * w[(v - best_b) & 0xFF] for v, c in uh.items()) / plen
-    if best_bw < 1.25:
+    mul = operator.mul
+    best_bw, best_b = -1e9, 0
+    for bias in range(256):
+        if w[(top_b - bias) & 0xFF] < min_w:
+            continue
+        mw = sum(map(mul, ucounts, sub_t[bias]))
+        if mw > best_bw:
+            best_bw, best_b = mw, bias
+    if best_bw / plen < 1.25:
         return None
     dec_s = bytes((rtbl[v] - (best_b + i * step)) & 0xFF for i, v in enumerate(sample))
     if not _accept_recovered_raw_text(dec_s):
@@ -1650,10 +1857,11 @@ def _cryptanalyze_raw_linear_add_rot(
     for r in range(8):
         rtbl = _ROR8_TABLES[r]
         rot_p = probe.translate(rtbl)
-        dh = Counter((cur - prev) & 0xFF for prev, cur in zip(rot_p, rot_p[1:]))
-        for step, cnt in dh.most_common(4):
-            if step == 0 or cnt < 4:
-                continue
+        dh = Counter(_vec_sub_mod256(rot_p[1:], rot_p[:-1]))
+        dh.pop(0, None)
+        for step, cnt in sorted(dh.items(), key=lambda kv: (-kv[1], kv[0]))[:3]:
+            if cnt < 4:
+                break
             hit = _try_linear_add_rot_step(blob, sample, rot_p, rtbl, r, step, plen, text_cap)
             if hit is not None:
                 return hit
@@ -1670,26 +1878,35 @@ def _cryptanalyze_raw_buffer(blob: bytes) -> tuple[str, bool, bytes] | None:
     sample = blob[: min(n, MAX_RAW_CRYPT_SAMPLE)]
     text_cap = min(n, MAX_ITEM_DECODED_BYTES)
     bin_cap = min(n, MAX_RAW_CRYPT_BINARY_OUT)
-    hist = Counter(sample)
     b0, b1, b2, b3 = sample[0], sample[1], sample[2], sample[3]
+    for m0, m1, m2, m3, mlen in _RAW_MAGIC4_SPECS:
+        k = b0 ^ m0
+        if k == 0 or (b1 ^ k) != m1 or (b2 ^ k) != m2:
+            continue
+        if mlen == 4 and (b3 ^ k) != m3:
+            continue
+        xt = _XOR_TABLES[k]
+        fn = lambda src, _t=xt: src.translate(_t)
+        hit = _check_raw_binary_or_text(blob, f"raw_xor_1b_0x{k:02x}", fn(sample), fn, text_cap, bin_cap)
+        if hit is not None:
+            return hit
+    hist = Counter(sample)
     slen = float(len(sample))
-    w = _RAW_ASCII_WEIGHTS
-    top: list[tuple[float, int]] = []
-    for k in range(1, 256):
-        if _quick_magic4(b0 ^ k, b1 ^ k, b2 ^ k, b3 ^ k):
-            xt = _XOR_TABLES[k]
-            fn = lambda src, _t=xt: src.translate(_t)
-            hit = _check_raw_binary_or_text(blob, f"raw_xor_1b_0x{k:02x}", fn(sample), fn, text_cap, bin_cap)
-            if hit is not None:
-                return hit
-        mw = sum(cnt * w[b ^ k] for b, cnt in hist.items()) / slen
-        top.append((mw, k))
-    top.sort(reverse=True)
-    for mw, k in top[:3]:
-        if mw >= 1.05:
-            dec_s = sample.translate(_XOR_TABLES[k])
-            if _accept_recovered_raw_text(dec_s):
-                return (f"raw_xor_1b_0x{k:02x}", False, blob[:text_cap].translate(_XOR_TABLES[k]))
+    ok, top_b, min_w = _hist_bounds(hist, 1.05, slen)
+    if ok:
+        xor_t, _ = _raw_weight_tables()
+        counts = _counts_list_from_hist(hist)
+        w = _RAW_ASCII_WEIGHTS
+        mul = operator.mul
+        top = sorted(
+            ((sum(map(mul, counts, xor_t[k])) / slen, k) for k in range(1, 256) if w[top_b ^ k] >= min_w),
+            reverse=True,
+        )
+        for mw, k in top[:3]:
+            if mw >= 1.05:
+                dec_s = sample.translate(_XOR_TABLES[k])
+                if _accept_recovered_raw_text(dec_s):
+                    return (f"raw_xor_1b_0x{k:02x}", False, blob[:text_cap].translate(_XOR_TABLES[k]))
     for hit in (
         _cryptanalyze_raw_cbc_xor(blob, sample, text_cap),
         _cryptanalyze_raw_add_rot(blob, sample, hist, text_cap, bin_cap),

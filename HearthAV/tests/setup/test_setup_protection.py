@@ -122,12 +122,14 @@ class Protection(unittest.TestCase):
         with patch.object(scanner, "response_root", return_value=None), \
              patch.object(setup.platform, "machine", return_value="aarch64"):
             plan = self.plan(inspector=True, auto_quarantine=True, pause_process=True)
-            self.assertFalse(plan.inspector or plan.pause or plan.quarantine)
-            self.assertTrue(plan.enhanced)
-            self.assertTrue(plan.immune_heal)
+            self.assertFalse(plan.pause or plan.quarantine)
+            self.assertTrue(plan.inspector and plan.enhanced and plan.immune_heal)
+        for arch in ("ppc64le", "riscv64"):
+            with patch.object(setup.platform, "machine", return_value=arch):
+                self.assertTrue(self.plan(inspector=True).can_inspect)
         with patch.object(setup.platform, "machine", return_value="armv7l"):
-            plan_arm32 = self.plan(immune_heal=True)
-            self.assertFalse(plan_arm32.immune_heal)
+            plan_arm32 = self.plan(inspector=True, immune_heal=True)
+            self.assertFalse(plan_arm32.can_inspect or plan_arm32.inspector or plan_arm32.immune_heal)
         with patch.object(scanner, "DESKTOP_INSTALL", False), self.assertRaises(ValueError):
             self.apply(self.plan())
         with patch.object(bash_inspector, "available", return_value=False), self.assertRaises(ValueError):

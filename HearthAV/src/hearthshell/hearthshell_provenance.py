@@ -876,20 +876,35 @@ def build_pinned_command(staged_path: str, sha256: str, *, runner: str = "bash")
 # ============================================================================
 
 def _apply_redirect_downgrade(result: dict[str, Any], offline: dict[str, Any], final_url: str) -> None:
-    """Downgrade tier and clear certified_provider on any cross-origin or P0-lowering redirect."""
+    """Downgrade tier and clear certified_provider on any lowering redirect and refresh host metadata."""
     orig_host = str(offline.get("host") or "").lower().rstrip(".")
     final_offline = classify_url_offline(final_url)
     final_host = str(final_offline.get("host") or "").lower().rstrip(".")
     cur_rank = _PROV_RANK.get(str(result["tier"]), 1)
     final_rank = _PROV_RANK.get(str(final_offline.get("tier", "P1")), 1)
-    if final_rank < cur_rank and (final_host != orig_host or final_offline["tier"] == "P0"):
+    if final_rank < cur_rank:
         prev_tier = str(result["tier"])
         result["tier"] = final_offline["tier"]
         result["certified_provider"] = False
-        result["offline"] = {**offline, "certified_provider": False}
+        new_offline = {**offline, "certified_provider": False}
+        if final_host != orig_host:
+            new_offline.update(
+                host=final_offline.get("host", ""),
+                provider_name=final_offline.get("provider_name"),
+                multi_tenant=bool(final_offline.get("multi_tenant", False)),
+            )
+        result["offline"] = new_offline
         result["summary_steps"].append(
             f"Redirect destination downgraded source from {prev_tier} to {final_offline['tier']}: {final_offline['reason']}"
         )
+    elif final_host != orig_host:
+        result["offline"] = {
+            **offline,
+            "host": final_offline.get("host", ""),
+            "provider_name": final_offline.get("provider_name"),
+            "multi_tenant": bool(final_offline.get("multi_tenant", False)),
+            "certified_provider": bool(result.get("certified_provider", False)) and bool(final_offline.get("certified_provider", False)),
+        }
 
 
 def _pin_staged_artifact(

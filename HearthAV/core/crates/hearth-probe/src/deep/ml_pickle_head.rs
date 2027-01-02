@@ -146,3 +146,144 @@ pub(crate) fn is_pickle_stream_head(buf: &[u8]) -> bool {
     }
 }
 
+pub(super) struct KerasZipEntries {
+    pub(super) cfgs: Vec<Vec<u8>>,
+    pub(super) meta: Option<Vec<u8>>,
+    pub(super) cfg_oversized: bool,
+    pub(super) cfg_encrypted: bool,
+    pub(super) entry_limit_exceeded: bool,
+}
+
+fn read_le_u16_local(data: &[u8], off: usize) -> Option<u16> {
+    Some(u16::from(data.get(off).copied()?) | (u16::from(data.get(off + 1).copied()?) << 8))
+}
+
+/// Extract up to 8 duplicate `config.json` entries plus `metadata.json` from a Keras v3 ZIP.
+pub(super) fn extract_keras_zip_entries(
+    data: &[u8],
+    max_cfg_bytes: usize,
+    max_meta_bytes: usize,
+) -> KerasZipEntries {
+    let mut out = KerasZipEntries {
+        cfgs: Vec::new(),
+        meta: None,
+        cfg_oversized: false,
+        cfg_encrypted: false,
+        entry_limit_exceeded: false,
+    };
+    let Some(pk0) = data.get(..data.len().min(65_536)).and_then(|s| memchr::memmem::find(s, b"PK\x03\x04")) else {
+        return out;
+    };
+    let Some((eocd, total, cd_sz, cd_off)) = super::ml_artifacts::find_valid_zip_eocd(data) else {
+        return out;
+    };
+    if total > 1024 {
+        out.entry_limit_exceeded = true;
+    }
+    let delta = eocd.saturating_sub(cd_off.saturating_add(cd_sz));
+    let mut pos = cd_off.saturating_add(delta);
+    let cd_end = cd_off.saturating_add(cd_sz).saturating_add(delta).min(eocd);
+    let mut count = 0usize;
+    while pos.saturating_add(46) <= cd_end && count < total.min(1024) && data.get(pos..pos + 4) == Some(b"PK\x01\x02") {
+        count += 1;
+        let flags = read_le_u16_local(data, pos + 8).unwrap_or(0);
+        let method = read_le_u16_local(data, pos + 10).unwrap_or(0);
+        let comp_sz = super::ml_artifacts::read_le_u32(data, pos + 20).unwrap_or(0) as usize;
+        let uncomp_sz = super::ml_artifacts::read_le_u32(data, pos + 24).unwrap_or(0) as usize;
+        let name_len = read_le_u16_local(data, pos + 28).unwrap_or(0) as usize;
+        let extra_len = read_le_u16_local(data, pos + 30).unwrap_or(0) as usize;
+        let cmt_len = read_le_u16_local(data, pos + 32).unwrap_or(0) as usize;
+        let lfh_raw = super::ml_artifacts::read_le_u32(data, pos + 42).unwrap_or(0) as usize;
+        let name = std::str::from_utf8(data.get(pos + 46..pos.saturating_add(46 + name_len).min(cd_end)).unwrap_or(&[]))
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        let next_cd = pos.saturating_add(46 + name_len + extra_len + cmt_len);
+        if next_cd <= pos {
+            break;
+        }
+        pos = next_cd;
+        let is_cfg = name == "config.json" || name.ends_with("/config.json");
+        let is_meta = name == "metadata.json" || name.ends_with("/metadata.json");
+        if !(is_cfg || is_meta) {
+            continue;
+        }
+        if (flags & 0x1) != 0 {
+            if is_cfg {
+                out.cfg_encrypted = true;
+            }
+            continue;
+        }
+        let cap = if is_cfg { max_cfg_bytes } else { max_meta_bytes };
+        if uncomp_sz > cap || (comp_sz > 0 && uncomp_sz > 65_536 && uncomp_sz / comp_sz > 200) {
+            if is_cfg {
+                out.cfg_oversized = true;
+            }
+            continue;
+        }
+        let lfh_off = if delta > 0 {
+            lfh_raw.saturating_add(delta)
+        } else if data.get(lfh_raw..lfh_raw.saturating_add(4)) == Some(b"PK\x03\x04") {
+            lfh_raw
+        } else {
+            lfh_raw.saturating_add(pk0)
+        };
+        if data.get(lfh_off..lfh_off.saturating_add(4)) != Some(b"PK\x03\x04") {
+            continue;
+        }
+        let b_start = lfh_off.saturating_add(
+            30 + usize::from(read_le_u16_local(data, lfh_off + 26).unwrap_or(0))
+                + usize::from(read_le_u16_local(data, lfh_off + 28).unwrap_or(0)),
+        );
+        let raw = data.get(b_start..b_start.saturating_add(comp_sz).min(data.len())).unwrap_or(&[]);
+        if let Some(blob) = super::ml_artifacts::decode_zip_member(raw, method, cap.saturating_add(1)) {
+            if is_cfg && blob.len() > max_cfg_bytes {
+                out.cfg_oversized = true;
+            } else if is_cfg {
+                if out.cfgs.len() < 8 {
+                    out.cfgs.push(blob);
+                } else {
+                    out.entry_limit_exceeded = true;
+                }
+            } else if is_meta && (out.meta.is_none() || memchr::memmem::find(&blob, b"\"keras_version\"").is_some()) {
+                out.meta = Some(blob);
+            }
+        }
+    }
+    if count >= 1024 && pos.saturating_add(46) <= cd_end && data.get(pos..pos + 4) == Some(b"PK\x01\x02") {
+        out.entry_limit_exceeded = true;
+    }
+    out
+}
+
+/// Byte-level fallback matching Python `_KERAS_DANGEROUS_MOD_RE` for malformed `config.json`.
+pub(super) fn has_dangerous_keras_mod_bytes(text: &[u8], dangerous_mods: &[&str]) -> bool {
+    let mut pos = 0usize;
+    while let Some(rel) = text.get(pos..).and_then(|s| memchr::memmem::find(s, b"\"module\"")) {
+        let mut cur = pos.saturating_add(rel).saturating_add(8);
+        while text.get(cur).is_some_and(|b| matches!(b, b' ' | b'\t' | b'\r' | b'\n')) {
+            cur += 1;
+        }
+        if text.get(cur) == Some(&b':') {
+            cur += 1;
+            while text.get(cur).is_some_and(|b| matches!(b, b' ' | b'\t' | b'\r' | b'\n')) {
+                cur += 1;
+            }
+            if text.get(cur) == Some(&b'"') {
+                let vstart = cur + 1;
+                let vend = vstart.saturating_add(256).min(text.len());
+                if let Some(qrel) = text.get(vstart..vend).and_then(|s| s.iter().position(|&b| b == b'"')) {
+                    let val = text.get(vstart..vstart + qrel).unwrap_or(&[]);
+                    let root = val.split(|&b| b == b'.').next().unwrap_or(val);
+                    if let Ok(rs) = std::str::from_utf8(root) {
+                        if dangerous_mods.contains(&rs) {
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+        pos = pos.saturating_add(rel).saturating_add(8);
+    }
+    false
+}
+

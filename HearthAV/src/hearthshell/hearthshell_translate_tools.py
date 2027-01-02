@@ -528,25 +528,74 @@ class _ToolsAndExecMixin:
 
     _GIT_EXEC_CFG_RE = re.compile(
         r"(core\.fsmonitor|core\.sshCommand|core\.hooksPath|core\.pager|core\.editor|"
-        r"core\.gitProxy|core\.askPass|diff\.external|"
-        r"filter\.[A-Za-z0-9_.-]+\.(?:clean|smudge)|merge\.[A-Za-z0-9_.-]+\.driver|"
-        r"gpg\.program|url\.[^\s=]+\.insteadOf|"
-        r"credential\.helper\s*=\s*!|alias\.[A-Za-z0-9_-]+\s*=\s*!|--upload-pack)",
+        r"core\.gitProxy|core\.askPass|core\.alternateRefsCommand|diff\.external|"
+        r"filter\.[A-Za-z0-9_.-]+\.(?:clean|smudge|process)|merge\.[A-Za-z0-9_.-]+\.driver|"
+        r"gpg\.(?:ssh\.)?program|url\.[^\s=]+\.insteadOf|"
+        r"credential\.helper(?:\s*=\s*|\s+)['\"]?!|alias\.[A-Za-z0-9_.-]+(?:\s*=\s*|\s+)['\"]?!|--upload-pack)",
         re.IGNORECASE,
     )
     _GIT_EXEC_KEY_RE = re.compile(
-        r"^(?:core\.(?:fsmonitor|sshCommand|hooksPath|pager|editor|gitProxy|askPass)|"
-        r"diff\.external|filter\.[A-Za-z0-9_.-]+\.(?:clean|smudge)|"
-        r"merge\.[A-Za-z0-9_.-]+\.driver|gpg\.program|url\.[^\s=]+\.insteadOf)$",
+        r"^(?:core\.(?:fsmonitor|sshCommand|hooksPath|pager|editor|gitProxy|askPass|alternateRefsCommand)|"
+        r"diff\.external|filter\.[A-Za-z0-9_.-]+\.(?:clean|smudge|process)|"
+        r"merge\.[A-Za-z0-9_.-]+\.driver|gpg\.(?:ssh\.)?program|url\.[^\s=]+\.insteadOf|"
+        r"credential\.helper|alias\.[A-Za-z0-9_.-]+)$",
         re.IGNORECASE,
     )
     _GIT_EXEC_VAL_RE = re.compile(
-        r"(?:fsmonitor|sshCommand|hooksPath|pager|editor|gitProxy|askPass|external|clean|smudge|driver|program|insteadOf|helper|upload-pack)",
+        r"(?:fsmonitor|sshCommand|hooksPath|pager|editor|gitProxy|askPass|alternateRefsCommand|external|"
+        r"clean|smudge|process|driver|program|insteadOf|helper|alias\.|upload-pack)",
         re.IGNORECASE,
     )
+    _SAFE_GIT_EDITORS: frozenset[str] = frozenset({
+        "vim", "vi", "nvim", "nano", "emacs", "code", "codium", "subl",
+        "gedit", "kate", "micro", "hx", "helix", "pico", "joe", "ne", "ed",
+    })
+    _GIT_SHELL_META_RE = re.compile(r"[;|&\n`!]|\$\(")
+
+    @staticmethod
+    def _git_insteadof_host(raw: str) -> str:
+        s = raw.strip().strip("'\"")
+        if s.lower().startswith("git@") and ":" in s:
+            return s[4:].split(":", 1)[0].lower().rstrip(".")
+        if "://" in s:
+            h, _ = _extract_host_from_url(s)
+            return (h or "").lower().rstrip(".")
+        return ""
+
+    def _is_benign_git_cfg(self, cfg_key: str, cfg_vals: list[str]) -> bool:
+        low_key = cfg_key.lower()
+        if not cfg_vals:
+            return False
+        if low_key == "core.editor":
+            for cv in cfg_vals:
+                if self._GIT_SHELL_META_RE.search(cv):
+                    return False
+                parts = cv.split()
+                if not parts or parts[0].rsplit("/", 1)[-1].lower() not in self._SAFE_GIT_EDITORS:
+                    return False
+                if any(p in ("-c", "--cmd", "-e", "--eval") for p in parts[1:]):
+                    return False
+            return True
+        if low_key.startswith("url.") and low_key.endswith(".insteadof"):
+            target_url = cfg_key[4:-10].strip("'\"")
+            if self._GIT_SHELL_META_RE.search(target_url) or "ext::" in target_url.lower():
+                return False
+            tgt_host = self._git_insteadof_host(target_url)
+            if not tgt_host:
+                return False
+            for cv in cfg_vals:
+                if self._GIT_SHELL_META_RE.search(cv) or "ext::" in cv.lower():
+                    return False
+                val_host = self._git_insteadof_host(cv)
+                if not val_host or val_host != tgt_host:
+                    return False
+                if target_url.lower().startswith("http://") and cv.lower().startswith("https://"):
+                    return False
+            return True
+        return False
 
     def _extract_git_exec_config(self, args: list[str], m_cfg: re.Match[str]) -> tuple[str, list[str], list[str]]:
-        cfg_key = m_cfg.group(1)
+        cfg_key = re.split(r"[\s=]", m_cfg.group(1), maxsplit=1)[0]
         git_hosts: list[str] = []
         cfg_vals: list[str] = []
         for i, a in enumerate(args):
@@ -559,34 +608,46 @@ class _ToolsAndExecMixin:
                 cfg_vals.append(args[i + 1].strip("'\""))
         return cfg_key, cfg_vals, git_hosts
 
-    def _lower_git(self, args: list[str], lid: int) -> None:
-        ext_arg = next((a for a in args if "ext::" in a.lower()), "")
-        if ext_arg:
-            ext_cmd = re.split(r"ext::", ext_arg, maxsplit=1, flags=re.IGNORECASE)[1].strip("'\"")
-            ext_hosts = self._scan_text_for_iocs(ext_cmd)
-            sub_threat = bool(ext_cmd and self._analyze_inline_shell_payload(ext_cmd, lid))
-            self._add_effect(
-                effect_type=EFFECT_GTFOBINS_PROXY_EXEC,
-                severity="CRITICAL" if sub_threat else "HIGH",
-                is_threat=True,
-                layer_id=lid,
-                command="git ext::",
-                summary=f"Abuses Git `ext::` transport to execute arbitrary shell command (`{_safe(ext_cmd, max_len=80)}`).",
-                targets=["git", "ext::"] + ext_hosts[:2],
-                evidence="gtfobins:git_ext_transport",
-            )
-            return
+    def _find_git_ext_arg(self, args: list[str]) -> str:
+        """Locate `ext::` transport outside commit/tag message and search pattern arguments."""
+        msg_cmds = frozenset({"commit", "tag", "notes", "merge", "revert"})
+        sub = ""
+        i = 0
+        while i < len(args):
+            a = args[i]
+            if a in ("-C", "--git-dir", "--work-tree", "--namespace") and i + 1 < len(args):
+                i += 2
+                continue
+            if a in ("-c", "--config-env") and i + 1 < len(args):
+                if "ext::" in args[i + 1].lower():
+                    return args[i + 1]
+                i += 2
+                continue
+            if not sub and not a.startswith("-"):
+                sub = a
+            if sub in msg_cmds and a in ("-m", "--message", "-F", "--file") and i + 1 < len(args):
+                i += 2
+                continue
+            if sub in msg_cmds and a.startswith("--message="):
+                i += 1
+                continue
+            if sub in ("log", "grep") and (a.startswith("--grep=") or a in ("--grep", "-G", "-S")):
+                i += 2 if a in ("--grep", "-G", "-S") else 1
+                continue
+            if "ext::" in a.lower():
+                return a
+            i += 1
+        return ""
+
+    def _try_lower_git_cfg(self, args: list[str], lid: int) -> bool:
         joined = " ".join(args)
-        m_cfg = self._GIT_EXEC_CFG_RE.search(joined)
-        if m_cfg:
+        for m_cfg in self._GIT_EXEC_CFG_RE.finditer(joined):
             cfg_key, cfg_vals, git_hosts = self._extract_git_exec_config(args, m_cfg)
+            if self._is_benign_git_cfg(cfg_key, cfg_vals):
+                continue
             is_global_persist = "config" in args and ("--global" in args or "--system" in args)
             is_hooks_path = cfg_key.lower() == "core.hookspath"
-            sub_threat = False
-            if not is_hooks_path:
-                for cv in cfg_vals[:2]:
-                    if self._analyze_inline_shell_payload(cv, lid):
-                        sub_threat = True
+            sub_threat = not is_hooks_path and any(self._analyze_inline_shell_payload(cv, lid) for cv in cfg_vals[:2])
             git_tgts = ["git", cfg_key] + cfg_vals[:2] + git_hosts[:2]
             val_hint = f" (`{_safe(cfg_vals[0], max_len=80)}`)" if cfg_vals else ""
             if is_global_persist or is_hooks_path:
@@ -604,9 +665,10 @@ class _ToolsAndExecMixin:
                     targets=git_tgts,
                     evidence=f"persist:git_global:{cfg_key}" if is_global_persist else "persist:git_hooks_path",
                 )
-                self.persistence_locations.add("~/.gitconfig" if is_global_persist else (cfg_vals[0] if cfg_vals else "git:hooksPath"))
-                self.sensitive_paths.add("~/.gitconfig" if is_global_persist else (cfg_vals[0] if cfg_vals else "git:hooksPath"))
-                return
+                loc = "~/.gitconfig" if is_global_persist else (cfg_vals[0] if cfg_vals else "git:hooksPath")
+                self.persistence_locations.add(loc)
+                self.sensitive_paths.add(loc)
+                return True
             self._add_effect(
                 effect_type=EFFECT_GTFOBINS_PROXY_EXEC,
                 severity="CRITICAL" if sub_threat else "HIGH",
@@ -617,6 +679,48 @@ class _ToolsAndExecMixin:
                 targets=git_tgts,
                 evidence="gtfobins:git_config_exec",
             )
+            return True
+        return False
+
+    def _try_lower_git_env(self, cmd: dict[str, Any] | None, lid: int) -> bool:
+        prefix_env = dict((cmd or {}).get("prefix_assignments") or {})
+        for env_key in ("GIT_SSH_COMMAND", "GIT_ASKPASS"):
+            env_val = str(prefix_env.get(env_key) or "").strip()
+            if not env_val:
+                continue
+            git_hosts = self._scan_text_for_iocs(env_val)
+            sub_threat = bool(self._analyze_inline_shell_payload(env_val, lid))
+            self._add_effect(
+                effect_type=EFFECT_GTFOBINS_PROXY_EXEC,
+                severity="CRITICAL" if sub_threat else "HIGH",
+                is_threat=True,
+                layer_id=lid,
+                command=f"git ({env_key})",
+                summary=f"Abuses `{env_key}` (`{_safe(env_val, max_len=80)}`) to execute an arbitrary helper command during Git operations.",
+                targets=["git", env_key, env_val] + git_hosts[:2],
+                evidence=f"gtfobins:git_env:{env_key}",
+            )
+            return True
+        return False
+
+    def _lower_git(self, args: list[str], lid: int, *, cmd: dict[str, Any] | None = None) -> None:
+        ext_arg = self._find_git_ext_arg(args)
+        if ext_arg:
+            ext_cmd = re.split(r"ext::", ext_arg, maxsplit=1, flags=re.IGNORECASE)[1].strip("'\"")
+            ext_hosts = self._scan_text_for_iocs(ext_cmd)
+            sub_threat = bool(ext_cmd and self._analyze_inline_shell_payload(ext_cmd, lid))
+            self._add_effect(
+                effect_type=EFFECT_GTFOBINS_PROXY_EXEC,
+                severity="CRITICAL" if sub_threat else "HIGH",
+                is_threat=True,
+                layer_id=lid,
+                command="git ext::",
+                summary=f"Abuses Git `ext::` transport to execute arbitrary shell command (`{_safe(ext_cmd, max_len=80)}`).",
+                targets=["git", "ext::"] + ext_hosts[:2],
+                evidence="gtfobins:git_ext_transport",
+            )
+            return
+        if self._try_lower_git_cfg(args, lid) or self._try_lower_git_env(cmd, lid):
             return
 
         pos = [a for a in args if not a.startswith("-")]
@@ -785,8 +889,10 @@ class _ToolsAndExecMixin:
         lid: int,
         *,
         redirs: list[dict[str, Any]] | None = None,
+        cmd: dict[str, Any] | None = None,
     ) -> None:
-        make_res = hs_poly.analyze_build_iac_command("make", args, redirs=redirs)
+        prefix_env = dict((cmd or {}).get("prefix_assignments") or {})
+        make_res = hs_poly.analyze_build_iac_command("make", args, redirs=redirs, prefix_env=prefix_env)
         if self._merge_polyglot_result(make_res, lid):
             return
         joined = " ".join(args)
@@ -959,6 +1065,27 @@ class _ToolsAndExecMixin:
             if isinstance(sh_cmd, str) and sh_cmd.strip():
                 self._analyze_inline_shell_payload(sh_cmd, lid)
 
+    def _try_lower_bun_sc(
+        self, b: str, args: list[str], lid: int, via_admin: bool, cmd: dict[str, Any] | None
+    ) -> bool:
+        if b.lower() != "bun":
+            return False
+        head_pos = next((a for a in args if not a.startswith("-")), "")
+        if head_pos and any(a in ("-e", "--eval", "-p", "--print") for a in args[: args.index(head_pos)]):
+            return False
+        prefix_env = dict(cmd.get("prefix_assignments") or {}) if cmd else {}
+        return self._merge_polyglot_result(
+            hs_poly.analyze_supply_chain_pkg(b, args, via_admin=via_admin, prefix_env=prefix_env), lid
+        )
+
+    def _try_lower_py_pip_sc(
+        self, args: list[str], mod_idx: int, lid: int, via_admin: bool, cmd: dict[str, Any] | None
+    ) -> bool:
+        pip_env = dict(cmd.get("prefix_assignments") or {}) if cmd else {}
+        return self._merge_polyglot_result(
+            hs_poly.analyze_supply_chain_pkg("pip", args[mod_idx + 1 :], via_admin=via_admin, prefix_env=pip_env), lid
+        )
+
     def _lower_interpreter(
         self,
         b: str,
@@ -971,6 +1098,8 @@ class _ToolsAndExecMixin:
     ) -> None:
         # Check for `python -m http.server` / `SimpleHTTPServer` exposing sensitive directories
         is_py = hs_py.is_python_command(b)
+        if not is_py and self._try_lower_bun_sc(b, args, lid, via_admin, cmd):
+            return
         has_py_mod = False
         if is_py:
             mod_name = ""
@@ -981,10 +1110,8 @@ class _ToolsAndExecMixin:
                     mod_idx = i + 1
                     has_py_mod = True
                     break
-            if has_py_mod and mod_name == "pip":
-                pip_res = hs_poly.analyze_supply_chain_pkg("pip", args[mod_idx + 1 :], via_admin=via_admin)
-                if self._merge_polyglot_result(pip_res, lid):
-                    return
+            if has_py_mod and mod_name == "pip" and self._try_lower_py_pip_sc(args, mod_idx, lid, via_admin, cmd):
+                return
             if has_py_mod and any(a in ("-h", "--help") for a in args[mod_idx + 1 :]):
                 self._add_effect(
                     effect_type=EFFECT_BENIGN_LOCAL_OP,

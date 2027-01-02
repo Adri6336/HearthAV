@@ -87,7 +87,7 @@ _RE_BYTE_RECON = re.compile(
     r"(?:\bbytearray\s*\(|\bbytes\s*\(|\bchr\s*\(|\bfromCharCode\b|\bstring\.char\b"
     r"|\.decode\s*\(|\bBuffer\.from\s*\(|\bTextDecoder\b)"
 )
-_RE_MASK_255 = re.compile(r"(?:&\s*(?:0xff|255)\b|%\s*256\b)")
+_RE_MASK_255 = re.compile(r"(?i)(?:&\s*(?:0xff|255)\b|%\s*256\b)")
 
 # Cross-language IOC-free custom-cipher file-rewrite structural primitives (Python/Ruby/Node/Perl)
 _RE_RW_WALK = re.compile(
@@ -95,9 +95,13 @@ _RE_RW_WALK = re.compile(
     r"|\bFile::Find\b|\bfs\.(?:promises\.)?readdir(?:Sync)?\s*\(|\breaddirSync\s*\("
 )
 _RE_RW_DOC_EXT = re.compile(
-    r"(?:[\({][^)}\n]{0,60}\b(?:pdf|docx?|xlsx?|pptx?|kdbx|sqlite3?|db|jpg|jpeg|py|wallet|parquet)\b[^)}\n]{0,60}[)}]"
-    r"|\.(?:pdf|docx?|xlsx?|pptx?|odt|rtf|kdbx|sqlite3?|db|git|jpe?g|py|wallet|parquet)\b"
+    r"(?:[\({][^)}\n]{0,60}\b(?:pdf|docx?|xlsx?|pptx?|kdbx|sqlite3?|db|jpg|jpeg|wallet|parquet)\b[^)}\n]{0,60}[)}]"
+    r"|\.(?:pdf|docx?|xlsx?|pptx?|odt|rtf|kdbx|sqlite3?|db|git|jpe?g|wallet|parquet)\b"
     r"|['\"](?:Documents|Desktop|Pictures|Downloads)['\"])",
+    re.IGNORECASE,
+)
+_RE_RW_PY_EXT = re.compile(
+    r"(?:[\({][^)}\n]{0,60}\bpy\b[^)}\n]{0,60}[)}]|\.py\b)",
     re.IGNORECASE,
 )
 _RE_RW_READ = re.compile(
@@ -106,7 +110,7 @@ _RE_RW_READ = re.compile(
 )
 _RE_RW_XOR_BYTE_LOOP = re.compile(
     r"(?:\^=?\s*\$?[A-Za-z_][A-Za-z0-9_]{0,16}\s*\[[^\]]{1,24}\]|\$?key\s*\[[^\]]{1,24}\]\s*\^"
-    r"|[+-]\s*\$?[A-Za-z_][A-Za-z0-9_]{0,16}\s*\[[^\]]{1,24}\]\s*\)?\s*(?:&\s*(?:0xff|255)|%\s*256)"
+    r"|[+-]\s*\$?[A-Za-z_][A-Za-z0-9_]{0,16}\s*\[[^\]]{1,24}\]\s*\)?\s*(?:&\s*(?:0[xX][fF][fF]|255)|%\s*256)"
     r"|\b(?:s_?box|sub_?box|SBOX|cipher_?tbl)\s*\[[^\]]{1,24}\])"
 )
 _RE_RW_WRITE = re.compile(
@@ -115,9 +119,34 @@ _RE_RW_WRITE = re.compile(
 )
 _RE_RW_COMMIT = re.compile(
     r"\bFile\.(?:rename|delete|unlink)\s*\(|\b(?:fs\.)?(?:rename|unlink|rm)Sync\s*\("
-    r"|\bshutil\.move\s*\(|\b(?:os\.)?(?:replace|rename|remove|unlink)\s*\(|\.(?:replace|rename|unlink|with_name|with_suffix)\s*\("
+    r"|\bshutil\.move\s*\(|\bos\.(?:replace|rename|remove|unlink)\s*\(|\.(?:rename|unlink)\s*\("
     r"|\brename\s*\(|\bunlink\s*(?:\(|\$[A-Za-z_])"
 )
+_RE_RW_DESTRUCTIVE = re.compile(
+    r"\bFile\.(?:delete|unlink)\s*\(|\b(?:fs\.)?(?:unlink|rm)Sync\s*\("
+    r"|\b(?:os\.)?(?:remove|unlink)\s*\(|\.unlink\s*\(|\bunlink\s*(?:\(|\$[A-Za-z_])"
+    r"|\.truncate\s*\(|['\"]r\+b?['\"]|['\"]rb\+['\"]",
+    re.IGNORECASE,
+)
+_RE_RW_READ_TGT = re.compile(
+    r"(?:\b([A-Za-z_][A-Za-z0-9_.]*)\.(?:read_bytes|read_text)\s*\("
+    r"|\bopen\s*\(\s*([A-Za-z_][A-Za-z0-9_.]*)\s*,\s*['\"]r"
+    r"|\b(?:fs\.)?readFile(?:Sync)?\s*\(\s*([A-Za-z_][A-Za-z0-9_.]*)"
+    r"|\bFile\.(?:bin)?read\s*\(\s*([A-Za-z_][A-Za-z0-9_.]*))"
+)
+_RE_RW_WRITE_TGT = re.compile(
+    r"(?:\b([A-Za-z_][A-Za-z0-9_.]*)\.(?:write_bytes|write_text)\s*\("
+    r"|\bopen\s*\(\s*([A-Za-z_][A-Za-z0-9_.]*)\s*,\s*['\"]w"
+    r"|\b(?:fs\.)?writeFile(?:Sync)?\s*\(\s*([A-Za-z_][A-Za-z0-9_.]*)"
+    r"|\bFile\.(?:bin)?write\s*\(\s*([A-Za-z_][A-Za-z0-9_.]*))"
+)
+_RE_RW_DOT_REPLACE = re.compile(r"([A-Za-z_][A-Za-z0-9_.]*|\))\s*\.\s*replace\s*\(")
+_STR_REPLACE_RECVS: frozenset[str] = frozenset({
+    "name", "fname", "filename", "stem", "ext", "suffix", "s", "str", "text",
+    "txt", "content", "data", "line", "msg", "raw", "buf", "out", "val", "body",
+    "payload", "key", "url", "os",
+})
+_STR_REPLACE_ATTR_SFX: tuple[str, ...] = (".name", ".stem", ".suffix", ".as_posix")
 
 # Common English/code words & keywords excluded from random-identifier counting
 _COMMON_WORDS = frozenset({
@@ -523,18 +552,83 @@ def score_unknown_script_obfuscation(path: Path, data: bytes) -> dict[str, Any]:
     return _finalize_script_score(p, data, converged, score, rw_score, reasons, signals, features)
 
 
+def _extract_rw_targets(rx: re.Pattern[str], code: str) -> set[str]:
+    out: set[str] = set()
+    for m in rx.finditer(code):
+        for g in m.groups():
+            if g:
+                out.add(g.strip())
+                break
+    return out
+
+
+def _call_has_top_level_comma(code: str, start: int, cap: int = 240) -> bool:
+    depth = 1
+    quote: str | None = None
+    i = start
+    end = min(len(code), start + cap)
+    while i < end and depth > 0:
+        ch = code[i]
+        if quote is not None:
+            if ch == "\\" and i + 1 < end:
+                i += 2
+                continue
+            if ch == quote:
+                quote = None
+            i += 1
+            continue
+        if ch in ("'", '"'):
+            quote = ch
+            i += 1
+            continue
+        if ch == "(":
+            depth += 1
+        if ch == ")":
+            depth -= 1
+        if ch == "," and depth == 1:
+            return True
+        i += 1
+    return False
+
+
+def _has_path_replace_commit(code: str) -> bool:
+    if ".replace" not in code:
+        return False
+    for m in _RE_RW_DOT_REPLACE.finditer(code):
+        recv = m.group(1)
+        if recv == ")":
+            prefix = code[max(0, m.start() - 64) : m.start()].lower()
+            if any(k in prefix for k in ("str(", ".lower(", ".upper(", ".strip(", ".as_posix(", ".decode(")):
+                continue
+        else:
+            rl = recv.lower()
+            if rl in _STR_REPLACE_RECVS or rl.endswith(_STR_REPLACE_ATTR_SFX):
+                continue
+        if _call_has_top_level_comma(code, m.end()):
+            continue
+        return True
+    return False
+
+
 def _matches_custom_cipher_rewrite(code: str) -> bool:
     if not ("^" in code or "&" in code or "%" in code or "box" in code.lower()):
         return False
-    return bool(
+    if not (
         _RE_RW_WALK.search(code)
-        and _RE_RW_DOC_EXT.search(code)
         and _RE_RW_XOR_BYTE_LOOP.search(code)
         and _RE_LOOP.search(code)
         and _RE_RW_READ.search(code)
         and _RE_RW_WRITE.search(code)
-        and _RE_RW_COMMIT.search(code)
+    ):
+        return False
+    has_same_target = bool(_extract_rw_targets(_RE_RW_READ_TGT, code) & _extract_rw_targets(_RE_RW_WRITE_TGT, code))
+    has_destructive = bool(_RE_RW_DESTRUCTIVE.search(code))
+    doc_ok = bool(_RE_RW_DOC_EXT.search(code)) or (
+        bool(_RE_RW_PY_EXT.search(code)) and (has_destructive or has_same_target)
     )
+    if not doc_ok:
+        return False
+    return has_same_target or bool(_RE_RW_COMMIT.search(code)) or _has_path_replace_commit(code)
 
 
 def _score_compact_trees(path: Path, data: bytes) -> tuple[str, float, str, str] | None:

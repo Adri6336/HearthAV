@@ -2,7 +2,8 @@
 //! Strict offset-0 Pickle stream-head grammar validator plus bounded zero-execution
 //! Keras v3 (`.keras` `Lambda` bytecode) and ONNX (`external_data` path traversal) auditors.
 
-use super::ml_artifacts::{decode_zip_member, find_valid_zip_eocd, read_le_u32, MlArtifactFinding};
+use super::ml_artifacts::MlArtifactFinding;
+use super::ml_pickle_head::{extract_keras_zip_entries, has_dangerous_keras_mod_bytes};
 pub(crate) use super::ml_pickle_head::is_pickle_stream_head;
 pub use super::ml_onnx::{scan_onnx_bytes, scan_onnx_bytes_with_gaps};
 
@@ -56,10 +57,6 @@ const DANGEROUS_KERAS_MODULES: &[&str] = &[
     "shutil", "pickle", "marshal", "codecs", "operator", "pty", "tempfile", "pathlib", "runpy", "code", "types",
 ];
 
-fn read_le_u16(data: &[u8], off: usize) -> Option<u16> {
-    Some(u16::from(data.get(off).copied()?) | (u16::from(data.get(off + 1).copied()?) << 8))
-}
-
 fn b64_val(b: u8) -> Option<u8> {
     match b {
         b'A'..=b'Z' => Some(b - b'A'), b'a'..=b'z' => Some(b - b'a' + 26),
@@ -105,7 +102,7 @@ fn decode_b64_prefix_4(tok: &[u8]) -> Option<[u8; 4]> {
 fn keras_has_marshal_b64(text: &[u8]) -> bool {
     let mut i = 0usize;
     let mut seen = 0usize;
-    while i < text.len() && seen < 64 {
+    while i < text.len() && seen < 512 {
         let is_b64 = |b: u8| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'=');
         while i < text.len() && !text.get(i).copied().is_some_and(is_b64) {
             i += 1;
@@ -168,73 +165,6 @@ fn has_word_needle(text: &[u8], needle: &[u8]) -> bool {
         pos = start.saturating_add(1);
     }
     false
-}
-
-fn extract_keras_json_pair(data: &[u8]) -> (Option<Vec<u8>>, Option<Vec<u8>>, bool) {
-    let Some(pk0) = data.get(..data.len().min(65_536)).and_then(|s| memchr::memmem::find(s, b"PK\x03\x04")) else {
-        return (None, None, false);
-    };
-    let Some((eocd, total, cd_sz, cd_off)) = find_valid_zip_eocd(data) else {
-        return (None, None, false);
-    };
-    let delta = eocd.saturating_sub(cd_off.saturating_add(cd_sz));
-    let mut pos = cd_off.saturating_add(delta);
-    let cd_end = cd_off.saturating_add(cd_sz).saturating_add(delta).min(eocd);
-    let (mut count, mut cfg, mut meta, mut cfg_oversized) = (0usize, None, None, false);
-    while pos.saturating_add(46) <= cd_end && count < total.min(1024) && data.get(pos..pos + 4) == Some(b"PK\x01\x02") {
-        count += 1;
-        let flags = read_le_u16(data, pos + 8).unwrap_or(0);
-        let method = read_le_u16(data, pos + 10).unwrap_or(0);
-        let comp_sz = read_le_u32(data, pos + 20).unwrap_or(0) as usize;
-        let uncomp_sz = read_le_u32(data, pos + 24).unwrap_or(0) as usize;
-        let name_len = read_le_u16(data, pos + 28).unwrap_or(0) as usize;
-        let extra_len = read_le_u16(data, pos + 30).unwrap_or(0) as usize;
-        let cmt_len = read_le_u16(data, pos + 32).unwrap_or(0) as usize;
-        let lfh_raw = read_le_u32(data, pos + 42).unwrap_or(0) as usize;
-        let name = std::str::from_utf8(data.get(pos + 46..pos.saturating_add(46 + name_len).min(cd_end)).unwrap_or(&[])).unwrap_or("").to_ascii_lowercase();
-        let next_cd = pos.saturating_add(46 + name_len + extra_len + cmt_len);
-        if next_cd <= pos {
-            break;
-        }
-        pos = next_cd;
-        if (flags & 0x1) != 0 {
-            continue;
-        }
-        let is_cfg = name == "config.json" || name.ends_with("/config.json");
-        let is_meta = name == "metadata.json" || name.ends_with("/metadata.json");
-        if !(is_cfg || is_meta) {
-            continue;
-        }
-        let cap = if is_cfg { MAX_KERAS_CONFIG_BYTES } else { MAX_KERAS_META_BYTES };
-        if uncomp_sz > cap || (comp_sz > 0 && uncomp_sz > 65_536 && uncomp_sz / comp_sz > 200) {
-            if is_cfg {
-                cfg_oversized = true;
-            }
-            continue;
-        }
-        let lfh_off = if delta > 0 {
-            lfh_raw.saturating_add(delta)
-        } else if data.get(lfh_raw..lfh_raw.saturating_add(4)) == Some(b"PK\x03\x04") {
-            lfh_raw
-        } else {
-            lfh_raw.saturating_add(pk0)
-        };
-        if data.get(lfh_off..lfh_off.saturating_add(4)) != Some(b"PK\x03\x04") {
-            continue;
-        }
-        let b_start = lfh_off.saturating_add(30 + usize::from(read_le_u16(data, lfh_off + 26).unwrap_or(0)) + usize::from(read_le_u16(data, lfh_off + 28).unwrap_or(0)));
-        let raw = data.get(b_start..b_start.saturating_add(comp_sz).min(data.len())).unwrap_or(&[]);
-        if let Some(blob) = decode_zip_member(raw, method, cap.saturating_add(1)) {
-            if is_cfg && blob.len() > MAX_KERAS_CONFIG_BYTES {
-                cfg_oversized = true;
-            } else if is_cfg && cfg.is_none() {
-                cfg = Some(blob);
-            } else if is_meta && meta.is_none() {
-                meta = Some(blob);
-            }
-        }
-    }
-    (cfg, meta, cfg_oversized)
 }
 
 #[derive(Default)]
@@ -447,42 +377,60 @@ pub fn scan_keras_zip_with_gaps(data: &[u8], ext: &str) -> (Vec<MlArtifactFindin
     if !data.starts_with(b"PK\x03\x04") {
         return (findings, gaps);
     }
-    let (cfg_opt, meta, cfg_oversized) = extract_keras_json_pair(data);
+    let entries = extract_keras_zip_entries(data, MAX_KERAS_CONFIG_BYTES, MAX_KERAS_META_BYTES);
     let is_keras = ext.eq_ignore_ascii_case("keras")
-        || meta.as_deref().is_some_and(|m| memchr::memmem::find(m, b"\"keras_version\"").is_some());
+        || entries.meta.as_deref().is_some_and(|m| memchr::memmem::find(m, b"\"keras_version\"").is_some());
     if !is_keras {
         return (findings, gaps);
     }
-    if cfg_oversized {
+    if entries.cfg_oversized {
         gaps.push("ml.keras.config_size_exceeded".to_string());
     }
-    let Some(cfg) = cfg_opt else {
+    if entries.cfg_encrypted {
+        gaps.push("ml.keras.encrypted_config".to_string());
+    }
+    if entries.entry_limit_exceeded {
+        gaps.push("ml.keras.entry_limit_exceeded".to_string());
+    }
+    if entries.cfgs.is_empty() {
         return (findings, gaps);
-    };
-    let mut st = KerasJsonScan::default();
-    let mut pos = 0usize;
-    let _ = json_walk_keras(&cfg, &mut pos, 0, &mut st);
-    let dangerous_lambda = (st.has_lambda || json_key_has_str_value(&cfg, b"\"class_name\"", &[b"Lambda"]))
-        && (st.lambda_exec
-            || has_word_needle(&cfg, b"exec")
-            || has_word_needle(&cfg, b"eval")
-            || has_word_needle(&cfg, b"subprocess")
-            || memchr::memmem::find(&cfg, b"os.system").is_some()
-            || keras_has_marshal_b64(&cfg));
-    if st.dangerous_mod || dangerous_lambda {
+    }
+    let (mut any_exec, mut any_custom, mut any_lambda, mut any_invalid) = (false, false, false, false);
+    for cfg in &entries.cfgs {
+        let mut st = KerasJsonScan::default();
+        let mut pos = 0usize;
+        let _ = json_walk_keras(cfg, &mut pos, 0, &mut st);
+        let dangerous_mod = st.dangerous_mod || has_dangerous_keras_mod_bytes(cfg, DANGEROUS_KERAS_MODULES);
+        let dangerous_lambda = (st.has_lambda || json_key_has_str_value(cfg, b"\"class_name\"", &[b"Lambda"]))
+            && (st.lambda_exec
+                || has_word_needle(cfg, b"exec")
+                || has_word_needle(cfg, b"eval")
+                || has_word_needle(cfg, b"subprocess")
+                || memchr::memmem::find(cfg, b"os.system").is_some()
+                || keras_has_marshal_b64(cfg));
+        if dangerous_mod || dangerous_lambda {
+            any_exec = true;
+            break;
+        }
+        if st.has_lambda || st.unknown_class || st.unknown_mod {
+            any_custom = true;
+            any_lambda |= st.has_lambda;
+        }
+        any_invalid |= st.invalid;
+    }
+    if any_exec {
         findings.push(MlArtifactFinding {
             code: "ml.keras.lambda_code_exec",
             severity: 8.8,
             detail: "Keras v3 model config embeds Lambda bytecode/code execution or dangerous Python module reference.".to_string(),
         });
-    } else if st.has_lambda || st.unknown_class || st.unknown_mod {
+    } else if any_custom {
         findings.push(MlArtifactFinding {
             code: "ml.keras.unsafe_custom_layer",
-            severity: if st.has_lambda { 7.5 } else { 7.2 },
+            severity: if any_lambda { 7.5 } else { 7.2 },
             detail: "Keras v3 model config declares Lambda or non-allowlisted custom layer/module.".to_string(),
         });
-    }
-    if st.invalid && findings.is_empty() {
+    } else if any_invalid {
         gaps.push("ml.keras.invalid_config_json".to_string());
     }
     (findings, gaps)

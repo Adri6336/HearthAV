@@ -15,16 +15,32 @@ _SAMPLE_BLOCK = 1536
 _TAIL_CHECK_BYTES = 4096
 _SAMPLE_SEED = os.urandom(16)
 _PDF_STARTXREF_RE = re.compile(rb"startxref\s+(\d+)")
+_PDF_XREF_KW_RE = re.compile(rb"xref(?:\s|$)")
+_PDF_XREF_SUBSEC_RE = re.compile(rb"xref[ \t]*\r?\n\s*\d+\s+\d+(?:\s|$)")
 _PDF_XREF_OBJ_RE = re.compile(rb"\d+\s+\d+\s+obj\b")
+_PDF_XREF_STREAM_TYPE_RE = re.compile(rb"/Type\s*/XRef\b")
 _PDF_XREF_PROBE_BYTES = 512
 _SQLITE_MAGIC = b"SQLite format 3\x00"
 _SQLITE_EXTS = frozenset({".sqlite", ".sqlite3", ".db"})
+_SQLITE_BTREE_TYPES = frozenset({2, 5, 10, 13})
 _ZIP_ALLOWED_METHODS = frozenset({0, 8, 9, 12, 14, 93})
 _ZIP_DEFLATE_PROBE_BYTES = 2048
 _ZIP_DEFLATE_MAX_OUT = 4096
+_ZIP_CD_SCAN_BYTES = 262144
+_ZIP_CD_SCAN_MAX = 4096
+_ZIP_SAMPLE_LIMIT = 8
 _ZIP_TRAILER_EXTS = frozenset({
     ".zip", ".docx", ".xlsx", ".pptx", ".odt", ".ods", ".odp", ".odg", ".epub",
 })
+
+
+class _FormatProfile(tuple):
+    """11-tuple format profile carrying optional out-of-band ZIP encryption state."""
+
+    def __new__(cls, items, *, zip_encrypted: bool | None = None):
+        obj = super().__new__(cls, items)
+        obj.zip_encrypted = zip_encrypted
+        return obj
 _PNG_IEND = b"\x00\x00\x00\x00IEND\xaeB\x60\x82"
 _FORMAT_MAGICS = {
     ".pdf": (b"%PDF-",),
@@ -97,8 +113,8 @@ def js_divergence_bytes(a: bytes, b: bytes) -> float:
     return min(1.0, max(0.0, div))
 
 
-def _is_valid_sqlite_header(head: bytes) -> bool:
-    """Validate SQLite v3 header physics for page size, versions, and payload fractions."""
+def _is_valid_sqlite_header(head: bytes, *, file_size: int | None = None) -> bool:
+    """Validate SQLite v3 header physics for page size, versions, payload fractions, and page 1."""
     if len(head) < 24 or not head.startswith(_SQLITE_MAGIC):
         return False
     (page_size,) = struct.unpack_from(">H", head, 16)
@@ -109,10 +125,25 @@ def _is_valid_sqlite_header(head: bytes) -> bool:
         return False
     if head[18] not in (1, 2) or head[19] not in (1, 2):
         return False
-    return head[21] == 64 and head[22] == 32 and head[23] == 32
+    if not (head[21] == 64 and head[22] == 32 and head[23] == 32):
+        return False
+    if len(head) < 100:
+        return True
+    eff_page_size = 65536 if page_size == 1 else page_size
+    (db_size_pages,) = struct.unpack_from(">I", head, 28)
+    (schema_format,) = struct.unpack_from(">I", head, 44)
+    (text_encoding,) = struct.unpack_from(">I", head, 56)
+    empty_init = schema_format == 0 and text_encoding == 0 and db_size_pages <= 1
+    if not empty_init and (schema_format not in (1, 2, 3, 4) or text_encoding not in (1, 2, 3)):
+        return False
+    if db_size_pages > 0 and file_size is not None and db_size_pages * eff_page_size > file_size + eff_page_size:
+        return False
+    if len(head) >= 101 and (file_size is None or file_size >= eff_page_size):
+        return head[100] in _SQLITE_BTREE_TYPES
+    return True
 
 
-def is_valid_format_sample(suffix: str, head: bytes) -> bool | None:
+def is_valid_format_sample(suffix: str, head: bytes, *, file_size: int | None = None) -> bool | None:
     """Return True/False if `head` matches expected format physics, or None if unknown."""
     sfx = suffix.lower()
     if len(head) < 16:
@@ -122,7 +153,7 @@ def is_valid_format_sample(suffix: str, head: bytes) -> bool | None:
         if not any(head.startswith(m) for m in magics):
             return False
         if sfx in _SQLITE_EXTS and len(head) >= 24:
-            return _is_valid_sqlite_header(head)
+            return _is_valid_sqlite_header(head, file_size=file_size)
         return True
     if sfx not in _TEXT_EXTS:
         return None
@@ -202,32 +233,69 @@ def _read_exact_at(
     return data if len(data) == length else b""
 
 
-def _verify_zip_first_entry(
-    cd_off: int,
-    file_size: int | None,
+def _parse_zip64_extra(
+    extra: bytes, need_uncomp: bool, need_comp: bool, need_off: bool,
+) -> tuple[int | None, int | None, int | None] | None:
+    """Extract ZIP64 extended info (tag 0x0001) fields needed by a CDH entry, or None if missing."""
+    pos = 0
+    end = len(extra)
+    while pos + 4 <= end:
+        hid, hsz = struct.unpack_from("<HH", extra, pos)
+        pos += 4
+        if pos + hsz > end:
+            return None
+        if hid == 0x0001:
+            data = extra[pos:pos + hsz]
+            off = 0
+            u_val = c_val = l_val = None
+            if need_uncomp:
+                if off + 8 > hsz:
+                    return None
+                (u_val,) = struct.unpack_from("<Q", data, off)
+                off += 8
+            if need_comp:
+                if off + 8 > hsz:
+                    return None
+                (c_val,) = struct.unpack_from("<Q", data, off)
+                off += 8
+            if need_off:
+                if off + 8 > hsz:
+                    return None
+                (l_val,) = struct.unpack_from("<Q", data, off)
+            return u_val, c_val, l_val
+        pos += hsz
+    return None
+
+
+def _verify_zip_one_entry(
+    entry: tuple[int, int, int, int, int, bytes],
+    eff_size: int | None,
     *,
+    is_zip64: bool = False,
     fd: int | None = None,
     raw_data: bytes | None = None,
 ) -> bool:
-    """Verify first CDH magic, matching local file header, and bounded deflate integrity."""
-    cdh = _read_exact_at(cd_off, 46, fd=fd, raw_data=raw_data)
-    if len(cdh) != 46 or cdh[:4] != b"PK\x01\x02":
-        return False
-    (cd_flag,) = struct.unpack_from("<H", cdh, 8)
-    (cd_method,) = struct.unpack_from("<H", cdh, 10)
-    (cd_comp_size,) = struct.unpack_from("<I", cdh, 20)
-    (_cd_fname_len,) = struct.unpack_from("<H", cdh, 28)
-    (_cd_extra_len,) = struct.unpack_from("<H", cdh, 30)
-    (local_hdr_off,) = struct.unpack_from("<I", cdh, 42)
-    eff_size = len(raw_data) if file_size is None and raw_data is not None else file_size
-    if local_hdr_off == 0xFFFFFFFF:
-        return True
+    """Verify one CDH entry's LFH magic, metadata consistency, and bounded deflate integrity."""
+    cd_flag, cd_method, cd_comp_size, cd_uncomp_size, local_hdr_off, extra = entry
+    need_u = cd_uncomp_size == 0xFFFFFFFF
+    need_c = cd_comp_size == 0xFFFFFFFF
+    need_o = local_hdr_off == 0xFFFFFFFF
+    if need_u or need_c or need_o:
+        if not is_zip64:
+            return False
+        z64 = _parse_zip64_extra(extra, need_u, need_c, need_o)
+        if z64 is None:
+            return False
+        if z64[0] is not None:
+            cd_uncomp_size = z64[0]
+        if z64[1] is not None:
+            cd_comp_size = z64[1]
+        if z64[2] is not None:
+            local_hdr_off = z64[2]
     if eff_size is not None and local_hdr_off + 30 > eff_size:
-        return True
+        return False
     lfh = _read_exact_at(local_hdr_off, 30, fd=fd, raw_data=raw_data)
-    if len(lfh) != 30:
-        return True
-    if lfh[:4] != b"PK\x03\x04":
+    if len(lfh) != 30 or lfh[:4] != b"PK\x03\x04":
         return False
     (lfh_flag,) = struct.unpack_from("<H", lfh, 6)
     (lfh_method,) = struct.unpack_from("<H", lfh, 8)
@@ -236,19 +304,21 @@ def _verify_zip_first_entry(
         return False
     if lfh_method not in _ZIP_ALLOWED_METHODS and not encrypted:
         return False
-    if lfh_method != 8 or cd_comp_size == 0 or cd_comp_size == 0xFFFFFFFF or encrypted:
+    if cd_comp_size == 0 and cd_uncomp_size > 0:
+        return False
+    if lfh_method != 8 or cd_comp_size == 0 or encrypted:
         return True
     (lfh_fname_len,) = struct.unpack_from("<H", lfh, 26)
     (lfh_extra_len,) = struct.unpack_from("<H", lfh, 28)
     data_off = local_hdr_off + 30 + lfh_fname_len + lfh_extra_len
     if eff_size is not None and data_off >= eff_size:
-        return True
+        return False
     want = min(cd_comp_size, _ZIP_DEFLATE_PROBE_BYTES)
     if eff_size is not None:
         want = min(want, eff_size - data_off)
     comp_chunk = _read_at(data_off, want, fd=fd, raw_data=raw_data)
     if not comp_chunk:
-        return True
+        return False
     try:
         zlib.decompressobj(-zlib.MAX_WBITS).decompress(comp_chunk, _ZIP_DEFLATE_MAX_OUT)
     except zlib.error:
@@ -256,46 +326,130 @@ def _verify_zip_first_entry(
     return True
 
 
+def _select_cdh_sample_indices(entries: list[tuple[int, int, int, int, int, bytes]]) -> list[int]:
+    """Select up to 8 distinct CDH indices: first, middle, last, and largest non-stored."""
+    n = len(entries)
+    if n <= _ZIP_SAMPLE_LIMIT:
+        return list(range(n))
+    chosen: list[int] = []
+    seen: set[int] = set()
+    for idx in (0, n // 2, n - 1):
+        if idx not in seen:
+            chosen.append(idx)
+            seen.add(idx)
+    non_stored = sorted(
+        (i for i, e in enumerate(entries) if e[1] != 0 and e[2] > 0 and i not in seen),
+        key=lambda i: entries[i][2],
+        reverse=True,
+    )
+    for idx in non_stored:
+        if len(chosen) >= _ZIP_SAMPLE_LIMIT:
+            break
+        chosen.append(idx)
+        seen.add(idx)
+    if len(chosen) < _ZIP_SAMPLE_LIMIT:
+        step = max(1, n // _ZIP_SAMPLE_LIMIT)
+        for idx in range(0, n, step):
+            if len(chosen) >= _ZIP_SAMPLE_LIMIT:
+                break
+            if idx not in seen:
+                chosen.append(idx)
+                seen.add(idx)
+    return chosen
+
+
+def _verify_zip_entries(
+    cd_off: int,
+    cd_size: int,
+    file_size: int | None,
+    *,
+    is_zip64: bool = False,
+    fd: int | None = None,
+    raw_data: bytes | None = None,
+) -> tuple[bool, bool | None]:
+    """Scan bounded CDH records and verify up to 8 representative entries."""
+    eff_size = len(raw_data) if file_size is None and raw_data is not None else file_size
+    scan_len = min(cd_size, _ZIP_CD_SCAN_BYTES)
+    cd_buf = _read_exact_at(cd_off, scan_len, fd=fd, raw_data=raw_data)
+    if len(cd_buf) != scan_len or scan_len < 46:
+        return False, None
+    truncated = cd_size > _ZIP_CD_SCAN_BYTES
+    entries: list[tuple[int, int, int, int, int, bytes]] = []
+    any_encrypted = False
+    pos = 0
+    while pos + 46 <= scan_len and len(entries) < _ZIP_CD_SCAN_MAX:
+        if cd_buf[pos:pos + 4] != b"PK\x01\x02":
+            return False, None
+        (cd_flag, cd_method) = struct.unpack_from("<HH", cd_buf, pos + 8)
+        (cd_comp_size, cd_uncomp_size) = struct.unpack_from("<II", cd_buf, pos + 20)
+        (fn_len, ex_len, cm_len) = struct.unpack_from("<HHH", cd_buf, pos + 28)
+        (local_hdr_off,) = struct.unpack_from("<I", cd_buf, pos + 42)
+        next_pos = pos + 46 + fn_len + ex_len + cm_len
+        if next_pos > scan_len:
+            if truncated and entries:
+                break
+            return False, None
+        extra = cd_buf[pos + 46 + fn_len:pos + 46 + fn_len + ex_len]
+        entries.append((cd_flag, cd_method, cd_comp_size, cd_uncomp_size, local_hdr_off, extra))
+        if cd_flag & 1:
+            any_encrypted = True
+        pos = next_pos
+    if not entries:
+        return False, None
+    for idx in _select_cdh_sample_indices(entries):
+        if not _verify_zip_one_entry(entries[idx], eff_size, is_zip64=is_zip64, fd=fd, raw_data=raw_data):
+            return False, any_encrypted
+    return True, any_encrypted
+
+
 def _verify_zip64_trailer(
     tail: bytes, idx: int, file_size: int | None, *, fd: int | None = None, raw_data: bytes | None = None,
-) -> bool:
-    """Validate ZIP64 EOCD Locator (PK\\x06\\x07), ZIP64 EOCD (PK\\x06\\x06), and first CDH entry."""
+) -> tuple[bool, bool | None]:
+    """Validate ZIP64 EOCD Locator (PK\\x06\\x07), ZIP64 EOCD (PK\\x06\\x06), and sampled CDH entries."""
     if file_size is None:
-        return False
+        return False, None
     if idx >= 20:
         loc = tail[idx - 20:idx]
     else:
         loc = _read_exact_at(file_size - (len(tail) - idx) - 20, 20, fd=fd, raw_data=raw_data)
     if len(loc) != 20 or loc[:4] != b"PK\x06\x07":
-        return False
+        return False, None
     (eocd64_off,) = struct.unpack_from("<Q", loc, 8)
     if not (0 < eocd64_off <= file_size - 56):
-        return False
+        return False, None
     eocd64 = _read_exact_at(eocd64_off, 56, fd=fd, raw_data=raw_data)
     if len(eocd64) != 56 or eocd64[:4] != b"PK\x06\x06":
-        return False
+        return False, None
     _disk_cnt, cd_count64, cd_size64, cd_off64 = struct.unpack_from("<QQQQ", eocd64, 24)
-    if cd_count64 < 1 or cd_size64 < 46 or cd_off64 + cd_size64 > file_size:
-        return False
-    return _verify_zip_first_entry(cd_off64, file_size, fd=fd, raw_data=raw_data)
+    if cd_count64 < 1 or cd_size64 < 46 or cd_off64 + cd_size64 > eocd64_off:
+        return False, None
+    return _verify_zip_entries(cd_off64, cd_size64, file_size, is_zip64=True, fd=fd, raw_data=raw_data)
+
+
+def _check_zip_trailer_info(
+    tail: bytes, file_size: int | None, *, fd: int | None = None, raw_data: bytes | None = None,
+) -> tuple[bool, bool | None]:
+    idx = tail.rfind(b"PK\x05\x06")
+    if idx < 0 or len(tail) - idx < 22:
+        return False, None
+    _d, _cd_d, _dc, cd_count, cd_size, cd_off, comment_len = struct.unpack_from("<HHHHIIH", tail, idx + 4)
+    if len(tail) - idx < 22 + comment_len or cd_count < 1 or cd_size < 46:
+        return False, None
+    if cd_off == 0xFFFFFFFF or cd_size == 0xFFFFFFFF:
+        return _verify_zip64_trailer(tail, idx, file_size, fd=fd, raw_data=raw_data)
+    if file_size is not None:
+        eocd_abs_off = file_size - (len(tail) - idx)
+        if (cd_off + cd_size) > eocd_abs_off:
+            return False, None
+    if fd is not None or raw_data is not None:
+        return _verify_zip_entries(cd_off, cd_size, file_size, is_zip64=False, fd=fd, raw_data=raw_data)
+    return True, None
 
 
 def _check_zip_trailer(
     tail: bytes, file_size: int | None, *, fd: int | None = None, raw_data: bytes | None = None,
 ) -> bool:
-    idx = tail.rfind(b"PK\x05\x06")
-    if idx < 0 or len(tail) - idx < 22:
-        return False
-    _d, _cd_d, _dc, cd_count, cd_size, cd_off, comment_len = struct.unpack_from("<HHHHIIH", tail, idx + 4)
-    if len(tail) - idx < 22 + comment_len or cd_count < 1 or cd_size < 46:
-        return False
-    if cd_off == 0xFFFFFFFF or cd_size == 0xFFFFFFFF:
-        return _verify_zip64_trailer(tail, idx, file_size, fd=fd, raw_data=raw_data)
-    if file_size is not None and (cd_off + cd_size) > file_size:
-        return False
-    if fd is not None or raw_data is not None:
-        return _verify_zip_first_entry(cd_off, file_size, fd=fd, raw_data=raw_data)
-    return True
+    return _check_zip_trailer_info(tail, file_size, fd=fd, raw_data=raw_data)[0]
 
 
 def _check_pdf_trailer(
@@ -314,7 +468,12 @@ def _check_pdf_trailer(
         return True
     chunk = _read_at(xref_off, _PDF_XREF_PROBE_BYTES, fd=fd, raw_data=raw_data)
     chunk = chunk.lstrip(b" \t\r\n\x0c")
-    return chunk.startswith(b"xref") or _PDF_XREF_OBJ_RE.match(chunk) is not None
+    if _PDF_XREF_KW_RE.match(chunk):
+        return _PDF_XREF_SUBSEC_RE.match(chunk) is not None and b"trailer" in tail[:sx_idx]
+    if _PDF_XREF_OBJ_RE.match(chunk) is not None:
+        obj_hdr = chunk.split(b"stream", 1)[0].split(b"endobj", 1)[0]
+        return _PDF_XREF_STREAM_TYPE_RE.search(obj_hdr) is not None
+    return False
 
 
 def check_container_trailer_integrity(
@@ -336,8 +495,8 @@ def check_container_trailer_integrity(
     if sfx in _SQLITE_EXTS:
         if fd is None and raw_data is None:
             return None
-        head = _read_exact_at(0, 24, fd=fd, raw_data=raw_data)
-        return _is_valid_sqlite_header(head) if len(head) == 24 else None
+        head = _read_at(0, 101, fd=fd, raw_data=raw_data)
+        return _is_valid_sqlite_header(head, file_size=file_size) if len(head) >= 24 else None
     if sfx == ".png":
         return _PNG_IEND in tail[-16:]
     if sfx in (".jpg", ".jpeg"):
@@ -391,21 +550,34 @@ def format_profile_from_sample(
 ) -> tuple:
     """Summarize a bounded <= 16 KiB 9-offset sample; profile[0..9] stays backwards compatible."""
     trailer_tail = tail if tail else (head if file_size is not None and file_size <= _SAMPLE_BLOCK else b"")
-    trailer_ok = check_container_trailer_integrity(suffix, trailer_tail, file_size, fd=fd, raw_data=raw_data)
+    if file_size is not None and file_size > 0 and (fd is not None or raw_data is not None):
+        want_tail = min(file_size, _TAIL_CHECK_BYTES)
+        if len(trailer_tail) < want_tail:
+            expanded = _read_exact_at(file_size - want_tail, want_tail, fd=fd, raw_data=raw_data)
+            if expanded:
+                trailer_tail = expanded
+    zip_encrypted: bool | None = None
+    if suffix.lower() in _ZIP_TRAILER_EXTS and len(trailer_tail) >= 16:
+        trailer_ok, zip_encrypted = _check_zip_trailer_info(trailer_tail, file_size, fd=fd, raw_data=raw_data)
+    else:
+        trailer_ok = check_container_trailer_integrity(suffix, trailer_tail, file_size, fd=fd, raw_data=raw_data)
     j1_off, j1, j2_off, j2 = jitter
     j3_off, j3, j4_off, j4 = extra_jitter
-    return (
-        is_valid_format_sample(suffix, head),
-        _shannon_norm(head),
-        _shannon_norm(mid),
-        _shannon_norm(tail),
-        head,
-        mid,
-        tail,
-        trailer_ok,
-        (_shannon_norm(q1), _shannon_norm(q3), q1, q3),
-        (j1_off, _shannon_norm(j1), j1, j2_off, _shannon_norm(j2), j2),
-        (j3_off, _shannon_norm(j3), j3, j4_off, _shannon_norm(j4), j4),
+    return _FormatProfile(
+        (
+            is_valid_format_sample(suffix, head, file_size=file_size),
+            _shannon_norm(head),
+            _shannon_norm(mid),
+            _shannon_norm(tail),
+            head,
+            mid,
+            tail,
+            trailer_ok,
+            (_shannon_norm(q1), _shannon_norm(q3), q1, q3),
+            (j1_off, _shannon_norm(j1), j1, j2_off, _shannon_norm(j2), j2),
+            (j3_off, _shannon_norm(j3), j3, j4_off, _shannon_norm(j4), j4),
+        ),
+        zip_encrypted=zip_encrypted,
     )
 
 
@@ -483,6 +655,8 @@ def analyze_structural_damage(before: tuple | None, after: tuple | None) -> floa
         return round(max(0.85, max_after_ent), 5)
     if b_tr is True and a_tr is False:
         return round(max(0.80, max_after_ent), 5)
+    if getattr(before, "zip_encrypted", None) is False and getattr(after, "zip_encrypted", None) is True:
+        return round(max(0.85, max_after_ent), 5)
     pairs = [
         (b_q1, a_q1, b_q1e, a_q1e),
         (b_m, a_m, b_me, a_me),
@@ -571,10 +745,11 @@ def routine_rename_damaged(original, side_path, suffix, regular_opener, suppress
         with suppress_ctx(side_path), regular_opener(side_path) as fd:
             file_size = os.fstat(fd).st_size
             head = os.pread(fd, _SAMPLE_BLOCK, 0)
-            tail = os.pread(fd, _TAIL_CHECK_BYTES, max(0, file_size - _TAIL_CHECK_BYTES)) if file_size > 0 else b""
+            tail_len = min(file_size, _TAIL_CHECK_BYTES)
+            tail = os.pread(fd, tail_len, file_size - tail_len) if tail_len > 0 else b""
             if suffix in (".gz", ".xz", ".zst", ".bz2"):
                 return not head.startswith(_ARCHIVE_BACKUP_MAGICS)
-            if is_valid_format_sample(original.suffix, head) is False:
+            if is_valid_format_sample(original.suffix, head, file_size=file_size) is False:
                 return True
             return check_container_trailer_integrity(original.suffix, tail, file_size, fd=fd) is False
     except (OSError, ValueError):

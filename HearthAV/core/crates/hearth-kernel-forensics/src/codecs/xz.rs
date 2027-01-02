@@ -405,6 +405,9 @@ impl Lzma1State {
                 }
             }
         }
+        if has_exact_size && out.len() != target_len {
+            return false;
+        }
         true
     }
 }
@@ -621,6 +624,7 @@ pub(super) fn stream_decompress_xz(
     let mut pos = start + 12;
     let mut out = Vec::new();
     let mut blocks = 0usize;
+    let mut saw_footer = false;
 
     while pos < data.len() && blocks < 4096 {
         blocks += 1;
@@ -659,6 +663,7 @@ pub(super) fn stream_decompress_xz(
                 return Err(err("invalid xz footer magic"));
             }
             pos = footer_end;
+            saw_footer = true;
             break;
         }
 
@@ -758,5 +763,33 @@ pub(super) fn stream_decompress_xz(
         pos = next;
     }
 
+    if !saw_footer {
+        return Err(err("missing xz stream footer"));
+    }
     Ok((pos, out.len()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn xz_requires_yz_footer_and_exact_chunk_len() {
+        let mut no_footer = MAGIC_XZ.to_vec();
+        no_footer.extend_from_slice(&[0x00, 0x00, 0x00, 0x00, 0x00, 0x00]); // flags (check=0) + CRC
+        no_footer.extend_from_slice(&[0x02, 0x00, 0x21, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]); // 12B LZMA2 block hdr
+        no_footer.extend_from_slice(&[0x00, 0x00, 0x00, 0x00]); // empty LZMA2 block + pad, no index/footer
+        assert!(matches!(
+            stream_decompress_xz(&no_footer, 0, 0, 1024, 100.0, &mut |_| {}),
+            Err(CodecError::Corrupt { ref reason, .. }) if reason.contains("footer")
+        ));
+        let mut st = Lzma1State::new();
+        assert!(st.set_props(0x5D));
+        st.is_match[0][0] = 2048;
+        st.is_rep[0] = 0;
+        st.pos_slot[0] = [2048; 64];
+        st.align_decoder = [2048; 16];
+        let mut out = Vec::new();
+        assert!(!st.decode_chunk(&[0, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF], &mut out, 8, 4096, 0, true));
+    }
 }

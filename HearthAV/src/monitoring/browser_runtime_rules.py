@@ -45,6 +45,9 @@ AI_IDE_CONFIG_PATHS = (
     ".github/copilot-instructions.md",
 )
 
+_AI_DOT_DIRS = frozenset({
+    ".claude", ".codex", ".cursor", ".gemini", ".github", ".vscode", ".zed", ".config",
+})
 _RISKY_PROFILE_PREFIXES = ("/tmp/", "/var/tmp/", "/dev/shm/")
 _RISKY_PROFILE_ROOTS = ("/tmp", "/var/tmp", "/dev/shm")
 _MAX_ARGV_SCAN = 128
@@ -120,10 +123,11 @@ def is_system_electron_asar(path_str):
     """Return True if path_str refers to an app.asar archive under a system Electron directory."""
     if not isinstance(path_str, str) or not path_str.startswith("/") or "\x00" in path_str:
         return False
-    norm = posixpath.normpath(path_str)
+    clean = path_str.removesuffix(" (deleted)")
+    norm = posixpath.normpath(clean)
     if posixpath.basename(norm).lower() != "app.asar":
         return False
-    return norm.startswith(SYSTEM_ELECTRON_PREFIXES) or path_str.startswith(SYSTEM_ELECTRON_PREFIXES)
+    return norm.startswith(SYSTEM_ELECTRON_PREFIXES)
 
 
 def is_suspicious_asar_path_and_mode(path_str, st_uid, st_mode):
@@ -143,7 +147,20 @@ def is_suspicious_asar_path_and_mode(path_str, st_uid, st_mode):
 
 
 def is_ai_ide_config_target(path_str):
-    """Return True if an absolute path ends with one of the tracked AI/IDE config suffixes."""
-    if not isinstance(path_str, str) or not path_str.startswith("/"):
+    """Return True if an absolute path targets a tracked AI/IDE config or home/dot-dir instructions."""
+    if not isinstance(path_str, str) or not path_str.startswith("/") or "\x00" in path_str:
         return False
-    return any(path_str.endswith("/" + rel) for rel in AI_IDE_CONFIG_PATHS)
+    norm = posixpath.normpath(path_str)
+    for rel in AI_IDE_CONFIG_PATHS:
+        if not norm.endswith("/" + rel):
+            continue
+        if rel.startswith("."):
+            return True
+        parts = norm.split("/")
+        if any(part in _AI_DOT_DIRS for part in parts[:-1]):
+            return True
+        if (norm.startswith("/root/") and len(parts) >= 3) or (
+            norm.startswith("/home/") and len(parts) >= 4
+        ):
+            return True
+    return False

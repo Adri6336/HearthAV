@@ -535,6 +535,14 @@ class Decisions(unittest.TestCase):
         self.assertIsNotNone(k_a)
         self.assertTrue(k_a.startswith("process:"))
         self.assertNotEqual(k_a, k_b)
+        for bad_args in (None, "", False, 0):
+            self.assertIsNone(
+                decisions.key(
+                    "review", b"/usr/bin/tool", "Unusual process (PID 10)", "",
+                    context={"exe_sha256": exe_sha, "rule_id": "adaptive.process", "args_digest": bad_args},
+                    rule_id="adaptive.process",
+                )
+            )
 
     def test_w2b_gui_decide_enforces_enrolled_fido2_and_blocks_missing_after_enrollment(self):
         import authority_gate as ag
@@ -599,6 +607,22 @@ class Decisions(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "missing_after_enrollment"):
             self.log.decide(1, res["review_token"], False, authority_gate=gate)
         self.assertTrue(self.get(1)["decision"]["marked_safe"])
+
+    def test_audit_invoke_verifies_ledger_before_write_authority(self):
+        self.emit()
+        tok = self.get(1)["decision"]["review_token"]
+        called = []
+        with patch.object(audit.ledger, "verify", return_value={"valid": False, "issue": "tampered"}):
+            with self.assertRaises(audit.AuditError) as ctx:
+                audit.invoke(
+                    "hearthav_mark_safe",
+                    {"id": 1, "review_token": tok},
+                    writer="cli",
+                    require_physical_touch=True,
+                    authority_verifier=lambda *_a: (called.append(True), True)[1],
+                )
+        self.assertEqual(ctx.exception.code, "decision_rejected")
+        self.assertEqual(called, [])
 
     def test_migration(self):
         db = sqlite3.connect(":memory:")

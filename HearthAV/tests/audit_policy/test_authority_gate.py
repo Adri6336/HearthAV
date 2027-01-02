@@ -334,6 +334,22 @@ class AuthorityGateCryptoAndStateTests(unittest.TestCase):
             with self.assertRaises(PermissionError):
                 anchored_gate.enroll_fido2(other_pub)
 
+        # Without root anchor, overwriting authority.json or authority.enrolled without allow_rotate fails closed,
+        # and load_enrolled_key() cross-checks authority.enrolled pubkey_sha256.
+        plain_gate = ag.AuthorityGate(
+            self.state,
+            boot_id_provider=lambda: self.boot_id,
+            clock_ns_provider=lambda: self.now_ns,
+            system_anchor_path=None,
+        )
+        with self.assertRaises(PermissionError):
+            plain_gate.enroll_fido2(other_pub)
+        sentinel_doc = json.loads(plain_gate.sentinel_path.read_text(encoding="ascii"))
+        sentinel_doc["pubkey_sha256"] = "f" * 64
+        ag._write_private_json(plain_gate.sentinel_path, sentinel_doc)
+        with self.assertRaisesRegex(ValueError, "sentinel"):
+            plain_gate.load_enrolled_key()
+
     def test_polkit_fallback_policy_xml_and_3tuple_console_checks(self):
         policy_path = ROOT / "system" / "org.hearthav.authority.policy"
         self.assertTrue(policy_path.is_file())

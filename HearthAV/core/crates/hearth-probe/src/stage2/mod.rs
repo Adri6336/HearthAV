@@ -649,14 +649,23 @@ const KNOWN_RUNTIME_IMPORT_MODS: &[&str] = &[
 ];
 
 fn strip_doc_comp_suffix(name_low: &str) -> &str {
+    let mut cur = name_low;
+    for &vsfx in &["!gzip", "!xz", "!bz2", "!zst"] {
+        if let Some(stem) = cur.strip_suffix(vsfx) {
+            if stem.len() > 1 {
+                cur = stem;
+                break;
+            }
+        }
+    }
     for &sfx in DOC_COMP_SUFFIXES {
-        if let Some(stem) = name_low.strip_suffix(sfx) {
+        if let Some(stem) = cur.strip_suffix(sfx) {
             if stem.len() > 1 {
                 return stem;
             }
         }
     }
-    name_low
+    cur
 }
 
 fn is_ident_byte(b: u8) -> bool {
@@ -804,7 +813,7 @@ fn is_verified_manual_or_project_doc(path: &Path, ext: &str, raw_text: &str, tri
         .extension()
         .and_then(|e| e.to_str())
         .map(|s| s.to_ascii_lowercase())
-        .unwrap_or_else(|| ext.to_string());
+        .unwrap_or_else(|| if eff_name != name_low { String::new() } else { ext.to_string() });
     let is_info_split = eff_ext
         .strip_prefix("info-")
         .is_some_and(|s| !s.is_empty() && s.len() <= 3 && s.bytes().all(|b| b.is_ascii_digit()));

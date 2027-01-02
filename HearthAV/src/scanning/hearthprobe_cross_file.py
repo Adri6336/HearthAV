@@ -55,7 +55,7 @@ _SKIPPED_EXTENSIONS: frozenset[str] = frozenset({
     "pdf",
 })
 
-_HARD_SKIPPED_DIRS: frozenset[str] = frozenset({"docs"})
+_HARD_SKIPPED_DIRS: frozenset[str] = frozenset()
 _DEFERRED_TEST_DIRS: frozenset[str] = frozenset({
     "tests",
     "test",
@@ -63,6 +63,7 @@ _DEFERRED_TEST_DIRS: frozenset[str] = frozenset({
     "spec",
     "fixtures",
     "examples",
+    "docs",
 })
 
 _BINARY_MAGICS: tuple[bytes, ...] = (
@@ -219,7 +220,7 @@ _PYPROJECT_BACKEND_RE = re.compile(
     r'(?m)^\s{0,8}build-backend\s{0,4}=\s{0,4}["\']([^"\'\n]{1,120})["\']'
 )
 _PYPROJECT_BPATH_RE = re.compile(
-    r"(?m)^\s{0,8}backend-path\s{0,4}=\s{0,4}\[([^\]\n]{1,200})\]"
+    r"(?m)^\s{0,8}backend-path\s{0,4}=\s{0,4}\[([^\]]{1,400})\]"
 )
 _BACKEND_SINK_NEEDLES: tuple[str, ...] = (
     "urllib", "requests", "httpx", "socket", "subprocess", "os.system",
@@ -576,7 +577,9 @@ def _extract_python_imports(
                 mod_path = mod_name.replace(".", "/")
                 root_cand = _normalize_rel_path(mod_path)
                 rel_cand = _join_relative(from_dir, mod_path)
-                hit = _resolve_candidate(root_cand, exact_map) or _resolve_candidate(rel_cand, exact_map)
+                hit = _resolve_candidate(root_cand, exact_map)
+                if hit is None:
+                    hit = _resolve_candidate(rel_cand, exact_map)
                 _push_edge(edges, src, hit)
                 if ref_candidates is not None and hit is None:
                     ref_candidates.extend((root_cand, rel_cand))
@@ -1031,12 +1034,15 @@ def analyze_archive_cross_file(
         if norm_path in exact_map or _is_hard_skipped_path(norm_path) or _is_binary_content(raw_bytes):
             continue
         if _is_deferred_test_path(norm_path):
-            if norm_path not in deferred_map and len(deferred_map) < MAX_TEST_CANDIDATES:
-                deferred_map[norm_path] = (raw_path, raw_bytes)
+            if norm_path not in deferred_map:
+                if len(deferred_map) < MAX_TEST_CANDIDATES:
+                    deferred_map[norm_path] = (raw_path, raw_bytes)
+                else:
+                    _record_gap(gaps, "cross_file:test_candidate_cap")
             continue
         if len(paths) >= MAX_MEMBERS:
             member_capped = True
-            break
+            continue
         decoded, extra_decoded = _decode_member_text(raw_path, norm_path, raw_bytes, decoded_views)
         stripped = _strip_full_line_comments(decoded)
         caps = _extract_capabilities(stripped)

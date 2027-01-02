@@ -191,7 +191,15 @@ pub fn analyze_deep_bytes(data: &[u8], hint_name: &str, budget: DeepProbeBudget)
             detail: "Buffer combines entropy-camouflaged statistical distribution with dynamic loader/exec sink.".to_string(),
         });
     }
-    if lower_hint.ends_with(".safetensors") || view.get(..8).is_some() {
+    let is_safetensors = lower_hint.ends_with(".safetensors")
+        || (view.len() >= 24
+            && view.get(8) == Some(&b'{')
+            && ml_artifacts::read_le_u64(view, 0).is_some_and(|l| (16..=100 * 1024 * 1024).contains(&l))
+            && view.get(8..view.len().min(4096)).is_some_and(|h| {
+                memchr::memmem::find(h, b"\"data_offsets\"").is_some()
+                    || memchr::memmem::find(h, b"\"__metadata__\"").is_some()
+            }));
+    if is_safetensors {
         let st = scan_safetensors_header(view, 8 * 1024 * 1024, Some(data.len() as u64));
         if st.parsed_header || lower_hint.ends_with(".safetensors") {
             ml_findings.extend(st.findings);

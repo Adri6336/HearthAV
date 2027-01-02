@@ -218,6 +218,9 @@ pub(super) fn record_x64_branch(
     *regs = [None; 16];
     stack.clear();
     *slot_len = 0;
+    if uncond {
+        *path_dead = true;
+    }
 }
 
 pub(super) fn decode_x64_prefixes(win: &[u8], pos: &mut usize) -> Option<(u8, bool, u8)> {

@@ -756,13 +756,13 @@ int BPF_PROG(on_open, struct file *file) {
                         .root = root,
                         .uid = uid,
                         .zone = (pl && pl->uid == uid) ? pl->zone : 0,
-                        .flags = ((pl && pl->uid == uid) ? pl->flags : 0) | WATCH,
+                        .flags = (pl && pl->uid == uid) ? pl->flags : 0,
                         .quarantined = 0,
                     };
                     struct task_taint *tt = bpf_task_storage_get(
                         &task_taint_storage, leader, &init, BPF_LOCAL_STORAGE_GET_F_CREATE);
-                    if (tt && tt->uid == uid) {
-                        was_watching = (tt->flags & WATCH) != 0;
+                    if (tt) {
+                        was_watching = (tt->uid == uid) && ((tt->flags & WATCH) != 0);
                         tt->flags |= WATCH;
                     }
                     if (pl && pl->uid == uid)

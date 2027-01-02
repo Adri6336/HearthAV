@@ -290,8 +290,9 @@ _EXFIL_NET_MARKERS: tuple[bytes, ...] = (
 )
 _RAW_EXEC_IOC_MARKERS: tuple[bytes, ...] = (
     b"/etc/shadow", b"ld_preload", b"authorized_keys", b".ssh/id_rsa", b".ssh/id_ed25519",
-    b"beacon.", b"agent-c2.", b"c2.",
+    b"agent-c2.",
 )
+_RAW_EXEC_IOC_RE = re.compile(rb"(?<![a-z0-9_])(?:beacon|c2)\.[a-z0-9-]{2,}")
 
 # ELF dynamic & program header constants
 DT_NULL = 0
@@ -857,7 +858,7 @@ def analyze_anon_exec_bytes(
 
     # 3. Obfuscated/decrypted payloads (XOR/RC4/C2/cred markers) across sampled buffer
     low = buf.lower()
-    marker_hits = sum(1 for m in _RAW_EXEC_IOC_MARKERS if m in low)
+    marker_hits = sum(1 for m in _RAW_EXEC_IOC_MARKERS if m in low) + (1 if _RAW_EXEC_IOC_RE.search(low) else 0)
     xor_tag, xor_matches, _ = _recover_xor_rodata(buf[:262144], "mem")
     rc4_hits = _detect_rc4_ksa_sbox([buf[:262144]])
     if marker_hits >= 1 or (xor_tag is not None and xor_matches) or rc4_hits:

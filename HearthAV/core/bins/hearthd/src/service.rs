@@ -1526,11 +1526,16 @@ pub(super) fn run() -> Result<()> {
     let mut ledger_limiter = LedgerLimiter::new();
     let mut behavior = BehaviorTracker::default();
     let mut pipeline = Pipeline::default();
-    let mesh_mode = if safe {
-        hearth_fusion::mesh::MeshMode::Shadow
-    } else {
-        hearth_fusion::mesh::MeshMode::Adaptive
+    let mesh_mode_for = |pol: Option<&Policy>| {
+        if safe || pol.is_some_and(|p| p.profile().log_only()) {
+            hearth_fusion::mesh::MeshMode::Shadow
+        } else if pol.is_some_and(|p| p.profile() == Profile::Strict) {
+            hearth_fusion::mesh::MeshMode::Strict
+        } else {
+            hearth_fusion::mesh::MeshMode::Adaptive
+        }
     };
+    let mesh_mode = mesh_mode_for(host.policy());
     let mut mesh_rt = mesh_orch::MeshRuntime::start(mesh_mode, state, &mut host, &ids);
     let _ = pipeline.load_packages(Path::new("/etc/hearthd/package.index"));
     let mut analysis = analysis::Analysis::load(&mut pipeline, &ids, state, &mut host)?;
@@ -1619,13 +1624,7 @@ pub(super) fn run() -> Result<()> {
             Err(_) => host.degrade_ledger(),
         }
         if checkpoint.elapsed() >= Duration::from_secs(10) {
-            let next_mode = if safe {
-                hearth_fusion::mesh::MeshMode::Shadow
-            } else if host.policy().is_some_and(|p| p.profile() == Profile::Strict) {
-                hearth_fusion::mesh::MeshMode::Strict
-            } else {
-                hearth_fusion::mesh::MeshMode::Adaptive
-            };
+            let next_mode = mesh_mode_for(host.policy());
             mesh_rt.checkpoint(&mut host, &ids, next_mode);
             host.maybe_recover_degraded(&mut pipeline, &mut mesh_rt.mesh)?;
             host.checkpoint_wall()?;
@@ -1876,7 +1875,7 @@ pub(super) fn run() -> Result<()> {
                     {
                         dirty |= host.record_ledger_limited(
                             &mut ledger_limiter, c.uid, mesh_verdict.rule_id,
-                            json!({"uid":c.uid,"pid":c.pid,"lineage":c.lineage,"level":mesh_verdict.response_level,"planes_mask":mesh_verdict.active_planes_mask,"tactics":mesh_verdict.tactic_count}),
+                            json!({"uid":c.uid,"pid":c.pid,"lineage":cue_lineage,"level":mesh_verdict.response_level,"planes_mask":mesh_verdict.active_planes_mask,"tactics":mesh_verdict.tactic_count}),
                         );
                         host.push_uid(c.uid, mesh_verdict.rule_id, c.pid);
                     }

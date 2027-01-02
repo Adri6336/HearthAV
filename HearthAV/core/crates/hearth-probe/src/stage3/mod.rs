@@ -576,6 +576,84 @@ pub fn warmup() {
 }
 
 /// Structurally validate a GNU Gettext `.mo` binary catalog (anti-spoofing).
+fn mo_rev1_sysdep_end(data: &[u8], le: bool, orig_off: usize, trans_off: usize) -> Option<usize> {
+    let n = data.len();
+    if n < 48 || orig_off < 48 || trans_off < 48 {
+        return None;
+    }
+    let n_seg = r_u32(data, 28, le)? as usize;
+    let seg_off = r_u32(data, 32, le)? as usize;
+    let n_sys = r_u32(data, 36, le)? as usize;
+    let o_sys = r_u32(data, 40, le)? as usize;
+    let t_sys = r_u32(data, 44, le)? as usize;
+    if n_seg > 65_536 || n_sys > 65_536 {
+        return None;
+    }
+    let mut mx = 48usize;
+    if n_seg > 0 {
+        let seg_end = seg_off.checked_add(n_seg.checked_mul(8)?)?;
+        if seg_off < 48 || seg_end > n {
+            return None;
+        }
+        mx = mx.max(seg_end);
+        for i in 0..n_seg {
+            let bp = seg_off.checked_add(i.checked_mul(8)?)?;
+            let slen = r_u32(data, bp, le)? as usize;
+            let soff = r_u32(data, bp.checked_add(4)?, le)? as usize;
+            let send = soff.checked_add(slen)?;
+            if soff < 48 || send > n {
+                return None;
+            }
+            mx = mx.max(send);
+        }
+    }
+    for tbl in [o_sys, t_sys] {
+        if n_sys == 0 {
+            continue;
+        }
+        let tbl_end = tbl.checked_add(n_sys.checked_mul(4)?)?;
+        if tbl < 48 || tbl_end > n {
+            return None;
+        }
+        mx = mx.max(tbl_end);
+        for j in 0..n_sys.min(256) {
+            let sp = r_u32(data, tbl.checked_add(j.checked_mul(4)?)?, le)? as usize;
+            if sp < 48 || sp.checked_add(4)? > n {
+                return None;
+            }
+            let mut cur_off = r_u32(data, sp, le)? as usize;
+            if cur_off < 48 || cur_off > n {
+                return None;
+            }
+            let (mut pos, mut closed) = (sp.checked_add(4)?, false);
+            for _ in 0..256 {
+                if pos.checked_add(8)? > n {
+                    return None;
+                }
+                let sl = r_u32(data, pos, le)? as usize;
+                let sref = r_u32(data, pos.checked_add(4)?, le)?;
+                pos = pos.checked_add(8)?;
+                cur_off = cur_off.checked_add(sl)?;
+                if cur_off > n {
+                    return None;
+                }
+                mx = mx.max(cur_off).max(pos);
+                if sref == 0xFFFF_FFFF {
+                    closed = true;
+                    break;
+                }
+                if (sref as usize) >= n_seg {
+                    return None;
+                }
+            }
+            if !closed {
+                return None;
+            }
+        }
+    }
+    Some(mx)
+}
+
 pub fn is_valid_gettext_mo(data: &[u8]) -> bool {
     let n = data.len();
     if n < 28 {
@@ -611,6 +689,12 @@ pub fn is_valid_gettext_mo(data: &[u8]) -> bool {
         return false;
     }
     let mut max_end = orig_end.max(trans_end);
+    if rev == 1 {
+        let Some(sys_end) = mo_rev1_sysdep_end(data, le, orig_off, trans_off) else {
+            return false;
+        };
+        max_end = max_end.max(sys_end);
+    }
     if hash_sz > 0 {
         let Some(hb) = hash_sz.checked_mul(4) else {
             return false;

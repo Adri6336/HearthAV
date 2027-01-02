@@ -157,9 +157,13 @@ def is_verified_privacy_excluded_exe(
         return False
     if not is_root_immutable_reg(st):
         return False
-    if proc_exe_fd_path is None:
-        return is_privacy_excluded_exe_candidate(os.path.realpath(target))
-    return True
+    if proc_exe_fd_path is not None:
+        try:
+            path_st = os.lstat(exe_path)
+        except OSError:
+            return False
+        return os.path.samestat(st, path_st) and is_privacy_excluded_exe_candidate(os.path.realpath(exe_path))
+    return is_privacy_excluded_exe_candidate(os.path.realpath(target))
 
 
 def is_verified_system_lib(path: str, *, stat_info: Any | None = None) -> bool:
@@ -176,13 +180,27 @@ def is_verified_libffi_mapping(path: str, *, stat_info: Any | None = None) -> bo
     return is_libffi_system_path(path) and is_verified_system_lib(path, stat_info=stat_info)
 
 
-def is_verified_upgrade_replacement(exe_clean: str, *, stat_info: Any | None = None) -> bool:
+def is_verified_upgrade_replacement(
+    exe_clean: str, *, stat_info: Any | None = None, proc_exe_fd_path: str | None = None
+) -> bool:
     """Return True iff a deleted system/opt path has a verified root-owned non-writable regular replacement."""
     if not is_upgrade_safe_candidate(exe_clean):
         return False
     if stat_info is not None:
         return is_root_immutable_reg(stat_info)
-    return _lstat_verified_under(exe_clean, is_upgrade_safe_candidate)
+    if proc_exe_fd_path is None:
+        return _lstat_verified_under(exe_clean, is_upgrade_safe_candidate)
+    try:
+        fd_st = os.stat(proc_exe_fd_path)
+        path_st = os.lstat(exe_clean)
+    except OSError:
+        return False
+    return (
+        is_root_immutable_reg(fd_st)
+        and is_root_immutable_reg(path_st)
+        and fd_st.st_dev == path_st.st_dev
+        and is_upgrade_safe_candidate(os.path.realpath(exe_clean))
+    )
 
 
 def _has_verified_libffi(vmas: list[VmaEntry]) -> bool:
@@ -903,6 +921,7 @@ class LiveMemoryInspector:
                 continue
             cow_pages_all.extend(scarred)
             diff_bytes = 0
+            disk_compared = False
             pages_data, err = _vm_readv_pages(pid, scarred[:8], self.counters)
             if err == 0 and pages_data:
                 used_readv = True
@@ -919,11 +938,14 @@ class LiveMemoryInspector:
                                 self.counters.syscalls += 1
                                 self.counters.dram_bytes_read += len(disk_bytes)
                                 if len(disk_bytes) == len(live_bytes):
+                                    disk_compared = True
                                     diff_bytes += sum(1 for a, b in zip(live_bytes, disk_bytes) if a != b)
                     finally:
                         os.close(rfd)
                 except OSError:
                     pass
+            if err == 0 and disk_compared and diff_bytes == 0:
+                continue
             diff_total += diff_bytes
             findings.append(MemFinding(
                 rule_id="mem.cow_text_patch",
@@ -1021,6 +1043,25 @@ class LiveMemoryInspector:
             pass
         return []
 
+    @staticmethod
+    def _is_verified_sys_lib_vma(v: VmaEntry, p_clean: str) -> bool:
+        if not p_clean.startswith(SYS_LIB_PREFIXES) or v.path.endswith(" (deleted)"):
+            return False
+        try:
+            st = os.lstat(p_clean)
+            maj_s, min_s = v.dev.split(":", 1)
+            expected_dev = os.makedev(int(maj_s, 16), int(min_s, 16))
+        except (OSError, ValueError):
+            return False
+        uid_ok = st.st_uid == 0 or (st.st_uid == 65534 and os.getuid() != 0)
+        return (
+            uid_ok
+            and stat.S_ISREG(st.st_mode)
+            and (st.st_mode & 0o022) == 0
+            and st.st_ino == v.inode
+            and st.st_dev == expected_dev
+        )
+
     def _collect_rogue_so_findings(
         self, vmas: list[VmaEntry], exe_clean: str
     ) -> tuple[list[MemFinding], bool]:
@@ -1032,12 +1073,15 @@ class LiveMemoryInspector:
             if not (v.is_exec and v.is_file_backed):
                 continue
             p_clean = v.path.removesuffix(" (deleted)")
-            if not p_clean or p_clean == exe_clean or p_clean in seen_so or p_clean.startswith(SYS_LIB_PREFIXES):
+            if not p_clean or p_clean == exe_clean or p_clean in seen_so or self._is_verified_sys_lib_vma(v, p_clean):
                 continue
             seen_so.add(p_clean)
             in_susp_tmp = self._is_suspicious_temp_path(p_clean)
             is_deleted = v.path.endswith(" (deleted)")
-            if not in_susp_tmp and (not is_deleted or is_verified_upgrade_replacement(p_clean)):
+            if not in_susp_tmp and (
+                (not is_deleted and not p_clean.startswith(SYS_LIB_PREFIXES))
+                or (is_deleted and is_verified_upgrade_replacement(p_clean))
+            ):
                 continue
             has_rogue_so = True
             findings.append(MemFinding(
@@ -1258,7 +1302,7 @@ class LiveMemoryInspector:
                     severity="high",
                     summary="Process executing directly from RAM-only memfd_create anonymous file",
                 ))
-            elif is_deleted_exe and not is_verified_upgrade_replacement(exe_clean):
+            elif is_deleted_exe and not is_verified_upgrade_replacement(exe_clean, proc_exe_fd_path=base + "/exe"):
                 suspicious = True
                 findings.append(MemFinding(
                     rule_id="mem.deleted_running_exe",

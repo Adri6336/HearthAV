@@ -1307,6 +1307,27 @@ class ImmuneControlServer:
         return handled
 
 
+def _tag_breaker_events(events: list[tuple[float, str]], bid: str) -> list[tuple[float, str]]:
+    if not bid:
+        return events
+    return [(ts, k if k.startswith("boot:") else f"boot:{bid}|{k}") for ts, k in events]
+
+
+def _untag_breaker_events(events: list[tuple[float, str]], bid: str, now: float) -> list[tuple[float, str]]:
+    out: list[tuple[float, str]] = []
+    for ts, k in events:
+        if ts > now + 1.0:
+            continue
+        if k.startswith("boot:"):
+            ebid, sep, raw_k = k[5:].partition("|")
+            if not sep or (bid and ebid != bid):
+                continue
+            out.append((ts, raw_k))
+        else:
+            out.append((ts, k))
+    return out
+
+
 class AutonomyCircuitBreaker:
     """2-strike anti-weaponization circuit breaker (600s sliding window, W2-6 defense)."""
 
@@ -1329,19 +1350,30 @@ class AutonomyCircuitBreaker:
         self._fp_events: list[tuple[float, str]] = []
         self._canary_events: list[tuple[float, str]] = []
         if self._ledger is not None:
-            persisted_open, m3_ev, fp_ev = self._ledger.load_breaker_state()
-            self._open = persisted_open
-            self._m3_events = m3_ev
-            self._fp_events = fp_ev
-            self._prune(self._now())
+            self._load_locked()
 
     @staticmethod
     def _now() -> float:
         return _boottime_ns() / 1_000_000_000.0
 
+    def _load_locked(self) -> None:
+        now, bid = self._now(), read_boot_id()
+        persisted_open, m3_ev, fp_ev = self._ledger.load_breaker_state()
+        self._open = persisted_open
+        self._m3_events = _untag_breaker_events(m3_ev, bid, now)
+        self._fp_events = _untag_breaker_events(fp_ev, bid, now)
+        self._canary_events = _untag_breaker_events(self._ledger.load_canary_events(), bid, now)
+        self._prune(now)
+
     def _persist(self) -> None:
         if self._ledger is not None:
-            self._ledger.save_breaker_state(self._open, self._m3_events, self._fp_events)
+            bid = read_boot_id()
+            self._ledger.save_breaker_state(
+                self._open,
+                _tag_breaker_events(self._m3_events, bid),
+                _tag_breaker_events(self._fp_events, bid),
+                canary_events=_tag_breaker_events(self._canary_events, bid),
+            )
 
     def _prune(self, now: float) -> None:
         cutoff = now - float(self.window_seconds)
@@ -1371,7 +1403,7 @@ class AutonomyCircuitBreaker:
                 self._canary_events.append((now, family_key))
                 if len({k for _ts, k in self._canary_events}) >= self.max_canary_m3:
                     self._open = True
-                    self._persist()
+                self._persist()
                 return self._open
             self._m3_events.append((now, family_key))
             distinct_families = {k for _ts, k in self._m3_events}
@@ -1411,8 +1443,4 @@ class AutonomyCircuitBreaker:
         if self._ledger is None:
             return
         with self._lock:
-            persisted_open, m3_ev, fp_ev = self._ledger.load_breaker_state()
-            self._open = persisted_open
-            self._m3_events = m3_ev
-            self._fp_events = fp_ev
-            self._prune(self._now())
+            self._load_locked()

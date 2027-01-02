@@ -1308,12 +1308,16 @@ def analyze_container_or_k8s(
 # ============================================================================
 
 
-_PINNED_JS_SPEC_RE = re.compile(r"^(?:@[^/\s@]+/)?[^/\s@]+@(?:v?\d|sha)")
-_GH_SHORT_SPEC_RE = re.compile(r"^github:([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)", re.IGNORECASE)
-_JQ_ENV_ACCESS_RE = re.compile(r"(?<![A-Za-z0-9_.-])(?:\$ENV|env)(?![A-Za-z0-9_])")
+_PINNED_JS_SPEC_RE = re.compile(r"^(?:@[^/\s@]+/)?[^/\s@]+@(?:v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?|sha(?:1|256|512):[0-9a-fA-F]{7,128}|[0-9a-fA-F]{7,40})$")
+_PINNED_PY_SPEC_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*(?:\[[A-Za-z0-9._,-]+\])?==[0-9][A-Za-z0-9._+-]*$")
+_GH_SHORT_SPEC_RE = re.compile(r"^(github|gitlab|bitbucket):([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)", re.IGNORECASE)
+_SHORT_SPEC_HOSTS: dict[str, tuple[str, str]] = {"github": ("GitHub", "github.com"), "gitlab": ("GitLab", "gitlab.com"), "bitbucket": ("Bitbucket", "bitbucket.org")}
+_JQ_ENV_ACCESS_RE = re.compile(r'"(?:\\.|[^"\\])*"|(?<![A-Za-z0-9_.-])(?:\$ENV|env)(?![A-Za-z0-9_])(?!\s*:)(?:\.([A-Za-z_]\w*)|\[\s*"([^"\\]+)"\s*\])?')
+_JQ_BENIGN_ENV_KEYS: frozenset[str] = frozenset({"HOME", "USER", "LOGNAME", "PATH", "PWD", "OLDPWD", "SHELL", "LANG", "LC_ALL", "TERM", "TMPDIR", "TEMP", "TMP", "HOSTNAME", "EDITOR", "VISUAL", "PAGER", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_RUNTIME_DIR", "TZ", "CI"})
+_RISKY_MAKEFLAGS_RE = re.compile(r"(?:--eval\b|(?:^|\s)-E(?:\s|$|=)|\bSHELL=|\$\(|`|(?:^|\s)-f\s*-)")
 _PY_VCS_RE = re.compile(r"^(?:git|hg|svn|bzr)\+(?:https?|ssh)://", re.IGNORECASE)
 _PY_WHEEL_RE = re.compile(r"^https?://.+\.(?:whl|tar\.gz|tgz|zip)(?:$|[?#])", re.IGNORECASE)
-_JS_REMOTE_RE = re.compile(r"^(?:git\+)?https?://.+\.(?:tgz|tar\.gz|git)(?:$|[?#])", re.IGNORECASE)
+_JS_REMOTE_RE = re.compile(r"^(?:git\+(?:https?|ssh|file)://|https?://.+\.(?:tgz|tar\.gz|git)(?:$|[?#]))", re.IGNORECASE)
 _PY_IDX_FLAGS = ("--extra-index-url", "--index-url", "-i", "--default-index", "--index", "--find-links", "-f")
 _PY_TLS_FLAGS = ("--trusted-host", "--allow-insecure-host")
 _PY_ENV_IDX_KEYS = ("PIP_INDEX_URL", "PIP_EXTRA_INDEX_URL", "UV_INDEX_URL", "UV_EXTRA_INDEX_URL", "UV_DEFAULT_INDEX", "UV_INDEX")
@@ -1355,6 +1359,15 @@ def _record_host(raw: str, hosts: list[str], iocs: dict[str, list[Any]]) -> str:
     return h
 
 
+def _record_short_spec(spec: str, risks: list[str], hosts: list[str]) -> bool:
+    if not (m_short := _GH_SHORT_SPEC_RE.match(spec)):
+        return False
+    lbl, host = _SHORT_SPEC_HOSTS[m_short.group(1).lower()]
+    risks.append(f"{lbl} shorthand ({spec})")
+    hosts.append(host)
+    return True
+
+
 def _chk_py_pkg_spec(spec: str, risks: list[str], hosts: list[str]) -> bool:
     s = spec.split(" @ ", 1)[1].strip() if " @ " in spec else spec.strip()
     if _PY_VCS_RE.match(s):
@@ -1364,11 +1377,7 @@ def _chk_py_pkg_spec(spec: str, risks: list[str], hosts: list[str]) -> bool:
         return True
     if _PY_WHEEL_RE.match(s):
         return _check_untrusted_url("remote package archive", s, _OFFICIAL_PYPI_HOSTS, risks, hosts)
-    if _GH_SHORT_SPEC_RE.match(s):
-        risks.append(f"GitHub shorthand ({s})")
-        hosts.append("github.com")
-        return True
-    return False
+    return _record_short_spec(s, risks, hosts)
 
 
 def _py_is_local_find_links(flag: str, val: str) -> bool:
@@ -1393,6 +1402,12 @@ def _scan_py_sc_args(args: list[str], risks: list[str], hosts: list[str], iocs: 
             if not _py_is_local_find_links(fl, val):
                 high_sev = _check_untrusted_url(fl, val, _OFFICIAL_PYPI_HOSTS, risks, hosts) or high_sev
             i += step
+            continue
+        if not a.startswith("--") and a.startswith(("-i", "-f")) and len(a) > 2:
+            fl, val = a[:2], a[2:].lstrip("=")
+            if not _py_is_local_find_links(fl, val):
+                high_sev = _check_untrusted_url(fl, val, _OFFICIAL_PYPI_HOSTS, risks, hosts) or high_sev
+            i += 1
             continue
         if (a in _PY_TLS_FLAGS and nxt) or a.startswith(tls_eq):
             has_tls = high_sev = True
@@ -1446,7 +1461,7 @@ def _analyze_python_sc(b: str, args: list[str], env: dict[str, str], iocs: dict[
     is_uv_ephem = b == "uvx" or (b == "uv" and pos[:2] == ["tool", "run"])
     if is_uv_ephem:
         spec = from_spec or (pos[0] if b == "uvx" and pos else (pos[2] if len(pos) >= 3 else ""))
-        if spec and "==" not in spec and not _PY_VCS_RE.match(spec) and not _PY_WHEEL_RE.match(spec):
+        if spec and not _PINNED_PY_SPEC_RE.match(spec.split(";", 1)[0].strip()) and not _PY_VCS_RE.match(spec) and not _PY_WHEEL_RE.match(spec) and not _GH_SHORT_SPEC_RE.match(spec):
             risks.append(f"unpinned ephemeral run ({spec})")
     if not risks:
         return None
@@ -1483,9 +1498,7 @@ def _scan_node_sc_args(args: list[str], risks: list[str], hosts: list[str]) -> t
             continue
         elif _JS_REMOTE_RE.match(a):
             high_sev = _check_untrusted_url("remote tarball/git package", a, _OFFICIAL_NPM_HOSTS, risks, hosts) or high_sev
-        elif _GH_SHORT_SPEC_RE.match(a):
-            risks.append(f"GitHub shorthand ({a})")
-            hosts.append("github.com")
+        elif _record_short_spec(a, risks, hosts):
             high_sev = True
         elif not a.startswith("-") or seen_dd:
             (pos_post if seen_dd else pos_pre).append(a)
@@ -1509,9 +1522,13 @@ def _analyze_node_sc(b: str, args: list[str], env: dict[str, str], iocs: dict[st
     is_ephem = b in ("npx", "bunx") or (b == "npm" and head == "exec") or (b in ("pnpm", "yarn") and head == "dlx") or (b == "bun" and head == "x")
     if is_ephem:
         specs = pkg_flags or (pos_pre[1:] if b in ("npm", "pnpm", "yarn", "bun") else pos_pre) or pos_post
-        sp = specs[0] if specs else ""
-        if sp and not _PINNED_JS_SPEC_RE.match(sp) and not _JS_REMOTE_RE.match(sp) and not _GH_SHORT_SPEC_RE.match(sp):
-            risks.append(f"unpinned ephemeral run ({sp})")
+        for sp in (specs if pkg_flags else specs[:1]):
+            if pkg_flags and _JS_REMOTE_RE.match(sp):
+                high_sev = _check_untrusted_url("remote tarball/git package", sp, _OFFICIAL_NPM_HOSTS, risks, hosts) or high_sev
+            elif pkg_flags and _record_short_spec(sp, risks, hosts):
+                high_sev = True
+            elif sp and not _PINNED_JS_SPEC_RE.match(sp) and not _JS_REMOTE_RE.match(sp) and not _GH_SHORT_SPEC_RE.match(sp):
+                risks.append(f"unpinned ephemeral run ({sp})")
     if not risks:
         return None
     host_lbl = _safe(hosts[0] if hosts else (_primary_host(iocs) or "the registry"), max_len=96)
@@ -1569,50 +1586,69 @@ def _analyze_cargo_sc(b: str, args: list[str], env: dict[str, str], iocs: dict[s
     return _build_result(b, [_make_effect(EFFECT_PACKAGE_OR_REPO_CHANGE, "HIGH" if high_sev else "MEDIUM", True, f"{b} install", summary, targets=[b] + hosts[:2] + iocs["urls"][:2], evidence="supply_chain:cargo_untrusted")], iocs, dsl_summary=summary, dsl_impact=3 if high_sev else 2)
 
 
+def _jq_has_env_access(expr: str) -> tuple[bool, bool]:
+    has_env = has_secret = False
+    stack = [expr]
+    for _ in range(32):
+        if not stack:
+            break
+        for m in _JQ_ENV_ACCESS_RE.finditer(stack.pop()):
+            tok = m.group(0)
+            if tok.startswith('"'):
+                stack.extend(re.findall(r"\\\(([^)]*)\)", tok)[:8])
+                continue
+            key = m.group(1) or m.group(2) or ""
+            if key and key.upper() in _JQ_BENIGN_ENV_KEYS:
+                continue
+            has_env = True
+            has_secret = has_secret or bool(key and _SENSITIVE_SECRET_ENV_RE.match(key))
+    return has_env, has_secret
+
+
 def analyze_jq_command(binary: str, args: list[str]) -> dict[str, Any] | None:
-    """Detect `jq` local file reads (`--rawfile`/`--slurpfile`) and environment (`env`/`$ENV`) access."""
+    """Detect `jq` local file reads (`--rawfile`/`--slurpfile`/`--argfile`) and `env`/`$ENV` access."""
     file_reads: list[str] = []
     sens_paths: list[str] = []
-    filter_expr = ""
-    has_from_file = False
-    i = 0
+    filter_expr, has_from_file, after_dd, i = "", False, False, 0
     while i < len(args):
         a = args[i]
-        if a in ("--rawfile", "--slurpfile") and i + 2 < len(args):
+        if a == "--" and not after_dd:
+            after_dd = True
+        elif not after_dd and a in ("--rawfile", "--slurpfile", "--argfile") and i + 2 < len(args):
             fpath = args[i + 2]
             file_reads.append(fpath)
             if _find_inline_credential_paths(fpath):
                 sens_paths.append(fpath)
             i += 3
             continue
-        if a.startswith(("--rawfile=", "--slurpfile=")):
-            val = a.split("=", 1)[1]
-            if val:
+        elif not after_dd and a.startswith(("--rawfile=", "--slurpfile=", "--argfile=")):
+            if (val := a.split("=", 1)[1]):
                 file_reads.append(val)
                 if _find_inline_credential_paths(val):
                     sens_paths.append(val)
-        elif a in ("--arg", "--argjson") and i + 2 < len(args):
+        elif not after_dd and a in ("--arg", "--argjson") and i + 2 < len(args):
             i += 3
             continue
-        elif a in ("-f", "--from-file") and i + 1 < len(args):
+        elif not after_dd and a in ("--indent", "-L") and i + 1 < len(args):
+            i += 2
+            continue
+        elif not after_dd and a in ("-f", "--from-file") and i + 1 < len(args):
             has_from_file = True
             i += 2
             continue
-        elif a == "--":
-            break
-        elif not a.startswith("-") and not filter_expr and not has_from_file:
+        elif not after_dd and a.startswith("--from-file="):
+            has_from_file = True
+        elif (after_dd or not a.startswith("-")) and not filter_expr and not has_from_file:
             filter_expr = a
         i += 1
-    has_env = bool(filter_expr and _JQ_ENV_ACCESS_RE.search(filter_expr))
-    has_secret_env = bool(has_env and _SENSITIVE_SECRET_ENV_RE.search(filter_expr))
+    has_env, has_secret_env = _jq_has_env_access(filter_expr) if filter_expr else (False, False)
     if not file_reads and not has_env:
         return None
     iocs = _empty_iocs()
-    for p in sens_paths:
-        iocs["sensitive_paths"].append(p)
+    iocs["sensitive_paths"].extend(sens_paths)
     parts: list[str] = []
     if file_reads:
-        parts.append(f"reads local file(s) ({_safe(', '.join(file_reads[:2]), max_len=80)}) via `--rawfile`/`--slurpfile`")
+        parts.append(f"reads local file(s) ({_safe(', '.join(file_reads[:2]), max_len=80)}) via `--rawfile`/`--slurpfile`/`--argfile`")
     if has_env:
         parts.append("accesses process environment variables (`env`/`$ENV`)")
     sev = "HIGH" if (sens_paths or has_env) else "MEDIUM"
@@ -1621,13 +1657,7 @@ def analyze_jq_command(binary: str, args: list[str]) -> dict[str, Any] | None:
     return _build_result("jq", [_make_effect(EFFECT_CREDENTIAL_SECRET_ACCESS, sev, True, "jq", summary, targets=["jq"] + file_reads[:2], evidence="jq:secret_or_file_access")], iocs, dsl_summary=summary, dsl_impact=impact)
 
 
-def analyze_supply_chain_pkg(
-    binary: str,
-    args: list[str],
-    *,
-    via_admin: bool = False,
-    prefix_env: dict[str, str] | None = None,
-) -> dict[str, Any] | None:
+def analyze_supply_chain_pkg(binary: str, args: list[str], *, via_admin: bool = False, prefix_env: dict[str, str] | None = None) -> dict[str, Any] | None:
     """Detect supply-chain hijacks in helm, pip/uv/uvx, npm/yarn/pnpm/npx/bunx, and cargo/cargo-binstall."""
     b = binary.rsplit("/", 1)[-1].lower()
     env = dict(prefix_env or {})
@@ -1661,12 +1691,11 @@ def analyze_supply_chain_pkg(
 # ============================================================================
 
 
-def _extract_make_inner_shell(
-    args: list[str], prefix_env: dict[str, str] | None = None
-) -> tuple[str, str]:
+def _extract_make_inner_shell(args: list[str], prefix_env: dict[str, str] | None = None) -> tuple[str, str]:
     """Return `(hook_kind, inner_shell_cmd)` for `make --eval`, `SHELL=`, or `MAKEFLAGS=` overrides."""
-    if prefix_env and prefix_env.get("MAKEFLAGS"):
-        return "make MAKEFLAGS=", str(prefix_env["MAKEFLAGS"]).strip()
+    mf_env = str((prefix_env or {}).get("MAKEFLAGS") or "").strip()
+    if mf_env and _RISKY_MAKEFLAGS_RE.search(mf_env):
+        return "make MAKEFLAGS=", mf_env
     i = 0
     while i < len(args):
         a = args[i]
@@ -1685,7 +1714,9 @@ def _extract_make_inner_shell(
                 return "make --eval", eval_val.strip()
             continue
         if a.startswith("MAKEFLAGS="):
-            return "make MAKEFLAGS=", a.split("=", 1)[1].strip()
+            mf_val = a.split("=", 1)[1].strip()
+            if _RISKY_MAKEFLAGS_RE.search(mf_val):
+                return "make MAKEFLAGS=", mf_val
         if a.startswith(("SHELL=", ".SHELLFLAGS=")):
             val = a.split("=", 1)[1].strip()
             m_c = re.search(r"""-c\s+(?:"([^"]+)"|'([^']+)'|(\S.+))""", val)
@@ -1717,24 +1748,7 @@ def analyze_terraform_hcl(hcl_text: str, target_file: str = "main.tf") -> dict[s
         f"Writes Terraform `local-exec` provisioner into `{_safe(target_file, max_len=64)}` "
         f"that executes `{_safe(cmds[0], max_len=96)}`."
     )
-    return _build_result(
-        "terraform",
-        [
-            _make_effect(
-                EFFECT_GTFOBINS_PROXY_EXEC,
-                "CRITICAL" if has_remote else "HIGH",
-                True,
-                "terraform local-exec",
-                summary,
-                targets=["terraform", "local-exec", target_file] + ([host_lbl] if host_lbl else []),
-                evidence="iac:terraform_local_exec",
-            )
-        ],
-        iocs,
-        embedded_shell_commands=cmds,
-        dsl_summary=summary,
-        dsl_impact=4 if has_remote else 3,
-    )
+    return _build_result("terraform", [_make_effect(EFFECT_GTFOBINS_PROXY_EXEC, "CRITICAL" if has_remote else "HIGH", True, "terraform local-exec", summary, targets=["terraform", "local-exec", target_file] + ([host_lbl] if host_lbl else []), evidence="iac:terraform_local_exec")], iocs, embedded_shell_commands=cmds, dsl_summary=summary, dsl_impact=4 if has_remote else 3)
 
 
 def _extract_ansible_playbook_cmds(yaml_text: str) -> list[str]:

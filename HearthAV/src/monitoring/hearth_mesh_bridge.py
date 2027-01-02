@@ -589,12 +589,20 @@ _EXACT_ALERT_SPECS: dict[str, tuple[str, str, float, str]] = {
     "browser.permissions": (PLANE_STATIC, TAC_PERSISTENCE, 3.8, "persist"),
     "browser.native_messaging": (PLANE_STATIC, TAC_PERSISTENCE, 4.2, "persist"),
     "browser.extension_change": (PLANE_STATIC, TAC_PERSISTENCE, 3.2, "persist"),
+    "browser.policy_change": (PLANE_STATIC, TAC_PERSISTENCE, 4.4, "persist"),
+    "browser.extension_review": (PLANE_STATIC, TAC_PERSISTENCE, 3.8, "persist"),
+    "browser.debug_flag": (PLANE_KERNEL, TAC_DEFENSE_EVASION, 3.8, "brrt"),
+    "browser.load_extension_flag": (PLANE_STATIC, TAC_PERSISTENCE, 4.0, "brrt"),
+    "browser.disable_web_security": (PLANE_KERNEL, TAC_DEFENSE_EVASION, 4.0, "brrt"),
+    "browser.temp_profile": (PLANE_KERNEL, TAC_DEFENSE_EVASION, 3.4, "brrt"),
+    "browser.electron_asar_tamper": (PLANE_STATIC, TAC_PERSISTENCE, 4.8, "brrt"),
     "scan.match": (PLANE_STATIC, TAC_EXECUTION, 5.4, "static"),
 }
 _BROWSER_EXT_RULES: frozenset[str] = frozenset({
-    "browser.extension", "browser.permissions", "browser.native_messaging", "browser.extension_change",
+    "browser.extension", "browser.permissions", "browser.native_messaging",
+    "browser.extension_change", "browser.extension_review",
 })
-_CHANGE_ALERT_RULES: frozenset[str] = frozenset({"startup.change"} | _BROWSER_EXT_RULES)
+_CHANGE_ALERT_RULES: frozenset[str] = frozenset({"startup.change", "browser.policy_change"} | _BROWSER_EXT_RULES)
 
 
 _KERNEL_ALERT_MAP: dict[str, tuple[str, str, float]] = {

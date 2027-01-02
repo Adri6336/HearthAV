@@ -150,6 +150,51 @@ class TestTierCImmuneRegressions(unittest.TestCase):
             )
             self.assertIn("SURVIVOR_PID", {f.code for f in rep_match.findings})
 
+    def test_rt1_verifier_bpf_path_prefix_and_deleted_upgrade(self) -> None:
+        import stat
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bpf_root = root / "bpf"
+            for rel in ("evil/hearthd", "hearthd/map", "custom/prog_evil", "custom/prog/ok"):
+                p = bpf_root / rel
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_bytes(b"")
+            allow = {"hearthd", str(bpf_root / "custom/prog")}
+            v = hverify.PostHealVerifier(proc_root=root / "proc", bpf_root=bpf_root, bpf_allowlist=allow)
+            rep = v.verify(
+                "inc-bpf",
+                bpf_progs_snapshot=[{"name": "hearthd", "owner": "x", "pinned_path": str(bpf_root / "evil/hearthd")}],
+            )
+            arts = {f.artifact for f in rep.findings if f.code == "UNAUTHORIZED_BPF"}
+            self.assertIn(str(bpf_root / "evil/hearthd"), arts)
+            self.assertIn(str(bpf_root / "custom/prog_evil"), arts)
+            self.assertNotIn(str(bpf_root / "hearthd/map"), arts)
+            self.assertNotIn(str(bpf_root / "custom/prog/ok"), arts)
+
+            pdir = root / "proc" / "777"
+            pdir.mkdir(parents=True)
+            (pdir / "stat").write_text("777 (app) S " + "0 " * 20 + "\n", encoding="ascii")
+            old_st = SimpleNamespace(st_mode=stat.S_IFREG | 0o755, st_uid=0, st_dev=8, st_ino=1)
+            new_st = SimpleNamespace(st_mode=stat.S_IFREG | 0o755, st_uid=0, st_dev=8, st_ino=2)
+            with (
+                patch.object(hverify.os, "readlink", return_value="/opt/app/bin (deleted)"),
+                patch.object(hverify.os, "lstat", return_value=new_st),
+                patch.object(hverify.os, "stat", return_value=old_st),
+                patch.object(hverify.os.path, "realpath", side_effect=lambda p: p),
+            ):
+                rep_up = v.verify("inc-up")
+                self.assertNotIn("FILELESS_RESIDUAL", {f.code for f in rep_up.findings})
+            with (
+                patch.object(hverify.os, "readlink", return_value="/opt/app/bin (deleted)"),
+                patch.object(hverify.os, "lstat", return_value=old_st),
+                patch.object(hverify.os, "stat", return_value=old_st),
+                patch.object(hverify.os.path, "realpath", side_effect=lambda p: p),
+            ):
+                rep_same = v.verify("inc-same")
+                self.assertIn("FILELESS_RESIDUAL", {f.code for f in rep_same.findings})
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -289,11 +289,15 @@ class TestLiveMemoryInspectorRuntime(unittest.TestCase):
             )
         )
 
-        # Live inspect_pid must NOT privacy-exclude /tmp/keepassxc, and MUST exclude verified /usr/bin/keepassxc.
+        # Live inspect_pid must NOT privacy-exclude /tmp/keepassxc or mismatched bind-mount,
+        # and MUST exclude verified /usr/bin/keepassxc with matching (st_dev, st_ino).
         stat_bytes = b"123 (keepassxc) S 1 123 123 0 -1 0 1 0 0 0 1 0 0 0 20 0 1 0 55555 4096 10 0\n"
-        for exe_val, expected_mode in (
-            ("/tmp/keepassxc", "tier0_unprivileged"),
-            ("/usr/bin/keepassxc", "privacy_excluded"),
+        root_id = SimpleNamespace(st_mode=stat.S_IFREG | 0o755, st_uid=0, st_dev=2049, st_ino=100)
+        spoof_id = SimpleNamespace(st_mode=stat.S_IFREG | 0o755, st_uid=0, st_dev=2049, st_ino=999)
+        for exe_val, path_st, expected_mode in (
+            ("/tmp/keepassxc", root_id, "tier0_unprivileged"),
+            ("/usr/bin/keepassxc", spoof_id, "tier0_unprivileged"),
+            ("/usr/bin/keepassxc", root_id, "privacy_excluded"),
         ):
             insp = mem_inspector.LiveMemoryInspector()
             with tempfile.TemporaryDirectory() as td:
@@ -306,15 +310,18 @@ class TestLiveMemoryInspectorRuntime(unittest.TestCase):
                 orig_open = os.open
                 orig_readlink = os.readlink
                 orig_stat = os.stat
+                orig_lstat = os.lstat
                 with (
                     patch.object(mem_inspector.os, "open", side_effect=lambda p, fl, *a: fd if str(p) == "/proc/424241" else orig_open(p, fl, *a)),
                     patch.object(mem_inspector.os, "readlink", side_effect=lambda p: exe_val if str(p).endswith("/exe") else orig_readlink(p)),
-                    patch.object(mem_inspector.os, "stat", side_effect=lambda p, *a, **kw: root_reg if str(p).endswith("/exe") else orig_stat(p, *a, **kw)),
+                    patch.object(mem_inspector.os, "stat", side_effect=lambda p, *a, **kw: root_id if str(p).endswith("/exe") else orig_stat(p, *a, **kw)),
+                    patch.object(mem_inspector.os, "lstat", side_effect=lambda p, *a, **kw: path_st if str(p) == exe_val else orig_lstat(p, *a, **kw)),
+                    patch.object(mem_inspector.os.path, "realpath", side_effect=lambda p: p),
                     patch.object(insp, "_scan_elf_fd_cached", return_value=([], {})),
                     patch.object(insp, "_inspect_interpreter_ram", return_value=([], False)),
                 ):
                     rep = insp.inspect_pid(424241)
-            self.assertEqual(rep.mem_read_mode, expected_mode, exe_val)
+            self.assertEqual(rep.mem_read_mode, expected_mode, (exe_val, path_st.st_ino))
 
     def test_wave1c_libffi_rwx_suppression_rejects_tmp_and_substrings(self):
         root_so = SimpleNamespace(st_mode=stat.S_IFREG | 0o644, st_uid=0)
@@ -426,11 +433,14 @@ class TestLiveMemoryInspectorRuntime(unittest.TestCase):
             self.assertTrue(has_gone and so_gone[0].severity == "high")
 
     def test_wave1c_inspect_pid_deleted_exe_upgrade_vs_tmp(self):
-        root_reg = SimpleNamespace(st_mode=stat.S_IFREG | 0o755, st_uid=0)
+        root_reg = SimpleNamespace(st_mode=stat.S_IFREG | 0o755, st_uid=0, st_dev=2049, st_ino=200)
+        old_root_reg = SimpleNamespace(st_mode=stat.S_IFREG | 0o755, st_uid=0, st_dev=2049, st_ino=100)
+        other_dev_reg = SimpleNamespace(st_mode=stat.S_IFREG | 0o755, st_uid=0, st_dev=9999, st_ino=100)
+        user_reg = SimpleNamespace(st_mode=stat.S_IFREG | 0o755, st_uid=1000, st_dev=2049, st_ino=100)
         stat_bytes = b"123 (chrome) S 1 123 123 0 -1 0 1 0 0 0 1 0 0 0 20 0 1 0 55555 4096 10 0\n"
         maps_bytes = b"555555554000-555555555000 r-xp 00000000 08:01 10 /opt/google/chrome/chrome (deleted)\n"
 
-        def _run_with_exe(exe_val: str, lstat_rv: object):
+        def _run_with_exe(exe_val: str, lstat_rv: object, fd_stat_rv: object = old_root_reg):
             insp = mem_inspector.LiveMemoryInspector()
             with tempfile.TemporaryDirectory() as td:
                 proc_dir = Path(td)
@@ -442,6 +452,7 @@ class TestLiveMemoryInspectorRuntime(unittest.TestCase):
                 orig_readlink = os.readlink
                 orig_open = os.open
                 orig_lstat = os.lstat
+                orig_stat = os.stat
 
                 def _fake_readlink(p):
                     if str(p).endswith("/exe"):
@@ -460,10 +471,16 @@ class TestLiveMemoryInspectorRuntime(unittest.TestCase):
                         return lstat_rv
                     return orig_lstat(p)
 
+                def _fake_stat(p, *a, **kw):
+                    if str(p).endswith("/exe"):
+                        return fd_stat_rv
+                    return orig_stat(p, *a, **kw)
+
                 with (
                     patch.object(mem_inspector.os, "open", side_effect=_fake_open),
                     patch.object(mem_inspector.os, "readlink", side_effect=_fake_readlink),
                     patch.object(mem_inspector.os, "lstat", side_effect=_fake_lstat),
+                    patch.object(mem_inspector.os, "stat", side_effect=_fake_stat),
                     patch.object(mem_inspector.os.path, "realpath", side_effect=lambda p: p),
                     patch.object(insp, "_scan_elf_fd_cached", return_value=([], {})),
                     patch.object(insp, "_inspect_interpreter_ram", return_value=([], False)),
@@ -472,10 +489,56 @@ class TestLiveMemoryInspectorRuntime(unittest.TestCase):
 
         rep_upgrade = _run_with_exe("/opt/google/chrome/chrome (deleted)", root_reg)
         self.assertFalse(any(f.rule_id == "mem.deleted_running_exe" for f in rep_upgrade.findings))
+        rep_other_dev = _run_with_exe("/opt/google/chrome/chrome (deleted)", root_reg, other_dev_reg)
+        self.assertTrue(any(f.rule_id == "mem.deleted_running_exe" for f in rep_other_dev.findings))
+        rep_user_fd = _run_with_exe("/opt/google/chrome/chrome (deleted)", root_reg, user_reg)
+        self.assertTrue(any(f.rule_id == "mem.deleted_running_exe" for f in rep_user_fd.findings))
         rep_missing = _run_with_exe("/opt/google/chrome/chrome (deleted)", FileNotFoundError())
         self.assertTrue(any(f.rule_id == "mem.deleted_running_exe" and f.severity == "high" for f in rep_missing.findings))
         rep_tmp = _run_with_exe("/tmp/evil (deleted)", root_reg)
         self.assertTrue(any(f.rule_id == "mem.deleted_running_exe" and f.severity == "high" for f in rep_tmp.findings))
+
+    def test_rt1_ioc_boundaries_cow_zero_diff_and_syslib_bind_spoof(self):
+        # vec2.x must not FP on c2. marker, while real c2./beacon. hosts still trigger.
+        self.assertEqual(rules.analyze_anon_exec_bytes(b"uniform vec2.x; vec2.xy;\x00", [], is_rwx=False), [])
+        for hit in (b"http://c2.evil.test/x", b"beacon.example.org"):
+            self.assertTrue(any(f.rule_id == "mem.anon_exec_obfuscated_payload" for f in rules.analyze_anon_exec_bytes(hit, [], is_rwx=False)), hit)
+
+        # mem.cow_text_patch suppressed when err == 0 and disk matches live bytes (diff_bytes == 0).
+        insp = mem_inspector.LiveMemoryInspector()
+        with tempfile.NamedTemporaryFile() as tf:
+            page = b"\x90" * rules.PAGE_SIZE
+            tf.write(page)
+            tf.flush()
+            vma = rules.VmaEntry(0x400000, 0x401000, "r-xp", 0, "08:01", 10, tf.name)
+            with (
+                patch.object(mem_inspector, "_scan_pagemap_cow_contiguous", return_value=[0x400000]),
+                patch.object(mem_inspector, "_vm_readv_pages", return_value=({0x400000: page}, 0)),
+            ):
+                f_same, *_ = insp._inspect_cow_text_vmas(os.getpid(), "/nonexistent", "/other", [vma], 3, False)
+                self.assertEqual(f_same, [])
+            patched = b"\xcc" + page[1:]
+            with (
+                patch.object(mem_inspector, "_scan_pagemap_cow_contiguous", return_value=[0x400000]),
+                patch.object(mem_inspector, "_vm_readv_pages", return_value=({0x400000: patched}, 0)),
+            ):
+                f_diff, *_ = insp._inspect_cow_text_vmas(os.getpid(), "/nonexistent", "/other", [vma], 3, False)
+                self.assertEqual(len(f_diff), 1)
+                self.assertEqual(f_diff[0].rule_id, "mem.cow_text_patch")
+
+        # Spoofed /usr/lib/*.so with mismatched inode/dev must be flagged by _collect_rogue_so_findings.
+        spoof_so = rules.VmaEntry(0x7f0000, 0x7f4000, "r-xp", 0, "08:01", 555, "/usr/lib/libspoof.so")
+        real_st = SimpleNamespace(st_mode=stat.S_IFREG | 0o644, st_uid=0, st_dev=os.makedev(8, 1), st_ino=111)
+        with (
+            patch.object(mem_inspector.os, "lstat", return_value=real_st),
+            patch.object(insp, "_scan_rogue_so_if_regular", return_value=[]),
+        ):
+            so_f, has_so = insp._collect_rogue_so_findings([spoof_so], "/usr/bin/app")
+            self.assertTrue(has_so and so_f[0].rule_id == "mem.rogue_shared_object")
+            real_match = rules.VmaEntry(0x7f0000, 0x7f4000, "r-xp", 0, "08:01", 111, "/usr/lib/libok.so")
+            so_ok, has_ok = insp._collect_rogue_so_findings([real_match], "/usr/bin/app")
+            self.assertEqual(so_ok, [])
+            self.assertFalse(has_ok)
 
     def test_wave1c_interpreter_expansion_deno_bun_and_markers(self):
         self.assertIn("deno", rules.INTERPRETER_NAMES)

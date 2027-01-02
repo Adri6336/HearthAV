@@ -150,7 +150,8 @@ impl Role {
             "firefox" | "firefox-esr" | "firefox-bin" | "chromium" | "chromium-browser"
             | "google-chrome" | "chrome" | "brave" | "brave-browser" | "vivaldi-bin"
             | "opera" | "zen-bin" | "epiphany" | "librewolf" => Self::Browser,
-            "git" | "cargo" | "rustc" | "gcc" | "g++" | "clang" | "npm" | "code" | "podman"
+            "git" | "git-remote-https" | "git-remote-http" | "git-remote-ftp"
+            | "cargo" | "rustc" | "gcc" | "g++" | "clang" | "npm" | "code" | "podman"
             | "docker" | "kubectl" | "helm" => Self::Developer,
             "steam" | "steamwebhelper" | "obs" | "discord" | "Discord" => Self::Media,
             "ssh" | "scp" | "sftp" | "mosh-client" => Self::Ssh,
@@ -241,6 +242,9 @@ mod tests {
         assert_eq!(Role::verified("/usr/lib/firefox/firefox"), Role::Browser);
         assert_eq!(Role::verified("/opt/google/chrome/chrome"), Role::Browser);
         assert_eq!(Role::verified("/usr/share/code/code"), Role::Developer);
+        for helper in ["git-remote-https", "git-remote-http", "git-remote-ftp"] {
+            assert_eq!(Role::verified(&format!("/usr/lib/git-core/{helper}")), Role::Developer);
+        }
         for path in [
             "/usr/bin/steam",
             "/usr/lib/steam/steam",

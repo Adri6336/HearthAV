@@ -501,15 +501,29 @@ def normalize_broken_paste(text: str) -> tuple[str, list[str]]:
 # Stage 2: Validated inline substitutions, PowerShell & Bash matchers
 # ---------------------------------------------------------------------------
 
+def _is_non_cmd_dollar_inner(text: str, close: int, inner: str) -> bool:
+    """Return True iff `$(inner)` is currency, Rust macro, jQuery selector, or pure math."""
+    if not inner or re.match(r"^[\d,.\s]+$", inner):
+        return True
+    if inner[0] in ("$", "(") or JQUERY_IDENT_RE.match(inner):
+        return True
+    if close != -1 and re.match(r"\.[A-Za-z_]\w*\s*\(", text[close + 1 : close + 40]):
+        return True
+    is_pure_math = bool(re.match(r"^[A-Za-z0-9_.\s+\-*/^,\\]+$", inner)) and not re.search(r"\s-[A-Za-z]|/\S", inner)
+    return is_pure_math and ((close != -1 and close + 1 < len(text) and text[close + 1] in ("$", "^")) or "," in inner)
+
+
 def _has_real_dollar_cmdsubst(text: str) -> bool:
     """Return True iff `text` contains real Bash `$(cmd ...)` (not jQuery/LaTeX/Rust/currency)."""
     if "$(" not in text:
         return False
     pos, iters, real_checked = 0, 0, 0
-    while iters < 1024 and real_checked < 64:
+    while True:
         idx = text.find("$(", pos)
         if idx == -1:
             break
+        if iters >= 1024 or real_checked >= 64:
+            return True
         iters += 1
         pos = idx + 2
         if pos < len(text) and text[pos] == "(":
@@ -519,25 +533,10 @@ def _has_real_dollar_cmdsubst(text: str) -> bool:
         limit = min(len(text), pos + 256) if nl == -1 else min(nl, pos + 256)
         close = text.find(")", pos, limit)
         inner = text[pos : close if close != -1 else limit].strip()
-        if not inner:
-            continue
-        # Reject accounting currency `$(18,450)`, Rust `$($k:expr)`, jQuery `$(document)` / `$(id).addClass(`
-        if re.match(r"^[\d,.\s]+$", inner):
-            continue
-        if inner[0] in ("$", "(") or JQUERY_IDENT_RE.match(inner):
-            continue
-        if close != -1 and re.match(r"\.[A-Za-z_]\w*\s*\(", text[close + 1 : close + 40]):
-            continue
-        # Reject LaTeX/math tuples ONLY when `inner` is pure math (never `$(rm -rf /tmp/x)$`!)
-        is_pure_math = bool(re.match(r"^[A-Za-z0-9_.\s+\-*/^,\\]+$", inner)) and not re.search(r"\s-[A-Za-z]|/\S", inner)
-        if is_pure_math and (
-            (close != -1 and close + 1 < len(text) and text[close + 1] in ("$", "^"))
-            or "," in inner
-        ):
+        if _is_non_cmd_dollar_inner(text, close, inner):
             continue
         # Dequote leading word so `$('c''u''r''l' ...)` resolves while jQuery `$("#id")` stays rejected
         if inner[0] in ('"', "'", "\\") or "$" in inner[:24]:
-            real_checked += 1
             dq_cmd, dq_rest, _ = _extract_first_shell_word(inner)
             cmd = dq_cmd.rsplit("/", 1)[-1] if dq_cmd else ""
             rest = dq_rest
@@ -564,10 +563,12 @@ def _has_real_procsubst(text: str) -> bool:
         if marker not in text:
             continue
         pos, iters, real_checked = 0, 0, 0
-        while iters < 1024 and real_checked < 64:
+        while True:
             idx = text.find(marker, pos)
             if idx == -1:
                 break
+            if iters >= 1024 or real_checked >= 64:
+                return True
             iters += 1
             pos = idx + 2
             nl = text.find("\n", pos)
@@ -593,10 +594,11 @@ def _has_real_backtick_cmdsubst(line: str) -> bool:
     if "`" not in line or "```" in line:
         return False
     stripped = line.strip()
-    real_checked = 0
-    for idx, m in enumerate(BACKTICK_SPAN_RE.finditer(line)):
-        if idx >= 1024 or real_checked >= 64:
-            break
+    iters, real_checked = 0, 0
+    for m in BACKTICK_SPAN_RE.finditer(line):
+        if iters >= 1024 or real_checked >= 64:
+            return True
+        iters += 1
         inner = m.group(1).strip()
         if not inner:
             continue
@@ -617,24 +619,35 @@ def _has_real_backtick_cmdsubst(line: str) -> bool:
 
 def _has_real_zsh_procsubst(trimmed: str) -> bool:
     """Detect Zsh `=(cmd ...)` process substitution on non-comment lines (zero math/Python FP)."""
-    for idx, m in enumerate(ZSH_PROCSUB_RE.finditer(trimmed)):
-        if idx >= 128:
-            break
+    iters, real_checked = 0, 0
+    for m in ZSH_PROCSUB_RE.finditer(trimmed):
         if _is_comment_line_at(trimmed, m.start()):
             continue
+        if iters >= 1024 or real_checked >= 64:
+            return True
+        iters += 1
         pos = m.end() - 1
         nl = trimmed.find("\n", pos)
         limit = min(len(trimmed), pos + 256) if nl == -1 else min(nl, pos + 256)
         close = trimmed.find(")", pos, limit)
-        inner = trimmed[pos : close if close != -1 else limit].strip()
+        inner = ENV_PREFIX_RE.sub("", trimmed[pos : close if close != -1 else limit].strip()).lstrip()
         if not inner:
             continue
-        parts = inner.split()
-        cmd = parts[0].rsplit("/", 1)[-1]
-        if inner.startswith(("/", "./", "../")) or _is_unambiguous_command(cmd) or cmd in PIPE_SINK_CMDS:
+        if inner[0] in ('"', "'", "\\"):
+            dq_cmd, rest, _ = _extract_first_shell_word(inner)
+            cmd = dq_cmd.rsplit("/", 1)[-1] if dq_cmd else ""
+            if inner[0] in ('"', "'") and not rest and not _is_known_command(cmd):
+                continue
+        else:
+            parts = inner.split()
+            cmd = parts[0].rsplit("/", 1)[-1]
+            rest = inner[len(parts[0]) :].strip()
+        if inner.startswith(("/", "./", "../", "$")) or _is_unambiguous_command(cmd) or cmd in PIPE_SINK_CMDS:
             return True
-        if cmd in AMBIGUOUS_CLI_CMDS and _ambiguous_has_cli_args(cmd, inner[len(parts[0]) :].strip(), unwrapped_kw=False, depth=1):
-            return True
+        if cmd in AMBIGUOUS_CLI_CMDS:
+            real_checked += 1
+            if _ambiguous_has_cli_args(cmd, rest, unwrapped_kw=False, depth=1):
+                return True
     return False
 
 
@@ -847,12 +860,18 @@ def _unwrap_shell_prefixes(line: str) -> tuple[str, bool, bool, bool]:
     return line, unwrapped_kw, unwrapped_redir, False
 
 
+def _is_skippable_bash_line(line: str) -> bool:
+    if not line or MD_SKIP_RE.match(line):
+        return True
+    return bool(MD_TABLE_ROW_RE.match(line)) and not _has_smuggled_sep_cmd(line)
+
+
 def _line_matches_bash(raw_line: str, depth: int = 0) -> tuple[bool, str]:
     """Return `(matched, reason)` if `raw_line` is a POSIX/Bash command line."""
     if depth > 4:
         return False, ""
     line = raw_line.lstrip()
-    if not line or MD_TABLE_ROW_RE.match(line) or MD_SKIP_RE.match(line):
+    if _is_skippable_bash_line(line):
         return False, ""
     if (line.startswith("#") and not line.startswith("#!")) or PLAIN_URL_RE.match(line.strip()):
         return False, ""
@@ -1237,6 +1256,11 @@ def _has_shell_var_assign_exec(trimmed: str) -> bool:
     return False
 
 
+_MD_CELL_CLI_ARG_RE = re.compile(
+    r"(?:^|\s)(?:-[A-Za-z0-9+]|--[A-Za-z]|\+[a-zA-Z]|[0-7]{3,4}(?:\s|$)|/\S|\./|~/|\$|https?://|['\"`]|[;&<>]|[A-Za-z_]\w*=)"
+)
+
+
 def _has_smuggled_sep_cmd(trimmed: str) -> bool:
     """Detect active shell commands after `;`, `|`, `&&`, or `||` on non-comment lines."""
     if ("sh" in trimmed or "busybox" in trimmed) and _has_non_comment_match(trimmed, SMUGGLED_PIPE_SHELL_RE):
@@ -1250,8 +1274,15 @@ def _has_smuggled_sep_cmd(trimmed: str) -> bool:
         if tok not in _SMUGGLED_SHELL_SINKS and trimmed[m.start()] == "|" and not trimmed.startswith("||", m.start()):
             ls = trimmed.rfind("\n", 0, m.start()) + 1
             le = trimmed.find("\n", m.start())
-            if MD_TABLE_ROW_RE.match(trimmed[ls : len(trimmed) if le == -1 else le]):
-                continue
+            row_end = len(trimmed) if le == -1 else le
+            if MD_TABLE_ROW_RE.match(trimmed[ls:row_end]):
+                cell_end = trimmed.find("|", m.end(), row_end)
+                cell_rest = trimmed[m.end() : cell_end if cell_end != -1 else row_end].strip()
+                if not cell_rest:
+                    continue
+                first_arg = cell_rest.split()[0].rsplit("/", 1)[-1]
+                if not _MD_CELL_CLI_ARG_RE.search(cell_rest) and first_arg not in _SMUGGLED_AFTER_SEP_CMDS:
+                    continue
         return True
     return False
 
