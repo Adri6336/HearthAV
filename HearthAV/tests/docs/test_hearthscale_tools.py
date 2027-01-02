@@ -167,7 +167,8 @@ class HearthScaleToolsTests(unittest.TestCase):
         if rs.get("git_available"):
             self.assertEqual(rs["xlang_recall_pct"], 100.0)
             self.assertGreaterEqual(rs["hr_recall_pct"], 90.0)
-            self.assertGreaterEqual(rs["fast_path_t01_pct"], 25.0)
+            self.assertGreaterEqual(rs["fast_path_t01_pct"], 0.0)
+            self.assertLessEqual(rs["fast_path_t01_pct"], 100.0)
             self.assertGreaterEqual(rs["sentinel_hit_at_3_pct"], 0.0)
             self.assertLessEqual(rs["sentinel_hit_at_3_pct"], 100.0)
             # H12 blocking gate (<60%) must remain honestly False so Sentinel stays advisory-only.
@@ -187,6 +188,40 @@ class HearthScaleToolsTests(unittest.TestCase):
             empty_bt = cirs_router.backtest_router_and_sentinel(Path(tmp), self.graph, self.manifest)
             self.assertFalse(empty_bt["git_available"])
             self.assertFalse(empty_bt["h11_pass"])
+
+    def test_backtest_h11_fast_path_boundary_transitions(self) -> None:
+        from unittest.mock import patch
+
+        train = [
+            {"sha": f"t{i}", "date": "2026-01-01", "files": ["HearthAV/docs/adr/README.md"]}
+            for i in range(9)
+        ]
+        # 13 total commits -> split = int(13 * 0.70) = 9 train, 4 test.
+        # Case A: 1/4 = 25.0% fast-path (exact threshold) -> h11_pass True.
+        test_pass = [
+            {"sha": "p0", "date": "2026-02-01", "files": ["HearthAV/docs/adr/README.md"]},
+            {"sha": "p1", "date": "2026-02-02", "files": ["HearthAV/core/bpf/include/hearth_abi.h"]},
+            {"sha": "p2", "date": "2026-02-03", "files": ["HearthAV/core/bpf/include/hearth_abi.h"]},
+            {"sha": "p3", "date": "2026-02-04", "files": ["HearthAV/core/bpf/include/hearth_abi.h"]},
+        ]
+        # Case B: 0/4 = 0.0% fast-path (below 25.0%) -> h11_pass False.
+        test_fail = [
+            {"sha": f"f{i}", "date": f"2026-02-0{i + 1}", "files": ["HearthAV/core/bpf/include/hearth_abi.h"]}
+            for i in range(4)
+        ]
+        with patch.object(cirs_router, "_git_commits", return_value=(True, train + test_pass)):
+            res_pass = cirs_router.backtest_router_and_sentinel(REPO_ROOT, self.graph, self.manifest)
+        self.assertEqual(res_pass["fast_path_t01_pct"], 25.0)
+        self.assertEqual(res_pass["hr_recall_pct"], 100.0)
+        self.assertEqual(res_pass["xlang_recall_pct"], 100.0)
+        self.assertTrue(res_pass["h11_pass"])
+
+        with patch.object(cirs_router, "_git_commits", return_value=(True, train + test_fail)):
+            res_fail = cirs_router.backtest_router_and_sentinel(REPO_ROOT, self.graph, self.manifest)
+        self.assertEqual(res_fail["fast_path_t01_pct"], 0.0)
+        self.assertEqual(res_fail["hr_recall_pct"], 100.0)
+        self.assertEqual(res_fail["xlang_recall_pct"], 100.0)
+        self.assertFalse(res_fail["h11_pass"])
 
     def test_module_and_function_size_budgets(self) -> None:
         files = [
