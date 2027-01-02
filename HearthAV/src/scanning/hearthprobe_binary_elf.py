@@ -516,7 +516,7 @@ def _parse_elf_section_headers(ctx: _ElfContext) -> None:
             ):
                 ctx.max_shdr_end = max(ctx.max_shdr_end, sh_offset + sh_size)
             sec_name = _cstr(shstr_bytes, sh_name, 128) if shstr_bytes else ""
-            if sec_name:
+            if sec_name and (sec_name not in ctx.sections or (ctx.sections[sec_name][3] == 0 and sh_size > 0)):
                 ctx.sections[sec_name] = (sh_type, sh_flags, sh_offset, sh_size)
                 ctx.section_entsizes[sec_name] = sh_entsize
             if sh_size > 0 and sh_type != 0:

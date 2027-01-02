@@ -1117,9 +1117,15 @@ def _decompress_zip_member_bounded(raw: bytes, method: int, cap: int) -> bytes |
             import lzma
             if len(raw) <= 9 or struct.unpack_from("<H", raw, 2)[0] != 5:
                 return None
+            max_lzma_mem = 96 * 1024 * 1024
+            dict_size = struct.unpack_from("<I", raw, 5)[0]
+            if dict_size > max_lzma_mem:
+                return None
             lzma_stream = raw[4:9] + b"\xff" * 8 + raw[9:]
-            return lzma.LZMADecompressor(format=lzma.FORMAT_ALONE).decompress(lzma_stream, max_length=cap)
-        except (lzma.LZMAError, struct.error):
+            return lzma.LZMADecompressor(
+                format=lzma.FORMAT_ALONE, memlimit=max_lzma_mem
+            ).decompress(lzma_stream, max_length=cap)
+        except (lzma.LZMAError, struct.error, EOFError, ValueError):
             return None
     return None
 
