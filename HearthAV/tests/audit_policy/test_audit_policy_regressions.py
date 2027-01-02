@@ -854,7 +854,7 @@ class TestAuditPolicyRegressions(unittest.TestCase):
                 local = audit.invoke("hearthav_mark_safe", {"id": ident, "review_token": token}, writer="cli")
                 self.assertTrue(local["decision"]["marked_safe"])
 
-                # MCP hearthav_undo_safe still succeeds
+                # MCP hearthav_undo_safe must also be rejected for ineligible findings
                 undo_resp = srv.handle({
                     "jsonrpc": "2.0",
                     "id": 200 + ident,
@@ -864,7 +864,16 @@ class TestAuditPolicyRegressions(unittest.TestCase):
                         "arguments": {"id": ident, "review_token": local["decision"]["review_token"]},
                     },
                 })
-                self.assertFalse(undo_resp["result"]["isError"])
+                self.assertTrue(undo_resp["result"]["isError"])
+                self.assertTrue(audit.invoke("hearthav_get_event", {"id": ident})["decision"]["marked_safe"])
+
+                # Local CLI undo-safe succeeds
+                cli_undo = audit.invoke(
+                    "hearthav_undo_safe",
+                    {"id": ident, "review_token": local["decision"]["review_token"]},
+                    writer="cli",
+                )
+                self.assertFalse(cli_undo["decision"]["marked_safe"])
                 after = audit.invoke("hearthav_get_event", {"id": ident})
                 self.assertFalse(after["decision"]["marked_safe"])
 

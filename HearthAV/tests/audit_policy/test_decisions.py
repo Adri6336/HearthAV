@@ -366,7 +366,7 @@ class Decisions(unittest.TestCase):
         self.assertEqual(stub.calls,2)
 
     def test_mcp_permission_and_tokens(self):
-        self.emit()
+        self.log.emit("review", self.sample, "Heuristic review", self.sha, rule_id="fw.feed")
         def rpc(server, method, **params):
             return server.handle({"jsonrpc":"2.0","method":method,"id":1,"params":params})
         reader = audit_mcp.Server()
@@ -408,7 +408,7 @@ class Decisions(unittest.TestCase):
                 self.assertTrue(decisions.mcp_restricted("review", rule), rule)
         self.assertTrue(decisions.mcp_restricted("match", "file.direction_override"))
 
-    def test_restricted_ids_and_unknowns_need_local_review_but_mcp_can_undo(self):
+    def test_restricted_ids_and_unknowns_block_both_mcp_mark_and_undo(self):
         for ident, rule in enumerate(("protect.ssh", "shield.blocked", "shield.configuration",
                                       "coverage.ledger", "coverage.learning_integrity", "coverage.policy_history",
                                       "fw.unknown-private-id", None), 1):
@@ -424,7 +424,11 @@ class Decisions(unittest.TestCase):
                 local = audit.invoke("hearthav_mark_safe", args, writer="cli")["decision"]
                 self.assertTrue(local["marked_safe"])
                 args["review_token"] = local["review_token"]
-                undo = audit.invoke("hearthav_undo_safe", args, writer="mcp")
+                with self.assertRaises(audit.AuditError) as undo_denied:
+                    audit.invoke("hearthav_undo_safe", args, writer="mcp")
+                self.assertEqual(undo_denied.exception.code, "decision_rejected")
+                self.assertTrue(self.get(ident)["decision"]["marked_safe"])
+                undo = audit.invoke("hearthav_undo_safe", args, writer="cli")
                 self.assertFalse(undo["decision"]["marked_safe"])
 
     def test_rule_id_binds_approval_token_and_evidence(self):
@@ -467,7 +471,134 @@ class Decisions(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "MCP cannot"):
             decisions.change(db, 1, self.get()["decision"]["review_token"], True, "mcp")
         self.assertTrue(self.emit())
-        self.assertTrue(self.get(2)["decision"]["mcp_mark_eligible"])
+        self.assertFalse(self.get(2)["decision"]["mcp_mark_eligible"])
+        self.log.emit("review", self.sample, "Heuristic review", self.sha, rule_id="fw.feed")
+        self.assertTrue(self.get(3)["decision"]["mcp_mark_eligible"])
+
+    def test_w2b_severe_rules_removed_from_mcp_advisories(self):
+        removed = (
+            "process.credential_client", "process.deleted_mapping", "process.mapping_origin",
+            "process.piped_interpreter", "process.remote_launch", "process.remote_stdio",
+            "script.decode_execute", "script.download_shell", "script.remote_code",
+            "script.remote_startup", "file.disguised_executable", "file.double_extension",
+            "file.direction_override", "fusion.yara", "fusion.sigma", "fusion.eql",
+            "agent.dns_denied", "agent.isolated", "activity.destructive_rush",
+            "activity.extension_rush",
+        )
+        for rid in removed:
+            with self.subTest(rule_id=rid):
+                self.assertNotIn(rid, decisions.MCP_ADVISORIES)
+                for level in ("review", "change", "match"):
+                    self.assertTrue(decisions.mcp_restricted(level, rid))
+        self.log.emit("review", self.sample, "Severe finding", self.sha, rule_id="fusion.yara")
+        tok = self.get(1)["decision"]["review_token"]
+        with self.assertRaises(audit.AuditError) as denied_mark:
+            audit.invoke("hearthav_mark_safe", {"id": 1, "review_token": tok}, writer="mcp")
+        self.assertEqual(denied_mark.exception.code, "decision_rejected")
+        local = audit.invoke("hearthav_mark_safe", {"id": 1, "review_token": tok}, writer="cli")["decision"]
+        self.assertTrue(local["marked_safe"])
+        with self.assertRaises(audit.AuditError) as denied_undo:
+            audit.invoke("hearthav_undo_safe", {"id": 1, "review_token": local["review_token"]}, writer="mcp")
+        self.assertEqual(denied_undo.exception.code, "decision_rejected")
+        self.assertTrue(self.get(1)["decision"]["marked_safe"])
+        self.assertFalse(
+            audit.invoke("hearthav_undo_safe", {"id": 1, "review_token": local["review_token"]}, writer="cli")["decision"]["marked_safe"]
+        )
+
+    def test_w2b_rejects_legacy_wildcard_exe_context(self):
+        exe_sha = "a" * 64
+        args_a = "1" * 64
+        args_b = "2" * 64
+        self.assertIsNone(
+            decisions.key(
+                "review", b"/usr/bin/tool", "Unusual process (PID 10)", "",
+                context=f"exe:{exe_sha}:process.temp", rule_id="process.temp",
+            )
+        )
+        self.assertTrue(
+            self.log.emit(
+                "review", "/usr/bin/tool", "Unusual process (PID 10)",
+                context=f"exe:{exe_sha}:process.temp", rule_id="process.temp",
+            )
+        )
+        self.assertEqual(self.get(1)["decision"]["scope"], "event")
+        k_a = decisions.key(
+            "review", b"/usr/bin/tool", "Unusual process (PID 10)", "",
+            context={"exe_sha256": exe_sha, "rule_id": "adaptive.process", "args_digest": args_a},
+            rule_id="adaptive.process",
+        )
+        k_b = decisions.key(
+            "review", b"/usr/bin/tool", "Unusual process (PID 10)", "",
+            context={"exe_sha256": exe_sha, "rule_id": "adaptive.process", "args_digest": args_b},
+            rule_id="adaptive.process",
+        )
+        self.assertIsNotNone(k_a)
+        self.assertTrue(k_a.startswith("process:"))
+        self.assertNotEqual(k_a, k_b)
+
+    def test_w2b_gui_decide_enforces_enrolled_fido2_and_blocks_missing_after_enrollment(self):
+        import authority_gate as ag
+        from test_authority_gate import make_sk_keypair_and_sig
+
+        seed = b"\x63" * 32
+        now_ns = 500 * 1_000_000_000
+        gate = ag.AuthorityGate(
+            self.state,
+            boot_id_provider=lambda: "boot-gui-1",
+            clock_ns_provider=lambda: now_ns,
+        )
+        pub_line, _ = make_sk_keypair_and_sig(seed, b"init", counter=1)
+        gate.enroll_fido2(pub_line, verify_required=True)
+
+        self.emit()
+        token = self.get(1)["decision"]["review_token"]
+
+        # Without touch proof, GUI actor fails closed once FIDO2 is enrolled.
+        with self.assertRaisesRegex(ValueError, "physical_touch_required"):
+            self.log.decide(1, token, True, authority_gate=gate)
+        self.assertFalse(self.get(1)["decision"]["marked_safe"])
+
+        # Stale token fails before invoking prompt_signer (anti-prompt-bombing).
+        prompted = []
+        with self.assertRaisesRegex(ValueError, "Stale or incorrect"):
+            self.log.decide(1, "0" * 64, True, authority_gate=gate, prompt_signer=lambda ch: prompted.append(ch))
+        self.assertEqual(prompted, [])
+
+        # Cross-domain replay (proof minted for domain="cli") must fail on GUI.
+        digest_cli = ag.target_digest("cli", "hearthav_mark_safe", 1, token, True)
+        ch_cli = gate.create_challenge("cli", "hearthav_mark_safe", digest_cli)
+        _, sig_cli = make_sk_keypair_and_sig(seed, ch_cli, counter=2)
+        with self.assertRaisesRegex(ValueError, "domain_or_action_mismatch"):
+            self.log.decide(
+                1, token, True, authority_gate=gate,
+                touch_proof={"challenge": ch_cli.text, "signature": sig_cli},
+            )
+        self.assertFalse(self.get(1)["decision"]["marked_safe"])
+
+        # Valid domain="gui" proof succeeds and records authority="fido2" in activity ledger.
+        digest_gui = ag.target_digest("gui", "hearthav_mark_safe", 1, token, True)
+        ch_gui = gate.create_challenge("gui", "hearthav_mark_safe", digest_gui)
+        _, sig_gui = make_sk_keypair_and_sig(seed, ch_gui, counter=3)
+        res = self.log.decide(
+            1, token, True, authority_gate=gate,
+            touch_proof={"challenge": ch_gui.text, "signature": sig_gui},
+        )
+        self.assertTrue(res["marked_safe"])
+        row = self.log.db.execute(
+            "SELECT data FROM activity WHERE action='mark_safe' ORDER BY seq DESC LIMIT 1"
+        ).fetchone()
+        self.assertEqual(json.loads(row[0]).get("authority"), "fido2")
+
+        # Undo via GUI without proof also fails closed.
+        with self.assertRaisesRegex(ValueError, "physical_touch_required"):
+            self.log.decide(1, res["review_token"], False, authority_gate=gate)
+        self.assertTrue(self.get(1)["decision"]["marked_safe"])
+
+        # Deleting authority.json after enrollment blocks GUI decide (missing_after_enrollment).
+        gate.config_path.unlink()
+        with self.assertRaisesRegex(ValueError, "missing_after_enrollment"):
+            self.log.decide(1, res["review_token"], False, authority_gate=gate)
+        self.assertTrue(self.get(1)["decision"]["marked_safe"])
 
     def test_migration(self):
         db = sqlite3.connect(":memory:")

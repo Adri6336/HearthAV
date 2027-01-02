@@ -39,7 +39,7 @@ _OFFICIAL_PYPI_HOSTS: frozenset[str] = frozenset(
     {"pypi.org", "files.pythonhosted.org", "test.pypi.org"}
 )
 _OFFICIAL_NPM_HOSTS: frozenset[str] = frozenset(
-    {"registry.npmjs.org", "registry.yarnpkg.com", "registry.npmmirror.com"}
+    {"registry.npmjs.org", "registry.yarnpkg.com"}
 )
 _OFFICIAL_CARGO_HOSTS: frozenset[str] = frozenset(
     {"crates.io", "index.crates.io", "static.crates.io"}

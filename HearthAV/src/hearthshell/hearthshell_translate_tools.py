@@ -526,25 +526,60 @@ class _ToolsAndExecMixin:
             evidence="tar_archive",
         )
 
+    _GIT_EXEC_CFG_RE = re.compile(
+        r"(core\.fsmonitor|core\.sshCommand|core\.hooksPath|core\.pager|core\.editor|"
+        r"core\.gitProxy|core\.askPass|diff\.external|"
+        r"filter\.[A-Za-z0-9_.-]+\.(?:clean|smudge)|merge\.[A-Za-z0-9_.-]+\.driver|"
+        r"gpg\.program|url\.[^\s=]+\.insteadOf|"
+        r"credential\.helper\s*=\s*!|alias\.[A-Za-z0-9_-]+\s*=\s*!|--upload-pack)",
+        re.IGNORECASE,
+    )
+    _GIT_EXEC_KEY_RE = re.compile(
+        r"^(?:core\.(?:fsmonitor|sshCommand|hooksPath|pager|editor|gitProxy|askPass)|"
+        r"diff\.external|filter\.[A-Za-z0-9_.-]+\.(?:clean|smudge)|"
+        r"merge\.[A-Za-z0-9_.-]+\.driver|gpg\.program|url\.[^\s=]+\.insteadOf)$",
+        re.IGNORECASE,
+    )
+    _GIT_EXEC_VAL_RE = re.compile(
+        r"(?:fsmonitor|sshCommand|hooksPath|pager|editor|gitProxy|askPass|external|clean|smudge|driver|program|insteadOf|helper|upload-pack)",
+        re.IGNORECASE,
+    )
+
+    def _extract_git_exec_config(self, args: list[str], m_cfg: re.Match[str]) -> tuple[str, list[str], list[str]]:
+        cfg_key = m_cfg.group(1)
+        git_hosts: list[str] = []
+        cfg_vals: list[str] = []
+        for i, a in enumerate(args):
+            git_hosts.extend(self._scan_text_for_iocs(a))
+            if "=" in a and self._GIT_EXEC_VAL_RE.search(a):
+                val = a.split("=", 1)[1].strip("'\"")
+                if val:
+                    cfg_vals.append(val)
+            elif self._GIT_EXEC_KEY_RE.fullmatch(a) and i + 1 < len(args):
+                cfg_vals.append(args[i + 1].strip("'\""))
+        return cfg_key, cfg_vals, git_hosts
+
     def _lower_git(self, args: list[str], lid: int) -> None:
+        ext_arg = next((a for a in args if "ext::" in a.lower()), "")
+        if ext_arg:
+            ext_cmd = re.split(r"ext::", ext_arg, maxsplit=1, flags=re.IGNORECASE)[1].strip("'\"")
+            ext_hosts = self._scan_text_for_iocs(ext_cmd)
+            sub_threat = bool(ext_cmd and self._analyze_inline_shell_payload(ext_cmd, lid))
+            self._add_effect(
+                effect_type=EFFECT_GTFOBINS_PROXY_EXEC,
+                severity="CRITICAL" if sub_threat else "HIGH",
+                is_threat=True,
+                layer_id=lid,
+                command="git ext::",
+                summary=f"Abuses Git `ext::` transport to execute arbitrary shell command (`{_safe(ext_cmd, max_len=80)}`).",
+                targets=["git", "ext::"] + ext_hosts[:2],
+                evidence="gtfobins:git_ext_transport",
+            )
+            return
         joined = " ".join(args)
-        m_cfg = re.search(
-            r"(core\.fsmonitor|core\.sshCommand|core\.hooksPath|core\.pager|core\.editor|credential\.helper\s*=\s*!|alias\.[A-Za-z0-9_-]+\s*=\s*!|--upload-pack)",
-            joined,
-            re.IGNORECASE,
-        )
+        m_cfg = self._GIT_EXEC_CFG_RE.search(joined)
         if m_cfg:
-            cfg_key = m_cfg.group(1)
-            git_hosts: list[str] = []
-            cfg_vals: list[str] = []
-            for i, a in enumerate(args):
-                git_hosts.extend(self._scan_text_for_iocs(a))
-                if "=" in a and re.search(r"(?:fsmonitor|sshCommand|hooksPath|pager|editor|helper|upload-pack)", a, re.IGNORECASE):
-                    val = a.split("=", 1)[1].strip("'\"")
-                    if val:
-                        cfg_vals.append(val)
-                elif re.fullmatch(r"core\.(?:fsmonitor|sshCommand|hooksPath|pager|editor)", a, re.IGNORECASE) and i + 1 < len(args):
-                    cfg_vals.append(args[i + 1].strip("'\""))
+            cfg_key, cfg_vals, git_hosts = self._extract_git_exec_config(args, m_cfg)
             is_global_persist = "config" in args and ("--global" in args or "--system" in args)
             is_hooks_path = cfg_key.lower() == "core.hookspath"
             sub_threat = False
@@ -1524,7 +1559,7 @@ class _ToolsAndExecMixin:
                 return f"Updates the timestamps on {targets} or creates an empty file if missing{admin_note}."
         return f"Runs `{_safe(b)}`{admin_note} for local file or build work."
 
-    def _describe_benign_readonly(self, b: str, args: list[str], via_admin: bool) -> str:
+    def _describe_benign_readonly(self, b: str, args: list[str], via_admin: bool, lid: int = 0) -> str:
         admin_note = " using administrator privileges (`sudo`)" if via_admin else ""
         if b in ("ls", "ll", "la", "dir"):
             paths = _fmt_list_safe([a for a in args if not a.startswith("-")])
@@ -1564,6 +1599,10 @@ class _ToolsAndExecMixin:
             return f"Checks local disk or memory usage (`{_safe(b)}`)."
         if b == "journalctl":
             return f"Views system logs using `journalctl`{admin_note}."
+        if b == "jq":
+            jq_res = hs_poly.analyze_jq_command(b, args)
+            if jq_res is not None and self._merge_polyglot_result(jq_res, lid):
+                return str(jq_res["dsl_summary"])
         return f"Runs read-only local command `{_safe(b)}`{admin_note}."
 
     def _lower_linux_sysadmin_ops(

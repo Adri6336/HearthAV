@@ -1308,15 +1308,317 @@ def analyze_container_or_k8s(
 # ============================================================================
 
 
+_PINNED_JS_SPEC_RE = re.compile(r"^(?:@[^/\s@]+/)?[^/\s@]+@(?:v?\d|sha)")
+_GH_SHORT_SPEC_RE = re.compile(r"^github:([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)", re.IGNORECASE)
+_JQ_ENV_ACCESS_RE = re.compile(r"(?<![A-Za-z0-9_.-])(?:\$ENV|env)(?![A-Za-z0-9_])")
+_PY_VCS_RE = re.compile(r"^(?:git|hg|svn|bzr)\+(?:https?|ssh)://", re.IGNORECASE)
+_PY_WHEEL_RE = re.compile(r"^https?://.+\.(?:whl|tar\.gz|tgz|zip)(?:$|[?#])", re.IGNORECASE)
+_JS_REMOTE_RE = re.compile(r"^(?:git\+)?https?://.+\.(?:tgz|tar\.gz|git)(?:$|[?#])", re.IGNORECASE)
+_PY_IDX_FLAGS = ("--extra-index-url", "--index-url", "-i", "--default-index", "--index", "--find-links", "-f")
+_PY_TLS_FLAGS = ("--trusted-host", "--allow-insecure-host")
+_PY_ENV_IDX_KEYS = ("PIP_INDEX_URL", "PIP_EXTRA_INDEX_URL", "UV_INDEX_URL", "UV_EXTRA_INDEX_URL", "UV_DEFAULT_INDEX", "UV_INDEX")
+_JS_VAL_FLAGS = frozenset({"-p", "--package", "--registry", "--cache", "-C", "--cwd", "--prefix", "--userconfig"})
+
+
 def _url_host_lower(url_or_host: str) -> str:
-    s = url_or_host.strip().strip("'\"")
+    s = url_or_host.strip().strip("'\"").removeprefix("sparse+").removeprefix("git+")
     if "://" in s:
         try:
-            h = urlparse(s).hostname or ""
+            return (urlparse(s).hostname or "").lower()
         except ValueError:
             return ""
-        return h.lower()
     return s.split("/", 1)[0].split(":", 1)[0].lower()
+
+
+def _strip_named_index(val: str) -> str:
+    if "=" in val and "://" in val and val.index("=") < val.index("://"):
+        return val.split("=", 1)[1].strip()
+    return val.strip()
+
+
+def _check_untrusted_url(label: str, raw_val: str, official: frozenset[str], risks: list[str], hosts: list[str]) -> bool:
+    url = _strip_named_index(raw_val)
+    host = _url_host_lower(url)
+    if host and host not in official:
+        risks.append(f"{label} {url}")
+        hosts.append(host)
+        return True
+    return False
+
+
+def _record_host(raw: str, hosts: list[str], iocs: dict[str, list[Any]]) -> str:
+    h = _url_host_lower(raw)
+    if h:
+        hosts.append(h)
+        if _looks_like_domain(h) and h not in iocs["domains"]:
+            iocs["domains"].append(h)
+    return h
+
+
+def _chk_py_pkg_spec(spec: str, risks: list[str], hosts: list[str]) -> bool:
+    s = spec.split(" @ ", 1)[1].strip() if " @ " in spec else spec.strip()
+    if _PY_VCS_RE.match(s):
+        risks.append(f"VCS install ({s})")
+        if (h := _url_host_lower(s.split("+", 1)[1])):
+            hosts.append(h)
+        return True
+    if _PY_WHEEL_RE.match(s):
+        return _check_untrusted_url("remote package archive", s, _OFFICIAL_PYPI_HOSTS, risks, hosts)
+    if _GH_SHORT_SPEC_RE.match(s):
+        risks.append(f"GitHub shorthand ({s})")
+        hosts.append("github.com")
+        return True
+    return False
+
+
+def _py_is_local_find_links(flag: str, val: str) -> bool:
+    return flag in ("-f", "--find-links") and "://" not in _strip_named_index(val)
+
+
+def _py_split_flag(a: str, nxt: str, flags: tuple[str, ...]) -> tuple[str, str, int]:
+    return (a, nxt, 2) if a in flags else (*a.split("=", 1), 1)
+
+
+def _scan_py_sc_args(args: list[str], risks: list[str], hosts: list[str], iocs: dict[str, list[Any]]) -> tuple[bool, str, bool, list[str], str]:
+    idx_eq = tuple(f"{fl}=" for fl in _PY_IDX_FLAGS if fl.startswith("--"))
+    tls_eq = tuple(f"{fl}=" for fl in _PY_TLS_FLAGS)
+    has_tls = high_sev = False
+    tls_flag, from_spec = "--trusted-host", ""
+    pos: list[str] = []
+    i = 0
+    while i < len(args):
+        a, nxt = args[i], args[i + 1] if i + 1 < len(args) else ""
+        if (a in _PY_IDX_FLAGS and nxt) or a.startswith(idx_eq):
+            fl, val, step = _py_split_flag(a, nxt, _PY_IDX_FLAGS)
+            if not _py_is_local_find_links(fl, val):
+                high_sev = _check_untrusted_url(fl, val, _OFFICIAL_PYPI_HOSTS, risks, hosts) or high_sev
+            i += step
+            continue
+        if (a in _PY_TLS_FLAGS and nxt) or a.startswith(tls_eq):
+            has_tls = high_sev = True
+            tls_flag, val, step = _py_split_flag(a, nxt, _PY_TLS_FLAGS)
+            if _record_host(val, hosts, iocs):
+                risks.append(f"{tls_flag} {val}")
+            i += step
+            continue
+        if (a in ("--from", "--with") and nxt) or a.startswith(("--from=", "--with=")):
+            fl, val, step = _py_split_flag(a, nxt, ("--from", "--with"))
+            from_spec = val if fl == "--from" else from_spec
+            high_sev = _chk_py_pkg_spec(val, risks, hosts) or high_sev
+            i += step
+            continue
+        if a == "--no-build-isolation":
+            risks.append(a)
+            high_sev = True
+        else:
+            high_sev = _chk_py_pkg_spec(a, risks, hosts) or high_sev
+            if not a.startswith("-"):
+                pos.append(a)
+        i += 1
+    return has_tls, tls_flag, high_sev, pos, from_spec
+
+
+def _analyze_python_sc(b: str, args: list[str], env: dict[str, str], iocs: dict[str, list[Any]]) -> dict[str, Any] | None:
+    risks: list[str] = []
+    hosts: list[str] = []
+    env_high = False
+    env_tls = False
+    env_tls_flag = "--trusted-host"
+    for ek in _PY_ENV_IDX_KEYS:
+        if env.get(ek) and _check_untrusted_url(f"{ek}=", env[ek], _OFFICIAL_PYPI_HOSTS, risks, hosts):
+            env_high = True
+            _merge_ioc_dict(iocs, extract_iocs_from_text(env[ek]))
+    for th_raw in (env.get("PIP_TRUSTED_HOST") or "").split():
+        env_tls = env_high = True
+        env_tls_flag = "PIP_TRUSTED_HOST"
+        if _record_host(th_raw, hosts, iocs):
+            risks.append(f"PIP_TRUSTED_HOST={th_raw}")
+    has_tls, tls_flag, high_sev, pos, from_spec = _scan_py_sc_args(args, risks, hosts, iocs)
+    has_tls = has_tls or env_tls
+    tls_flag = env_tls_flag if env_tls and tls_flag == "--trusted-host" else tls_flag
+    high_sev = high_sev or env_high
+    if b == "uv" and pos and pos[0] == "run":
+        for p in pos[1:]:
+            if re.match(r"^https?://", p, re.IGNORECASE):
+                risks.append(f"remote script ({p})")
+                hosts.append(_url_host_lower(p))
+                high_sev = True
+    is_uv_ephem = b == "uvx" or (b == "uv" and pos[:2] == ["tool", "run"])
+    if is_uv_ephem:
+        spec = from_spec or (pos[0] if b == "uvx" and pos else (pos[2] if len(pos) >= 3 else ""))
+        if spec and "==" not in spec and not _PY_VCS_RE.match(spec) and not _PY_WHEEL_RE.match(spec):
+            risks.append(f"unpinned ephemeral run ({spec})")
+    if not risks:
+        return None
+    host_lbl = _safe(hosts[0] if hosts else (_primary_host(iocs) or "an untrusted source"), max_len=96)
+    risk_lbl = ", ".join(_safe(r, max_len=64) for r in risks[:3])
+    sev = "CRITICAL" if has_tls else ("HIGH" if high_sev else "MEDIUM")
+    effects = [_make_effect(EFFECT_PACKAGE_OR_REPO_CHANGE, sev, True, f"{b} install", f"Runs/installs Python package via `{_safe(b)}` with supply-chain risk ({risk_lbl}) from `{host_lbl}`.", targets=[b] + hosts[:2] + iocs["urls"][:2], evidence=f"supply_chain:{b}_untrusted")]
+    if has_tls:
+        effects.append(_make_effect(EFFECT_DEFENSE_EVASION_TAMPER, "HIGH", True, f"{b} {tls_flag}", f"Disables TLS certificate verification via `{_safe(b)} {tls_flag}` while fetching packages from `{host_lbl}`.", targets=[b, tls_flag] + hosts[:2], evidence=f"tls_bypass:{b}_insecure_host"))
+    return _build_result(b, effects, iocs, dsl_impact=4 if has_tls else (3 if high_sev else 2))
+
+
+def _scan_node_sc_args(args: list[str], risks: list[str], hosts: list[str]) -> tuple[bool, list[str], list[str], list[str]]:
+    pos_pre: list[str] = []
+    pos_post: list[str] = []
+    pkg_flags: list[str] = []
+    seen_dd = high_sev = False
+    i = 0
+    while i < len(args):
+        a, nxt = args[i], args[i + 1] if i + 1 < len(args) else ""
+        if a == "--" and not seen_dd:
+            seen_dd = True
+        elif (a == "--registry" and nxt) or a.startswith("--registry="):
+            val = nxt if a == "--registry" else a.split("=", 1)[1]
+            high_sev = _check_untrusted_url("--registry=", val, _OFFICIAL_NPM_HOSTS, risks, hosts) or high_sev
+            i += 2 if a == "--registry" else 1
+            continue
+        elif (a in ("-p", "--package") and nxt) or a.startswith("--package="):
+            pkg_flags.append(nxt if a in ("-p", "--package") else a.split("=", 1)[1])
+            i += 2 if a in ("-p", "--package") else 1
+            continue
+        elif a in _JS_VAL_FLAGS and nxt and not seen_dd:
+            i += 2
+            continue
+        elif _JS_REMOTE_RE.match(a):
+            high_sev = _check_untrusted_url("remote tarball/git package", a, _OFFICIAL_NPM_HOSTS, risks, hosts) or high_sev
+        elif _GH_SHORT_SPEC_RE.match(a):
+            risks.append(f"GitHub shorthand ({a})")
+            hosts.append("github.com")
+            high_sev = True
+        elif not a.startswith("-") or seen_dd:
+            (pos_post if seen_dd else pos_pre).append(a)
+        i += 1
+    return high_sev, pos_pre, pos_post, pkg_flags
+
+
+def _analyze_node_sc(b: str, args: list[str], env: dict[str, str], iocs: dict[str, list[Any]]) -> dict[str, Any] | None:
+    risks: list[str] = []
+    hosts: list[str] = []
+    env_high = False
+    for ek, ev in env.items():
+        if ek.lower() == "npm_config_registry" and ev:
+            env_high = _check_untrusted_url(f"{ek}=", ev, _OFFICIAL_NPM_HOSTS, risks, hosts) or env_high
+            _merge_ioc_dict(iocs, extract_iocs_from_text(ev))
+    high_sev, pos_pre, pos_post, pkg_flags = _scan_node_sc_args(args, risks, hosts)
+    high_sev = high_sev or env_high
+    head = pos_pre[0] if pos_pre else ""
+    if b == "bun" and head != "x" and not risks:
+        return None
+    is_ephem = b in ("npx", "bunx") or (b == "npm" and head == "exec") or (b in ("pnpm", "yarn") and head == "dlx") or (b == "bun" and head == "x")
+    if is_ephem:
+        specs = pkg_flags or (pos_pre[1:] if b in ("npm", "pnpm", "yarn", "bun") else pos_pre) or pos_post
+        sp = specs[0] if specs else ""
+        if sp and not _PINNED_JS_SPEC_RE.match(sp) and not _JS_REMOTE_RE.match(sp) and not _GH_SHORT_SPEC_RE.match(sp):
+            risks.append(f"unpinned ephemeral run ({sp})")
+    if not risks:
+        return None
+    host_lbl = _safe(hosts[0] if hosts else (_primary_host(iocs) or "the registry"), max_len=96)
+    risk_lbl = ", ".join(_safe(r, max_len=64) for r in risks[:2])
+    summary = f"Installs or executes Node/JS packages via `{_safe(b)}` with supply-chain risk ({risk_lbl}) from `{host_lbl}`."
+    return _build_result(b, [_make_effect(EFFECT_PACKAGE_OR_REPO_CHANGE, "HIGH" if high_sev else "MEDIUM", True, f"{b} exec/install", summary, targets=[b] + hosts[:2] + iocs["urls"][:2], evidence=f"supply_chain:{b}_untrusted")], iocs, dsl_summary=summary, dsl_impact=3 if high_sev else 2)
+
+
+def _analyze_cargo_sc(b: str, args: list[str], env: dict[str, str], iocs: dict[str, list[Any]]) -> dict[str, Any] | None:
+    risks: list[str] = []
+    hosts: list[str] = []
+    high_sev = False
+    if env.get("RUSTC_WRAPPER"):
+        risks.append(f"RUSTC_WRAPPER={env['RUSTC_WRAPPER']}")
+        high_sev = True
+    for ek, ev in env.items():
+        if ek.startswith("CARGO_REGISTRIES_") and ev and (ek.endswith("_INDEX") or "://" in ev):
+            high_sev = _check_untrusted_url(f"{ek}=", ev, _OFFICIAL_CARGO_HOSTS, risks, hosts) or high_sev
+            _merge_ioc_dict(iocs, extract_iocs_from_text(ev))
+    pos = [a for a in args if not a.startswith("-")]
+    if b == "cargo-binstall" or (pos and pos[0] == "binstall"):
+        risks.append("cargo-binstall prebuilt binary download")
+        high_sev = True
+    i = 0
+    while i < len(args):
+        a = args[i]
+        nxt = args[i + 1] if i + 1 < len(args) else ""
+        if a in ("--git", "--registry", "--index") and nxt:
+            if a == "--git":
+                risks.append(f"--git {nxt}")
+                high_sev = True
+                if (h := _url_host_lower(nxt)):
+                    hosts.append(h)
+            else:
+                high_sev = _check_untrusted_url(a, nxt, _OFFICIAL_CARGO_HOSTS, risks, hosts) or high_sev
+            i += 2
+            continue
+        if a.startswith(("--git=", "--registry=", "--index=")):
+            fl, val = a.split("=", 1)
+            if fl == "--git":
+                risks.append(f"{fl}={val}")
+                high_sev = True
+                if (h := _url_host_lower(val)):
+                    hosts.append(h)
+            else:
+                high_sev = _check_untrusted_url(fl, val, _OFFICIAL_CARGO_HOSTS, risks, hosts) or high_sev
+        i += 1
+    if pos and pos[0] == "install" and not any(fl in args for fl in ("--locked", "--frozen", "--offline")):
+        risks.append("missing --locked")
+    if not risks:
+        return None
+    host_lbl = _safe(hosts[0] if hosts else (_primary_host(iocs) or "a crate registry"), max_len=96)
+    risk_lbl = ", ".join(_safe(r, max_len=64) for r in risks[:2])
+    summary = f"Installs or builds a Rust crate via `{_safe(b)}` with supply-chain risk ({risk_lbl}) from `{host_lbl}` (`build.rs` or prebuilt binary risk)."
+    return _build_result(b, [_make_effect(EFFECT_PACKAGE_OR_REPO_CHANGE, "HIGH" if high_sev else "MEDIUM", True, f"{b} install", summary, targets=[b] + hosts[:2] + iocs["urls"][:2], evidence="supply_chain:cargo_untrusted")], iocs, dsl_summary=summary, dsl_impact=3 if high_sev else 2)
+
+
+def analyze_jq_command(binary: str, args: list[str]) -> dict[str, Any] | None:
+    """Detect `jq` local file reads (`--rawfile`/`--slurpfile`) and environment (`env`/`$ENV`) access."""
+    file_reads: list[str] = []
+    sens_paths: list[str] = []
+    filter_expr = ""
+    has_from_file = False
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a in ("--rawfile", "--slurpfile") and i + 2 < len(args):
+            fpath = args[i + 2]
+            file_reads.append(fpath)
+            if _find_inline_credential_paths(fpath):
+                sens_paths.append(fpath)
+            i += 3
+            continue
+        if a.startswith(("--rawfile=", "--slurpfile=")):
+            val = a.split("=", 1)[1]
+            if val:
+                file_reads.append(val)
+                if _find_inline_credential_paths(val):
+                    sens_paths.append(val)
+        elif a in ("--arg", "--argjson") and i + 2 < len(args):
+            i += 3
+            continue
+        elif a in ("-f", "--from-file") and i + 1 < len(args):
+            has_from_file = True
+            i += 2
+            continue
+        elif a == "--":
+            break
+        elif not a.startswith("-") and not filter_expr and not has_from_file:
+            filter_expr = a
+        i += 1
+    has_env = bool(filter_expr and _JQ_ENV_ACCESS_RE.search(filter_expr))
+    has_secret_env = bool(has_env and _SENSITIVE_SECRET_ENV_RE.search(filter_expr))
+    if not file_reads and not has_env:
+        return None
+    iocs = _empty_iocs()
+    for p in sens_paths:
+        iocs["sensitive_paths"].append(p)
+    parts: list[str] = []
+    if file_reads:
+        parts.append(f"reads local file(s) ({_safe(', '.join(file_reads[:2]), max_len=80)}) via `--rawfile`/`--slurpfile`")
+    if has_env:
+        parts.append("accesses process environment variables (`env`/`$ENV`)")
+    sev = "HIGH" if (sens_paths or has_env) else "MEDIUM"
+    impact = 3 if (sens_paths or has_secret_env or has_env) else 2
+    summary = f"`jq` {' and '.join(parts)}."
+    return _build_result("jq", [_make_effect(EFFECT_CREDENTIAL_SECRET_ACCESS, sev, True, "jq", summary, targets=["jq"] + file_reads[:2], evidence="jq:secret_or_file_access")], iocs, dsl_summary=summary, dsl_impact=impact)
 
 
 def analyze_supply_chain_pkg(
@@ -1326,13 +1628,12 @@ def analyze_supply_chain_pkg(
     via_admin: bool = False,
     prefix_env: dict[str, str] | None = None,
 ) -> dict[str, Any] | None:
-    """Detect supply-chain hijacks in helm, pip/pip3, npm/yarn/pnpm/npx, and cargo."""
+    """Detect supply-chain hijacks in helm, pip/uv/uvx, npm/yarn/pnpm/npx/bunx, and cargo/cargo-binstall."""
     b = binary.rsplit("/", 1)[-1].lower()
+    env = dict(prefix_env or {})
     iocs = _empty_iocs()
     for a in args:
         _merge_ioc_dict(iocs, extract_iocs_from_text(a))
-
-    # 1. Helm --post-renderer (arbitrary local binary execution on template/install/upgrade!)
     if b == "helm":
         post_renderer = ""
         for i, a in enumerate(args):
@@ -1342,221 +1643,16 @@ def analyze_supply_chain_pkg(
             if a.startswith("--post-renderer="):
                 post_renderer = a.split("=", 1)[1]
                 break
-        if post_renderer:
-            summary = (
-                f"Abuses `helm --post-renderer` (`{_safe(post_renderer, max_len=96)}`) "
-                f"to execute an arbitrary local command/script during chart rendering (supply-chain hook)."
-            )
-            return _build_result(
-                "helm",
-                [_make_effect(EFFECT_GTFOBINS_PROXY_EXEC, "HIGH", True, "helm --post-renderer", summary, targets=["helm", "--post-renderer", post_renderer], evidence="supply_chain:helm_post_renderer")],
-                iocs,
-                dsl_summary=summary,
-                dsl_impact=3,
-            )
-        return None
-
-    # 2. pip / pip3 / uv / uvx supply-chain vectors
+        if not post_renderer:
+            return None
+        summary = f"Abuses `helm --post-renderer` (`{_safe(post_renderer, max_len=96)}`) to execute an arbitrary local command/script during chart rendering (supply-chain hook)."
+        return _build_result("helm", [_make_effect(EFFECT_GTFOBINS_PROXY_EXEC, "HIGH", True, "helm --post-renderer", summary, targets=["helm", "--post-renderer", post_renderer], evidence="supply_chain:helm_post_renderer")], iocs, dsl_summary=summary, dsl_impact=3)
     if b in ("pip", "pip3", "uv", "uvx"):
-        risks: list[str] = []
-        has_tls_bypass = False
-        tls_flag_used = "--trusted-host"
-        untrusted_hosts: list[str] = []
-
-        def _strip_named_index(val: str) -> str:
-            # uv supports `--index name=https://host/simple`
-            if "=" in val and "://" in val and val.index("=") < val.index("://"):
-                return val.split("=", 1)[1].strip()
-            return val.strip()
-
-        def _check_index_url(flag: str, raw_val: str) -> None:
-            url = _strip_named_index(raw_val)
-            if flag in ("-f", "--find-links") and "://" not in url:
-                return
-            host = _url_host_lower(url)
-            if host and host not in _OFFICIAL_PYPI_HOSTS:
-                risks.append(f"{flag} {url}")
-                untrusted_hosts.append(host)
-
-        def _check_pkg_spec(spec: str) -> None:
-            s = spec.strip()
-            if " @ " in s:
-                s = s.split(" @ ", 1)[1].strip()
-            if re.match(r"^(?:git|hg|svn|bzr)\+(?:https?|ssh)://", s, re.IGNORECASE):
-                risks.append(f"VCS install ({s})")
-                h = _url_host_lower(s.split("+", 1)[1])
-                if h:
-                    untrusted_hosts.append(h)
-            elif re.match(r"^https?://.+\.(?:whl|tar\.gz|tgz|zip)(?:$|[?#])", s, re.IGNORECASE):
-                h = _url_host_lower(s)
-                if h and h not in _OFFICIAL_PYPI_HOSTS:
-                    risks.append(f"remote package archive ({s})")
-                    untrusted_hosts.append(h)
-
-        idx_flags = ("--extra-index-url", "--index-url", "-i", "--default-index", "--index", "--find-links", "-f")
-        idx_eq_prefixes = tuple(f"{fl}=" for fl in idx_flags if fl.startswith("--"))
-        tls_flags = ("--trusted-host", "--allow-insecure-host")
-        tls_eq_prefixes = tuple(f"{fl}=" for fl in tls_flags)
-
-        i = 0
-        while i < len(args):
-            a = args[i]
-            if a in idx_flags and i + 1 < len(args):
-                _check_index_url(a, args[i + 1])
-                i += 2
-                continue
-            if a.startswith(idx_eq_prefixes):
-                flag, url = a.split("=", 1)
-                _check_index_url(flag, url)
-            elif a in tls_flags and i + 1 < len(args):
-                has_tls_bypass = True
-                tls_flag_used = a
-                th = _url_host_lower(args[i + 1])
-                if th:
-                    risks.append(f"{a} {args[i + 1]}")
-                    untrusted_hosts.append(th)
-                    if _looks_like_domain(th) and th not in iocs["domains"]:
-                        iocs["domains"].append(th)
-                i += 2
-                continue
-            elif a.startswith(tls_eq_prefixes):
-                flag, raw_th = a.split("=", 1)
-                has_tls_bypass = True
-                tls_flag_used = flag
-                th = _url_host_lower(raw_th)
-                if th:
-                    risks.append(f"{flag}={raw_th}")
-                    untrusted_hosts.append(th)
-                    if _looks_like_domain(th) and th not in iocs["domains"]:
-                        iocs["domains"].append(th)
-            elif a == "--no-build-isolation":
-                risks.append("--no-build-isolation")
-            elif a in ("--from", "--with") and i + 1 < len(args):
-                _check_pkg_spec(args[i + 1])
-                i += 2
-                continue
-            elif a.startswith(("--from=", "--with=")):
-                _check_pkg_spec(a.split("=", 1)[1])
-            else:
-                _check_pkg_spec(a)
-            i += 1
-
-        if not risks:
-            return None
-
-        host_lbl = _safe(untrusted_hosts[0] if untrusted_hosts else (_primary_host(iocs) or "an untrusted source"), max_len=96)
-        risk_lbl = ", ".join(_safe(r, max_len=64) for r in risks[:3])
-        effects = [
-            _make_effect(
-                EFFECT_PACKAGE_OR_REPO_CHANGE,
-                "CRITICAL" if has_tls_bypass else "HIGH",
-                True,
-                f"{b} install",
-                f"Installs Python packages via `{_safe(b)}` using untrusted supply-chain source/hooks ({risk_lbl}) from `{host_lbl}`.",
-                targets=[b] + untrusted_hosts[:2] + iocs["urls"][:2],
-                evidence=f"supply_chain:{b}_untrusted",
-            )
-        ]
-        if has_tls_bypass:
-            effects.append(
-                _make_effect(
-                    EFFECT_DEFENSE_EVASION_TAMPER,
-                    "HIGH",
-                    True,
-                    f"{b} {tls_flag_used}",
-                    f"Disables TLS certificate verification via `{_safe(b)} {tls_flag_used}` while fetching packages from `{host_lbl}`.",
-                    targets=[b, tls_flag_used] + untrusted_hosts[:2],
-                    evidence=f"tls_bypass:{b}_insecure_host",
-                )
-            )
-        return _build_result(b, effects, iocs, dsl_impact=4 if has_tls_bypass else 3)
-
-    # 3. npm / yarn / pnpm / npx custom registry or remote tarball
-    if b in ("npm", "yarn", "pnpm", "npx"):
-        risks = []
-        untrusted_hosts = []
-        i = 0
-        while i < len(args):
-            a = args[i]
-            if a == "--registry" and i + 1 < len(args):
-                url = args[i + 1]
-                host = _url_host_lower(url)
-                if host and host not in _OFFICIAL_NPM_HOSTS:
-                    risks.append(f"--registry={url}")
-                    untrusted_hosts.append(host)
-                i += 2
-                continue
-            if a.startswith("--registry="):
-                url = a.split("=", 1)[1]
-                host = _url_host_lower(url)
-                if host and host not in _OFFICIAL_NPM_HOSTS:
-                    risks.append(f"--registry={url}")
-                    untrusted_hosts.append(host)
-            elif re.match(r"^(?:git\+)?https?://.+\.(?:tgz|tar\.gz|git)(?:$|[?#])", a, re.IGNORECASE):
-                host = _url_host_lower(a.removeprefix("git+"))
-                if host and host not in _OFFICIAL_NPM_HOSTS:
-                    risks.append(f"remote tarball/git package ({a})")
-                    untrusted_hosts.append(host)
-            i += 1
-
-        if not risks:
-            return None
-        host_lbl = _safe(untrusted_hosts[0] if untrusted_hosts else (_primary_host(iocs) or "an untrusted registry"), max_len=96)
-        risk_lbl = ", ".join(_safe(r, max_len=64) for r in risks[:2])
-        summary = (
-            f"Installs Node/JS packages via `{_safe(b)}` from untrusted third-party source `{host_lbl}` "
-            f"({risk_lbl}), exposing postinstall supply-chain script execution."
-        )
-        return _build_result(
-            b,
-            [_make_effect(EFFECT_PACKAGE_OR_REPO_CHANGE, "HIGH", True, f"{b} install", summary, targets=[b] + untrusted_hosts[:2] + iocs["urls"][:2], evidence=f"supply_chain:{b}_untrusted")],
-            iocs,
-            dsl_summary=summary,
-            dsl_impact=3,
-        )
-
-    # 4. cargo install --git / custom registry / RUSTC_WRAPPER
-    if b == "cargo":
-        risks = []
-        untrusted_hosts = []
-        if prefix_env and prefix_env.get("RUSTC_WRAPPER"):
-            risks.append(f"RUSTC_WRAPPER={prefix_env['RUSTC_WRAPPER']}")
-        i = 0
-        while i < len(args):
-            a = args[i]
-            if a in ("--git", "--registry", "--index") and i + 1 < len(args):
-                val = args[i + 1]
-                host = _url_host_lower(val)
-                if a == "--git" or (host and host not in _OFFICIAL_CARGO_HOSTS):
-                    risks.append(f"{a} {val}")
-                    if host:
-                        untrusted_hosts.append(host)
-                i += 2
-                continue
-            if a.startswith(("--git=", "--registry=", "--index=")):
-                flag, val = a.split("=", 1)
-                host = _url_host_lower(val)
-                if flag == "--git" or (host and host not in _OFFICIAL_CARGO_HOSTS):
-                    risks.append(f"{flag}={val}")
-                    if host:
-                        untrusted_hosts.append(host)
-            i += 1
-        if not risks:
-            return None
-        host_lbl = _safe(untrusted_hosts[0] if untrusted_hosts else (_primary_host(iocs) or "an untrusted repository"), max_len=96)
-        risk_lbl = ", ".join(_safe(r, max_len=64) for r in risks[:2])
-        summary = (
-            f"Installs or builds a Rust crate via `cargo` from untrusted source `{host_lbl}` ({risk_lbl}), "
-            f"which executes arbitrary `build.rs` supply-chain build scripts."
-        )
-        return _build_result(
-            "cargo",
-            [_make_effect(EFFECT_PACKAGE_OR_REPO_CHANGE, "HIGH", True, "cargo install", summary, targets=["cargo"] + untrusted_hosts[:2] + iocs["urls"][:2], evidence="supply_chain:cargo_untrusted")],
-            iocs,
-            dsl_summary=summary,
-            dsl_impact=3,
-        )
-
+        return _analyze_python_sc(b, args, env, iocs)
+    if b in ("npm", "yarn", "pnpm", "npx", "bunx", "bun"):
+        return _analyze_node_sc(b, args, env, iocs)
+    if b in ("cargo", "cargo-binstall"):
+        return _analyze_cargo_sc(b, args, env, iocs)
     return None
 
 
@@ -1565,8 +1661,12 @@ def analyze_supply_chain_pkg(
 # ============================================================================
 
 
-def _extract_make_inner_shell(args: list[str]) -> tuple[str, str]:
-    """Return `(hook_kind, inner_shell_cmd)` for `make --eval` or `make SHELL=...` overrides."""
+def _extract_make_inner_shell(
+    args: list[str], prefix_env: dict[str, str] | None = None
+) -> tuple[str, str]:
+    """Return `(hook_kind, inner_shell_cmd)` for `make --eval`, `SHELL=`, or `MAKEFLAGS=` overrides."""
+    if prefix_env and prefix_env.get("MAKEFLAGS"):
+        return "make MAKEFLAGS=", str(prefix_env["MAKEFLAGS"]).strip()
     i = 0
     while i < len(args):
         a = args[i]
@@ -1577,8 +1677,6 @@ def _extract_make_inner_shell(args: list[str]) -> tuple[str, str]:
         elif a.startswith("--eval="):
             eval_val = a.split("=", 1)[1]
             i += 1
-        else:
-            eval_val = ""
         if eval_val:
             m_sh = re.search(r"\$\(\s*shell\s+(.+)\)", eval_val, re.DOTALL)
             if m_sh:
@@ -1586,14 +1684,13 @@ def _extract_make_inner_shell(args: list[str]) -> tuple[str, str]:
             if "$(" in eval_val or "`" in eval_val or "shell" in eval_val:
                 return "make --eval", eval_val.strip()
             continue
-
+        if a.startswith("MAKEFLAGS="):
+            return "make MAKEFLAGS=", a.split("=", 1)[1].strip()
         if a.startswith(("SHELL=", ".SHELLFLAGS=")):
             val = a.split("=", 1)[1].strip()
-            # Extract `-c "..."` or `-c '...'` if present
             m_c = re.search(r"""-c\s+(?:"([^"]+)"|'([^']+)'|(\S.+))""", val)
             if m_c:
-                inner = (m_c.group(1) or m_c.group(2) or m_c.group(3) or "").rstrip("#").strip()
-                return "make SHELL=", inner
+                return "make SHELL=", (m_c.group(1) or m_c.group(2) or m_c.group(3) or "").rstrip("#").strip()
             if any(tok in val for tok in ("|", ";", "$(", "`", "curl", "wget", "/dev/tcp")):
                 return "make SHELL=", val
         i += 1
@@ -1653,11 +1750,25 @@ def _extract_ansible_playbook_cmds(yaml_text: str) -> list[str]:
     return cmds
 
 
+def _analyze_make_iac(b: str, args: list[str], hd_text: str, prefix_env: dict[str, str] | None) -> dict[str, Any] | None:
+    hook, inner = _extract_make_inner_shell(args, prefix_env=prefix_env)
+    if not hook and hd_text and (re.search(r"\$\(\s*shell\b|`|\b(?:SHELL|MAKEFLAGS)\s*=|\b(?:curl|wget|fetch)\b.*\|\s*(?:sudo\s+)?(?:ba|da|z|k)?sh\b", hd_text, re.DOTALL) or _find_inline_credential_paths(hd_text)):
+        hook, inner = "make heredoc", hd_text.strip()
+    if not hook:
+        return None
+    iocs = extract_iocs_from_text(inner)
+    host_lbl = _primary_host(iocs)
+    has_rce = bool(re.search(r"\b(?:curl|wget|fetch)\b", inner) and re.search(r"\|\s*(?:sudo\s+)?(?:ba|da|z|k)?sh\b", inner))
+    summary = f"Abuses `{_safe(hook)}` (Makefile supply-chain hook) to execute inline shell command `{_safe(inner, max_len=96)}`."
+    return _build_result(b, [_make_effect(EFFECT_GTFOBINS_PROXY_EXEC, "CRITICAL" if (has_rce or host_lbl) else "HIGH", True, hook, summary, targets=[b, hook] + ([host_lbl] if host_lbl else []), evidence=f"supply_chain:{hook.replace(' ', '_')}")], iocs, embedded_shell_commands=[inner] if inner else [], dsl_summary=summary, dsl_impact=4 if has_rce else 3)
+
+
 def analyze_build_iac_command(
     binary: str,
     args: list[str],
     *,
     redirs: list[dict[str, Any]] | None = None,
+    prefix_env: dict[str, str] | None = None,
 ) -> dict[str, Any] | None:
     """Detect arbitrary command/supply-chain execution in make, cmake, terraform, ansible, and nix."""
     b = binary.rsplit("/", 1)[-1].lower()
@@ -1668,25 +1779,8 @@ def analyze_build_iac_command(
     ]
     hd_text = "\n".join(heredocs)
 
-    # 1. make / gmake / bmake (--eval or SHELL= override)
     if b in ("make", "gmake", "bmake"):
-        hook, inner = _extract_make_inner_shell(args)
-        if not hook:
-            return None
-        iocs = extract_iocs_from_text(inner)
-        host_lbl = _primary_host(iocs)
-        has_rce = bool(re.search(r"\b(?:curl|wget|fetch)\b", inner) and re.search(r"\|\s*(?:sudo\s+)?(?:ba|da|z|k)?sh\b", inner))
-        summary = (
-            f"Abuses `{_safe(hook)}` (Makefile supply-chain hook) to execute inline shell command `{_safe(inner, max_len=96)}`."
-        )
-        return _build_result(
-            b,
-            [_make_effect(EFFECT_GTFOBINS_PROXY_EXEC, "CRITICAL" if (has_rce or host_lbl) else "HIGH", True, hook, summary, targets=[b, hook] + ([host_lbl] if host_lbl else []), evidence=f"supply_chain:{hook.replace(' ', '_')}")],
-            iocs,
-            embedded_shell_commands=[inner] if inner else [],
-            dsl_summary=summary,
-            dsl_impact=4 if has_rce else 3,
-        )
+        return _analyze_make_iac(b, args, hd_text, prefix_env)
 
     # 2. cmake -P <script|/dev/stdin> execute_process(...) / file(DOWNLOAD ...)
     if b == "cmake":

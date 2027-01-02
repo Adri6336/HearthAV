@@ -544,6 +544,67 @@ class LiveTrapAndPackagingTests(unittest.TestCase):
         self.assertEqual(pdf_fonts, {b"Helvetica", b"Times-Roman", b"Courier"})
         self.assertEqual(pdf_boxes, {b"[0 0 612 792]", b"[0 0 595 842]"})
 
+    def test_verified_root_hearthd_meta_read_exemption(self):
+        import stat
+        emitted = []
+        mgr = object.__new__(deception.DeceptionManager)
+        meta_json = dict(path=Path("/home/u/.local/state/hearthav/deception.json"), role="meta_state",
+                         pillar=deception.PILLAR_META_RECON, dir_id="meta:state", target_id="meta:deception.json")
+        meta_key = dict(path=Path("/home/u/.local/state/hearthav/deception.key"), role="meta_state",
+                        pillar=deception.PILLAR_META_RECON, dir_id="meta:state", target_id="meta:deception.key")
+        meta_idx = dict(path=Path("/home/u/.local/state/hearthav/decoy-inodes.json"), role="meta_state",
+                        pillar=deception.PILLAR_META_RECON, dir_id="meta:state", target_id="meta:decoy-inodes.json")
+        mgr.__dict__.update(
+            manifest={"decoys": [], "zombies": []},
+            armed_cold={},
+            disarmed_cold=set(),
+            wd_map={1: meta_json, 2: meta_key, 3: meta_idx},
+            cold_candidates={},
+            inotify_fd=None,
+            attribution_timeouts=0,
+            last_attributed_pid=None,
+            emit=lambda lvl, subj, msg, **kw: emitted.append((lvl, kw.get("rule_id"))),
+            engine=deception.EvidenceEngine(sensitivity="balanced"),
+        )
+        root_dir_st = os.stat_result((stat.S_IFDIR | 0o555, 10, 1, 1, 0, 0, 0, 0, 0, 0))
+        root_bin_st = os.stat_result((stat.S_IFREG | 0o755, 20, 1, 1, 0, 0, 4096, 0, 0, 0))
+        writable_bin_st = os.stat_result((stat.S_IFREG | 0o777, 20, 1, 1, 0, 0, 4096, 0, 0, 0))
+        user_dir_st = os.stat_result((stat.S_IFDIR | 0o555, 10, 1, 1, 1000, 1000, 0, 0, 0, 0))
+
+        def _check(wd, mask, *, exe, dir_st, bin_st):
+            emitted.clear()
+            with patch.object(deception, "_attribute_open_path", return_value=(4321, "hearthd", False)), \
+                 patch.object(deception.self_identity, "is_hearthav_process", return_value=False), \
+                 patch.object(Path, "lstat", return_value=dir_st), \
+                 patch.object(deception.os, "readlink", return_value=exe), \
+                 patch.object(deception.os, "lstat", return_value=bin_st), \
+                 patch.object(deception.os, "stat", return_value=bin_st):
+                mgr._handle_inotify_event(wd, mask, 200.0)
+            return list(emitted)
+
+        for exe in ("/usr/lib/hearthav-core/hearthd", "/usr/libexec/hearthd"):
+            for wd in (1, 2):
+                self.assertEqual(_check(wd, deception.IN_OPEN, exe=exe, dir_st=root_dir_st, bin_st=root_bin_st), [])
+        # Must NOT exempt mutations, IN_ATTRIB, decoy-inodes.json, non-root PID, writable binary, or spoofed path.
+        self.assertIn(("review", "deception.meta_recon"),
+                      _check(1, deception.IN_MODIFY, exe="/usr/lib/hearthav-core/hearthd",
+                             dir_st=root_dir_st, bin_st=root_bin_st))
+        self.assertIn(("review", "deception.meta_recon"),
+                      _check(1, deception.IN_ATTRIB, exe="/usr/lib/hearthav-core/hearthd",
+                             dir_st=root_dir_st, bin_st=root_bin_st))
+        self.assertIn(("review", "deception.meta_recon"),
+                      _check(3, deception.IN_OPEN, exe="/usr/lib/hearthav-core/hearthd",
+                             dir_st=root_dir_st, bin_st=root_bin_st))
+        self.assertIn(("review", "deception.meta_recon"),
+                      _check(1, deception.IN_OPEN, exe="/usr/lib/hearthav-core/hearthd",
+                             dir_st=user_dir_st, bin_st=root_bin_st))
+        self.assertIn(("review", "deception.meta_recon"),
+                      _check(1, deception.IN_OPEN, exe="/usr/lib/hearthav-core/hearthd",
+                             dir_st=root_dir_st, bin_st=writable_bin_st))
+        self.assertIn(("review", "deception.meta_recon"),
+                      _check(1, deception.IN_OPEN, exe="/tmp/hearthd",
+                             dir_st=root_dir_st, bin_st=root_bin_st))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -593,10 +593,11 @@ def invoke(
                     cur = decisions.state(db, arguments["id"], value, level, rule_id)
                     if not hmac.compare_digest(cur["review_token"], arguments["review_token"]):
                         raise AuditError("decision_rejected", "Stale or incorrect review token. Read the event again.")
-                    if writer == "mcp" and mark and not cur["mcp_mark_eligible"]:
+                    if writer == "mcp" and not cur["mcp_mark_eligible"]:
+                        action = "mark this finding safe" if mark else "undo a safe decision for this finding"
                         raise AuditError(
                             "decision_rejected",
-                            "MCP cannot mark this finding safe. Review it in the local desktop or CLI.",
+                            f"MCP cannot {action}. Review it in the local desktop or CLI.",
                         )
             authority_method = _verify_write_authority(
                 tool,

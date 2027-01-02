@@ -254,6 +254,9 @@ class Inventory:
             home / ".claude" / "hooks",
             home / ".cursor" / "rules",
             home / ".bashrc.d",
+            home / ".config" / "pipewire",
+            home / ".config" / "wireplumber",
+            home / ".config" / "direnv",
         }
         try:
             for vector, targets in roots.items():
@@ -317,11 +320,15 @@ def _vector_roots(h: Path, s: Path, repos: Sequence[Path], py_sp_dirs: list[Path
     return {
         PersistenceVector.XDG_AUTOSTART: [
             h / ".config" / "autostart",
+            h / ".config" / "autostart-scripts",
             h / ".local" / "share" / "applications",
             h / ".config" / "mimeapps.list",
             h / ".local" / "share" / "flatpak" / "overrides",
             h / ".local" / "share" / "gnome-shell" / "extensions",
             h / ".config" / "dconf",
+            h / ".config" / "pipewire",
+            h / ".config" / "wireplumber",
+            h / ".config" / "xdg-desktop-portal",
             s / "etc" / "xdg" / "autostart",
         ],
         PersistenceVector.SYSTEMD_USER: [
@@ -347,6 +354,8 @@ def _vector_roots(h: Path, s: Path, repos: Sequence[Path], py_sp_dirs: list[Path
             h / ".xinitrc",
             h / ".gdbinit",
             h / ".inputrc",
+            h / ".envrc",
+            h / ".config" / "direnv",
             h / ".config" / "fish" / "config.fish",
             h / ".config" / "fish" / "conf.d",
             h / ".config" / "fish" / "functions",
@@ -365,16 +374,21 @@ def _vector_roots(h: Path, s: Path, repos: Sequence[Path], py_sp_dirs: list[Path
         PersistenceVector.GIT_HOOKS_DEV: [
             h / ".gitconfig",
             h / ".config" / "git" / "config",
+            h / ".config" / "git" / "hooks",
             h / ".cargo" / "config.toml",
             h / ".cargo" / "config",
             h / ".config" / "pip" / "pip.conf",
             h / ".pip" / "pip.conf",
             h / ".config" / "uv" / "uv.toml",
+            h / ".npmrc",
+            h / ".pypirc",
             h / ".yarnrc.yml",
             h / ".mcp.json",
             h / ".claude" / "settings.json",
             h / ".claude" / "hooks",
             h / ".claude" / "CLAUDE.md",
+            h / ".codex" / "config.toml",
+            h / ".gemini" / "settings.json",
             h / ".config" / "Code" / "User" / "tasks.json",
             h / ".config" / "Code" / "User" / "settings.json",
             h / ".config" / "Code" / "User" / "mcp.json",

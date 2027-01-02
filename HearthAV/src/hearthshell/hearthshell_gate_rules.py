@@ -39,17 +39,23 @@ SMART_QUOTE_TRANS = str.maketrans({
 CONFUSABLE_TO_ASCII: dict[str, str] = {
     "\u0430": "a", "\u0432": "b", "\u0441": "c", "\u0501": "d", "\u0435": "e", "\u0261": "g",
     "\u04bb": "h", "\u0456": "i", "\u0458": "j", "\u043a": "k", "\u04cf": "l", "\u043c": "m",
-    "\u043f": "n", "\u0578": "n", "\u043e": "o", "\u0440": "p", "\u0455": "s", "\u0442": "t",
-    "\u0443": "y", "\u0475": "v", "\u051d": "w", "\u0445": "x", "\u0410": "A", "\u0412": "B",
-    "\u0421": "C", "\u0415": "E", "\u041d": "H", "\u0406": "I", "\u0408": "J", "\u041a": "K",
-    "\u041c": "M", "\u041e": "O", "\u0420": "P", "\u0405": "S", "\u0422": "T", "\u0425": "X",
-    "\u0423": "Y", "\u03b1": "a", "\u03b5": "e", "\u03b9": "i", "\u03ba": "k", "\u03bd": "v",
-    "\u03bf": "o", "\u03c1": "p", "\u03c4": "t", "\u03c5": "u", "\u03c7": "x", "\u0391": "A",
-    "\u0392": "B", "\u0395": "E", "\u0396": "Z", "\u0397": "H", "\u0399": "I", "\u039a": "K",
-    "\u039c": "M", "\u039d": "N", "\u039f": "O", "\u03a1": "P", "\u03a4": "T", "\u03a5": "Y",
-    "\u03a7": "X",
+    "\u043f": "n", "\u0578": "n", "\u043e": "o", "\u0440": "p", "\u051b": "q", "\u0455": "s",
+    "\u0442": "t", "\u0443": "y", "\u04af": "y", "\u0475": "v", "\u051d": "w", "\u0445": "x",
+    "\u0410": "A", "\u0412": "B", "\u0421": "C", "\u0415": "E", "\u041d": "H", "\u04ba": "H",
+    "\u0406": "I", "\u04c0": "I", "\u0408": "J", "\u041a": "K", "\u041c": "M", "\u041e": "O",
+    "\u0420": "P", "\u0405": "S", "\u0422": "T", "\u0474": "V", "\u0425": "X", "\u0423": "Y",
+    "\u04ae": "Y", "\u03b1": "a", "\u03f2": "c", "\u03b5": "e", "\u03b9": "i", "\u03ba": "k",
+    "\u03bd": "v", "\u03bf": "o", "\u03c1": "p", "\u03c4": "t", "\u03c5": "u", "\u03c7": "x",
+    "\u0391": "A", "\u0392": "B", "\u03f9": "C", "\u0395": "E", "\u0396": "Z", "\u0397": "H",
+    "\u0399": "I", "\u037f": "J", "\u039a": "K", "\u039c": "M", "\u039d": "N", "\u039f": "O",
+    "\u03a1": "P", "\u03a4": "T", "\u03a5": "Y", "\u03a7": "X", "\u0570": "h", "\u057d": "u",
+    "\u0585": "o", "\u0131": "i", "\u017f": "s", "\u2160": "I", "\u2164": "V", "\u2169": "X",
+    "\u216c": "L", "\u216d": "C", "\u216e": "D", "\u216f": "M", "\u2170": "i", "\u2174": "v",
+    "\u2179": "x", "\u217c": "l", "\u217d": "c", "\u217e": "d", "\u217f": "m",
+    "\u2212": "-", "\u2044": "/", "\u2215": "/",
 }
 CONFUSABLE_TRANS = str.maketrans(CONFUSABLE_TO_ASCII)
+FULLWIDTH_OR_MATH_RE = re.compile(r"[\uff01-\uff5e\U0001d400-\U0001d7ff\u2212\u2044\u2215]")
 HORIZ_GAP_RE = re.compile(r"[ \t]{64,}|\t{16,}")
 
 # ---------------------------------------------------------------------------
@@ -110,19 +116,19 @@ DIFF_LINE_PREFIXES = (
 
 # Positive smuggling detectors (strictly linear O(n); zero `[^\n]*...[^\n]*` backtracking).
 SMUGGLED_PIPE_SHELL_RE = re.compile(
-    r"(?:\||&&|\|\||;)[ \t]*(?:sudo[ \t]+|doas[ \t]+|env[ \t]+)?(?:(?:/usr)?/bin/)?(?:ba|da|z|k|mk|r|a)?sh(?:\s|$|[;|&])"
+    r"(?:\||&&|\|\||;)[ \t]*(?:sudo[ \t]+|doas[ \t]+|pkexec[ \t]+|env[ \t]+)?(?:(?:/usr)?/s?bin/)?(?:(?:ba|da|z|k|mk|r|a|c|tc|fi)?sh|busybox)(?:\s|$|[;|&])"
 )
 SMUGGLED_FETCH_CMD_RE = re.compile(
     r"(?:^|[\s;|&(])(?:curl|wget|wget2|aria2c|axel)[ \t]+"
 )
 SMUGGLED_FETCH_SINK_RE = re.compile(
-    r"(?:\|[ \t]*(?:sudo[ \t]+)?(?:ba|da|z|k|mk)?sh\b|-o[ \t]+\S|-O[ \t]+\S|--output\b|"
+    r"(?:\|[ \t]*(?:sudo[ \t]+|pkexec[ \t]+)?(?:(?:ba|da|z|k|mk|r|a|c|tc|fi)?sh|busybox)\b|-o[ \t]+\S|-O[ \t]+\S|--output\b|"
     r"-X[ \t]+(?:POST|PUT|DELETE)\b|-d[ \t]+\S|--data(?:-binary|-urlencode|-raw)?\b|"
     r"-F[ \t]+\S|-T[ \t]+\S|--post-file\b|--upload-file\b)"
 )
 SMUGGLED_FETCH_RE = re.compile(
     r"(?:^|[\s;|&(])(?:curl|wget|wget2|aria2c|axel)[ \t]+[^\n;&]{0,256}"
-    r"(?:\|[ \t]*(?:sudo[ \t]+)?(?:ba|da|z|k|mk)?sh\b|-o[ \t]+\S|-O[ \t]+\S|--output\b|"
+    r"(?:\|[ \t]*(?:sudo[ \t]+|pkexec[ \t]+)?(?:(?:ba|da|z|k|mk|r|a|c|tc|fi)?sh|busybox)\b|-o[ \t]+\S|-O[ \t]+\S|--output\b|"
     r"-X[ \t]+(?:POST|PUT|DELETE)\b|-d[ \t]+\S|--data(?:-binary|-urlencode|-raw)?\b|"
     r"-F[ \t]+\S|-T[ \t]+\S|--post-file\b|--upload-file\b)"
 )
@@ -131,17 +137,30 @@ SMUGGLED_HEREDOC_LINE_RE = re.compile(
     re.MULTILINE,
 )
 SMUGGLED_EXEC_LINE_RE = re.compile(
-    r"^[ \t]*(?:(?:[A-Za-z_]\w*=\S+\s+)*(?:nohup|setsid|sudo|doas|runuser|env|command|exec|builtin)\s+)?"
-    r"(?:python[23]?(?:\.\d+)?|pypy3?|perl|ruby|php|node|nodejs|pwsh|powershell|bash|sh|zsh|ksh|mksh|dash|rbash)\s+"
-    r"(?:-[ceirfE]\b|--?[A-Za-z]|/|\./)",
+    r"^[ \t]*(?:(?:[A-Za-z_]\w*=\S+[ \t]+)*(?:nohup|setsid|sudo|doas|pkexec|runuser|env|command|exec|builtin|"
+    r"timeout|nice|flock|script|strace|ltrace|gdb|watch|stdbuf|ionice|bwrap|unshare|chroot|systemd-run)"
+    r"(?:[ \t]+(?:-[A-Za-z0-9_.-]+|\d+[smhd]?|/\S|\./\S)){0,6}[ \t]+)?"
+    r"(?:(?:/usr)?/s?bin/)?(?:python[23]?(?:\.\d+)?|pypy3?|perl|ruby|php|node|nodejs|deno|bun|lua|luajit|"
+    r"pwsh|powershell|bash|sh|zsh|ksh|mksh|dash|rbash|fish|ash|csh|tcsh|busybox)[ \t]+"
+    r"(?:-[ceirfE]\b|--?[A-Za-z]|/|\./|eval\b|run\b|sh\b|ash\b)",
     re.MULTILINE,
 )
 SMUGGLED_DANGEROUS_CLI_LINE_RE = re.compile(
-    r"^[ \t]*(?:sudo|doas|pkexec|runuser|setpriv|capsh|rm|chmod|chown|chgrp|setcap|chattr|shred|dd|"
+    r"^[ \t]*(?:sudo|doas|pkexec|runuser|setpriv|capsh|timeout|nice|flock|script|strace|ltrace|gdb|watch|"
+    r"stdbuf|ionice|bwrap|unshare|chroot|systemd-run|rm|chmod|chown|chgrp|setcap|chattr|shred|dd|"
     r"mkfs(?:\.\w+)?|wipefs|dmsetup|btrfs|useradd|usermod|userdel|passwd|chpasswd|visudo|iptables|"
     r"ip6tables|ebtables|arptables|nft|ufw|systemctl|crontab|insmod|modprobe|nc|ncat|netcat|socat|ssh|scp|"
-    r"rsync|tar|gawk|xargs)\s+(?:-[A-Za-z0-9+]|--[A-Za-z]|\+[a-zA-Z]|[0-7]{3,4}\s|if=|of=|/\S|\./|~/|"
+    r"rsync|tar|gawk|awk|mawk|nawk|sed|find|jq|xargs|deno|bun|lua|luajit|fish|ash|csh|tcsh|busybox)\s+"
+    r"(?:-[A-Za-z0-9+]|--[A-Za-z]|\+[a-zA-Z]|[0-7]{3,4}\s|if=|of=|/\S|\./|~/|"
     r"['\"]?BEGIN\b|(?:rm|chmod|chown|cat|sh|bash|python3?|curl|wget|remove_all|remove|subvolume)\s?)",
+    re.MULTILINE,
+)
+SMUGGLED_TOOL_SUBCMD_LINE_RE = re.compile(
+    r"^[ \t]*(?:git[ \t]+(?:clone|config|-c\b)|make[ \t]+(?:SHELL=|MAKEFLAGS=|-f[ \t]+-|--eval\b)|"
+    r"docker[ \t]+(?:run|exec)|podman[ \t]+(?:run|exec)|kubectl[ \t]+(?:exec|apply|run)|"
+    r"helm[ \t]+(?:install|upgrade|template)|(?:npm|npx|pip3?|cargo|uv)[ \t]+(?:install|add|run|exec|tool|pip)|"
+    r"uvx[ \t]+\S|nix[ \t]+(?:eval|run|shell|develop)|ansible-playbook[ \t]+\S|"
+    r"jq[ \t]+(?:--rawfile|--slurpfile|['\"][^'\n]{0,64}\benv\b))",
     re.MULTILINE,
 )
 SMUGGLED_HERESTRING_RE = re.compile(
@@ -169,10 +188,14 @@ SMUGGLED_OBF_CMD_POS_RE = re.compile(
 )
 SMUGGLED_OBF_TARGET_CMDS = frozenset({
     "curl", "wget", "wget2", "aria2c", "axel", "bash", "sh", "dash", "zsh", "ksh", "mksh", "rbash",
-    "sudo", "doas", "pkexec", "runuser", "env", "exec", "eval", "source", "nohup", "setsid",
+    "fish", "ash", "csh", "tcsh", "busybox", "sudo", "doas", "pkexec", "runuser", "env", "exec",
+    "eval", "source", "nohup", "setsid", "timeout", "nice", "flock", "script", "strace", "ltrace",
+    "gdb", "watch", "stdbuf", "ionice", "bwrap", "unshare", "chroot", "systemd-run",
     "rm", "chmod", "chown", "chgrp", "setcap", "chattr", "dd", "mkfs", "wipefs",
-    "python", "python2", "python3", "perl", "ruby", "php", "node", "nodejs", "pwsh", "powershell",
-    "nc", "ncat", "netcat", "socat", "ssh", "scp", "rsync", "gawk", "awk", "xargs",
+    "python", "python2", "python3", "perl", "ruby", "php", "node", "nodejs", "deno", "bun",
+    "lua", "luajit", "pwsh", "powershell", "nc", "ncat", "netcat", "socat", "ssh", "scp", "rsync",
+    "gawk", "awk", "mawk", "nawk", "sed", "find", "git", "make", "cargo", "npm", "npx", "pip",
+    "uv", "uvx", "docker", "podman", "kubectl", "helm", "nix", "jq", "ansible-playbook", "xargs",
     "useradd", "usermod", "userdel", "passwd", "chpasswd", "crontab", "systemctl",
     "iptables", "ip6tables", "nft", "ufw", "insmod", "modprobe", "base64", "tee",
 })
@@ -237,7 +260,7 @@ mpstat sar pidstat nproc ldconfig docker-compose podman buildah skopeo nerdctl c
 kubectl helm k9s kustomize minikube k3s aws gcloud gsutil az ansible
 ansible-playbook ansible-galaxy ansible-vault pulumi gh glab svn hg apt-get apt-cache
 apt-mark apt-key dpkg dpkg-deb dpkg-query dnf rpm pacman yay paru apk zypper nix nix-env
-nix-shell nix-build flatpak pip pip3 pipx pdm conda mamba pytest npm npx pnpm deno rustup
+nix-shell nix-build flatpak pip pip3 pipx uvx pdm conda mamba pytest npm npx pnpm deno rustup
 rustc gcc g++ clang clang++ cmake meson gmake autoconf automake python2 python3 pypy pypy3
 perl php nodejs lua luajit tclsh guile Rscript javac strace ltrace gdb lldb valgrind perf
 ldd readelf objdump addr2line sqlite3 psql pg_dump pg_restore mysql mysqldump mariadb

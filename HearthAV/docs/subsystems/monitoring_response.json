@@ -8,6 +8,7 @@
     "adaptive",
     "behavior",
     "browser",
+    "browser_runtime_rules",
     "deception",
     "deception_attribution",
     "deception_decoys",

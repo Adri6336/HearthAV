@@ -137,7 +137,8 @@ class SettingsPageMixin:
             if key == "bash_inspector":
                 if not bash_inspector.available():
                     info = ("Build the HearthShell helpers to enable inspection."
-                            if os.uname().machine == "x86_64" else "Requires a 64-bit Intel or AMD computer.")
+                            if os.uname().machine in ("x86_64", "aarch64", "riscv64", "ppc64le")
+                            else "Requires 64-bit Linux (x86_64, ARM64, RISC-V, or PPC64LE).")
                     w.set_sensitive(bool(self.saved_settings and values[key]))
                 else:
                     if bash_inspector.wayland():

@@ -80,20 +80,87 @@ class PersistScopingTests(unittest.TestCase):
             self.assertEqual(rep_full.persistence_residuals, (os.path.realpath(other_rc),))
 
     def test_inventory_roots_include_ai_and_shell_surfaces(self):
+        from hi_bindings import PersistenceVector
+
         home = Path("/home/tester")
         roots = inv._vector_roots(home, Path("/"), [], [])
         all_paths = {str(p) for vals in roots.values() for p in vals}
         for rel in (
             ".claude/hooks",
             ".claude/CLAUDE.md",
+            ".codex/config.toml",
+            ".gemini/settings.json",
             ".cursor/rules",
             ".config/Cursor/User/settings.json",
             ".config/git/config",
+            ".config/git/hooks",
+            ".npmrc",
+            ".pypirc",
+            ".config/direnv",
+            ".envrc",
+            ".config/pipewire",
+            ".config/wireplumber",
+            ".config/autostart-scripts",
+            ".config/xdg-desktop-portal",
             ".ssh/config",
             ".bashrc.d",
             ".bash_logout",
         ):
             self.assertIn(str(home / rel), all_paths)
+
+        for rel in (".codex/config.toml", ".gemini/settings.json", ".config/git/hooks", ".npmrc", ".pypirc"):
+            self.assertIn(home / rel, roots[PersistenceVector.GIT_HOOKS_DEV])
+        for rel in (".config/direnv", ".envrc"):
+            self.assertIn(home / rel, roots[PersistenceVector.SHELL_PROFILE])
+        for rel in (".config/pipewire", ".config/wireplumber", ".config/autostart-scripts", ".config/xdg-desktop-portal"):
+            self.assertIn(home / rel, roots[PersistenceVector.XDG_AUTOSTART])
+
+    def test_w2b_expanded_roots_collect_recursively_and_never_follow_symlinks(self):
+        import hearth_immune
+
+        if not hearth_immune.available():
+            self.skipTest("HearthImmune native library unavailable")
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            home = base / "home"
+            sys_root = base / "sys"
+            outside = base / "outside"
+            home.mkdir()
+            sys_root.mkdir()
+            outside.mkdir()
+            secret = outside / "escape.conf"
+            secret.write_text("# must not be traversed\n", encoding="utf-8")
+
+            expected_files = (
+                home / ".codex" / "config.toml",
+                home / ".gemini" / "settings.json",
+                home / ".config" / "git" / "hooks" / "post-checkout",
+                home / ".npmrc",
+                home / ".pypirc",
+                home / ".envrc",
+                home / ".config" / "direnv" / "lib" / "helper.sh",
+                home / ".config" / "pipewire" / "pipewire.conf.d" / "99-test.conf",
+                home / ".config" / "wireplumber" / "wireplumber.conf.d" / "99-test.conf",
+                home / ".config" / "autostart-scripts" / "startup.sh",
+                home / ".config" / "xdg-desktop-portal" / "portals.conf",
+            )
+            for f in expected_files:
+                f.parent.mkdir(parents=True, exist_ok=True)
+                f.write_text("# fixture\n", encoding="utf-8")
+
+            sym = home / ".config" / "pipewire" / "link.conf"
+            sym.symlink_to(outside)
+
+            core = hearth_immune.HICore()
+            collector = inv.Inventory(core)
+            roots = collector.roots(home, sys_root, [])
+            found = collector.collect(home, roots)
+            for f in expected_files:
+                self.assertIn(str(f), found)
+            # Symlink itself is observed without descending into target dir.
+            self.assertIn(str(sym), found)
+            self.assertNotIn(str(secret), found)
+            self.assertNotIn(str(sym / "escape.conf"), found)
 
 
 if __name__ == "__main__":

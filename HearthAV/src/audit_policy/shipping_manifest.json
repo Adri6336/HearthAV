@@ -13,6 +13,7 @@
     "bash_wayland.py",
     "behavior.py",
     "browser.py",
+    "browser_runtime_rules.py",
     "core_alerts.py",
     "correlation.py",
     "deception.py",
@@ -642,6 +643,11 @@
       "portable": "browser.py",
       "setup": "browser.py"
     },
+    "src/monitoring/browser_runtime_rules.py": {
+      "desktop": "/usr/lib/hearthav/browser_runtime_rules.py",
+      "portable": "browser_runtime_rules.py",
+      "setup": "browser_runtime_rules.py"
+    },
     "src/monitoring/deception.py": {
       "desktop": "/usr/lib/hearthav/deception.py",
       "portable": "deception.py",
@@ -1123,6 +1129,7 @@
     "bash_wayland.py",
     "behavior.py",
     "browser.py",
+    "browser_runtime_rules.py",
     "core_alerts.py",
     "correlation.py",
     "deception.py",
@@ -1323,7 +1330,7 @@
     "setup_ui.py",
     "steam.py"
   ],
-  "sha256": "8c906502527203e89f9df660283317957e1b45450e186e8046bc204a2cca5b79",
+  "sha256": "3db02f9eff903a7499840fafa42a44bd4e0f76bf8f07f1873f0e56d0937dcbdc",
   "shell_modules": [
     "bash_inspector",
     "bash_drawer",

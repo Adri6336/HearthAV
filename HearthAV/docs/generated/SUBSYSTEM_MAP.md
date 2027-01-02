@@ -88,15 +88,15 @@ flowchart LR
 
 | Module | LOC | Fan-In | Fan-Out | Flags | Tests | Summary |
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
-| [`alert_rules.py`](../../src/audit_policy/alert_rules.py) | 151 | 3 | 4 | — | 12 | Fixed alert vocabulary shared by event writers and redacted history readers. |
-| [`audit.py`](../../src/audit_policy/audit.py) | 785 | 5 | 13 | — | 27 | HearthAV audit v1. Read the local event journal without opening flagged files. |
+| [`alert_rules.py`](../../src/audit_policy/alert_rules.py) | 151 | 3 | 4 | — | 13 | Fixed alert vocabulary shared by event writers and redacted history readers. |
+| [`audit.py`](../../src/audit_policy/audit.py) | 786 | 5 | 13 | — | 27 | HearthAV audit v1. Read the local event journal without opening flagged files. |
 | [`audit_mcp.py`](../../src/audit_policy/audit_mcp.py) | 209 | 0 | 2 | — | 7 | MCP over standard streams. Read-only by default. Optional scoped review decisions. |
 | [`audit_records.py`](../../src/audit_policy/audit_records.py) | 1052 | 2 | 4 | — | 5 | Redacted audit row validation, classification, guidance and snapshot projection. |
 | [`core_alerts.py`](../../src/audit_policy/core_alerts.py) | 644 | 9 | 3 | — | 11 | Read redacted advisories and denial counters from the two optional services. |
-| [`decisions.py`](../../src/audit_policy/decisions.py) | 308 | 5 | 3 | — | 8 | One local, reversible decision per exact finding. No caller-supplied exclusion patterns. |
-| [`events.py`](../../src/audit_policy/events.py) | 902 | 16 | 11 | `subproc` | 51 | Local user-only event history. Keep content and command lines out of the log. |
+| [`decisions.py`](../../src/audit_policy/decisions.py) | 306 | 5 | 3 | — | 8 | One local, reversible decision per exact finding. No caller-supplied exclusion patterns. |
+| [`events.py`](../../src/audit_policy/events.py) | 974 | 16 | 12 | `subproc` | 52 | Local user-only event history. Keep content and command lines out of the log. |
 | [`investigation.py`](../../src/audit_policy/investigation.py) | 335 | 2 | 4 | — | 5 | Local-only case enrichment, service coverage snapshot and private text export. |
-| [`preferences.py`](../../src/audit_policy/preferences.py) | 244 | 9 | 4 | — | 29 | Preferences save, setup activation and CLI coordination over preferences_store. |
+| [`preferences.py`](../../src/audit_policy/preferences.py) | 244 | 9 | 4 | — | 30 | Preferences save, setup activation and CLI coordination over preferences_store. |
 
 ## 3. HearthShell Bash Clipboard Inspector (`bash_inspector`)
 
@@ -127,31 +127,31 @@ flowchart LR
 | [`hearthshell_deobf_expand.py`](../../src/hearthshell/hearthshell_deobf_expand.py) | 1416 | 2 | 3 | — | 1 | HearthShell Pillar B AST statement, word, parameter, array, and heredoc expansion mixin. |
 | [`hearthshell_detonate.py`](../../src/hearthshell/hearthshell_detonate.py) | 562 | 1 | 1 | — | 2 | Hardware-isolated MicroVM binary detonation harness & behavioral diff analyzer. |
 | [`hearthshell_dsl.py`](../../src/hearthshell/hearthshell_dsl.py) | 1033 | 4 | 2 | — | 1 | Deterministic static mini-language analyzers for embedded shell DSLs. |
-| [`hearthshell_gate.py`](../../src/hearthshell/hearthshell_gate.py) | 1823 | 3 | 1 | — | 5 | Deterministic, linear-time 4-stage CLI clipboard gate for HearthShell (H2b). |
-| [`hearthshell_gate_rules.py`](../../src/hearthshell/hearthshell_gate_rules.py) | 674 | 5 | 0 | — | 2 | Static lexicon tables, spoofing character maps, and O(n) regexes for HearthShell's CLI gate. |
+| [`hearthshell_gate.py`](../../src/hearthshell/hearthshell_gate.py) | 1898 | 3 | 1 | — | 6 | Deterministic, linear-time 4-stage CLI clipboard gate for HearthShell (H2b). |
+| [`hearthshell_gate_rules.py`](../../src/hearthshell/hearthshell_gate_rules.py) | 697 | 5 | 0 | — | 2 | Static lexicon tables, spoofing character maps, and O(n) regexes for HearthShell's CLI gate. |
 | [`hearthshell_killchain.py`](../../src/hearthshell/hearthshell_killchain.py) | 592 | 2 | 1 | — | 1 | HearthShell Layer-2 cross-step compound kill-chain correlator. |
 | [`hearthshell_lex.py`](../../src/hearthshell/hearthshell_lex.py) | 424 | 16 | 1 | `FFI` | 3 | C11 visual-spoofing checks and display escaping for the confined worker. |
 | [`hearthshell_local_context.py`](../../src/hearthshell/hearthshell_local_context.py) | 989 | 1 | 6 | — | 3 | Ring-1 read-only local context resolver for HearthShell v2. |
 | [`hearthshell_nlg.py`](../../src/hearthshell/hearthshell_nlg.py) | 624 | 2 | 5 | — | 1 | HearthRoom Stage 4: 100% Deterministic Symbolic Natural-Language Realizer. |
 | [`hearthshell_parser.py`](../../src/hearthshell/hearthshell_parser.py) | 1784 | 11 | 4 | — | 5 | Bounded POSIX and Bash parser, including terminal display and hidden text checks. |
 | [`hearthshell_pdg.py`](../../src/hearthshell/hearthshell_pdg.py) | 1241 | 3 | 3 | — | 1 | HearthRoom Stage 2-3: Interprocedural Shell PDG, Flag Unifier & E-Graph Idiom Rewriter. |
-| [`hearthshell_polyglot_rules.py`](../../src/hearthshell/hearthshell_polyglot_rules.py) | 668 | 3 | 0 | — | 1 | Static catalogs, O(n) regexes, and pure awk/polyglot folding helpers for HearthShell. |
-| [`hearthshell_polyglot_rt.py`](../../src/hearthshell/hearthshell_polyglot_rt.py) | 1881 | 4 | 2 | — | 2 | HearthShell Layer-2 static polyglot runtime decoder, cloud/container escape, and supply-chain analyzer. |
+| [`hearthshell_polyglot_rules.py`](../../src/hearthshell/hearthshell_polyglot_rules.py) | 668 | 3 | 0 | — | 2 | Static catalogs, O(n) regexes, and pure awk/polyglot folding helpers for HearthShell. |
+| [`hearthshell_polyglot_rt.py`](../../src/hearthshell/hearthshell_polyglot_rt.py) | 1975 | 4 | 2 | — | 3 | HearthShell Layer-2 static polyglot runtime decoder, cloud/container escape, and supply-chain analyzer. |
 | [`hearthshell_powershell.py`](../../src/hearthshell/hearthshell_powershell.py) | 1792 | 3 | 3 | — | 4 | Deterministic static PowerShell-on-Linux parser, deobfuscator, and threat translator (H5). |
 | [`hearthshell_powershell_rules.py`](../../src/hearthshell/hearthshell_powershell_rules.py) | 627 | 2 | 0 | — | 1 | Static PowerShell-on-Linux catalogs, resource bounds, and O(n) regexes for HearthShell. |
 | [`hearthshell_probe_bridge.py`](../../src/hearthshell/hearthshell_probe_bridge.py) | 1189 | 1 | 4 | — | 3 | Check recovered commands and embedded data with HearthProbe in memory. |
 | [`hearthshell_probe_extract.py`](../../src/hearthshell/hearthshell_probe_extract.py) | 1469 | 2 | 4 | — | 2 | HearthShell Pillar D synthetic filename inference, pipeline emulation, and view extraction. |
-| [`hearthshell_provenance.py`](../../src/hearthshell/hearthshell_provenance.py) | 1041 | 3 | 6 | `subproc` | 5 | HearthShell v2 Certified Provider & Supply-Chain Provenance Engine (P0-P5). |
+| [`hearthshell_provenance.py`](../../src/hearthshell/hearthshell_provenance.py) | 1072 | 3 | 6 | `subproc` | 6 | HearthShell v2 Certified Provider & Supply-Chain Provenance Engine (P0-P5). |
 | [`hearthshell_python_ast.py`](../../src/hearthshell/hearthshell_python_ast.py) | 1650 | 7 | 2 | — | 5 | Deep multi-layer Python AST static unfolder and threat explainer for HearthShell (H6). |
 | [`hearthshell_rating.py`](../../src/hearthshell/hearthshell_rating.py) | 240 | 5 | 0 | — | 2 | HearthShell v2 5-Axis Non-Compensatory Holistic Rating & Trust Fusion Engine. |
 | [`hearthshell_sandbox.py`](../../src/hearthshell/hearthshell_sandbox.py) | 1528 | 3 | 0 | `subproc` | 4 | Launch and verify a confined HearthShell worker before sending any clipboard data. |
 | [`hearthshell_sandbox_worker.py`](../../src/hearthshell/hearthshell_sandbox_worker.py) | 798 | 0 | 38 | `FFI` | 3 | HearthShell Pillar E — Kernel-Confined Sandbox Worker (H9, RS-11..RS-14). |
-| [`hearthshell_translate.py`](../../src/hearthshell/hearthshell_translate.py) | 1895 | 6 | 17 | — | 13 | Describe effects of recovered commands and assign a risk tier, without running them. |
+| [`hearthshell_translate.py`](../../src/hearthshell/hearthshell_translate.py) | 1895 | 6 | 17 | — | 14 | Describe effects of recovered commands and assign a risk tier, without running them. |
 | [`hearthshell_translate_commands.py`](../../src/hearthshell/hearthshell_translate_commands.py) | 1984 | 2 | 4 | — | 1 | HearthShell Pillar C pipeline, redirection, and per-command dispatch lowering. |
 | [`hearthshell_translate_net.py`](../../src/hearthshell/hearthshell_translate_net.py) | 1442 | 2 | 1 | — | 1 | HearthShell Pillar C network, exfiltration, destructive, privilege, and system lowerers. |
 | [`hearthshell_translate_rules.py`](../../src/hearthshell/hearthshell_translate_rules.py) | 1706 | 9 | 3 | — | 2 | HearthShell Pillar C effect constants, path/regex matchers, AST walkers, and effect IR model. |
-| [`hearthshell_translate_tools.py`](../../src/hearthshell/hearthshell_translate_tools.py) | 1747 | 2 | 4 | — | 1 | HearthShell Pillar C proxy/wrapper, build tool, interpreter, file-write, and container lowerers. |
-| [`hearthshell_url_policy.py`](../../src/hearthshell/hearthshell_url_policy.py) | 546 | 5 | 2 | — | 5 | HearthShell offline URL provenance classification rules (`P0`-`P2`). |
+| [`hearthshell_translate_tools.py`](../../src/hearthshell/hearthshell_translate_tools.py) | 1786 | 2 | 4 | — | 1 | HearthShell Pillar C proxy/wrapper, build tool, interpreter, file-write, and container lowerers. |
+| [`hearthshell_url_policy.py`](../../src/hearthshell/hearthshell_url_policy.py) | 573 | 5 | 2 | — | 6 | HearthShell offline URL provenance classification rules (`P0`-`P2`). |
 | [`hearthshell_words.py`](../../src/hearthshell/hearthshell_words.py) | 1187 | 3 | 1 | — | 1 | HearthShell Pillar A Bash word decomposition, quoting, ANSI-C, and expansion scanners. |
 
 ## 4. Packaging, Release Signing, Installers & VM QA (`build_release_qa`)
@@ -188,7 +188,7 @@ flowchart LR
 | [`desktop_network.py`](../../src/desktop_ui/desktop_network.py) | 636 | 1 | 2 | `subproc` | 1 | Network firewall, VPN, HearthWall, and per-app permission controls for desktop. |
 | [`desktop_processes.py`](../../src/desktop_ui/desktop_processes.py) | 756 | 2 | 4 | — | 1 | GTK 3 progressive-disclosure Processes inspection page (HearthProc v1). |
 | [`desktop_review.py`](../../src/desktop_ui/desktop_review.py) | 1021 | 1 | 9 | — | 1 | Activity table, investigation review, decision, quarantine, and restore views for desktop. |
-| [`desktop_settings.py`](../../src/desktop_ui/desktop_settings.py) | 405 | 1 | 9 | — | 1 | Protection settings and Bash inspector controls for the desktop. |
+| [`desktop_settings.py`](../../src/desktop_ui/desktop_settings.py) | 406 | 1 | 9 | — | 1 | Protection settings and Bash inspector controls for the desktop. |
 | [`desktop_status.py`](../../src/desktop_ui/desktop_status.py) | 338 | 1 | 3 | — | 1 | GTK-free dashboard status selection from sanitized monitor, service and guard snapshots. |
 | [`desktop_widgets.py`](../../src/desktop_ui/desktop_widgets.py) | 462 | 7 | 7 | — | 1 | GTK widget constructors, formatting helpers, and display metadata for HearthAV desktop. |
 | [`gate_eligibility.py`](../../src/setup/gate_eligibility.py) | 98 | 1 | 1 | — | 1 | Import-safe ordinary-user HearthGate ~/Downloads directory eligibility checks. |
@@ -222,8 +222,8 @@ flowchart LR
 
 | Module | LOC | Fan-In | Fan-Out | Flags | Tests | Summary |
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
-| [`hearth_immune.py`](../../src/immune/hearth_immune.py) | 1860 | 3 | 13 | — | 15 | HearthImmune Unified ImmuneEngine Orchestrator, AuditLedger, and AutonomyCircuitBreaker. |
-| [`hearth_immune_inventory.py`](../../src/immune/hearth_immune_inventory.py) | 433 | 2 | 1 | — | 2 | Bounded, no-follow enumeration of HearthImmune persistence surfaces. |
+| [`hearth_immune.py`](../../src/immune/hearth_immune.py) | 1860 | 3 | 13 | — | 16 | HearthImmune Unified ImmuneEngine Orchestrator, AuditLedger, and AutonomyCircuitBreaker. |
+| [`hearth_immune_inventory.py`](../../src/immune/hearth_immune_inventory.py) | 447 | 2 | 1 | — | 2 | Bounded, no-follow enumeration of HearthImmune persistence surfaces. |
 | [`hearth_immune_ipc.py`](../../src/immune/hearth_immune_ipc.py) | 1418 | 2 | 3 | — | 6 | HearthImmune authenticated SO_PEERCRED control IPC and atomic thaw generation sync. |
 | [`hearth_immune_ledger.py`](../../src/immune/hearth_immune_ledger.py) | 830 | 1 | 2 | — | 3 | HearthImmune incident ledger, recovery proofs and containment history. |
 | [`hearth_immune_ml.py`](../../src/immune/hearth_immune_ml.py) | 1287 | 1 | 0 | — | 3 | Battery-efficient 4-pillar sparse globally-monotone liquid sentinel for HearthImmune. |
@@ -232,7 +232,7 @@ flowchart LR
 | [`hearth_immune_restore.py`](../../src/immune/hearth_immune_restore.py) | 230 | 2 | 1 | — | 2 | Conditional restoration of document and startup files from the private undo vault. |
 | [`hearth_immune_shadow.py`](../../src/immune/hearth_immune_shadow.py) | 1290 | 1 | 2 | — | 4 | HearthImmune Dual-Backend CoW / Ext4 Pre-Write Shadow Micro-Journal. |
 | [`hearth_immune_verify.py`](../../src/immune/hearth_immune_verify.py) | 745 | 1 | 4 | — | 4 | HearthImmune post-repair verification and offline recovery findings. |
-| [`hi_bindings.py`](../../src/immune/hi_bindings.py) | 928 | 9 | 1 | `FFI` | 14 | Strict typed ctypes ABI wrapper for libhi_core.so (HI-ABI-001) and shared types. |
+| [`hi_bindings.py`](../../src/immune/hi_bindings.py) | 928 | 9 | 1 | `FFI` | 15 | Strict typed ctypes ABI wrapper for libhi_core.so (HI-ABI-001) and shared types. |
 
 ## 7. Integrity Substrate, Guard, Ledger & State Primitives (`integrity_substrate`)
 
@@ -244,7 +244,7 @@ flowchart LR
 
 | Module | LOC | Fan-In | Fan-Out | Flags | Tests | Summary |
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
-| [`authority_gate.py`](../../src/audit_policy/authority_gate.py) | 1344 | 5 | 0 | `subproc` | 5 | Physical-touch hardware authority gate (FIDO2 OpenSSH SSHSIG + local-console Polkit fallback). |
+| [`authority_gate.py`](../../src/audit_policy/authority_gate.py) | 1393 | 6 | 0 | `subproc` | 6 | Physical-touch hardware authority gate (FIDO2 OpenSSH SSHSIG + local-console Polkit fallback). |
 | [`generation.py`](../../src/audit_policy/generation.py) | 283 | 3 | 1 | `subproc` | 3 | Offline Ed25519 release bundles. No package scripts, downloads or live installation. |
 | [`guard.py`](../../src/audit_policy/guard.py) | 1994 | 30 | 0 | `subproc` | 57 | Independent integrity checker. No imports from the monitored application. |
 | [`hearth_mesh_rules.py`](../../src/monitoring/hearth_mesh_rules.py) | 1479 | 3 | 0 | — | 10 | Pure Layer-1 rules, catalogs, config validator, and privacy redactor for HearthMesh v2. |
@@ -282,15 +282,16 @@ flowchart LR
 | Module | LOC | Fan-In | Fan-Out | Flags | Tests | Summary |
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
 | [`adaptive.py`](../../src/monitoring/adaptive.py) | 728 | 2 | 2 | — | 6 | Tiny local online autoencoders. Decisions here can request review only. |
-| [`behavior.py`](../../src/monitoring/behavior.py) | 1994 | 1 | 9 | `FFI` | 22 | Defensive observations only. No process intervention or collection of raw arguments. |
-| [`browser.py`](../../src/monitoring/browser.py) | 495 | 1 | 3 | — | 6 | Observe browser code and bridge manifests, without opening user browsing stores. |
-| [`deception.py`](../../src/monitoring/deception.py) | 1237 | 3 | 7 | `FFI` | 21 | Local file and endpoint monitoring with heuristic alerts. |
+| [`behavior.py`](../../src/monitoring/behavior.py) | 1997 | 1 | 10 | `FFI` | 23 | Defensive observations only. No process intervention or collection of raw arguments. |
+| [`browser.py`](../../src/monitoring/browser.py) | 650 | 1 | 3 | — | 7 | Observe browser code and bridge manifests, without opening user browsing stores. |
+| [`browser_runtime_rules.py`](../../src/monitoring/browser_runtime_rules.py) | 149 | 1 | 0 | — | 1 | Pure Layer-1 rules for browser/Electron launch flags, app.asar tampering, and AI/IDE configs. |
+| [`deception.py`](../../src/monitoring/deception.py) | 1260 | 3 | 7 | `FFI` | 21 | Local file and endpoint monitoring with heuristic alerts. |
 | [`deception_attribution.py`](../../src/monitoring/deception_attribution.py) | 694 | 1 | 1 | — | 3 | Same-UID /proc, mountinfo, Flatpak/AppImage, and backup-session attribution for traps. |
 | [`deception_decoys.py`](../../src/monitoring/deception_decoys.py) | 1330 | 1 | 4 | — | 4 | Organic decoy file provisioning, HMAC manifest/inode-index storage, and cleanup. |
 | [`deception_evidence.py`](../../src/monitoring/deception_evidence.py) | 452 | 2 | 1 | — | 1 | Pure statistical and heuristic evidence scoring engine for intrusion traps. |
 | [`document_changes.py`](../../src/monitoring/document_changes.py) | 563 | 1 | 0 | — | 2 | Correlate observed document removals with new names and structural format physics. |
 | [`hearth_mesh.py`](../../src/monitoring/hearth_mesh.py) | 1967 | 1 | 2 | — | 6 | HearthMesh v2 — Battery-Optimized Cross-Subsystem Cohesion Engine (Layer 2). |
-| [`hearth_mesh_bridge.py`](../../src/monitoring/hearth_mesh_bridge.py) | 1813 | 1 | 1 | — | 7 | HearthMesh v2 desktop bridge, authenticated IPC, push-wake lane & bounded DeepProbe worker. |
+| [`hearth_mesh_bridge.py`](../../src/monitoring/hearth_mesh_bridge.py) | 1819 | 1 | 1 | — | 7 | HearthMesh v2 desktop bridge, authenticated IPC, push-wake lane & bounded DeepProbe worker. |
 | [`intake.py`](../../src/monitoring/intake.py) | 91 | 0 | 6 | — | 1 | Explicit file staging. Never execute, extract, or grant kernel permissions. |
 | [`intake_policy.py`](../../src/monitoring/intake_policy.py) | 159 | 2 | 3 | — | 1 | Managed intake origin vocabulary, held-file classification and release assessment. |
 | [`mem_inspector.py`](../../src/monitoring/mem_inspector.py) | 1414 | 2 | 2 | `FFI` | 2 | HearthMem v1: Battery-optimized 3-tier dual-plane live process memory inspector. |
@@ -544,6 +545,7 @@ Standard desktop package, portable tree (relative paths), single-file setup bund
 | [`src/monitoring/adaptive.py`](../../src/monitoring/adaptive.py) | /usr/lib/hearthav/adaptive.py | adaptive.py | adaptive.py | — | — | — |
 | [`src/monitoring/behavior.py`](../../src/monitoring/behavior.py) | /usr/lib/hearthav/behavior.py | behavior.py | behavior.py | — | — | — |
 | [`src/monitoring/browser.py`](../../src/monitoring/browser.py) | /usr/lib/hearthav/browser.py | browser.py | browser.py | — | — | — |
+| [`src/monitoring/browser_runtime_rules.py`](../../src/monitoring/browser_runtime_rules.py) | /usr/lib/hearthav/browser_runtime_rules.py | browser_runtime_rules.py | browser_runtime_rules.py | — | — | — |
 | [`src/monitoring/deception.py`](../../src/monitoring/deception.py) | /usr/lib/hearthav/deception.py | deception.py | deception.py | — | — | — |
 | [`src/monitoring/deception_attribution.py`](../../src/monitoring/deception_attribution.py) | /usr/lib/hearthav/deception_attribution.py | deception_attribution.py | deception_attribution.py | — | — | — |
 | [`src/monitoring/deception_decoys.py`](../../src/monitoring/deception_decoys.py) | /usr/lib/hearthav/deception_decoys.py | deception_decoys.py | deception_decoys.py | — | — | — |
