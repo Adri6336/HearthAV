@@ -121,21 +121,15 @@ fn is_hearthav_cgroup(raw: &str) -> bool {
         };
         if matches!(
             seg,
-            "hearthav-offline.service"
-                | "hearthav-guard.service"
-                | "hearthav-managed.service"
-                | "hearthav-managed-early.service"
+            "hearthav-offline.service" | "hearthav-guard.service" | "hearth-managed.service"
+                | "hearth-managed-early.service" | "hearthav-exec-gate.service"
+                | "hearth-gate.service" | "hearth-recovery.service" | "hearth-feedd.service"
         ) {
             return true;
         }
         for prefix in [
-            "hearthav-monitor@",
-            "hearthav-verify@",
-            "hearthav-job@",
-            "hearthav-input@",
-            "hearthav-protect@",
-            "hearthav-sensor@",
-            "hearthav-shield@",
+            "hearthav-monitor@", "hearthav-verify@", "hearthav-job@", "hearthav-input@",
+            "hearthav-lsm@", "hearthav-protect@", "hearthav-sensor@", "hearthav-shield@",
         ] {
             if let Some(rest) = seg
                 .strip_prefix(prefix)

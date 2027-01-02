@@ -1961,7 +1961,7 @@ pub(super) fn run() -> Result<()> {
                     hearth_fusion::mesh::EdgeKind::None
                 };
                 let u_verdict = mesh.ingest(&hearth_fusion::mesh::MeshObservation {
-                    ts_ns: if fctx.ts > 0 { fctx.ts } else { mesh_orch::mesh_boottime_ns() },
+                    ts_ns: if fctx.ts > 0 { fctx.ts } else { mesh_orch::mesh_obs_now_ns() },
                     plane: hearth_fusion::mesh::Plane::Kernel,
                     tactic: hearth_fusion::mesh::Tactic::DefenseEvasion,
                     e_value: 3.8,
@@ -2016,7 +2016,7 @@ pub(super) fn run() -> Result<()> {
                         c.lineage,
                         &mut mesh_verdict,
                     );
-                    let cue_ts = if c.ts > 0 { c.ts } else { mesh_orch::mesh_boottime_ns() };
+                    let cue_ts = if c.ts > 0 { c.ts } else { mesh_orch::mesh_obs_now_ns() };
                     host.dispatch_mesh_cues(
                         &mut pipeline,
                         Some(c.uid),

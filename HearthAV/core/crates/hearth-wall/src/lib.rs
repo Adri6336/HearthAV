@@ -152,7 +152,7 @@ const MESH_CUE_TABLE_CAP: usize = 64;
 const MESH_CUE_PER_UID_CAP: usize = 16;
 const MESH_CUE_TTL_NS: u64 = 120 * SECOND;
 const MESH_CUE_MAX_TTL_NS: u64 = 600 * SECOND;
-const WATCH_IOC_TTL_NS: u64 = 300 * SECOND;
+pub const WATCH_IOC_TTL_NS: u64 = 300 * SECOND;
 const UNATTRIBUTED_LOSS_TTL_NS: u64 = 120 * SECOND;
 
 fn fnv1a64(bytes: &[u8]) -> u64 {
@@ -252,6 +252,11 @@ struct IocEntry {
     until_ns: u64,
 }
 
+fn cue_matches(e: &CueEntry, uid: u32, pid: u32, lineage: u64) -> bool {
+    e.uid == uid && if e.lineage != 0 && lineage != 0 { e.lineage == lineage }
+        else { (lineage != 0 && e.lineage == lineage) || (pid != 0 && e.pid == pid) }
+}
+
 fn upsert_cue_with_ttl(
     table: &mut [CueEntry; MESH_CUE_TABLE_CAP],
     uid: u32,
@@ -275,10 +280,7 @@ fn upsert_cue_with_ttl(
         if entry.until_ns != 0 && now_ns > entry.until_ns {
             *entry = CueEntry::default();
         }
-        if entry.until_ns != 0
-            && entry.uid == uid
-            && ((lineage != 0 && entry.lineage == lineage) || (pid != 0 && entry.pid == pid))
-        {
+        if entry.until_ns != 0 && cue_matches(entry, uid, pid, lineage) {
             entry.pid = if pid != 0 { pid } else { entry.pid };
             entry.lineage = if lineage != 0 { lineage } else { entry.lineage };
             entry.until_ns = entry.until_ns.max(until_ns);
@@ -333,12 +335,7 @@ fn upsert_cue_with_ttl(
 }
 
 fn has_cue(table: &[CueEntry; MESH_CUE_TABLE_CAP], uid: u32, pid: u32, lineage: u64, now_ns: u64) -> bool {
-    table.iter().any(|e| {
-        e.until_ns != 0
-            && now_ns <= e.until_ns
-            && e.uid == uid
-            && ((lineage != 0 && e.lineage == lineage) || (pid != 0 && e.pid == pid))
-    })
+    table.iter().any(|e| e.until_ns != 0 && now_ns <= e.until_ns && cue_matches(e, uid, pid, lineage))
 }
 
 fn expire_cues(table: &mut [CueEntry; MESH_CUE_TABLE_CAP], now_ns: u64) {
