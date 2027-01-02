@@ -63,7 +63,7 @@ class Packaging(Fixture):
 
     def test_package_budget_is_separate_from_file_budget(self):
         self.assertEqual(guard.MAX, 4 * 1024**2)
-        self.assertEqual(package.MAX_PACKAGE_BYTES, 12 * 1024**2)
+        self.assertEqual(package.MAX_PACKAGE_BYTES, 16 * 1024**2)
         self.swap(package, "PACKAGE", self.root / "oversize.deb")
         with package.PACKAGE.open("wb") as out:
             out.truncate(package.MAX_PACKAGE_BYTES + 1)

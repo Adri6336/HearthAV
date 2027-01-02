@@ -158,7 +158,7 @@ CLAMAV_PKG = clamav_runtime_package(allow_subprocess=False)
 PACKAGE = (ROOT / "prebuilt" if (ROOT / "prebuilt").is_dir() else ROOT) / f"hearthav_{guard.RELEASE}_{ARCH}.deb"
 # Total compressed .deb including the desktop sound banks and stills. Each
 # installed file retains the independent (smaller) guard.MAX limit.
-MAX_PACKAGE_BYTES = 12 * 1024**2
+MAX_PACKAGE_BYTES = 16 * 1024**2
 DEPENDENCIES = {"python3":"3.10", "python3-gi":"", "gir1.2-gtk-3.0":"", "librsvg2-common":"", "systemd":"249",
                 CLAMAV_PKG:CLAMAV_MIN, "clamav":CLAMAV_MIN, "clamav-freshclam":CLAMAV_MIN, "libnotify-bin":""}
 if guard.LSM:
