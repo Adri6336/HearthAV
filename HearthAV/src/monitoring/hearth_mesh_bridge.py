@@ -935,6 +935,7 @@ def _send_authenticated_wall_cue_frame(
                 or (pstat.st_mode & 0o022)
                 or not stat.S_ISDIR(fstat.st_mode)
                 or fstat.st_uid != owner
+                or (fstat.st_mode & 0o022)
                 or not stat.S_ISSOCK(sstat.st_mode)
                 or sstat.st_uid != owner
             ):
@@ -1391,7 +1392,7 @@ def _trusted_cue_pid(reason: Any, trusted_pid: int) -> int:
     if trusted_pid > 0 or not isinstance(reason, str):
         return trusted_pid
     m = _TRAILING_PID_RE.search(reason)
-    if not m or int(m.group(1)) <= 1:
+    if not m or int(m.group(1)) <= 1 or int(m.group(1)) == os.getpid():
         return trusted_pid
     cand_pid = int(m.group(1))
     try:
@@ -1603,7 +1604,10 @@ def verify_and_decode_checkpoint(
                 or le_v < 0.0 or le_v > MAX_CLUSTER_CONTRIB_PER_PID
             ):
                 return None
-    for row in data.get("calibrator", ()):
+    calibrator_raw = data.get("calibrator", [])
+    if not isinstance(calibrator_raw, list) or len(calibrator_raw) > CALIBRATOR_MAX_SLOTS:
+        return None
+    for row in calibrator_raw:
         if not isinstance(row, list) or len(row) != 2:
             return None
         slot, mult = row
@@ -1619,6 +1623,7 @@ def verify_and_decode_checkpoint(
 def atomic_write_checkpoint(path: Path, blob: bytes) -> bool:
     """Write checkpoint atomically (`mkstemp` + `fchmod 0o600` + `fsync` + `os.replace`)."""
     target = Path(path)
+    tmp_name: str | None = None
     try:
         target.parent.mkdir(parents=True, exist_ok=True)
         fd, tmp_name = tempfile.mkstemp(dir=str(target.parent), prefix=".hmesh-", suffix=".tmp")
@@ -1632,8 +1637,12 @@ def atomic_write_checkpoint(path: Path, blob: bytes) -> bool:
         finally:
             os.close(fd)
         os.replace(tmp_name, target)
+        tmp_name = None
         return True
     except OSError:
+        if tmp_name is not None:
+            with suppress(OSError):
+                os.unlink(tmp_name)
         return False
 
 

@@ -714,7 +714,7 @@ class DecoyPredicateServer:
                     req = json.loads(raw.decode("ascii"), parse_constant=_reject_const)
                     if not isinstance(req, dict):
                         raise ValueError("non-object predicate request")
-                except (OSError, UnicodeDecodeError, ValueError, json.JSONDecodeError):
+                except (OSError, UnicodeDecodeError, ValueError, json.JSONDecodeError, RecursionError):
                     req = None
                 resp = self.handle_request(req, peer_verified=True, peer_pid=pid, now=ts)
                 with suppress(OSError):
@@ -758,7 +758,7 @@ def query_decoy_predicate(
         return None
     try:
         reply = json.loads(raw.decode("ascii"))
-    except (UnicodeDecodeError, ValueError, json.JSONDecodeError):
+    except (UnicodeDecodeError, ValueError, json.JSONDecodeError, RecursionError):
         return None
     if (
         isinstance(reply, dict)
