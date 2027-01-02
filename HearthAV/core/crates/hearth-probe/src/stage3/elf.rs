@@ -972,9 +972,7 @@ pub(super) fn analyze_elf(path: &Path, data: &[u8]) -> Stage3Result {
             }
             if !shstr_slice.is_empty() {
                 let name = read_cstr(shstr_slice, sh_name, 128);
-                if !name.is_empty()
-                    && sections.get(&name).is_none_or(|prev| prev.3 == 0 && sh_size > 0)
-                {
+                if !name.is_empty() && sections.get(&name).is_none_or(|p| p.3 == 0 && sh_size > 0) {
                     sections.insert(name.clone(), (sh_type, sh_flags, sh_offset, sh_size));
                     section_entsizes.insert(name, sh_entsize);
                 }

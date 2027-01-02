@@ -1,7 +1,7 @@
 # 0025. Scan quoted shell source paths in one forward pass
 
-- **Status** — Proposed
-- **Date** — 2027-01-02
+- **Status** — Accepted
+- **Date** — 2027-01-01
 - **Scope** — `scanning_engines`, HearthProbe cross-file import detection
 - **Trigger** — CIRS Tier 3 from transitive Python dependencies
 

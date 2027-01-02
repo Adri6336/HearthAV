@@ -869,6 +869,27 @@ def _count_call_bounded(hay: bytes, needle: bytes) -> int:
         pos = idx + nlen
 
 
+def _mean_col_ioc(sample: bytes, klen: int, d: dict[int, int], ce: Any) -> float:
+    sum_ioc = 0.0
+    for rem in range(klen):
+        col = sample[rem::klen]
+        n = len(col)
+        if n <= 1:
+            continue
+        if ce is not None:
+            d.clear()
+            ce(d, col)
+            vals = d.values()
+        else:
+            vals = Counter(col).values()
+        num = 0
+        for c in vals:
+            if c > 1:
+                num += c * (c - 1)
+        sum_ioc += num / (n * (n - 1))
+    return sum_ioc / klen
+
+
 def _friedman_ioc_probe_parity(buf: bytes, sample_hist: list[int] | None = None) -> tuple[float, bool]:
     """Deterministic Friedman IoC XOR probe matching `stage4_ml_trees.rs`."""
     sample = buf[:16384]
@@ -886,23 +907,7 @@ def _friedman_ioc_probe_parity(buf: bytes, sample_hist: list[int] | None = None)
     d: dict[int, int] = {}
     ce = _c_count_elements
     for klen in range(2, 17):
-        sum_ioc = 0.0
-        for rem in range(klen):
-            col = sample[rem::klen]
-            n = len(col)
-            if n > 1:
-                if ce is not None:
-                    d.clear()
-                    ce(d, col)
-                    vals = d.values()
-                else:
-                    vals = Counter(col).values()
-                num = 0
-                for c in vals:
-                    if c > 1:
-                        num += c * (c - 1)
-                sum_ioc += num / (n * (n - 1))
-        mean_ioc = sum_ioc / klen
+        mean_ioc = _mean_col_ioc(sample, klen, d, ce)
         if mean_ioc > best_ioc:
             best_ioc = mean_ioc
     raw_print = sum(sample_hist[b] for b in _PRINTABLE_BYTES) / slen

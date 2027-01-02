@@ -108,37 +108,49 @@ fn env_has_forbidden_vars(raw: &[u8]) -> bool {
 fn is_hearthav_cgroup(raw: &str) -> bool {
     for line in raw.lines() {
         let mut parts = line.splitn(3, ':');
-        let _ = parts.next();
-        let _ = parts.next();
-        let Some(cg_path) = parts.next().map(str::trim) else {
+        let (Some(hier), Some(ctrls), Some(cg_path)) =
+            (parts.next(), parts.next(), parts.next().map(str::trim))
+        else {
             continue;
         };
-        if !cg_path.starts_with("/system.slice/") {
+        if !((hier == "0" && ctrls.is_empty()) || ctrls.split(',').any(|c| c == "name=systemd")) {
             continue;
         }
-        let Some(seg) = cg_path.rsplit('/').next() else {
+        let Some(rel) = cg_path.strip_prefix("/system.slice/").map(|s| s.trim_end_matches('/'))
+        else {
             continue;
         };
-        if matches!(
-            seg,
-            "hearthav-offline.service" | "hearthav-guard.service" | "hearth-managed.service"
-                | "hearth-managed-early.service" | "hearthav-exec-gate.service"
-                | "hearth-gate.service" | "hearth-recovery.service" | "hearth-feedd.service"
-        ) {
+        if rel.is_empty() || rel.contains("//") {
+            continue;
+        }
+        let (slice_dir, seg) = match rel.split_once('/') {
+            None => (None, rel),
+            Some((dir, rest)) if !rest.contains('/') => (Some(dir), rest),
+            Some(_) => continue,
+        };
+        if slice_dir.is_none()
+            && matches!(
+                seg,
+                "hearthav-offline.service" | "hearthav-guard.service" | "hearth-managed.service"
+                    | "hearth-managed-early.service" | "hearthav-exec-gate.service"
+                    | "hearth-gate.service" | "hearth-recovery.service" | "hearth-feedd.service"
+            )
+        {
             return true;
         }
         for prefix in [
             "hearthav-monitor@", "hearthav-verify@", "hearthav-job@", "hearthav-input@",
             "hearthav-lsm@", "hearthav-protect@", "hearthav-sensor@", "hearthav-shield@",
         ] {
-            if let Some(rest) = seg
-                .strip_prefix(prefix)
-                .and_then(|s| s.strip_suffix(".service"))
-            {
-                if !rest.is_empty()
+            if let Some(rest) = seg.strip_prefix(prefix).and_then(|s| s.strip_suffix(".service")) {
+                let slice_ok = slice_dir.is_none_or(|d| {
+                    let stem = prefix.trim_start_matches("hearthav-").trim_end_matches('@');
+                    d == format!("system-hearthav\\x2d{stem}.slice")
+                });
+                if slice_ok
+                    && !rest.is_empty()
                     && rest.bytes().all(|b| {
-                        b.is_ascii_alphanumeric()
-                            || matches!(b, b'.' | b'_' | b':' | b'\\' | b'-')
+                        b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b':' | b'\\' | b'-')
                     })
                 {
                     return true;
