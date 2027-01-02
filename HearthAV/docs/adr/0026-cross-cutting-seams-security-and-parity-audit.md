@@ -1,4 +1,4 @@
-# ADR-0025: Cross-Cutting Seams Security, Contract, Parity & Boundary Audit
+# ADR-0026: Cross-Cutting Seams Security, Contract, Parity & Boundary Audit
 
 - **Status:** Accepted
 - **Date:** 2027-01-01

@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import re
 from collections import deque
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 
 MAX_MEMBERS = 128
 MAX_MEMBER_BYTES = 128 * 1024
@@ -208,8 +208,8 @@ _JS_IMPORT_RE = re.compile(
     r"""(?:\brequire\s*\(\s*|\bfrom\s+|\bimport\s*\(\s*|^[ \t]*import\s+)['"`](\.\.?/[^'"`\n]+)['"`]""",
     re.MULTILINE,
 )
-_SH_SOURCE_RE = re.compile(
-    r"""(?:^|[;&|]\s*|[ \t]+)(?:source|\.)[ \t]+("(?:\$\([^)]*\)|[^"\n])+"|'[^'\n]+'|[^\s;|&'"\n]+)"""
+_SH_SOURCE_START_RE = re.compile(
+    r"""(?:^|[;&|]\s*|[ \t])(?:source|\.)[ \t]+("|'[^'\n]+'|[^\s;|&'"]+)"""
 )
 _RB_REQUIRE_REL_RE = re.compile(r"""\brequire_relative\s*(?:\(\s*)?['"]([^'"\n]+)['"]""")
 _PHP_INCLUDE_RE = re.compile(
@@ -553,27 +553,45 @@ def _extract_python_imports(
                 _push_edge(edges, src, hit)
 
 
+def _shell_source_specs(line: str) -> Iterator[str]:
+    """Read source arguments without backtracking over double-quoted substitutions."""
+    last_quote = line.rfind('"')
+    # A $(...) can hide inner quotes only if another quote follows its first ')'.
+    last_sub_end = line.rfind(")", 0, last_quote)
+    pos = 0
+    while match := _SH_SOURCE_START_RE.search(line, pos):
+        start, pos = match.span(1)
+        if line[start] == '"':
+            if pos > last_quote or line[pos] == '"':
+                continue
+            while line[pos] != '"':
+                if pos < last_sub_end and line.startswith("$(", pos):
+                    pos = line.index(")", pos + 2) + 1
+                else:
+                    pos += 1
+            pos += 1
+        yield line[start:pos]
+
+
 def _strip_shell_var_prefix(raw_spec: str) -> str | None:
     s = raw_spec.strip()
     if len(s) >= 2 and ((s[0] == '"' and s[-1] == '"') or (s[0] == "'" and s[-1] == "'")):
         s = s[1:-1]
-    while s.startswith("./"):
-        s = s[2:]
-    while s.startswith("$("):
-        idx = s.find(")/")
+    pos = 0
+    while s.startswith("./", pos):
+        pos += 2
+    for prefix, suffix in (("$(", ")/"), ("${", "}/")):
+        while s.startswith(prefix, pos):
+            idx = s.find(suffix, pos)
+            if idx < 0:
+                return None
+            pos = idx + len(suffix)
+    if s.startswith("$", pos):
+        idx = s.find("/", pos)
         if idx < 0:
             return None
-        s = s[idx + 2 :]
-    while s.startswith("${"):
-        idx = s.find("}/")
-        if idx < 0:
-            return None
-        s = s[idx + 2 :]
-    if s.startswith("$"):
-        idx = s.find("/")
-        if idx < 0:
-            return None
-        s = s[idx + 1 :]
+        pos = idx + 1
+    s = s[pos:]
     if not s or s.startswith("/") or "$" in s or "`" in s:
         return None
     return s
@@ -596,8 +614,8 @@ def _extract_imports(
             _push_edge(edges, src, _resolve_candidate(_join_relative(from_dir, m.group(1)), exact_map))
     elif lang == "sh":
         for line in stripped.split("\n"):
-            for m in _SH_SOURCE_RE.finditer(line):
-                spec = _strip_shell_var_prefix(m.group(1))
+            for raw_spec in _shell_source_specs(line):
+                spec = _strip_shell_var_prefix(raw_spec)
                 if spec is None:
                     continue
                 hit = _resolve_candidate(_join_relative(from_dir, spec), exact_map)

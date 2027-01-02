@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-only
-"""Regression and Python-vs-Rust parity tests for HearthAV's 4 cross-cutting seams (ADR-0025)."""
+"""Regression and Python-vs-Rust parity tests for HearthAV's 4 cross-cutting seams (ADR-0026)."""
 from __future__ import annotations
 
 import array
