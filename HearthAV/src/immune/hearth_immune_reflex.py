@@ -122,7 +122,9 @@ class EsysGuard:
             st = os.fstat(fd)
             if not stat.S_ISREG(st.st_mode):
                 return True
-            raw = os.read(fd, 65536)
+            raw = os.read(fd, 65537)
+            if len(raw) > 65536:
+                return True
         except OSError:
             return True
         finally:

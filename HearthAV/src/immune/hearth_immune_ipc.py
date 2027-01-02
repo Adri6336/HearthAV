@@ -684,36 +684,111 @@ def _valid_control_script_args(script_name: str, script_args: list[bytes]) -> bo
     return True
 
 
+def _read_proc_start_ticks_bounded(proc_dir: Path) -> int:
+    """Read field 22 (starttime) from /proc/<pid>/stat safely via bounded O_NOFOLLOW."""
+    flags = os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_CLOEXEC", 0)
+    try:
+        fd = os.open(proc_dir / "stat", flags)
+    except OSError:
+        return 0
+    try:
+        raw = os.read(fd, 4096).decode("ascii", errors="ignore")
+    except OSError:
+        return 0
+    finally:
+        os.close(fd)
+    rparen = raw.rfind(")")
+    if rparen < 0:
+        return 0
+    fields = raw[rparen + 2:].split()
+    return int(fields[19]) if len(fields) >= 20 and fields[19].isdigit() else 0
+
+
 def _load_live_control_peer(
     sock: socket.socket | None, peer_pid: int | None, uid: int, _si: Any,
-) -> tuple[bool, Path | None, str, list[bytes] | None]:
+) -> tuple[bool, Path | None, str, list[bytes] | None, int]:
     if sock is not None:
         cred = peer_cred(sock)
         if cred is None or cred[1] not in (0, uid):
-            return False, None, "", None
+            return False, None, "", None, 0
         pid = cred[0]
     else:
         pid = peer_pid if isinstance(peer_pid, int) else -1
     if pid <= 0:
-        return False, None, "", None
+        return False, None, "", None, 0
     if pid == os.getpid() or _si.is_tracked_child(pid):
-        return True, None, "", None
+        return True, None, "", None, 0
     proc_dir = Path(f"/proc/{pid}")
+    start_before = _read_proc_start_ticks_bounded(proc_dir)
+    if start_before <= 0:
+        return False, None, "", None, 0
     try:
         pst = proc_dir.lstat()
         if pst.st_uid not in (0, uid):
-            return False, None, "", None
+            return False, None, "", None, 0
         if os.readlink(proc_dir / "ns/user") != os.readlink("/proc/self/ns/user"):
-            return False, None, "", None
+            return False, None, "", None, 0
         exe = os.readlink(proc_dir / "exe")
         raw_cmd = _read_proc_cmdline_bounded(proc_dir)
         if raw_cmd is None:
-            return False, None, "", None
+            return False, None, "", None, 0
     except OSError:
-        return False, None, "", None
+        return False, None, "", None, 0
     if _si._has_unsafe_proc_environ(proc_dir, strict=(pst.st_uid == uid)):
-        return False, None, "", None
-    return False, proc_dir, exe, _si._parse_raw_cmdline(raw_cmd)
+        return False, None, "", None, 0
+    return False, proc_dir, exe, _si._parse_raw_cmdline(raw_cmd), start_before
+
+
+def _verify_system_control_exe(
+    exe: str,
+    proc_dir: Path | None,
+    start_before: int,
+    *,
+    synthetic: bool,
+    _si: Any,
+) -> bool:
+    if synthetic:
+        return True
+    try:
+        est = os.stat(exe)
+        if not stat.S_ISREG(est.st_mode) or est.st_uid not in _si._system_root_uids() or (est.st_mode & 0o022):
+            return False
+    except OSError:
+        return False
+    return proc_dir is None or _read_proc_start_ticks_bounded(proc_dir) == start_before
+
+
+def _verify_control_script_anchor(script: Path, uid: int, *, synthetic: bool, _si: Any) -> bool:
+    anchored_dirs = {
+        "/usr/lib/hearthav",
+        "/usr/lib/hearthav-core",
+        str(_si.HERE),
+        str(_si.HERE / "src" / "immune"),
+    }
+    if synthetic and str(script.parent) in anchored_dirs:
+        return True
+    try:
+        resolved = script.resolve(strict=True)
+        sst = resolved.lstat()
+        if not stat.S_ISREG(sst.st_mode) or sst.st_uid not in (0, uid) or (sst.st_mode & 0o002):
+            return False
+        if _si._is_verified_hearth_dir(resolved.parent, uid):
+            return True
+        return resolved.parent == (_si.HERE / "src" / "immune").resolve(strict=True)
+    except OSError:
+        return False
+
+
+def _verify_live_control_python_proc(
+    proc_dir: Path, script_name: str, start_before: int, _si: Any,
+) -> bool:
+    if not _si._proc_stat_comm_valid(proc_dir, script_name):
+        return False
+    # Require kernel-enforced HearthAV systemd unit membership (same invariant as self_identity)
+    # so live python3 -c exact-length argv rewrites always fail closed.
+    if not _si._in_verified_hearthav_cgroup(proc_dir):
+        return False
+    return _read_proc_start_ticks_bounded(proc_dir) == start_before
 
 
 def is_verified_control_peer(
@@ -729,8 +804,9 @@ def is_verified_control_peer(
     uid = os.getuid()
     synthetic = exe_override is not None or cmdline_override is not None
     proc_dir: Path | None = None
+    start_before = 0
     if not synthetic:
-        trusted_self, proc_dir, exe, cmdline = _load_live_control_peer(sock, peer_pid, uid, _si)
+        trusted_self, proc_dir, exe, cmdline, start_before = _load_live_control_peer(sock, peer_pid, uid, _si)
         if trusted_self:
             return True
         if proc_dir is None:
@@ -753,62 +829,30 @@ def is_verified_control_peer(
         return False
 
     if exe in _si.SYSTEM_EXECUTABLES:
-        if not synthetic:
-            try:
-                est = os.stat(exe)
-                if not stat.S_ISREG(est.st_mode) or est.st_uid not in _si._system_root_uids() or (est.st_mode & 0o022):
-                    return False
-            except OSError:
-                return False
-        return True
+        return _verify_system_control_exe(exe, proc_dir, start_before, synthetic=synthetic, _si=_si)
 
     is_py = exe.startswith(("/usr/bin/python3", "/bin/python3")) or (
         not synthetic and exe == os.path.realpath(sys.executable)
     )
-    if not is_py:
-        return False
-    if not synthetic and not _si._is_trusted_python_exe(exe):
-        return False
-    if not cmdline:
+    if not is_py or (not synthetic and not _si._is_trusted_python_exe(exe)) or not cmdline:
         return False
 
     parsed = _si._extract_python_script_with_args(cmdline, require_isolated=True)
     if parsed is None:
         return False
     script, script_args = parsed
-    if script.name not in _CONTROL_PYTHON_ENTRYPOINTS:
-        return False
     script_str = str(script)
-    if script_str.startswith(("/tmp/", "/var/tmp/", "/dev/shm/")) or "/Downloads/" in script_str:
-        return False
-    if not _valid_control_script_args(script.name, script_args):
+    if (
+        script.name not in _CONTROL_PYTHON_ENTRYPOINTS
+        or script_str.startswith(("/tmp/", "/var/tmp/", "/dev/shm/"))
+        or "/Downloads/" in script_str
+        or not _valid_control_script_args(script.name, script_args)
+    ):
         return False
     if not synthetic and proc_dir is not None:
-        if not _si._proc_stat_comm_valid(proc_dir, script.name):
+        if not _verify_live_control_python_proc(proc_dir, script.name, start_before, _si):
             return False
-        # Require kernel-enforced HearthAV systemd unit membership (same invariant as self_identity)
-        # so live python3 -c exact-length argv rewrites always fail closed.
-        if not _si._in_verified_hearthav_cgroup(proc_dir):
-            return False
-
-    anchored_dirs = {
-        "/usr/lib/hearthav",
-        "/usr/lib/hearthav-core",
-        str(_si.HERE),
-        str(_si.HERE / "src" / "immune"),
-    }
-    if synthetic and str(script.parent) in anchored_dirs:
-        return True
-    try:
-        resolved = script.resolve(strict=True)
-        sst = resolved.lstat()
-        if not stat.S_ISREG(sst.st_mode) or sst.st_uid not in (0, uid) or (sst.st_mode & 0o002):
-            return False
-        if _si._is_verified_hearth_dir(resolved.parent, uid):
-            return True
-        return resolved.parent == (_si.HERE / "src" / "immune").resolve(strict=True)
-    except OSError:
-        return False
+    return _verify_control_script_anchor(script, uid, synthetic=synthetic, _si=_si)
 
 
 def request_live_thaw(
