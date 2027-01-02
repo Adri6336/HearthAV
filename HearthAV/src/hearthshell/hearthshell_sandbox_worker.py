@@ -214,7 +214,8 @@ def _load_confinement_lib(blue_dir: Path) -> ctypes.CDLL:
                 break
     if not so_path.is_file():
         raise FileNotFoundError(f"Missing confinement library: {so_path}")
-    lib = ctypes.CDLL(str(so_path), use_errno=True)
+    import state_fs
+    lib = state_fs.open_verified_shared_lib(so_path, use_errno=True)
 
     lib.hs_engage_phase2_confinement.argtypes = [
         ctypes.c_int,
@@ -288,6 +289,7 @@ def _preload_hearthshell_modules() -> tuple[Any, Any, Any, Any, Any, Any, Any]:
     import hearthshell_translate_tools as hs_translate_tools  # noqa: F401
     import hearthshell_url_policy as hs_url_policy
     import hearthshell_words as hs_words  # noqa: F401
+    import state_fs  # noqa: F401
     hs_url_policy.preload_web_reputation_cache()
     return hs_atlas, hs_bin, hs_dsl, hs_lex, hs_probe, hs_translate, hs_cert
 

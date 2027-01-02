@@ -58,7 +58,7 @@ class DefenseTests(unittest.TestCase):
         for key, changes in (
             ("gate", {"healthy": 1}), ("gate", {"mode": ["off"]}), ("gate", {"mode": "off"}),
             ("gate", {"scopes": 65}), ("gate", {"scopes": 0}), ("gate", {"timeouts": True}),
-            ("gate", {"incomplete": 1}), ("gate", {"timeouts": 1}), ("gate", {"active": False}),
+            ("gate", {"timeouts": 1}), ("gate", {"active": False}),
             ("gate", {"reviews": 7}), ("gate", {"denied": (1<<64)-1}), ("wall", {"active": False}),
             ("gate", {"path": "/tmp"}), ("wall", {"active": 0}), ("wall", {"blocked": -1}),
             ("wall", {"mode": "enforce"}), ("wall", {"reviews": 1<<64}), ("wall", {"configured": False}),

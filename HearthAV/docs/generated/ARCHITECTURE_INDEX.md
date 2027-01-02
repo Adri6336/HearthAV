@@ -24,25 +24,25 @@ When orienting in this repository, follow this strict authority order:
 | Metric | Measured Value |
 | :--- | :--- |
 | Classified Subsystems | **12** (0 unclassified files) |
-| Root Python Modules (non-test / test) | **182** (159,725 LOC) / **203** test suites |
-| Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (162,200 LOC across 225 `.rs` files) |
+| Root Python Modules (non-test / test) | **182** (159,865 LOC) / **203** test suites |
+| Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (162,207 LOC across 225 `.rs` files) |
 | Systemd Units / Privileged-Cap Units | **27** total / **13** holding Linux capabilities |
-| eBPF Kernel Hooks / C `_Static_assert` Contracts | **117** `SEC(...)` hooks / **471** ABI static asserts |
-| Python `ctypes` FFI Bridges | **15** modules |
+| eBPF Kernel Hooks / C `_Static_assert` Contracts | **117** `SEC(...)` hooks / **525** ABI static asserts |
+| Python `ctypes` FFI Bridges | **16** modules |
 | Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **182/182** (100%) / **44.1%** / **56.2%** |
 
 ### Architecture Health (HearthScale v1)
 
 | Indicator | Value |
 | :--- | :--- |
-| Composite AHI (`DL_DRH` / `DL_undir`) | **66.37** / **57.63** (0–100) |
-| Python Root DSM (`PC` / `DL_DRH` / `DL_undir`) | **9.03%** / **0.6178** / **0.1671** |
-| Subsystem Python DSM (`PC` / max SCC / `Q` / upward edges) | **37.50%** / **1** / **0.4434** / **0** |
+| Composite AHI (`DL_DRH` / `DL_undir`) | **66.26** / **56.55** (0–100) |
+| Python Root DSM (`PC` / `DL_DRH` / `DL_undir`) | **9.17%** / **0.6058** / **0.1347** |
+| Subsystem Python DSM (`PC` / max SCC / `Q` / upward edges) | **37.50%** / **1** / **0.4381** / **0** |
 | Rust Workspace DSM (`PC` / `DL_DRH` / `DL_undir`) | **11.98%** / **0.3438** / **0.5035** |
 | Python Complexity (`CogC > 50` / nest `>= 6` / params `> 7` / orphans) | **272** / **167** / **116** / **1** |
 | Rust Hygiene (`fn >= 300` / `unsafe` tokens / non-test `.unwrap(`) | **40** / **165** / **280** |
-| C11/eBPF & Shell LOC (`C/H` total / `> 2500` / `.sh` total / largest `.sh`) | **24,306** / **1** / **6,596** / **719** |
-| Privileged-Kernel TCB LOC (Py / Rust / C / Total) | **9,768** / **127,422** / **10,259** / **147,449** |
+| C11/eBPF & Shell LOC (`C/H` total / `> 2500` / `.sh` total / largest `.sh`) | **24,423** / **1** / **6,596** / **719** |
+| Privileged-Kernel TCB LOC (Py / Rust / C / Total) | **9,768** / **127,429** / **10,259** / **147,456** |
 
 ## 3. Subsystem Context Graph
 
@@ -64,7 +64,7 @@ flowchart LR
     audit_policy_orch -->|10 py imports| scanning_engines
     audit_policy_orch -->|3 py imports| ui_primitives
     audit_policy_orch -->|2 py imports| unified_core_bpf
-    bash_inspector -->|6 py imports| integrity_substrate
+    bash_inspector -->|9 py imports| integrity_substrate
     bash_inspector -->|4 py imports| scanning_engines
     bash_inspector -->|3 py imports| ui_primitives
     build_release_qa -->|5 py imports| desktop_ux
@@ -81,7 +81,7 @@ flowchart LR
     desktop_ux -->|3 py imports| offline_boot_rescue
     desktop_ux -->|9 py imports| scanning_engines
     desktop_ux -->|17 py imports| ui_primitives
-    hearth_immune -->|5 py imports| integrity_substrate
+    hearth_immune -->|6 py imports| integrity_substrate
     hearth_immune -->|2 py imports| scanning_engines
     legacy_kernel_confinement -->|2 py imports| scanning_engines
     monitoring_response -->|14 py imports| audit_policy_orch
@@ -91,7 +91,7 @@ flowchart LR
     monitoring_response -->|20 py imports| scanning_engines
     monitoring_response -->|2 py imports| ui_primitives
     offline_boot_rescue -->|1 py imports| scanning_engines
-    scanning_engines -->|5 py imports| integrity_substrate
+    scanning_engines -->|6 py imports| integrity_substrate
     ui_primitives -->|2 py imports| integrity_substrate
     unified_core_bpf -->|2 py imports| integrity_substrate
     unified_core_bpf -->|IPC/sockets| audit_policy_orch
@@ -113,8 +113,8 @@ Modifying signatures, invariants, or file formats in these hubs ripples across t
 | Python | [`voices.py`](../../src/desktop_ui/voices.py) | **11** | `ui_primitives` | Desktop and setup audio. No audio dependencies in the scanner. |
 | Python | [`ledger.py`](../../src/audit_policy/ledger.py) | **10** | `integrity_substrate` | Transactional activity records. A hash chain makes accidental edits detectable. |
 | Python | [`self_identity.py`](../../src/audit_policy/self_identity.py) | **10** | `integrity_substrate` | Anchored self-identity, decoy inode verification, and scan-lease helpers. |
+| Python | [`state_fs.py`](../../src/audit_policy/state_fs.py) | **10** | `integrity_substrate` | Zero-dependency state path, pinned file-open, and private directory helpers. |
 | Python | [`alloy.py`](../../src/desktop_ui/alloy.py) | **9** | `ui_primitives` | Shared chrome for GTK 3 and the unprivileged installer. |
-| Python | [`core_alerts.py`](../../src/audit_policy/core_alerts.py) | **9** | `audit_policy_orch` | Read redacted advisories and denial counters from the two optional services. |
 | Rust | [`hearth-policy`](../../core/crates/hearth-policy) | **7** | `unified_core_bpf` | A single typed policy for the desktop, simulator, BPF map projection and nft compiler. |
 | Rust | [`hearth-ipc`](../../core/crates/hearth-ipc) | **5** | `unified_core_bpf` | Bounded local messages. Credential checks precede parsing or descriptor use. |
 | Rust | [`hearth-abi`](../../core/crates/hearth-abi) | **4** | `unified_core_bpf` | Decode already normalized ring records or dev3 replay frames. All fields are |
@@ -169,7 +169,7 @@ Static drift gates in [`python_graph.py`](../../tools/python_graph.py) and [`gen
 - **Modularity & size ratchets (`size_budgets` in [`subsystems.json`](../subsystems.json)):**
   - Python runtime modules: `<= 2,000` LOC (**0** over budget; largest: `1,996` LOC)
   - Python functions/methods: `< 300` LOC (**3** grandfathered legacy caps; strictly non-growing ratchet)
-  - Rust workspace `.rs` files: `<= 2,500` LOC (**0** over budget; largest: `2,465` LOC)
+  - Rust workspace `.rs` files: `<= 2,500` LOC (**0** over budget; largest: `2,470` LOC)
   - Python module docstrings: **100% required** (`182/182`)
 
 ### Largest Python Modules & Grandfathered Functions (>= 300 LOC)
@@ -191,11 +191,11 @@ Static drift gates in [`python_graph.py`](../../tools/python_graph.py) and [`gen
 
 | Source File | LOC | Crate / Binary | Subsystem |
 | :--- | :---: | :--- | :--- |
-| [`bins/hearthd/src/service.rs`](../../core/bins/hearthd/src/service.rs) | **2,465** | `hearthd` | `unified_core_bpf` |
+| [`bins/hearthd/src/service.rs`](../../core/bins/hearthd/src/service.rs) | **2,470** | `hearthd` | `unified_core_bpf` |
 | [`crates/hearth-provenance/src/apt_anchor.rs`](../../core/crates/hearth-provenance/src/apt_anchor.rs) | **2,461** | `hearth-provenance` | `offline_boot_rescue` |
 | [`crates/hearth-probe/src/lib.rs`](../../core/crates/hearth-probe/src/lib.rs) | **2,451** | `hearth-probe` | `scanning_engines` |
 | [`crates/hearth-probe/src/codecs.rs`](../../core/crates/hearth-probe/src/codecs.rs) | **2,439** | `hearth-probe` | `scanning_engines` |
-| [`crates/hearth-bpf/src/live.rs`](../../core/crates/hearth-bpf/src/live.rs) | **2,338** | `hearth-bpf` | `unified_core_bpf` |
+| [`crates/hearth-bpf/src/live.rs`](../../core/crates/hearth-bpf/src/live.rs) | **2,339** | `hearth-bpf` | `unified_core_bpf` |
 | [`crates/hearth-kernel-forensics/src/initramfs.rs`](../../core/crates/hearth-kernel-forensics/src/initramfs.rs) | **2,268** | `hearth-kernel-forensics` | `offline_boot_rescue` |
 | [`crates/hearth-netlink/src/tests.rs`](../../core/crates/hearth-netlink/src/tests.rs) | **2,205** | `hearth-netlink` | `unified_core_bpf` |
 | [`crates/hearth-fusion/src/mesh/mod.rs`](../../core/crates/hearth-fusion/src/mesh/mod.rs) | **2,191** | `hearth-fusion` | `unified_core_bpf` |

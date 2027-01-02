@@ -491,8 +491,10 @@ def _predicate_socket_identity(path: Path) -> tuple[int, int, int] | None:
 
 def _predicate_peer_cred(sock: socket.socket) -> tuple[int, int, int] | None:
     try:
-        raw = sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i"))
-        pid, uid, gid = struct.unpack("3i", raw)
+        raw = sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("iII"))
+        pid, uid, gid = struct.unpack("iII", raw)
+        if pid <= 0 or uid == 0xFFFFFFFF or gid == 0xFFFFFFFF:
+            return None
         return (int(pid), int(uid), int(gid))
     except (OSError, struct.error):
         return None
@@ -704,8 +706,14 @@ class DecoyPredicateServer:
                     continue
                 conn.settimeout(0.2)
                 try:
-                    raw = conn.recv(_MAX_PREDICATE_MSG_BYTES)
-                    req = json.loads(raw.decode("ascii"))
+                    raw = conn.recv(_MAX_PREDICATE_MSG_BYTES + 1)
+                    if not raw or len(raw) > _MAX_PREDICATE_MSG_BYTES:
+                        raise ValueError("oversized or empty predicate request")
+                    def _reject_const(_tok: str):
+                        raise ValueError("invalid JSON constant")
+                    req = json.loads(raw.decode("ascii"), parse_constant=_reject_const)
+                    if not isinstance(req, dict):
+                        raise ValueError("non-object predicate request")
                 except (OSError, UnicodeDecodeError, ValueError, json.JSONDecodeError):
                     req = None
                 resp = self.handle_request(req, peer_verified=True, peer_pid=pid, now=ts)
@@ -743,7 +751,9 @@ def query_decoy_predicate(
             if cred is None or cred[1] != os.getuid():
                 return None
             cli.sendall(payload)
-            raw = cli.recv(_MAX_PREDICATE_MSG_BYTES)
+            raw = cli.recv(_MAX_PREDICATE_MSG_BYTES + 1)
+            if not raw or len(raw) > _MAX_PREDICATE_MSG_BYTES:
+                return None
     except OSError:
         return None
     try:

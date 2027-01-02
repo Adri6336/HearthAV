@@ -1098,12 +1098,14 @@ def _query_decoy_predicate_sock(
         with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET | socket.SOCK_CLOEXEC) as cli:
             cli.settimeout(timeout)
             cli.connect(str(sock_path))
-            raw_cred = cli.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i"))
-            _pid, peer_uid, _gid = struct.unpack("3i", raw_cred)
-            if peer_uid != os.getuid():
+            raw_cred = cli.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("iII"))
+            peer_pid, peer_uid, peer_gid = struct.unpack("iII", raw_cred)
+            if peer_pid <= 0 or peer_uid == 0xFFFFFFFF or peer_gid == 0xFFFFFFFF or peer_uid != os.getuid():
                 return None
             cli.sendall(payload)
-            raw = cli.recv(4096)
+            raw = cli.recv(4097)
+            if not raw or len(raw) > 4096:
+                return None
     except (OSError, struct.error):
         return None
     try:

@@ -210,11 +210,11 @@ fn neighbor_key(index: u32, ip: IpAddr, mac: [u8; 6]) -> Result<([u8; 24], [u8; 
     key[..4].copy_from_slice(&index.to_ne_bytes());
     match ip {
         IpAddr::V4(v4) => {
-            key[4] = 2;
+            key[4..8].copy_from_slice(&2u32.to_ne_bytes());
             key[8..12].copy_from_slice(&v4.octets());
         }
         IpAddr::V6(v6) => {
-            key[4] = 10;
+            key[4..8].copy_from_slice(&10u32.to_ne_bytes());
             key[8..24].copy_from_slice(&v6.octets());
         }
     }

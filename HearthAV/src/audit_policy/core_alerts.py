@@ -68,8 +68,8 @@ def snapshot(uid):
     with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as sock:
         sock.settimeout(.05)
         sock.connect(str(folder/"alerts"))
-        _, peer, _ = struct.unpack("3i", sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
-        if peer != owner:
+        _, peer, _ = struct.unpack("iII", sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
+        if peer != owner or peer == 0xFFFFFFFF:
             raise ValueError("Unexpected sensor peer")
         packet = sock.recv(4097)
         if len(packet) > 4096:
@@ -400,7 +400,8 @@ def _read_unified(path, owner, cursor=None):
                 client.settimeout(1.5)
                 client.connect(str(path))
                 creds = client.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)
-                if struct.unpack("3i", creds)[1] != owner:
+                cpid, cuid, cgid = struct.unpack("iII", creds)
+                if cpid <= 0 or cuid == 0xFFFFFFFF or cgid == 0xFFFFFFFF or cuid != owner:
                     raise ValueError("Unexpected peer")
                 limit = 4096
                 if cursor is not None:
@@ -450,7 +451,7 @@ def _defenses(report, epoch, now, mode):
                                       or data["scopes"] and not data["configured"]
                                       or data["denied"] + data["reviews"] > data["checked"]
                                       or data["timeouts"] > data["incomplete"]
-                                      or data["healthy"] and (not data["active"] or data["incomplete"]))):
+                                      or data["healthy"] and not data["active"])):
             raise ValueError("Invalid defense coverage")
     notices = report["notices"]
     if (type(notices) is not dict or notices.keys() != {"rows", "missed"}

@@ -1457,5 +1457,142 @@
     "HearthAV/core/bpf/wall_packets.bpf.c:cgroup_skb/ingress",
     "HearthAV/core/bpf/wall_packets.bpf.c:sockops",
     "HearthAV/core/bpf/wall_xdp.bpf.c:xdp"
+  ],
+  "map_wire_structs": [
+    {
+      "name": "delivery_stats",
+      "c_type": "struct delivery_stats",
+      "header": "HearthAV/core/bpf/include/hearth_maps.h",
+      "doc": "Host aggregate UDP/packet enforcement delivery counters.",
+      "expected_size": 128,
+      "packed": false,
+      "fields": [
+        {"name": "udp_candidates", "type": "u64"},
+        {"name": "udp_matched", "type": "u64"},
+        {"name": "socket_denied", "type": "u64"},
+        {"name": "packet_denied", "type": "u64"},
+        {"name": "queued", "type": "u64"},
+        {"name": "preview_socket", "type": "u64"},
+        {"name": "preview_packet", "type": "u64"},
+        {"name": "preview_queued", "type": "u64"},
+        {"name": "udp_nested", "type": "u64"},
+        {"name": "udp_expired", "type": "u64"},
+        {"name": "udp_changed", "type": "u64"},
+        {"name": "udp_store_fail", "type": "u64"},
+        {"name": "udp_output", "type": "u64"},
+        {"name": "udp_returned", "type": "u64"},
+        {"name": "udp_overflow", "type": "u64"},
+        {"name": "udp_lost", "type": "u64"}
+      ]
+    },
+    {
+      "name": "hw_counters",
+      "c_type": "struct hw_counters",
+      "header": "HearthAV/core/bpf/include/wall.h",
+      "doc": "Per-CPU HearthWall packet/XDP aggregate counters.",
+      "expected_size": 120,
+      "packed": false,
+      "fields": [
+        {"name": "sampled", "type": "u64"},
+        {"name": "dropped", "type": "u64"},
+        {"name": "denied", "type": "u64"},
+        {"name": "throttled", "type": "u64"},
+        {"name": "malformed", "type": "u64"},
+        {"name": "unattributed", "type": "u64"},
+        {"name": "xdp_observed", "type": "u64"},
+        {"name": "xdp_anomalies", "type": "u64"},
+        {"name": "xdp_dropped", "type": "u64"},
+        {"name": "shared", "type": "u64"},
+        {"name": "established", "type": "u64"},
+        {"name": "retransmits", "type": "u64"},
+        {"name": "refused_family", "type": "u64"},
+        {"name": "neighbor_conflicts", "type": "u64"},
+        {"name": "xdp_replies", "type": "u64"}
+      ]
+    },
+    {
+      "name": "self_cfg",
+      "c_type": "struct self_cfg",
+      "header": "HearthAV/core/bpf/include/hearth_abi.h",
+      "doc": "Daemon self-protection identity, mode, and transition deadline.",
+      "expected_size": 24,
+      "packed": false,
+      "fields": [
+        {"name": "daemon", "type": "u32"},
+        {"name": "mode", "type": "u32"},
+        {"name": "start", "type": "u64"},
+        {"name": "until", "type": "u64"}
+      ]
+    },
+    {
+      "name": "app_window",
+      "c_type": "struct app_window",
+      "header": "HearthAV/core/bpf/include/app_permissions.h",
+      "doc": "One-shot temporary per-endpoint retry window value.",
+      "expected_size": 16,
+      "packed": false,
+      "fields": [
+        {"name": "end", "type": "u64"},
+        {"name": "once", "type": "u64"}
+      ]
+    },
+    {
+      "name": "protected_key",
+      "c_type": "struct protected_key",
+      "header": "HearthAV/core/bpf/self.bpf.c",
+      "doc": "Key identifying a kernel-protected BPF map or program ID.",
+      "expected_size": 8,
+      "packed": false,
+      "fields": [
+        {"name": "kind", "type": "u32"},
+        {"name": "id", "type": "u32"}
+      ]
+    },
+    {
+      "name": "v4_key",
+      "c_type": "struct v4_key",
+      "header": "HearthAV/core/bpf/include/hearth_abi.h",
+      "doc": "IPv4 LPM trie lookup key.",
+      "expected_size": 8,
+      "packed": false,
+      "fields": [
+        {"name": "bits", "type": "u32"},
+        {"name": "ip", "type": "u8", "count": 4}
+      ]
+    },
+    {
+      "name": "v6_key",
+      "c_type": "struct v6_key",
+      "header": "HearthAV/core/bpf/include/hearth_abi.h",
+      "doc": "IPv6 LPM trie lookup key.",
+      "expected_size": 20,
+      "packed": false,
+      "fields": [
+        {"name": "bits", "type": "u32"},
+        {"name": "ip", "type": "u8", "count": 16}
+      ]
+    },
+    {
+      "name": "component",
+      "c_type": "struct component",
+      "header": "HearthAV/confinement/sensor/event.h",
+      "doc": "Sensor path component key (32-byte fixed array).",
+      "expected_size": 32,
+      "packed": false,
+      "fields": [
+        {"name": "bytes", "type": "char", "count": 32}
+      ]
+    },
+    {
+      "name": "gate_component",
+      "c_type": "struct component",
+      "header": "HearthAV/confinement/lsm/gate.h",
+      "doc": "Gate path component key (24-byte fixed array).",
+      "expected_size": 24,
+      "packed": false,
+      "fields": [
+        {"name": "name", "type": "char", "count": 24}
+      ]
+    }
   ]
 }

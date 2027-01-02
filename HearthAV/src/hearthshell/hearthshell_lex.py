@@ -222,7 +222,8 @@ def load_lib() -> ctypes.CDLL:
     if _LIB_CACHE is not None:
         return _LIB_CACHE
 
-    lib = ctypes.CDLL(str(_SO_PATH))
+    import state_fs
+    lib = state_fs.open_verified_shared_lib(_SO_PATH)
 
     lib.hs_scan_buffer.argtypes = [
         ctypes.c_char_p,

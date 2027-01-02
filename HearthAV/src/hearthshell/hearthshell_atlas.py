@@ -232,8 +232,9 @@ def _bind_native_lib(so_path: Path) -> ctypes.CDLL | None:
     if not so_path.is_file():
         return None
     try:
-        lib = ctypes.CDLL(str(so_path))
-    except OSError:
+        import state_fs
+        lib = state_fs.open_verified_shared_lib(so_path)
+    except (OSError, ValueError, PermissionError):
         return None
     lib.hs_atlas_open_file.argtypes = [ctypes.c_char_p, ctypes.POINTER(_HsAtlasStruct)]
     lib.hs_atlas_open_file.restype = ctypes.c_int
@@ -440,13 +441,15 @@ class HearthShellAtlas:
             return
         lib = _bind_native_lib(self.so_path)
         if lib is not None:
-            st = _HsAtlasStruct()
-            rc = int(lib.hs_atlas_open_file(str(self.bin_path).encode("utf-8"), ctypes.byref(st)))
-            if rc == 0:
-                self._lib = lib
-                self._native = st
-                self.backend = "c11_mmap"
-                return
+            raw_path = os.fsencode(self.bin_path)
+            if b"\x00" not in raw_path:
+                st = _HsAtlasStruct()
+                rc = int(lib.hs_atlas_open_file(raw_path, ctypes.byref(st)))
+                if rc == 0:
+                    self._lib = lib
+                    self._native = st
+                    self.backend = "c11_mmap"
+                    return
         try:
             fd = os.open(
                 str(self.bin_path),
@@ -479,6 +482,18 @@ class HearthShellAtlas:
             self._native = None
         self._py = None
 
+    def __enter__(self) -> "HearthAtlas":
+        return self
+
+    def __exit__(self, *_exc: object) -> None:
+        self.close()
+
+    def __del__(self) -> None:
+        try:
+            self.close()
+        except Exception:
+            pass
+
     @property
     def stats(self) -> dict[str, Any]:
         if self._native is not None:
@@ -506,7 +521,7 @@ class HearthShellAtlas:
         self._dynamic_manpages[name] = (spec, flags)
 
     def _lookup_cmd_exact(self, token: str) -> CommandSpec | None:
-        if not token:
+        if not token or "\x00" in token:
             return None
         if self._lib is not None and self._native is not None:
             view = _HsAtlasCmdView()
@@ -558,6 +573,8 @@ class HearthShellAtlas:
         return None
 
     def _lookup_flag_exact(self, cmd: CommandSpec, token: str) -> FlagSpec | None:
+        if not token or "\x00" in token:
+            return None
         if self._lib is not None and self._native is not None:
             view = _HsAtlasFlagView()
             if self._lib.hs_atlas_lookup_flag(
@@ -598,7 +615,7 @@ class HearthShellAtlas:
         return None
 
     def lookup_cap(self, symbol: str) -> CapabilitySpec | None:
-        if not symbol or len(symbol) > 128:
+        if not symbol or len(symbol) > 128 or "\x00" in symbol:
             return None
         if self._lib is not None and self._native is not None:
             view = _HsAtlasCapView()

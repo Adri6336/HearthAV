@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import bz2
 import ctypes
-import ctypes.util
 import io
 import lzma
 import re
@@ -124,28 +123,27 @@ def _load_libzstd():
     global _LIBZSTD_CACHE
     if _LIBZSTD_CACHE is not _LIBZSTD_SENTINEL:
         return _LIBZSTD_CACHE
+    import state_fs
     lib = None
-    for soname in ("libzstd.so.1", "libzstd.so"):
-        try:
-            cand = ctypes.CDLL(soname)
-            cand.ZSTD_createDStream.argtypes = ()
-            cand.ZSTD_createDStream.restype = ctypes.c_void_p
-            cand.ZSTD_initDStream.argtypes = (ctypes.c_void_p,)
-            cand.ZSTD_initDStream.restype = ctypes.c_size_t
-            cand.ZSTD_decompressStream.argtypes = (
-                ctypes.c_void_p,
-                ctypes.POINTER(_ZstdOutBuffer),
-                ctypes.POINTER(_ZstdInBuffer),
-            )
-            cand.ZSTD_decompressStream.restype = ctypes.c_size_t
-            cand.ZSTD_freeDStream.argtypes = (ctypes.c_void_p,)
-            cand.ZSTD_freeDStream.restype = ctypes.c_size_t
-            cand.ZSTD_isError.argtypes = (ctypes.c_size_t,)
-            cand.ZSTD_isError.restype = ctypes.c_uint
-            lib = cand
-            break
-        except (OSError, AttributeError):
-            continue
+    try:
+        cand = state_fs.load_trusted_system_soname("libzstd.so.1")
+        cand.ZSTD_createDStream.argtypes = ()
+        cand.ZSTD_createDStream.restype = ctypes.c_void_p
+        cand.ZSTD_initDStream.argtypes = (ctypes.c_void_p,)
+        cand.ZSTD_initDStream.restype = ctypes.c_size_t
+        cand.ZSTD_decompressStream.argtypes = (
+            ctypes.c_void_p,
+            ctypes.POINTER(_ZstdOutBuffer),
+            ctypes.POINTER(_ZstdInBuffer),
+        )
+        cand.ZSTD_decompressStream.restype = ctypes.c_size_t
+        cand.ZSTD_freeDStream.argtypes = (ctypes.c_void_p,)
+        cand.ZSTD_freeDStream.restype = ctypes.c_size_t
+        cand.ZSTD_isError.argtypes = (ctypes.c_size_t,)
+        cand.ZSTD_isError.restype = ctypes.c_uint
+        lib = cand
+    except (OSError, ValueError, PermissionError, AttributeError):
+        lib = None
     _LIBZSTD_CACHE = lib
     return lib
 

@@ -1812,10 +1812,11 @@ def _preload_wayland_layer_shell():
     if not _wayland_session_env():
         return False
     import ctypes
+    import state_fs
     try:
-        ctypes.CDLL("libgtk-layer-shell.so.0", mode=ctypes.RTLD_GLOBAL)
+        state_fs.load_trusted_system_soname("libgtk-layer-shell.so.0", mode=ctypes.RTLD_GLOBAL)
         return True
-    except OSError:
+    except (OSError, ValueError, PermissionError):
         return False
 
 

@@ -497,44 +497,24 @@ def _default_hi_core_path(here: Path | None = None) -> Path:
     return direct
 
 
+import state_fs
+
+
 def _open_verified_shared_lib(lib_path: Path) -> ctypes.CDLL:
     """Verify libhi_core.so ownership/mode/non-symlink invariants and dlopen via /proc/self/fd."""
-    if not lib_path.is_absolute() or ".." in lib_path.parts:
-        raise HIBoundaryError(HIErr.BOUNDARY, f"libhi_core.so path must be absolute: {lib_path}")
-    is_root = os.geteuid() == 0
-    trusted_uids = (0,) if is_root else (0, os.getuid())
-    cur = Path("/")
-    for part in lib_path.parts[1:-1]:
-        cur = cur / part
-        try:
-            dst = os.lstat(cur)
-        except OSError as exc:
-            raise HIError(HIErr.NOENT, f"Missing library ancestor {cur}") from exc
-        if stat.S_ISLNK(dst.st_mode) or not stat.S_ISDIR(dst.st_mode):
-            raise HISymlinkError(HIErr.SYMLINK, f"Unsafe library ancestor {cur}")
-        if is_root:
-            if dst.st_uid != 0 or ((dst.st_mode & 0o022) != 0 and not (dst.st_mode & stat.S_ISVTX)):
-                raise HIPermissionError(HIErr.PERM, f"Writable library ancestor {cur}")
-        else:
-            if (dst.st_mode & 0o002) != 0 and not (dst.st_mode & stat.S_ISVTX):
-                raise HIPermissionError(HIErr.PERM, f"World-writable library ancestor {cur}")
-            if (dst.st_mode & 0o020) != 0 and not (dst.st_mode & stat.S_ISVTX):
-                # Allow Linux user-private-group (0775 self:self) under unprivileged checkouts only.
-                if dst.st_uid != os.getuid() or dst.st_gid != os.getegid():
-                    raise HIPermissionError(HIErr.PERM, f"Group-writable library ancestor {cur}")
     try:
-        fd = os.open(lib_path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+        return state_fs.open_verified_shared_lib(lib_path, use_errno=True)
+    except PermissionError as exc:
+        raise HIPermissionError(HIErr.PERM, str(exc)) from exc
     except OSError as exc:
-        raise HISymlinkError(HIErr.SYMLINK, f"Refusing unsafe libhi_core.so: {lib_path}") from exc
-    try:
-        st = os.fstat(fd)
-        if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1:
-            raise HISymlinkError(HIErr.SYMLINK, f"libhi_core.so must be single-link regular file: {lib_path}")
-        if st.st_uid not in trusted_uids or (st.st_mode & 0o022) != 0:
-            raise HIPermissionError(HIErr.PERM, f"Unsafe libhi_core.so owner/mode: {lib_path}")
-        return ctypes.CDLL(f"/proc/self/fd/{fd}", use_errno=True)
-    finally:
-        os.close(fd)
+        if isinstance(exc, FileNotFoundError):
+            raise HIError(HIErr.NOENT, str(exc)) from exc
+        raise HISymlinkError(HIErr.SYMLINK, str(exc)) from exc
+    except ValueError as exc:
+        msg = str(exc)
+        if "absolute" in msg:
+            raise HIBoundaryError(HIErr.BOUNDARY, msg) from exc
+        raise HISymlinkError(HIErr.SYMLINK, msg) from exc
 
 
 class HICore:

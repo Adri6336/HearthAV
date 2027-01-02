@@ -374,7 +374,7 @@ pub(super) fn desktop(buf: &[u8]) -> Result<(String, bool)> {
         return Err("inconsistent defense status".into());
     }
     // This read-only caller does not display, consume or acknowledge notices.
-    let (base, enforced) = super::status_summary(&serde_json::to_vec(&data)?, true)?;
+    let (base, enforced) = super::status_summary_values(&data, true)?;
     Ok((
         format!(
             "{base} HearthWall {}. HearthGate {}.",

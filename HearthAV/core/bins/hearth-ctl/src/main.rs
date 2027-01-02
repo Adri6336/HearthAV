@@ -143,10 +143,11 @@ fn status(require_enforcement: bool) -> Result<()> {
     Ok(())
 }
 fn status_summary(buf: &[u8], v2: bool) -> Result<(String, bool)> {
-    if buf.len() > 4096 {
-        return Err("oversized status".into());
-    }
+    if buf.len() > 4096 { return Err("oversized status".into()); }
     let data = serde_json::from_slice::<Vec<serde_json::Value>>(buf)?;
+    status_summary_values(&data, v2)
+}
+pub(crate) fn status_summary_values(data: &[serde_json::Value], v2: bool) -> Result<(String, bool)> {
     if !matches!((v2, data.len()), (false, 7 | 9 | 10) | (true, 11)) {
         return Err("unknown status format".into());
     }

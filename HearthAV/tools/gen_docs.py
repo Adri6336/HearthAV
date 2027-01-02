@@ -203,6 +203,7 @@ def _check_contracts_cached(cache) -> list[str]:
         "HearthAV/core/bins/hearthd/src/defenses.rs",
         "HearthAV/core/bins/hearthd/src/wall.rs",
         "HearthAV/core/bins/hearthd/src/gate.rs",
+        "HearthAV/core/bins/hearth-ctl/src/defenses.rs",
     ):
         fp = REPO_ROOT / rel
         if fp.is_file():

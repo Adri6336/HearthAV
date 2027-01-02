@@ -242,7 +242,11 @@ def render_abi_check_c(bpf_spec: dict[str, Any], native_spec: dict[str, Any]) ->
         "",
         "/* --- Active-core eBPF contract mirror structs (LP64 x86_64) --- */",
     ])
-    for sl in bpf_layouts.values():
+    map_wire = bpf_spec.get("map_wire_structs", [])
+    all_bpf_layouts = dict(bpf_layouts)
+    if map_wire:
+        all_bpf_layouts.update(compute_layouts({"structs": map_wire}))
+    for sl in all_bpf_layouts.values():
         c_tag = f"hc_{sl.name}"
         attr = " __attribute__((packed))" if sl.packed else ""
         lines.append(f"struct {c_tag} {{")
@@ -311,8 +315,9 @@ def render_rust_contracts(bpf_spec: dict[str, Any]) -> str:
         for f in sl.fields:
             rfield = _rust_ident(f.name)
             rtype = _rust_type_for(f, layouts)
+            be_note = " Big-endian network byte order (`__be16`)." if f.type_name == "be16" else ""
             lines.append(
-                f"    /// Field `{f.name}` at byte offset `{f.offset}` (`{f.size}` bytes)."
+                f"    /// Field `{f.name}` at byte offset `{f.offset}` (`{f.size}` bytes).{be_note}"
             )
             lines.append(f"    pub {rfield}: {rtype},")
         lines.append("}")
@@ -1053,20 +1058,52 @@ def check_ipc_protocols(repo_root: Path, ipc_spec: dict[str, Any]) -> None:
     for k in av3["defense_report_keys"] + av3["notices_keys"] + av3["wall_required_keys"] + av3["gate_required_keys"]:
         if k not in py_alerts_lits:
             raise ContractError(f"alerts-v3 key '{k}' missing in {av3['python_source']}")
-    defenses_lits = _rust_json_key_literals((repo_root / "HearthAV/core/bins/hearthd/src/defenses.rs").read_text(encoding="utf-8"))
+    defenses_rs = (repo_root / "HearthAV/core/bins/hearthd/src/defenses.rs").read_text(encoding="utf-8")
+    defenses_lits = _rust_json_key_literals(defenses_rs)
     for k in av3["defense_report_keys"] + av3["notices_keys"]:
         if k not in defenses_lits:
             raise ContractError(f"alerts-v3 key '{k}' missing in defenses.rs")
+    srv_max = int(av3.get("server_max_bytes", 32768))
+    if f"MAX_ALERTS_V3_BYTES: usize = {srv_max}" not in defenses_rs:
+        raise ContractError(f"alerts-v3 server_max_bytes={srv_max} drift in defenses.rs")
+    ctl_def_rs = (repo_root / "HearthAV/core/bins/hearth-ctl/src/defenses.rs").read_text(encoding="utf-8")
+    if f"buf.len() > {srv_max}" not in ctl_def_rs or f"data.len() != {av3['packet_length']}" not in ctl_def_rs:
+        raise ContractError("alerts-v3 packet_length/server_max_bytes drift in hearth-ctl/src/defenses.rs")
     wall_rs = (repo_root / "HearthAV/core/bins/hearthd/src/wall.rs").read_text(encoding="utf-8")
     wall_keys = _rust_json_key_literals(wall_rs)
     wall_lits = _rust_string_literals(wall_rs)
     for k in av3["wall_required_keys"]:
         if k not in wall_keys:
             raise ContractError(f"alerts-v3 wall key '{k}' missing in wall.rs")
-    gate_lits = _rust_json_key_literals((repo_root / "HearthAV/core/bins/hearthd/src/gate.rs").read_text(encoding="utf-8"))
+    for m in av3["wall_modes"]:
+        if m not in wall_lits:
+            raise ContractError(f"alerts-v3 wall mode '{m}' missing in wall.rs")
+    gate_rs = (repo_root / "HearthAV/core/bins/hearthd/src/gate.rs").read_text(encoding="utf-8")
+    gate_lits = _rust_json_key_literals(gate_rs)
+    gate_str_lits = _rust_string_literals(gate_rs)
     for k in av3["gate_required_keys"]:
         if k not in gate_lits:
             raise ContractError(f"alerts-v3 gate key '{k}' missing in gate.rs")
+    for m in av3["gate_modes"]:
+        if m not in gate_str_lits:
+            raise ContractError(f"alerts-v3 gate mode '{m}' missing in gate.rs")
+
+    # 2b. alerts / alerts-v2 4096 B cap & auxiliary endpoints
+    for pname in ("alerts", "alerts-v2"):
+        p_spec = ipc_spec["protocols"].get(pname)
+        if not p_spec:
+            continue
+        p_max = int(p_spec["server_max_bytes"])
+        srv_rs = (repo_root / p_spec["rust_source"]).read_text(encoding="utf-8")
+        if f"raw.len() > {p_max}" not in srv_rs:
+            raise ContractError(f"{pname} server_max_bytes={p_max} guard missing in {p_spec['rust_source']}")
+    for pname in ("apps", "control", "feed", "gate"):
+        p_spec = ipc_spec["protocols"].get(pname)
+        if not p_spec:
+            continue
+        for rs_rel in p_spec.get("rust_sources", ()):
+            if not (repo_root / rs_rel).is_file():
+                raise ContractError(f"{pname} missing rust source {rs_rel}")
 
     # 3. wall-cues keys and kinds
     wc = ipc_spec["protocols"]["wall-cues"]
@@ -1083,9 +1120,12 @@ def check_ipc_protocols(repo_root: Path, ipc_spec: dict[str, Any]) -> None:
     for k in spec_wc_keys:
         if k not in py_bridge_lits:
             raise ContractError(f"wall-cues key '{k}' missing in {wc['python_source']}")
+    py_rules_lits = _py_string_literals((repo_root / "HearthAV/src/monitoring/hearth_mesh_rules.py").read_text(encoding="utf-8"))
     for kind in wc["accepted_kinds"]:
         if kind not in wall_lits:
             raise ContractError(f"wall-cues accepted kind '{kind}' missing in wall.rs")
+        if kind not in py_bridge_lits and f"cue.{kind}" not in py_rules_lits:
+            raise ContractError(f"wall-cues accepted kind '{kind}' missing in Python bridge/rules")
     check_mesh_observation(repo_root, ipc_spec)
 
     # 4. preferences_store keys and choice values
@@ -1257,10 +1297,97 @@ def verify_c_compile(repo_root: Path) -> None:
             )
 
 
+_C_TYPE_ALIASES: dict[str, str] = {
+    "__u8": "u8", "uint8_t": "u8", "unsignedchar": "u8",
+    "__s8": "i8", "int8_t": "i8", "char": "char",
+    "__u16": "u16", "uint16_t": "u16", "__be16": "be16", "__le16": "u16",
+    "__s16": "i16", "int16_t": "i16",
+    "__u32": "u32", "uint32_t": "u32", "__be32": "u32", "__le32": "u32",
+    "__s32": "i32", "int32_t": "i32", "int": "i32",
+    "__u64": "u64", "uint64_t": "u64", "__be64": "u64", "__le64": "u64",
+    "__s64": "i64", "int64_t": "i64", "size_t": "usize",
+}
+
+
+def _matching_brace(text: str, open_idx: int) -> int:
+    depth = 0
+    for i in range(open_idx, len(text)):
+        if text[i] == "{":
+            depth += 1
+        elif text[i] == "}":
+            depth -= 1
+            if depth == 0:
+                return i
+    return -1
+
+
+def _extract_c_struct_body(body: str, tok: str) -> str | None:
+    """Extract the inner `{ ... }` body of `struct <tok>` or `typedef struct ... { ... } <tok>;`."""
+    m = re.search(rf"\bstruct\s+{re.escape(tok)}\s*\{{", body)
+    if m is not None:
+        end = _matching_brace(body, m.end() - 1)
+        return body[m.end() : end] if end >= 0 else None
+    for m2 in re.finditer(r"\btypedef\s+struct(?:\s+\w+)?\s*\{", body):
+        end = _matching_brace(body, m2.end() - 1)
+        if end < 0:
+            continue
+        if re.match(rf"\s*(?:__attribute__\s*\(\([^)]*\)\)\s*)?{re.escape(tok)}\s*;", body[end + 1 :]):
+            return body[m2.end() : end]
+    return None
+
+
+def _parse_c_struct_fields(struct_body: str) -> list[tuple[str, str, int]]:
+    """Parse C struct field declarations into `(name, norm_type, count)` tuples in order."""
+    fields: list[tuple[str, str, int]] = []
+    # Strip preprocessor lines inside struct bodies.
+    cleaned = re.sub(r"(?m)^\s*#.*$", "", struct_body)
+    for stmt in cleaned.split(";"):
+        s = stmt.strip()
+        if not s:
+            continue
+        # Remove inline qualifiers not affecting ABI layout.
+        s = re.sub(r"\b(?:const|volatile)\b", "", s).strip()
+        parts = s.split(",")
+        first = parts[0].strip()
+        m_first = re.match(r"^(.*?)(\*+)?\s*([A-Za-z_][A-Za-z0-9_]*)\s*(?:\[([^\]]+)\])?\s*$", first)
+        if not m_first:
+            continue
+        base_raw = re.sub(r"\s+", " ", m_first.group(1)).strip()
+        is_ptr = bool(m_first.group(2))
+        if base_raw.startswith("struct "):
+            base_norm = base_raw.split()[1]
+        else:
+            key = base_raw.replace(" ", "")
+            base_norm = _C_TYPE_ALIASES.get(key, key)
+        decls = [(m_first.group(2) or "", m_first.group(3), m_first.group(4))]
+        for extra in parts[1:]:
+            me = re.match(r"^\s*(\*+)?\s*([A-Za-z_][A-Za-z0-9_]*)\s*(?:\[([^\]]+)\])?\s*$", extra)
+            if me:
+                decls.append((me.group(1) or "", me.group(2), me.group(3)))
+        for ptr_tok, fname, arr_raw in decls:
+            ftype = "ptr" if (is_ptr or ptr_tok) else base_norm
+            count = 1
+            if arr_raw is not None:
+                arr_s = arr_raw.strip()
+                count = int(arr_s, 0) if re.match(r"^(?:0x[0-9a-fA-F]+|\d+)$", arr_s) else -1
+            fields.append((fname, ftype, count))
+    return fields
+
+
+def _c_type_matches(live_type: str, spec_type: str) -> bool:
+    if live_type == spec_type:
+        return True
+    if spec_type == "ptr" and live_type == "ptr":
+        return True
+    # Allow __u8/char alias only when exact match fails for char arrays? No, keep strict except uint8_t/u8.
+    return False
+
+
 def _verify_live_c_struct_fields(repo_root: Path, spec: dict[str, Any]) -> None:
-    """Verify every registered contract struct and field identifier appears in its live C header."""
+    """Verify every contract struct's field names, order, types, and array dims in its live C header."""
     header_cache: dict[str, str] = {}
-    for st in spec.get("structs", []):
+    entries = list(spec.get("structs", [])) + list(spec.get("map_wire_structs", []))
+    for st in entries:
         hdr = st.get("header")
         if not isinstance(hdr, str) or not hdr:
             continue
@@ -1272,12 +1399,28 @@ def _verify_live_c_struct_fields(repo_root: Path, spec: dict[str, Any]) -> None:
         body = header_cache[hdr]
         c_type = str(st.get("c_type", "")).strip()
         tok = c_type.split()[-1] if c_type else str(st.get("name", ""))
-        if tok and not re.search(rf"\b{re.escape(tok)}\b", body):
-            raise ContractError(f"Contract struct '{c_type or tok}' not declared in live header '{hdr}'")
-        for fld in st.get("fields", []):
-            fname = fld.get("name", "")
-            if fname and not re.search(rf"\b{re.escape(fname)}\b", body):
-                raise ContractError(f"Contract field '{tok}.{fname}' missing in live header '{hdr}'")
+        struct_body = _extract_c_struct_body(body, tok)
+        if struct_body is None:
+            raise ContractError(f"Contract struct '{c_type or tok}' definition not found in live header '{hdr}'")
+        live_fields = _parse_c_struct_fields(struct_body)
+        spec_fields = st.get("fields", [])
+        if len(live_fields) != len(spec_fields):
+            raise ContractError(
+                f"Contract struct '{tok}' field count mismatch in '{hdr}': "
+                f"live={len(live_fields)} ({[f[0] for f in live_fields]}), "
+                f"spec={len(spec_fields)} ({[f.get('name') for f in spec_fields]})"
+            )
+        for idx, (live_f, spec_f) in enumerate(zip(live_fields, spec_fields)):
+            lname, ltype, lcnt = live_f
+            sname = str(spec_f.get("name", ""))
+            stype = str(spec_f.get("type", ""))
+            scnt = int(spec_f.get("count", 1))
+            if lname != sname:
+                raise ContractError(f"Contract struct '{tok}' field #{idx} name/order mismatch in '{hdr}': live={lname}, spec={sname}")
+            if not _c_type_matches(ltype, stype):
+                raise ContractError(f"Contract struct '{tok}.{sname}' type mismatch in '{hdr}': live={ltype}, spec={stype}")
+            if lcnt != -1 and lcnt != scnt:
+                raise ContractError(f"Contract struct '{tok}.{sname}' array count mismatch in '{hdr}': live={lcnt}, spec={scnt}")
 
 
 def check_all(repo_root: Path | None = None, *, verify_c: bool = False) -> dict[str, Any]:

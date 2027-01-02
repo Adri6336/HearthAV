@@ -1287,7 +1287,12 @@ impl Host {
                         self.gate.status_for(uid),
                     )?
                 } else {
-                    ipc::send(&peer, &serde_json::to_vec(&packet)?, None).is_ok()
+                    let mut raw = serde_json::to_vec(&packet)?;
+                    while raw.len() > 4096 {
+                        let Some(r) = packet[6].as_array_mut().filter(|a| !a.is_empty()) else { break };
+                        r.remove(0); raw = serde_json::to_vec(&packet)?;
+                    }
+                    ipc::send(&peer, &raw, None).is_ok()
                 };
                 d.reports.snapshot(sent, d.serial);
             }

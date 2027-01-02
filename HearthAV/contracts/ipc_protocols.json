@@ -53,10 +53,27 @@
     }
   },
   "protocols": {
+    "alerts": {
+      "socket_pattern": "/run/hearthd/uid-<uid>/alerts",
+      "max_bytes": 4096,
+      "server_max_bytes": 4096,
+      "python_source": "HearthAV/src/audit_policy/core_alerts.py",
+      "rust_source": "HearthAV/core/bins/hearthd/src/service.rs"
+    },
+    "alerts-v2": {
+      "socket_pattern": "/run/hearthd/uid-<uid>/alerts-v2",
+      "packet_length": 11,
+      "max_bytes": 4096,
+      "server_max_bytes": 4096,
+      "python_source": "HearthAV/src/audit_policy/core_alerts.py",
+      "rust_source": "HearthAV/core/bins/hearthd/src/service.rs"
+    },
     "alerts-v3": {
       "socket_pattern": "/run/hearthd/uid-<uid>/alerts-v3",
       "packet_length": 12,
       "max_bytes": 65536,
+      "server_max_bytes": 32768,
+      "client_max_bytes": 65536,
       "defense_report_keys": ["wall", "gate", "notices"],
       "notices_keys": ["missed", "rows"],
       "wall_required_keys": [
@@ -88,6 +105,39 @@
         "HearthAV/core/bins/hearthd/src/defenses.rs",
         "HearthAV/core/bins/hearthd/src/wall.rs",
         "HearthAV/core/bins/hearthd/src/gate.rs"
+      ]
+    },
+    "apps": {
+      "socket_pattern": "/run/hearthd/uid-<uid>/apps",
+      "max_bytes": 65536,
+      "rust_sources": [
+        "HearthAV/core/bins/hearthd/src/service.rs",
+        "HearthAV/core/bins/hearth-ctl/src/main.rs"
+      ]
+    },
+    "control": {
+      "socket_pattern": "/run/hearthd/control",
+      "max_bytes": 65536,
+      "rust_sources": [
+        "HearthAV/core/bins/hearthd/src/service.rs",
+        "HearthAV/core/bins/hearth-ctl/src/main.rs",
+        "HearthAV/core/crates/hearth-contain/src/job.rs"
+      ]
+    },
+    "feed": {
+      "socket_pattern": "/run/hearthd/feed",
+      "max_bytes": 65536,
+      "rust_sources": [
+        "HearthAV/core/bins/hearthd/src/service.rs",
+        "HearthAV/core/bins/hearth-feedd/src/main.rs"
+      ]
+    },
+    "gate": {
+      "socket_pattern": "/run/hearthd/gate",
+      "max_bytes": 65536,
+      "rust_sources": [
+        "HearthAV/core/bins/hearthd/src/gate.rs",
+        "HearthAV/core/crates/hearth-ipc/src/gate.rs"
       ]
     },
     "wall-cues": {

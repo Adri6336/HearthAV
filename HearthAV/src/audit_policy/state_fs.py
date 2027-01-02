@@ -14,7 +14,12 @@ import stat
 
 _HERE = Path(__file__).resolve().parent
 HERE = _HERE.parents[1] if _HERE.parent.name == "src" and (_HERE.parents[1] / "hearthav").is_file() else _HERE
-HOME = Path.home()
+try:
+    HOME = Path.home()
+except RuntimeError:
+    # Confined workers (e.g. hs_sandbox_launcher with empty env and no /etc/passwd)
+    # import state_fs strictly for verified shared-library loading; fail closed on state I/O.
+    HOME = Path("/nonexistent")
 # A desktop preview must never migrate the history of a signed installation.
 DESKTOP_INSTALL = HERE != Path("/usr/lib/hearthav") and (HERE / ".desktop-install").is_file()
 STATE = HOME / ".local/state" / ("hearthav-desktop" if DESKTOP_INSTALL else "hearthav")
@@ -180,6 +185,129 @@ def _verify_state_files(folder, state):
             raise RuntimeError("unsafe state file")
     finally:
         os.close(fd)
+
+
+_TRUSTED_SYSTEM_LIB_DIRS = (
+    "/usr/lib/x86_64-linux-gnu",
+    "/usr/lib/aarch64-linux-gnu",
+    "/usr/lib64",
+    "/usr/lib",
+    "/lib/x86_64-linux-gnu",
+    "/lib/aarch64-linux-gnu",
+    "/lib64",
+    "/lib",
+)
+
+
+def _verify_lib_ancestors(lib_path: Path, *, is_root: bool, allow_upg: bool) -> None:
+    cur = Path("/")
+    for part in lib_path.parts[1:-1]:
+        cur = cur / part
+        dst = os.lstat(cur)
+        if stat.S_ISLNK(dst.st_mode) or not stat.S_ISDIR(dst.st_mode):
+            raise ValueError(f"Unsafe library ancestor {cur}")
+        if is_root:
+            if dst.st_uid != 0 or ((dst.st_mode & 0o022) != 0 and not (dst.st_mode & stat.S_ISVTX)):
+                raise PermissionError(f"Writable library ancestor {cur}")
+        else:
+            if (dst.st_mode & 0o002) != 0 and not (dst.st_mode & stat.S_ISVTX):
+                raise PermissionError(f"World-writable library ancestor {cur}")
+            if (dst.st_mode & 0o020) != 0 and not (dst.st_mode & stat.S_ISVTX):
+                if not allow_upg or dst.st_uid != os.getuid() or dst.st_gid != os.getegid():
+                    raise PermissionError(f"Group-writable library ancestor {cur}")
+
+
+_VERIFIED_LIB_CACHE: dict[tuple[int, int, int | None, bool], object] = {}
+
+
+def open_verified_shared_lib(lib_path: Path, *, use_errno: bool = False, mode: int | None = None, require_root: bool = False):
+    """Verify shared library ownership/mode/non-symlink invariants and dlopen via /proc/self/fd."""
+    import ctypes
+
+    target = Path(lib_path)
+    if not target.is_absolute() or ".." in target.parts:
+        raise ValueError(f"Shared library path must be absolute: {target}")
+    is_root = require_root or os.geteuid() == 0
+    trusted_uids = (0,) if is_root else (0, os.getuid())
+    _verify_lib_ancestors(target, is_root=is_root, allow_upg=not is_root)
+    fd = os.open(target, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1:
+            raise ValueError(f"Shared library must be single-link regular file: {target}")
+        if st.st_uid not in trusted_uids or (st.st_mode & 0o022) != 0:
+            raise PermissionError(f"Unsafe shared library owner/mode: {target}")
+        cache_key = (st.st_dev, st.st_ino, mode, use_errno)
+        cached = _VERIFIED_LIB_CACHE.get(cache_key)
+        if cached is not None:
+            return cached
+        # glibc dlopen caches link_map entries by exact pathname string; using a unique
+        # slash count per loaded (dev, ino) prevents fd-number reuse collisions without
+        # leaking open descriptors or reopening the filesystem path (zero TOCTOU).
+        slot = len(_VERIFIED_LIB_CACHE) + 1
+        fd_path = "/proc/self/" + ("/" * (slot - 1)) + f"fd/{fd}"
+        kwargs = {"use_errno": use_errno}
+        if mode is not None:
+            kwargs["mode"] = mode
+        try:
+            lib = ctypes.CDLL(fd_path, **kwargs)
+        except OSError as exc:
+            # Phase-1 Landlock sandboxes (e.g. hs_sandbox_launcher) intentionally omit /proc
+            # from ro_exec_paths. If /proc/self/fd is blocked, verify target identity matches
+            # the already-opened O_NOFOLLOW fd before falling back to the read-only path.
+            msg = str(exc)
+            if "Permission denied" not in msg and "No such file" not in msg:
+                raise
+            cur_st = os.lstat(target)
+            if not stat.S_ISREG(cur_st.st_mode) or not os.path.samestat(st, cur_st):
+                raise
+            lib = ctypes.CDLL(str(target), **kwargs)
+        _VERIFIED_LIB_CACHE[cache_key] = lib
+        return lib
+    finally:
+        os.close(fd)
+
+
+def _resolve_trusted_system_file(path: Path) -> Path | None:
+    """Resolve symlinks step-by-step strictly within root-owned non-writable paths."""
+    cur = path
+    for _ in range(16):
+        if not cur.is_absolute() or ".." in cur.parts:
+            return None
+        try:
+            st = os.lstat(cur)
+        except OSError:
+            return None
+        if stat.S_ISLNK(st.st_mode):
+            if st.st_uid != 0:
+                return None
+            link = os.readlink(cur)
+            cur = Path(link) if os.path.isabs(link) else (cur.parent / link)
+            cur = Path(os.path.normpath(cur))
+            continue
+        if stat.S_ISREG(st.st_mode) and st.st_uid == 0 and (st.st_mode & 0o022) == 0:
+            return cur
+        return None
+    return None
+
+
+def load_trusted_system_soname(soname: str, *, use_errno: bool = False, mode: int | None = None):
+    """Load a root-owned system shared library strictly from trusted multiarch directories."""
+    if not soname or "/" in soname or "\\" in soname or ".." in soname or "\x00" in soname:
+        raise ValueError(f"Unsafe system soname: {soname!r}")
+    for d in _TRUSTED_SYSTEM_LIB_DIRS:
+        base = Path(d)
+        cand = base / soname
+        if not os.path.lexists(cand):
+            continue
+        resolved = _resolve_trusted_system_file(cand)
+        if resolved is None:
+            continue
+        try:
+            return open_verified_shared_lib(resolved, use_errno=use_errno, mode=mode, require_root=True)
+        except (OSError, ValueError, PermissionError):
+            continue
+    raise FileNotFoundError(f"Trusted system library not found: {soname}")
 
 
 def ensure_state_dir(state=None, home=None):

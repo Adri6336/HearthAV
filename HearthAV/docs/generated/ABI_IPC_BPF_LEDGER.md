@@ -662,6 +662,60 @@ Changes to these structs must remain binary-compatible across kernel eBPF (`core
 | `hw_link_addr contract size mismatch` | `sizeof(struct hc_hw_link_addr) == 8U` | [`HearthAV/contracts/generated/abi_check.c:715`](../../contracts/generated/abi_check.c#L715) |
 | `hw_link_addr.bytes contract offset mismatch` | `offsetof(struct hc_hw_link_addr, bytes) == 0U` | [`HearthAV/contracts/generated/abi_check.c:716`](../../contracts/generated/abi_check.c#L716) |
 | `hw_link_addr.pad contract offset mismatch` | `offsetof(struct hc_hw_link_addr, pad) == 6U` | [`HearthAV/contracts/generated/abi_check.c:717`](../../contracts/generated/abi_check.c#L717) |
+| `delivery_stats contract size mismatch` | `sizeof(struct hc_delivery_stats) == 128U` | [`HearthAV/contracts/generated/abi_check.c:736`](../../contracts/generated/abi_check.c#L736) |
+| `delivery_stats.udp_candidates contract offset mismatch` | `offsetof(struct hc_delivery_stats, udp_candidates) == 0U` | [`HearthAV/contracts/generated/abi_check.c:737`](../../contracts/generated/abi_check.c#L737) |
+| `delivery_stats.udp_matched contract offset mismatch` | `offsetof(struct hc_delivery_stats, udp_matched) == 8U` | [`HearthAV/contracts/generated/abi_check.c:738`](../../contracts/generated/abi_check.c#L738) |
+| `delivery_stats.socket_denied contract offset mismatch` | `offsetof(struct hc_delivery_stats, socket_denied) == 16U` | [`HearthAV/contracts/generated/abi_check.c:739`](../../contracts/generated/abi_check.c#L739) |
+| `delivery_stats.packet_denied contract offset mismatch` | `offsetof(struct hc_delivery_stats, packet_denied) == 24U` | [`HearthAV/contracts/generated/abi_check.c:740`](../../contracts/generated/abi_check.c#L740) |
+| `delivery_stats.queued contract offset mismatch` | `offsetof(struct hc_delivery_stats, queued) == 32U` | [`HearthAV/contracts/generated/abi_check.c:741`](../../contracts/generated/abi_check.c#L741) |
+| `delivery_stats.preview_socket contract offset mismatch` | `offsetof(struct hc_delivery_stats, preview_socket) == 40U` | [`HearthAV/contracts/generated/abi_check.c:742`](../../contracts/generated/abi_check.c#L742) |
+| `delivery_stats.preview_packet contract offset mismatch` | `offsetof(struct hc_delivery_stats, preview_packet) == 48U` | [`HearthAV/contracts/generated/abi_check.c:743`](../../contracts/generated/abi_check.c#L743) |
+| `delivery_stats.preview_queued contract offset mismatch` | `offsetof(struct hc_delivery_stats, preview_queued) == 56U` | [`HearthAV/contracts/generated/abi_check.c:744`](../../contracts/generated/abi_check.c#L744) |
+| `delivery_stats.udp_nested contract offset mismatch` | `offsetof(struct hc_delivery_stats, udp_nested) == 64U` | [`HearthAV/contracts/generated/abi_check.c:745`](../../contracts/generated/abi_check.c#L745) |
+| `delivery_stats.udp_expired contract offset mismatch` | `offsetof(struct hc_delivery_stats, udp_expired) == 72U` | [`HearthAV/contracts/generated/abi_check.c:746`](../../contracts/generated/abi_check.c#L746) |
+| `delivery_stats.udp_changed contract offset mismatch` | `offsetof(struct hc_delivery_stats, udp_changed) == 80U` | [`HearthAV/contracts/generated/abi_check.c:747`](../../contracts/generated/abi_check.c#L747) |
+| `delivery_stats.udp_store_fail contract offset mismatch` | `offsetof(struct hc_delivery_stats, udp_store_fail) == 88U` | [`HearthAV/contracts/generated/abi_check.c:748`](../../contracts/generated/abi_check.c#L748) |
+| `delivery_stats.udp_output contract offset mismatch` | `offsetof(struct hc_delivery_stats, udp_output) == 96U` | [`HearthAV/contracts/generated/abi_check.c:749`](../../contracts/generated/abi_check.c#L749) |
+| `delivery_stats.udp_returned contract offset mismatch` | `offsetof(struct hc_delivery_stats, udp_returned) == 104U` | [`HearthAV/contracts/generated/abi_check.c:750`](../../contracts/generated/abi_check.c#L750) |
+| `delivery_stats.udp_overflow contract offset mismatch` | `offsetof(struct hc_delivery_stats, udp_overflow) == 112U` | [`HearthAV/contracts/generated/abi_check.c:751`](../../contracts/generated/abi_check.c#L751) |
+| `delivery_stats.udp_lost contract offset mismatch` | `offsetof(struct hc_delivery_stats, udp_lost) == 120U` | [`HearthAV/contracts/generated/abi_check.c:752`](../../contracts/generated/abi_check.c#L752) |
+| `hw_counters contract size mismatch` | `sizeof(struct hc_hw_counters) == 120U` | [`HearthAV/contracts/generated/abi_check.c:770`](../../contracts/generated/abi_check.c#L770) |
+| `hw_counters.sampled contract offset mismatch` | `offsetof(struct hc_hw_counters, sampled) == 0U` | [`HearthAV/contracts/generated/abi_check.c:771`](../../contracts/generated/abi_check.c#L771) |
+| `hw_counters.dropped contract offset mismatch` | `offsetof(struct hc_hw_counters, dropped) == 8U` | [`HearthAV/contracts/generated/abi_check.c:772`](../../contracts/generated/abi_check.c#L772) |
+| `hw_counters.denied contract offset mismatch` | `offsetof(struct hc_hw_counters, denied) == 16U` | [`HearthAV/contracts/generated/abi_check.c:773`](../../contracts/generated/abi_check.c#L773) |
+| `hw_counters.throttled contract offset mismatch` | `offsetof(struct hc_hw_counters, throttled) == 24U` | [`HearthAV/contracts/generated/abi_check.c:774`](../../contracts/generated/abi_check.c#L774) |
+| `hw_counters.malformed contract offset mismatch` | `offsetof(struct hc_hw_counters, malformed) == 32U` | [`HearthAV/contracts/generated/abi_check.c:775`](../../contracts/generated/abi_check.c#L775) |
+| `hw_counters.unattributed contract offset mismatch` | `offsetof(struct hc_hw_counters, unattributed) == 40U` | [`HearthAV/contracts/generated/abi_check.c:776`](../../contracts/generated/abi_check.c#L776) |
+| `hw_counters.xdp_observed contract offset mismatch` | `offsetof(struct hc_hw_counters, xdp_observed) == 48U` | [`HearthAV/contracts/generated/abi_check.c:777`](../../contracts/generated/abi_check.c#L777) |
+| `hw_counters.xdp_anomalies contract offset mismatch` | `offsetof(struct hc_hw_counters, xdp_anomalies) == 56U` | [`HearthAV/contracts/generated/abi_check.c:778`](../../contracts/generated/abi_check.c#L778) |
+| `hw_counters.xdp_dropped contract offset mismatch` | `offsetof(struct hc_hw_counters, xdp_dropped) == 64U` | [`HearthAV/contracts/generated/abi_check.c:779`](../../contracts/generated/abi_check.c#L779) |
+| `hw_counters.shared contract offset mismatch` | `offsetof(struct hc_hw_counters, shared) == 72U` | [`HearthAV/contracts/generated/abi_check.c:780`](../../contracts/generated/abi_check.c#L780) |
+| `hw_counters.established contract offset mismatch` | `offsetof(struct hc_hw_counters, established) == 80U` | [`HearthAV/contracts/generated/abi_check.c:781`](../../contracts/generated/abi_check.c#L781) |
+| `hw_counters.retransmits contract offset mismatch` | `offsetof(struct hc_hw_counters, retransmits) == 88U` | [`HearthAV/contracts/generated/abi_check.c:782`](../../contracts/generated/abi_check.c#L782) |
+| `hw_counters.refused_family contract offset mismatch` | `offsetof(struct hc_hw_counters, refused_family) == 96U` | [`HearthAV/contracts/generated/abi_check.c:783`](../../contracts/generated/abi_check.c#L783) |
+| `hw_counters.neighbor_conflicts contract offset mismatch` | `offsetof(struct hc_hw_counters, neighbor_conflicts) == 104U` | [`HearthAV/contracts/generated/abi_check.c:784`](../../contracts/generated/abi_check.c#L784) |
+| `hw_counters.xdp_replies contract offset mismatch` | `offsetof(struct hc_hw_counters, xdp_replies) == 112U` | [`HearthAV/contracts/generated/abi_check.c:785`](../../contracts/generated/abi_check.c#L785) |
+| `self_cfg contract size mismatch` | `sizeof(struct hc_self_cfg) == 24U` | [`HearthAV/contracts/generated/abi_check.c:792`](../../contracts/generated/abi_check.c#L792) |
+| `self_cfg.daemon contract offset mismatch` | `offsetof(struct hc_self_cfg, daemon) == 0U` | [`HearthAV/contracts/generated/abi_check.c:793`](../../contracts/generated/abi_check.c#L793) |
+| `self_cfg.mode contract offset mismatch` | `offsetof(struct hc_self_cfg, mode) == 4U` | [`HearthAV/contracts/generated/abi_check.c:794`](../../contracts/generated/abi_check.c#L794) |
+| `self_cfg.start contract offset mismatch` | `offsetof(struct hc_self_cfg, start) == 8U` | [`HearthAV/contracts/generated/abi_check.c:795`](../../contracts/generated/abi_check.c#L795) |
+| `self_cfg.until contract offset mismatch` | `offsetof(struct hc_self_cfg, until) == 16U` | [`HearthAV/contracts/generated/abi_check.c:796`](../../contracts/generated/abi_check.c#L796) |
+| `app_window contract size mismatch` | `sizeof(struct hc_app_window) == 16U` | [`HearthAV/contracts/generated/abi_check.c:801`](../../contracts/generated/abi_check.c#L801) |
+| `app_window.end contract offset mismatch` | `offsetof(struct hc_app_window, end) == 0U` | [`HearthAV/contracts/generated/abi_check.c:802`](../../contracts/generated/abi_check.c#L802) |
+| `app_window.once contract offset mismatch` | `offsetof(struct hc_app_window, once) == 8U` | [`HearthAV/contracts/generated/abi_check.c:803`](../../contracts/generated/abi_check.c#L803) |
+| `protected_key contract size mismatch` | `sizeof(struct hc_protected_key) == 8U` | [`HearthAV/contracts/generated/abi_check.c:808`](../../contracts/generated/abi_check.c#L808) |
+| `protected_key.kind contract offset mismatch` | `offsetof(struct hc_protected_key, kind) == 0U` | [`HearthAV/contracts/generated/abi_check.c:809`](../../contracts/generated/abi_check.c#L809) |
+| `protected_key.id contract offset mismatch` | `offsetof(struct hc_protected_key, id) == 4U` | [`HearthAV/contracts/generated/abi_check.c:810`](../../contracts/generated/abi_check.c#L810) |
+| `v4_key contract size mismatch` | `sizeof(struct hc_v4_key) == 8U` | [`HearthAV/contracts/generated/abi_check.c:815`](../../contracts/generated/abi_check.c#L815) |
+| `v4_key.bits contract offset mismatch` | `offsetof(struct hc_v4_key, bits) == 0U` | [`HearthAV/contracts/generated/abi_check.c:816`](../../contracts/generated/abi_check.c#L816) |
+| `v4_key.ip contract offset mismatch` | `offsetof(struct hc_v4_key, ip) == 4U` | [`HearthAV/contracts/generated/abi_check.c:817`](../../contracts/generated/abi_check.c#L817) |
+| `v6_key contract size mismatch` | `sizeof(struct hc_v6_key) == 20U` | [`HearthAV/contracts/generated/abi_check.c:822`](../../contracts/generated/abi_check.c#L822) |
+| `v6_key.bits contract offset mismatch` | `offsetof(struct hc_v6_key, bits) == 0U` | [`HearthAV/contracts/generated/abi_check.c:823`](../../contracts/generated/abi_check.c#L823) |
+| `v6_key.ip contract offset mismatch` | `offsetof(struct hc_v6_key, ip) == 4U` | [`HearthAV/contracts/generated/abi_check.c:824`](../../contracts/generated/abi_check.c#L824) |
+| `component contract size mismatch` | `sizeof(struct hc_component) == 32U` | [`HearthAV/contracts/generated/abi_check.c:828`](../../contracts/generated/abi_check.c#L828) |
+| `component.bytes contract offset mismatch` | `offsetof(struct hc_component, bytes) == 0U` | [`HearthAV/contracts/generated/abi_check.c:829`](../../contracts/generated/abi_check.c#L829) |
+| `gate_component contract size mismatch` | `sizeof(struct hc_gate_component) == 24U` | [`HearthAV/contracts/generated/abi_check.c:833`](../../contracts/generated/abi_check.c#L833) |
+| `gate_component.name contract offset mismatch` | `offsetof(struct hc_gate_component, name) == 0U` | [`HearthAV/contracts/generated/abi_check.c:834`](../../contracts/generated/abi_check.c#L834) |
 | `file policy ABI` | `sizeof(struct policy)==1072 && __builtin_offsetof(struct policy,grants)==784 && __builtin_offsetof(struct policy,restorer)==1040 && __builtin_offsetof(struct policy,home_ino)==1056` | [`HearthAV/core/bpf/gate.bpf.c:57`](../../core/bpf/gate.bpf.c#L57) |
 | `reader ABI` | `sizeof(struct identity)==80 && __builtin_offsetof(struct policy,readers)==144` | [`HearthAV/core/bpf/gate.bpf.c:60`](../../core/bpf/gate.bpf.c#L60) |
 | `app endpoint ABI` | `sizeof(struct app_endpoint)==32` | [`HearthAV/core/bpf/include/app_permissions.h:10`](../../core/bpf/include/app_permissions.h#L10) |
@@ -711,13 +765,13 @@ Named `hearth-ipc` listeners and `ipc::connect` call sites in workspace sources,
 | Endpoint | Listener | Rust clients |
 | :--- | :--- | :--- |
 | `alerts` | [hearth-ipc L81](../../core/crates/hearth-ipc/src/lib.rs#L81) | [hearth-ctl L128](../../core/bins/hearth-ctl/src/main.rs#L128) |
-| `alerts-v2` | [hearthd L1360](../../core/bins/hearthd/src/service.rs#L1360) | [hearth-ctl L125](../../core/bins/hearth-ctl/src/main.rs#L125) |
-| `alerts-v3` | [hearthd L1361](../../core/bins/hearthd/src/service.rs#L1361) | [hearth-ctl L118](../../core/bins/hearth-ctl/src/main.rs#L118) |
-| `apps` | [hearthd L1364](../../core/bins/hearthd/src/service.rs#L1364) | [hearth-ctl L204](../../core/bins/hearth-ctl/src/main.rs#L204) |
-| `control` | [hearthd L1565](../../core/bins/hearthd/src/service.rs#L1565) | [hearth-ctl L50](../../core/bins/hearth-ctl/src/main.rs#L50), [hearth-ctl L170](../../core/bins/hearth-ctl/src/unlock.rs#L170), [hearth-contain L213](../../core/crates/hearth-contain/src/job.rs#L213) |
-| `feed` | [hearthd L1574](../../core/bins/hearthd/src/service.rs#L1574) | [hearth-feedd L60](../../core/bins/hearth-feedd/src/main.rs#L60) |
+| `alerts-v2` | [hearthd L1365](../../core/bins/hearthd/src/service.rs#L1365) | [hearth-ctl L125](../../core/bins/hearth-ctl/src/main.rs#L125) |
+| `alerts-v3` | [hearthd L1366](../../core/bins/hearthd/src/service.rs#L1366) | [hearth-ctl L118](../../core/bins/hearth-ctl/src/main.rs#L118) |
+| `apps` | [hearthd L1369](../../core/bins/hearthd/src/service.rs#L1369) | [hearth-ctl L205](../../core/bins/hearth-ctl/src/main.rs#L205) |
+| `control` | [hearthd L1570](../../core/bins/hearthd/src/service.rs#L1570) | [hearth-ctl L50](../../core/bins/hearth-ctl/src/main.rs#L50), [hearth-ctl L170](../../core/bins/hearth-ctl/src/unlock.rs#L170), [hearth-contain L213](../../core/crates/hearth-contain/src/job.rs#L213) |
+| `feed` | [hearthd L1579](../../core/bins/hearthd/src/service.rs#L1579) | [hearth-feedd L60](../../core/bins/hearth-feedd/src/main.rs#L60) |
 | `gate` | [hearthd L259](../../core/bins/hearthd/src/gate.rs#L259) | [hearthd L604](../../core/bins/hearthd/src/gate.rs#L604) |
-| `wall-cues` | [hearthd L1362](../../core/bins/hearthd/src/service.rs#L1362) | — |
+| `wall-cues` | [hearthd L1367](../../core/bins/hearthd/src/service.rs#L1367) | — |
 
 ## 5. Python `ctypes` / `CDLL` Native FFI Bridges
 
@@ -725,10 +779,10 @@ Library names are source string hints. `yes` records assignments to both `argtyp
 
 | Python Module | Subsystem | Library hints | FFI typing | Summary |
 | :--- | :--- | :--- | :---: | :--- |
-| [`bash_inspector.py`](../../src/hearthshell/bash_inspector.py) | `bash_inspector` | `libgtk-layer-shell.so.0` | preload-only | Opt-in clipboard checks for the graphical session. Never invoke a shell. |
+| [`bash_inspector.py`](../../src/hearthshell/bash_inspector.py) | `bash_inspector` | `libgtk-layer-shell.so.0` | **check** | Opt-in clipboard checks for the graphical session. Never invoke a shell. |
 | [`behavior.py`](../../src/monitoring/behavior.py) | `monitoring_response` | process / dynamic | yes | Defensive observations only. No process intervention or collection of raw arguments. |
 | [`deception.py`](../../src/monitoring/deception.py) | `monitoring_response` | process / dynamic | yes | Local file and endpoint monitoring with heuristic alerts. |
-| [`hearthprobe_containers.py`](../../src/scanning/hearthprobe_containers.py) | `scanning_engines` | `libzstd.so`, `libzstd.so.1` | yes | Stage 0: Multi-Offset Magic Carving, Polyglot Detection & Safe Recursive Container Unpacking. |
+| [`hearthprobe_containers.py`](../../src/scanning/hearthprobe_containers.py) | `scanning_engines` | `libzstd.so.1` | yes | Stage 0: Multi-Offset Magic Carving, Polyglot Detection & Safe Recursive Container Unpacking. |
 | [`hearthshell_atlas.py`](../../src/hearthshell/hearthshell_atlas.py) | `bash_inspector` | `libhs_atlas.so` | yes | Zero-copy mmap CLI & binary capability atlas wrapper plus safe manpage parser. |
 | [`hearthshell_lex.py`](../../src/hearthshell/hearthshell_lex.py) | `bash_inspector` | `libhs_lex_core.so` | yes | C11 visual-spoofing checks and display escaping for the confined worker. |
 | [`hearthshell_sandbox_worker.py`](../../src/hearthshell/hearthshell_sandbox_worker.py) | `bash_inspector` | `libhs_confinement.so` | yes | HearthShell Pillar E — Kernel-Confined Sandbox Worker (H9, RS-11..RS-14). |
@@ -739,4 +793,5 @@ Library names are source string hints. `yes` records assignments to both `argtyp
 | [`recovery.py`](../../src/offline_rescue/recovery.py) | `offline_boot_rescue` | process / dynamic | yes | Scan offline ext4 volumes from a trusted recovery system. Run as an ordinary user. |
 | [`script_guest.py`](../../src/unified_core/script_guest.py) | `legacy_kernel_confinement` | process / dynamic | yes | Voluntary Python input restriction for the managed desktop. Not a general sandbox. |
 | [`setup_stage.py`](../../src/setup/setup_stage.py) | `desktop_ux` | process / dynamic | yes | Shared source-staging, platform compatibility, and runtime-probe helpers. |
+| [`state_fs.py`](../../src/audit_policy/state_fs.py) | `integrity_substrate` | process / dynamic | **check** | Zero-dependency state path, pinned file-open, and private directory helpers. |
 | [`vault.py`](../../src/monitoring/vault.py) | `monitoring_response` | process / dynamic | yes | Explicit, hash-bound isolation of a single file on the same filesystem. |

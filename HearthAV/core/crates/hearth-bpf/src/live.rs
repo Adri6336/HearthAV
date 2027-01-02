@@ -627,7 +627,7 @@ impl Plane {
                 .map_err(Error::other)?
                 .freeze()
                 .map_err(Error::other)?;
-            cfg[4] = 1;
+            cfg[4..8].copy_from_slice(&1u32.to_ne_bytes());
         }
         if lsm {
             put(&obj, "self_protect_cfg", &ZERO, &cfg)?;
@@ -1587,7 +1587,8 @@ impl Plane {
                 .try_into()
                 .map_err(|_| bad("bad guard deadline"))?,
         );
-        if !self.lsm || !(cfg[4] == 1 || (cfg[4] == 2 && until <= clock(libc::CLOCK_BOOTTIME)?)) {
+        let mode = u32::from_ne_bytes(cfg[4..8].try_into().map_err(|_| bad("bad guard mode"))?);
+        if !self.lsm || !(mode == 1 || (mode == 2 && until <= clock(libc::CLOCK_BOOTTIME)?)) {
             return Err(bad("kernel guard inactive or undergoing maintenance"));
         }
         let delivery = self.delivery()?;
@@ -1785,10 +1786,10 @@ impl Plane {
             .try_into()
             .map_err(|_| bad("invalid guard state"))?;
         let left = until.saturating_sub(clock(libc::CLOCK_BOOTTIME)?);
-        if cfg[4] == 0 || !(1..=120_000_000_000).contains(&left) {
+        if u32::from_ne_bytes(cfg[4..8].try_into().map_err(|_| bad("invalid guard mode"))?) == 0 || !(1..=120_000_000_000).contains(&left) {
             return Err(bad("not armed or invalid timeout"));
         }
-        cfg[4] = 2;
+        cfg[4..8].copy_from_slice(&2u32.to_ne_bytes());
         cfg[16..24].copy_from_slice(&until.to_ne_bytes());
         put(&self.obj, "self_protect_cfg", &ZERO, &cfg)
     }

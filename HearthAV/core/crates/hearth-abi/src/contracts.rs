@@ -364,7 +364,7 @@ pub struct OutgoingKey {
     pub family: u8,
     /// Field `protocol` at byte offset `5` (`1` bytes).
     pub protocol: u8,
-    /// Field `port` at byte offset `6` (`2` bytes).
+    /// Field `port` at byte offset `6` (`2` bytes). Big-endian network byte order (`__be16`).
     pub port: u16,
     /// Field `ip` at byte offset `8` (`16` bytes).
     pub ip: [u8; 16],
