@@ -226,11 +226,12 @@ class DirectDelivery(unittest.TestCase):
         self.logger()
         timeout_ms = self.log.db.execute("PRAGMA busy_timeout").fetchone()[0]
         self.assertEqual(timeout_ms, 15000)
-        # PID-stripped 24h dedup coalesces repeating process/kernel alerts with new PIDs
+        # ADR-0018: per-PID distinctness within the 60s runtime window, repeating same PID coalesces
         self.log.emit("review", "/usr/bin/app", "Program running from a temporary directory (PID 101)")
         self.log.emit("review", "/usr/bin/app", "Program running from a temporary directory (PID 202)")
-        self.assertEqual(len(self.log.recent()), 1)
-        # Routine change events deduplicate within 1h and do not spam popups
+        self.log.emit("review", "/usr/bin/app", "Program running from a temporary directory (PID 101)")
+        self.assertEqual(len(self.log.recent()), 2)
+        # Routine change events deduplicate within 1h (including across +120s) and do not spam popups
         self.send.reset_mock()
         self.voice.reset_mock()
         self.log.emit("change", "System activity", "A scheduled task started. Check whether you recognize it.",
@@ -247,8 +248,13 @@ class DirectDelivery(unittest.TestCase):
                       rule_id="coverage.learning_expired")
         self.send.assert_not_called()
         self.voice.assert_not_called()
-        # 1 process + 5 distinct change events (the duplicate timer_started coalesced!)
-        self.assertEqual(len(self.log.recent()), 6)
+        # 2 distinct PID process alerts + 5 distinct change events (duplicate timer_started coalesced!)
+        self.assertEqual(len(self.log.recent()), 7)
+        # Routine change still coalesces after +120s (< 3600s dedup window)
+        self.now.time.return_value += 120
+        self.log.emit("change", "System activity", "A scheduled task started. Check whether you recognize it.",
+                      rule_id="journal.timer_started")
+        self.assertEqual(len(self.log.recent()), 7)
         # Accurate titles never mislabel browser/firewall/journal as Startup settings changed
         self.assertEqual(events.notice_title("change", "browser.extension_change"), "Browser extension updated")
         self.assertEqual(events.notice_title("change", "fw.network_refresh"), "Firewall status changed")
@@ -256,11 +262,11 @@ class DirectDelivery(unittest.TestCase):
         self.assertEqual(events.notice_title("change", "journal.privileged_session"), "System activity logged")
         self.assertEqual(events.notice_title("change", "coverage.learning_expired"), "System activity logged")
         self.assertEqual(events.notice_title("change", "startup.changed"), "Startup settings changed")
-        # After 1 hour, routine change records again
-        self.now.time.return_value += 3601
+        # After 1 hour (+3601s total from first emission), routine change records again
+        self.now.time.return_value += 3481
         self.log.emit("change", "System activity", "A scheduled task started. Check whether you recognize it.",
                       rule_id="journal.timer_started")
-        self.assertEqual(len(self.log.recent()), 7)
+        self.assertEqual(len(self.log.recent()), 8)
 
     def test_active_review_notice_does_not_fall_through_to_notify_send(self):
         import notify

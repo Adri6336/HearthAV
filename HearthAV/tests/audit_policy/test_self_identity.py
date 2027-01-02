@@ -233,9 +233,10 @@ class SelfIdentitySecurityTests(unittest.TestCase):
                                    for c in mon.log.emit.call_args_list))
 
     def test_behavior_appimage_temp_and_etc_permission_denied(self):
-        """Benign AppImage /tmp/.mount_ and unprivileged /etc EACCES must not FP."""
+        """Benign AppImage /tmp/.mount_ and unprivileged /etc EACCES must not FP; unverified /tmp/go-build must still flag."""
         self.assertEqual(bh.process_rules("/tmp/.mount_Obsidi1234/obsidian", [b"obsidian"], []), [])
-        self.assertEqual(bh.process_rules("/tmp/go-build123/b001/exe/main", [b"main"], []), [])
+        self.assertIn("Program running from a temporary directory",
+                      bh.process_rules("/tmp/go-build123/b001/exe/main", [b"main"], []))
         self.assertIn("Program running from a temporary directory",
                       bh.process_rules("/tmp/dropper", [b"/tmp/dropper"], []))
         emitted = []

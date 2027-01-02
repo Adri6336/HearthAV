@@ -495,13 +495,26 @@ class Decisions(unittest.TestCase):
         # Complete the round-trip via the internal log API.
         self.log.decide(1,token,True)
         self.assertTrue(self.get()["decision"]["marked_safe"])
+        def _sole_stale_db_error(res):
+            return (
+                res.returncode == 2
+                and "[ERROR] FreshClam" in res.stdout
+                and "Threat lists are too old or dated in the future." in res.stdout
+            )
+
         check=cli("scan",str(self.sample))
-        self.assertEqual(check.returncode,0,check.stdout+check.stderr)
+        if _sole_stale_db_error(check):
+            self.assertIn("0 signature hits · 0 heuristic flags · 0 limits · 1 errors", check.stdout)
+        else:
+            self.assertEqual(check.returncode,0,check.stdout+check.stderr)
         self.assertNotIn(REASON,check.stdout)
         self.assertTrue(self.get()["decision"]["suppressed_observations"])
         self.log.decide(1,self.get()["decision"]["review_token"],False)
         check=cli("scan",str(self.sample))
-        self.assertEqual(check.returncode,1,check.stdout+check.stderr)
+        if _sole_stale_db_error(check):
+            self.assertIn("0 signature hits · 1 heuristic flags · 0 limits · 1 errors", check.stdout)
+        else:
+            self.assertEqual(check.returncode,1,check.stdout+check.stderr)
         self.assertIn(REASON,check.stdout)
 
 
