@@ -8,8 +8,9 @@ use std::io::Read;
 use flate2::read::DeflateDecoder;
 
 pub use super::ml_gguf::scan_gguf_header;
-pub(crate) use super::ml_gguf::run_ml_artifact_checks;
-pub(super) use super::ml_keras_onnx::is_pickle_stream_head;
+pub(crate) use super::ml_gguf::is_gguf_header;
+pub(crate) use super::ml_keras_onnx::is_pickle_stream_head;
+pub use super::ml_safetensors::scan_safetensors_header;
 
 /// One static ML artifact security finding.
 #[derive(Clone, Debug, PartialEq)]
@@ -19,10 +20,18 @@ pub struct MlArtifactFinding { pub code: &'static str, pub severity: f64, pub de
 pub struct PickleScanResult { pub steps_inspected: usize, pub truncated: bool, pub findings: Vec<MlArtifactFinding> }
 /// Output of [`scan_safetensors_header`].
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct SafetensorsScanResult { pub parsed_header: bool, pub findings: Vec<MlArtifactFinding> }
+pub struct SafetensorsScanResult {
+    pub parsed_header: bool,
+    pub trailing_start: Option<usize>,
+    pub findings: Vec<MlArtifactFinding>,
+}
 /// Output of [`scan_gguf_header`].
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct GgufScanResult { pub version: Option<u32>, pub findings: Vec<MlArtifactFinding> }
+pub struct GgufScanResult {
+    pub version: Option<u32>,
+    pub truncated: bool,
+    pub findings: Vec<MlArtifactFinding>,
+}
 
 fn read_line_end(data: &[u8], start: usize, max_len: usize) -> Option<usize> {
     (start..start.saturating_add(max_len).min(data.len())).find(|&i| data.get(i) == Some(&b'\n'))
@@ -84,9 +93,19 @@ fn pop_to_mark(st: &mut Vec<PklVal>, mark_depth: &mut usize) -> Vec<PklVal> {
     items
 }
 
+const PICKLE_MAX_OPS: usize = 50_000;
+const PICKLE_MAX_STACK: usize = 4_096;
+const PICKLE_MAX_MEMO: usize = 4_096;
+const PICKLE_MAX_MARK_DEPTH: usize = 4_096;
+const PYTORCH_MAX_PKL_BYTES: usize = 8 * 1024 * 1024;
+pub(super) const SAFE_SAFETENSORS_DTYPES: &[&str] = &[
+    "BOOL", "U8", "I8", "I16", "U16", "F16", "BF16", "I32", "U32", "F32", "F64",
+    "I64", "U64", "F8_E4M3", "F8_E5M2", "F8_E8M0", "C64",
+];
+
 fn memo_put(memo: &mut HashMap<u32, PklVal>, idx: u32, val: Option<&PklVal>, memo_overflow: &mut bool) {
     if let Some(v) = val {
-        if memo.len() < 4096 || memo.contains_key(&idx) {
+        if memo.len() < PICKLE_MAX_MEMO || memo.contains_key(&idx) {
             memo.insert(idx, v.clone());
         } else {
             *memo_overflow = true;
@@ -95,7 +114,7 @@ fn memo_put(memo: &mut HashMap<u32, PklVal>, idx: u32, val: Option<&PklVal>, mem
 }
 
 fn push_bounded(st: &mut Vec<PklVal>, v: PklVal, unsafe_call: &mut bool) {
-    if st.len() < 2048 { st.push(v); } else { *unsafe_call = true; }
+    if st.len() < PICKLE_MAX_STACK { st.push(v); } else { *unsafe_call = true; }
 }
 
 fn note_global(qual: String, unsafe_names: &mut Vec<String>, unsafe_glob: &mut bool) -> bool {
@@ -157,7 +176,14 @@ pub fn scan_pickle_opcodes_mode(data: &[u8], max_steps: usize, known_pickle: boo
             b'.' => { saw_stop = true; break; }
             0x80 => if data.get(pos).is_some_and(|&v| v <= 5) { pos = pos.saturating_add(1); } else { saw_unknown_op = true; break; },
             0x95 => if pos.saturating_add(8) <= data.len() { pos = pos.saturating_add(8); } else { saw_unknown_op = true; break; },
-            b'(' => { mark_depth = mark_depth.saturating_add(1); push_bounded(&mut stack, PklVal::Mark, &mut saw_uc); }
+            b'(' => {
+                mark_depth = mark_depth.saturating_add(1);
+                if mark_depth > PICKLE_MAX_MARK_DEPTH {
+                    result.truncated = true;
+                    break;
+                }
+                push_bounded(&mut stack, PklVal::Mark, &mut saw_uc);
+            }
             b'0' => { stack.pop(); }
             b'1' | 0x90 | b'e' | b'u' => { let _ = pop_to_mark(&mut stack, &mut mark_depth); }
             b'a' => { stack.pop(); }
@@ -365,7 +391,7 @@ pub(crate) fn scan_pytorch_zip_pickle_inner(data: &[u8], is_ml_container: bool) 
         let b_start = lfh_off.saturating_add(30 + read_le_u16(data, lfh_off + 26).unwrap_or(0) as usize + read_le_u16(data, lfh_off + 28).unwrap_or(0) as usize);
         let raw = data.get(b_start..b_start.saturating_add(comp_sz).min(data.len())).unwrap_or(&[]);
         let pkl_opt = if is_pkl || decode_zip_member(raw, method, 256).is_some_and(|h| is_pickle_stream_head(&h)) {
-            decode_zip_member(raw, method, 1024 * 1024)
+            decode_zip_member(raw, method, PYTORCH_MAX_PKL_BYTES)
         } else {
             None
         };
@@ -378,7 +404,7 @@ pub(crate) fn scan_pytorch_zip_pickle_inner(data: &[u8], is_ml_container: bool) 
         }
         if let Some(pkl) = pkl_opt {
             found_any = true;
-            let res = scan_pickle_opcodes_mode(&pkl, 16_384, is_pkl);
+            let res = scan_pickle_opcodes_mode(&pkl, PICKLE_MAX_OPS, is_pkl);
             combined.steps_inspected = combined.steps_inspected.saturating_add(res.steps_inspected);
             combined.truncated |= res.truncated;
             for f in res.findings { if !combined.findings.iter().any(|e| e.code == f.code) { combined.findings.push(f); } }
@@ -387,82 +413,3 @@ pub(crate) fn scan_pytorch_zip_pickle_inner(data: &[u8], is_ml_container: bool) 
     found_any.then_some(combined)
 }
 
-/// Validate a Safetensors header's `uint64` length and `data_offsets` bounds/overlaps.
-#[must_use]
-pub fn scan_safetensors_header(data: &[u8], max_header_bytes: u64, total_file_size: Option<u64>) -> SafetensorsScanResult {
-    let mut result = SafetensorsScanResult::default();
-    let Some(header_len) = read_le_u64(data, 0) else { return result; };
-    if header_len == 0 || header_len > max_header_bytes {
-        if header_len > max_header_bytes {
-            result.findings.push(MlArtifactFinding { code: "ml.safetensors.span_oob", severity: 7.5, detail: "Safetensors header length exceeds safety bound.".to_string() });
-        }
-        return result;
-    }
-    let effective_len = total_file_size.unwrap_or(data.len() as u64).max(data.len() as u64);
-    let Some(header_end_u64) = 8u64.checked_add(header_len) else {
-        result.findings.push(MlArtifactFinding { code: "ml.safetensors.span_oob", severity: 7.5, detail: "Safetensors header length overflows bounds.".to_string() });
-        return result;
-    };
-    if header_end_u64 > effective_len {
-        result.findings.push(MlArtifactFinding { code: "ml.safetensors.span_oob", severity: 7.5, detail: "Safetensors header length exceeds file bounds.".to_string() });
-        return result;
-    }
-    let Ok(header_end) = usize::try_from(header_end_u64) else { return result; };
-    let Some(hdr) = data.get(8..header_end).filter(|h| h.first() == Some(&b'{')) else { return result; };
-    result.parsed_header = true;
-    let payload_len = effective_len.saturating_sub(header_end_u64);
-    let (marker, mut spans, mut oob_seen, mut entries, mut search) = (b"\"data_offsets\"", Vec::new(), 0usize, 0usize, 0usize);
-    let push_oob = |r: &mut SafetensorsScanResult, oob: &mut usize| {
-        *oob = oob.saturating_add(1);
-        if r.findings.len() < 64 {
-            r.findings.push(MlArtifactFinding { code: "ml.safetensors.span_oob", severity: 7.5, detail: "Safetensors tensor span is negative, inverted, or extends beyond file bounds.".to_string() });
-        }
-    };
-    while let Some(rel) = hdr.get(search..).and_then(|s| s.windows(marker.len()).position(|w| w == marker)) {
-        let mut c = search.saturating_add(rel).saturating_add(marker.len());
-        while let Some(b) = hdr.get(c).copied() { c = c.saturating_add(1); if b == b'[' || b == b'}' { break; } }
-        let mut ws = c;
-        while hdr.get(ws).copied().is_some_and(|b| matches!(b, b' ' | b'\t' | b'\n' | b'\r')) { ws = ws.saturating_add(1); }
-        if hdr.get(ws) == Some(&b'-') { push_oob(&mut result, &mut oob_seen); }
-        else if let Some((s, next)) = parse_u64_ascii(hdr, ws) {
-            let mut c2 = next;
-            while hdr.get(c2).copied().is_some_and(|b| matches!(b, b' ' | b'\t' | b',')) { c2 = c2.saturating_add(1); }
-            if hdr.get(c2) == Some(&b'-') { push_oob(&mut result, &mut oob_seen); }
-            else if let Some((e, _)) = parse_u64_ascii(hdr, c2) {
-                entries = entries.saturating_add(1);
-                if e < s || e > payload_len { push_oob(&mut result, &mut oob_seen); } else { spans.push((s, e)); }
-            }
-        }
-        search = c.saturating_add(1);
-        if search >= hdr.len() || spans.len() >= 16_384 || entries >= 16_384 || oob_seen >= 64 { break; }
-    }
-    spans.sort_unstable();
-    let max_end = spans.iter().map(|&(_, e)| e).max().unwrap_or(0);
-    for pair in spans.windows(2) {
-        if let [prev, cur] = pair {
-            if cur.0 < prev.1 && result.findings.len() < 64 {
-                result.findings.push(MlArtifactFinding { code: "ml.safetensors.span_overlap", severity: 7.0, detail: "Safetensors header declares overlapping tensor byte ranges.".to_string() });
-                break;
-            }
-        }
-    }
-    if let Some(trailing) = usize::try_from(max_end).ok().and_then(|m| header_end.checked_add(m)).and_then(|o| data.get(o..)) {
-        let t = trailing.iter().position(|&b| b != 0).and_then(|i| trailing.get(i..)).unwrap_or(&[]);
-        if !t.is_empty() && (is_pickle_stream_head(t) || t.starts_with(b"PK\x03\x04") || t.starts_with(b"\x7fELF")) {
-            result.findings.push(MlArtifactFinding { code: "ml.safetensors.trailing_payload", severity: 8.0, detail: "Safetensors file carries embedded pickle/archive/ELF payload past declared tensor data.".to_string() });
-        }
-    }
-    result
-}
-
-fn parse_u64_ascii(bytes: &[u8], start: usize) -> Option<(u64, usize)> {
-    let mut pos = start;
-    while bytes.get(pos).copied().is_some_and(|b| matches!(b, b' ' | b'\t' | b'\n' | b'\r')) { pos = pos.saturating_add(1); }
-    let (mut val, mut digits) = (0u64, 0usize);
-    while let Some(b) = bytes.get(pos).copied().filter(u8::is_ascii_digit) {
-        val = val.checked_mul(10)?.checked_add(u64::from(b - b'0'))?;
-        pos = pos.saturating_add(1);
-        digits = digits.saturating_add(1);
-    }
-    (digits > 0).then_some((val, pos))
-}

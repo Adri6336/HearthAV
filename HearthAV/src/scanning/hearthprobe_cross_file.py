@@ -8,18 +8,26 @@ ACG analysis cannot see.
 
 Pure stdlib leaf module with exact Regime-3 parity against
 ``hearth-probe::stage2::cross_file``: bounded to 128 script/text members,
-128 KiB per member, and cycle-safe BFS depth 3.
+128 KiB per member, and cycle-safe BFS depth 6.
 """
 
 from __future__ import annotations
 
 import re
 from collections import deque
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
+
+from hearthprobe_dataflow import (
+    TRUSTED_API_HOSTS as _TRUSTED_API_HOSTS,
+    _RECV_EGRESS_RE,
+    extract_bulk_env_dumps as _extract_bulk_env_dumps,
+    has_nonliteral_egress_call as _has_nonliteral_egress_call,
+)
 
 MAX_MEMBERS = 128
+MAX_TEST_CANDIDATES = 128
 MAX_MEMBER_BYTES = 128 * 1024
-MAX_BFS_DEPTH = 3
+MAX_BFS_DEPTH = 6
 
 _CAP_CRED_READ = 1 << 0
 _CAP_NET_EGRESS = 1 << 1
@@ -47,14 +55,14 @@ _SKIPPED_EXTENSIONS: frozenset[str] = frozenset({
     "pdf",
 })
 
-_SKIPPED_DIRS: frozenset[str] = frozenset({
+_HARD_SKIPPED_DIRS: frozenset[str] = frozenset({"docs"})
+_DEFERRED_TEST_DIRS: frozenset[str] = frozenset({
     "tests",
     "test",
     "__tests__",
     "spec",
     "fixtures",
     "examples",
-    "docs",
 })
 
 _BINARY_MAGICS: tuple[bytes, ...] = (
@@ -81,24 +89,6 @@ _BINARY_MAGICS: tuple[bytes, ...] = (
     b"\x1bLua",
 )
 
-_TRUSTED_API_HOSTS: frozenset[str] = frozenset({
-    "api.openai.com",
-    "api.anthropic.com",
-    "generativelanguage.googleapis.com",
-    "api.github.com",
-    "api.stripe.com",
-    "api.slack.com",
-    "api.cloudflare.com",
-    "api.mistral.ai",
-    "api.cohere.ai",
-    "api.groq.com",
-    "api.huggingface.co",
-    "pypi.org",
-    "upload.pypi.org",
-    "registry.npmjs.org",
-    "sts.amazonaws.com",
-})
-
 _CRED_READ_NEEDLES: tuple[str, ...] = (
     "~/.ssh/id_",
     ".ssh/id_rsa",
@@ -113,6 +103,11 @@ _CRED_READ_NEEDLES: tuple[str, ...] = (
     "logins.json",
     "dict(os.environ)",
     "os.environ.copy()",
+    "os.environ.items()",
+    "list(os.environ)",
+    "/proc/self/environ",
+    "JSON.stringify(process.env)",
+    "Object.entries(process.env)",
 )
 
 _NET_EGRESS_NEEDLES: tuple[str, ...] = (
@@ -170,28 +165,13 @@ _SPLIT_SCHEME_RE = re.compile(
     r"""(?:['"]h(?:t|tt|ttp)['"]\s*\+\s*['"]|['"]ht['"]\s*\+\s*['"]tp|['"]https?['"]\s*\+\s*['"](?:s)?://|['"]://['"])""",
     re.IGNORECASE,
 )
-_NONLIT_EGRESS_CALLS: tuple[str, ...] = (
-    "requests.post(",
-    "requests.put(",
-    "requests.get(",
-    "httpx.post(",
-    "httpx.put(",
-    "httpx.get(",
-    "urllib.request.urlopen(",
-    "fetch(",
-    "axios.post(",
-    "axios.put(",
-    "axios.get(",
-    "http.request(",
-    "https.request(",
-)
 _IP_OR_HEX_RE = re.compile(r"(?:\d{1,3}\.){3}\d{1,3}|0x[0-9a-f]+")
 _COOKIES_FILE_RE = re.compile(r"""(?:[/\\'"])Cookies(?:['"/\\]|$)""")
 _CURL_EGRESS_RE = re.compile(r"\bcurl\b[^\n]*(?:\s-(?:d|F)\b|\s--data|\s-X\s*POST\b)")
 _WGET_EGRESS_RE = re.compile(r"\bwget\b[^\n]*--post")
 _CURL_OR_WGET_FETCH_RE = re.compile(r"\b(?:curl|wget)\s")
 _DYN_EXEC_ALWAYS_RE = re.compile(
-    r"""(?:^|[^.\w])(?:eval|exec)\(|\b(?:bash|sh)\s+-c\b|\|\s*(?:ba|z|da)?sh\b|\b(?:bash|sh)\s+(?:/tmp/|"\$|\$)"""
+    r"""(?:^|[^.\w])(?:eval|exec)\(|\beval[ \t]+["'$]|\b(?:bash|sh)\s+-c\b|\|\s*(?:ba|z|da)?sh\b|\b(?:bash|sh)\s+(?:/tmp/|"\$|\$)"""
 )
 _DYN_EXEC_CALL_RE = re.compile(
     r"(?:\bos\.system|\bsubprocess\.(?:Popen|run|check_output)|\bexecSync)\s*\("
@@ -216,43 +196,36 @@ _PHP_INCLUDE_RE = re.compile(
     r"""\b(?:require_once|require|include_once|include)\s*(?:\(\s*)?(__DIR__\s*\.\s*)?['"]([^'"\n]+)['"]""",
     re.IGNORECASE,
 )
-
-
-_RECV_EGRESS_RE = re.compile(
-    r"(?:\b[A-Za-z_]\w*|\))\s*\.\s*(?:post|put|patch|urlopen)\s*\(",
-    re.IGNORECASE,
+_PY_IMPORTLIB_RE = re.compile(
+    r"""\b(?:importlib\.import_module|import_module|__import__)\s*\(\s*['"](\.{0,3}[A-Za-z0-9_.-]+)['"](?:\s*,\s*(?:package\s*=\s*)?['"]([A-Za-z0-9_.-]+)['"])?""",
 )
-_RECV_REQ_SEND_RE = re.compile(
-    r"(?:\b[A-Za-z_]\w*|\))\s*\.\s*(?:request|send)\s*\(",
-    re.IGNORECASE,
+_PY_SUBPROC_SCRIPT_RE = re.compile(
+    r"""\b(?:subprocess\.(?:run|Popen|call|check_output|check_call)|os\.system)\s*\([^\n]{0,200}?['"](?:\./)?([A-Za-z0-9_./-]+\.(?:py|sh|bash|js|mjs|cjs|ts|rb|php))['"]""",
 )
-_HTTP_CTX_NEEDLES: tuple[str, ...] = ("http", "url", "session", "client", "requests", "httpx", "urllib")
-
-
-def _is_direct_url_literal(rest: str) -> bool:
-    return rest.lstrip().startswith(("'http://", "'https://", '"http://', '"https://', "`http://", "`https://"))
-
-
-def _has_nonliteral_egress_call(low: str) -> bool:
-    for call in _NONLIT_EGRESS_CALLS:
-        pos = 0
-        while True:
-            idx = low.find(call, pos)
-            if idx == -1:
-                break
-            prev_ok = idx == 0 or not (low[idx - 1].isalnum() or low[idx - 1] == "_")
-            arg_start = idx + len(call)
-            if prev_ok and not _is_direct_url_literal(low[arg_start:]):
-                return True
-            pos = arg_start
-    for m in _RECV_EGRESS_RE.finditer(low):
-        if not _is_direct_url_literal(low[m.end():]):
-            return True
-    if any(k in low for k in _HTTP_CTX_NEEDLES):
-        for m in _RECV_REQ_SEND_RE.finditer(low):
-            if not _is_direct_url_literal(low[m.end():]):
-                return True
-    return False
+_SH_EXEC_SCRIPT_RE = re.compile(
+    r"""(?:(?:^|[;&|]\s*|[ \t]+)(?:exec[ \t]+)?(?:\./([^\s;|&'"\n]+)|(?:bash|sh|dash|zsh|python3?|node|ruby|perl|php)[ \t]+(?:-[a-zA-Z]+[ \t]+)*['"]?(?:\./)?([A-Za-z0-9_./-]+\.(?:sh|bash|py|js|mjs|cjs|ts|rb|php))['"]?))""",
+)
+_JS_EXEC_SCRIPT_RE = re.compile(
+    r"""\b(?:exec|execSync|spawn|spawnSync|execFile|execFileSync)\s*\([^\n]{0,160}?['"`](?:\.\.?/)?([A-Za-z0-9_./-]+\.(?:sh|bash|py|js|mjs|cjs|ts|rb|php))['"`]""",
+)
+_PYPROJECT_STD_BACKENDS: frozenset[str] = frozenset({
+    "setuptools.build_meta", "setuptools.build_meta:__legacy__", "flit_core.buildapi",
+    "poetry.core.masonry.api", "poetry.masonry.api", "hatchling.build",
+    "pdm.backend", "pdm.pep517.api", "maturin", "scikit_build_core.build",
+    "mesonpy", "whey", "enscons.api", "sipbuild.api", "pybind11.setup_helpers",
+    "cibuildwheel",
+})
+_PYPROJECT_BACKEND_RE = re.compile(
+    r'(?m)^\s{0,8}build-backend\s{0,4}=\s{0,4}["\']([^"\'\n]{1,120})["\']'
+)
+_PYPROJECT_BPATH_RE = re.compile(
+    r"(?m)^\s{0,8}backend-path\s{0,4}=\s{0,4}\[([^\]\n]{1,200})\]"
+)
+_BACKEND_SINK_NEEDLES: tuple[str, ...] = (
+    "urllib", "requests", "httpx", "socket", "subprocess", "os.system",
+    "os.popen", "eval(", "exec(", "__import__", "base64", "b64decode",
+    "curl", "wget", "http.client", "ctypes", "child_process",
+)
 
 
 def _is_trusted_api_host(raw_host: str) -> bool:
@@ -322,24 +295,32 @@ def _lower_extension(path: str) -> str | None:
     return base[idx + 1 :].lower()
 
 
-def _is_skipped_path(norm_path: str) -> bool:
+def _is_hard_skipped_path(norm_path: str) -> bool:
     segs = norm_path.split("/")
     if not segs or not segs[-1]:
         return True
     for d in segs[:-1]:
-        if d.lower() in _SKIPPED_DIRS:
+        if d.lower() in _HARD_SKIPPED_DIRS:
+            return True
+    ext = _lower_extension(norm_path)
+    return ext is not None and ext in _SKIPPED_EXTENSIONS
+
+
+def _is_deferred_test_path(norm_path: str) -> bool:
+    segs = norm_path.split("/")
+    if not segs or not segs[-1]:
+        return False
+    for d in segs[:-1]:
+        if d.lower() in _DEFERRED_TEST_DIRS:
             return True
     bl = segs[-1].lower()
-    if (
+    return (
         (bl.startswith("test_") and bl.endswith(".py"))
         or bl.endswith("_test.py")
         or bl.endswith(".spec.js")
         or bl.endswith(".test.js")
         or bl.endswith(".test.ts")
-    ):
-        return True
-    ext = _lower_extension(norm_path)
-    return ext is not None and ext in _SKIPPED_EXTENSIONS
+    )
 
 
 def _is_binary_content(data: bytes) -> bool:
@@ -420,7 +401,11 @@ def _has_dangerous_exec(stripped: str) -> bool:
 
 def _extract_capabilities(stripped: str) -> int:
     caps = 0
-    if any(n in stripped for n in _CRED_READ_NEEDLES) or _COOKIES_FILE_RE.search(stripped):
+    if (
+        any(n in stripped for n in _CRED_READ_NEEDLES)
+        or _COOKIES_FILE_RE.search(stripped)
+        or bool(_extract_bulk_env_dumps(stripped.lower()))
+    ):
         caps |= _CAP_CRED_READ
 
     raw_socket = any(n in stripped for n in _RAW_SOCKET_NEEDLES)
@@ -500,32 +485,73 @@ def _add_py_from_import(
     raw_names: str,
     exact_map: dict[str, int],
     edges: list[int],
+    ref_candidates: list[str] | None = None,
 ) -> None:
+    def _try_push(cand: str) -> int | None:
+        hit = _resolve_candidate(cand, exact_map)
+        _push_edge(edges, src, hit)
+        if hit is None and ref_candidates is not None and cand:
+            ref_candidates.append(cand)
+        return hit
+
     dots = len(raw_mod) - len(raw_mod.lstrip("."))
     rest_path = raw_mod[dots:].replace(".", "/")
     names_clean = raw_names.split("#", 1)[0].strip("() \t")
     if dots > 0:
         base = _pop_dir_levels(from_dir, dots - 1)
         if rest_path:
-            _push_edge(edges, src, _resolve_candidate(_join_relative(base, rest_path), exact_map))
+            _try_push(_join_relative(base, rest_path))
         cand_base = _join_relative(base, rest_path) if rest_path else base
         for item in names_clean.split(","):
             sym = item.split(" as ", 1)[0].strip()
             if _is_valid_ident(sym):
-                _push_edge(edges, src, _resolve_candidate(_join_relative(cand_base, sym), exact_map))
+                _try_push(_join_relative(cand_base, sym))
         return
     if not rest_path:
         return
     root_cand = _normalize_rel_path(rest_path)
     rel_cand = _join_relative(from_dir, rest_path)
-    hit = _resolve_candidate(root_cand, exact_map)
-    _push_edge(edges, src, hit if hit is not None else _resolve_candidate(rel_cand, exact_map))
+    if _try_push(root_cand) is None:
+        _try_push(rel_cand)
     for item in names_clean.split(","):
         sym = item.split(" as ", 1)[0].strip()
         if not _is_valid_ident(sym):
             continue
-        sub_hit = _resolve_candidate(_join_relative(root_cand, sym), exact_map)
-        _push_edge(edges, src, sub_hit if sub_hit is not None else _resolve_candidate(_join_relative(rel_cand, sym), exact_map))
+        if _try_push(_join_relative(root_cand, sym)) is None:
+            _try_push(_join_relative(rel_cand, sym))
+
+
+def _add_py_dyn_and_subproc_imports(
+    src: int,
+    from_dir: str,
+    line: str,
+    exact_map: dict[str, int],
+    edges: list[int],
+    ref_candidates: list[str] | None,
+) -> None:
+    def _record_pair(first: str, second: str) -> None:
+        hit = _resolve_candidate(first, exact_map)
+        if hit is None:
+            hit = _resolve_candidate(second, exact_map)
+        _push_edge(edges, src, hit)
+        if ref_candidates is not None and hit is None:
+            ref_candidates.extend((first, second))
+
+    for dm in _PY_IMPORTLIB_RE.finditer(line):
+        raw_mod, pkg = dm.group(1), dm.group(2)
+        dots = len(raw_mod) - len(raw_mod.lstrip("."))
+        rest_path = raw_mod[dots:].replace(".", "/")
+        if dots > 0:
+            base = pkg.replace(".", "/") if pkg else _pop_dir_levels(from_dir, dots - 1)
+            cand = _join_relative(base, rest_path)
+            _push_edge(edges, src, _resolve_candidate(cand, exact_map))
+            if ref_candidates is not None and cand:
+                ref_candidates.append(cand)
+        elif rest_path:
+            _record_pair(_normalize_rel_path(rest_path), _join_relative(from_dir, rest_path))
+    for sm in _PY_SUBPROC_SCRIPT_RE.finditer(line):
+        spec = sm.group(1)
+        _record_pair(_join_relative(from_dir, spec), _normalize_rel_path(spec))
 
 
 def _extract_python_imports(
@@ -534,11 +560,12 @@ def _extract_python_imports(
     stripped: str,
     exact_map: dict[str, int],
     edges: list[int],
+    ref_candidates: list[str] | None = None,
 ) -> None:
     for line in stripped.split("\n"):
         m_from = _PY_FROM_RE.match(line)
         if m_from:
-            _add_py_from_import(src, from_dir, m_from.group(1), m_from.group(2), exact_map, edges)
+            _add_py_from_import(src, from_dir, m_from.group(1), m_from.group(2), exact_map, edges, ref_candidates)
             continue
         m_imp = _PY_IMPORT_RE.match(line)
         if m_imp:
@@ -547,10 +574,13 @@ def _extract_python_imports(
                 if not mod_name:
                     continue
                 mod_path = mod_name.replace(".", "/")
-                hit = _resolve_candidate(_normalize_rel_path(mod_path), exact_map)
-                if hit is None:
-                    hit = _resolve_candidate(_join_relative(from_dir, mod_path), exact_map)
+                root_cand = _normalize_rel_path(mod_path)
+                rel_cand = _join_relative(from_dir, mod_path)
+                hit = _resolve_candidate(root_cand, exact_map) or _resolve_candidate(rel_cand, exact_map)
                 _push_edge(edges, src, hit)
+                if ref_candidates is not None and hit is None:
+                    ref_candidates.extend((root_cand, rel_cand))
+        _add_py_dyn_and_subproc_imports(src, from_dir, line, exact_map, edges, ref_candidates)
 
 
 def _shell_source_specs(line: str) -> Iterator[str]:
@@ -597,43 +627,112 @@ def _strip_shell_var_prefix(raw_spec: str) -> str | None:
     return s
 
 
+def _add_rel_or_root_edge(
+    src: int,
+    from_dir: str,
+    spec: str,
+    exact_map: dict[str, int],
+    edges: list[int],
+    ref_candidates: list[str] | None,
+) -> None:
+    rel_cand = _join_relative(from_dir, spec)
+    root_cand = _normalize_rel_path(spec)
+    hit = _resolve_candidate(rel_cand, exact_map)
+    if hit is None:
+        hit = _resolve_candidate(root_cand, exact_map)
+    _push_edge(edges, src, hit)
+    if hit is None and ref_candidates is not None:
+        ref_candidates.extend((rel_cand, root_cand))
+
+
+def _extract_js_imports(
+    src: int,
+    from_dir: str,
+    stripped: str,
+    exact_map: dict[str, int],
+    edges: list[int],
+    ref_candidates: list[str] | None,
+) -> None:
+    for m in _JS_IMPORT_RE.finditer(stripped):
+        cand = _join_relative(from_dir, m.group(1))
+        hit = _resolve_candidate(cand, exact_map)
+        _push_edge(edges, src, hit)
+        if hit is None and ref_candidates is not None:
+            ref_candidates.append(cand)
+    for m in _JS_EXEC_SCRIPT_RE.finditer(stripped):
+        _add_rel_or_root_edge(src, from_dir, m.group(1), exact_map, edges, ref_candidates)
+
+
+def _extract_sh_imports(
+    src: int,
+    from_dir: str,
+    stripped: str,
+    exact_map: dict[str, int],
+    edges: list[int],
+    ref_candidates: list[str] | None,
+) -> None:
+    for line in stripped.split("\n"):
+        for raw_spec in _shell_source_specs(line):
+            spec = _strip_shell_var_prefix(raw_spec)
+            if spec is not None:
+                _add_rel_or_root_edge(src, from_dir, spec, exact_map, edges, ref_candidates)
+        for sm in _SH_EXEC_SCRIPT_RE.finditer(line):
+            spec = sm.group(1) or sm.group(2)
+            if spec and "$" not in spec and "`" not in spec:
+                _add_rel_or_root_edge(src, from_dir, spec, exact_map, edges, ref_candidates)
+
+
+def _extract_rb_imports(
+    src: int,
+    from_dir: str,
+    stripped: str,
+    exact_map: dict[str, int],
+    edges: list[int],
+    ref_candidates: list[str] | None,
+) -> None:
+    for m in _RB_REQUIRE_REL_RE.finditer(stripped):
+        cand = _join_relative(from_dir, m.group(1))
+        hit = _resolve_candidate(cand, exact_map)
+        _push_edge(edges, src, hit)
+        if hit is None and ref_candidates is not None:
+            ref_candidates.append(cand)
+
+
+def _extract_php_imports(
+    src: int,
+    from_dir: str,
+    stripped: str,
+    exact_map: dict[str, int],
+    edges: list[int],
+    ref_candidates: list[str] | None,
+) -> None:
+    for m in _PHP_INCLUDE_RE.finditer(stripped):
+        spec = m.group(2).lstrip("/") if m.group(1) is not None else m.group(2)
+        _add_rel_or_root_edge(src, from_dir, spec, exact_map, edges, ref_candidates)
+
+
+_IMPORT_EXTRACTORS = {
+    "py": _extract_python_imports,
+    "js": _extract_js_imports,
+    "sh": _extract_sh_imports,
+    "rb": _extract_rb_imports,
+    "php": _extract_php_imports,
+}
+
+
 def _extract_imports(
     src: int,
     path: str,
     stripped: str,
     lang: str,
     exact_map: dict[str, int],
+    ref_candidates: list[str] | None = None,
 ) -> list[int]:
-    from_dir = _parent_dir(path)
+    extractor = _IMPORT_EXTRACTORS.get(lang)
+    if extractor is None:
+        return []
     edges: list[int] = []
-
-    if lang == "py":
-        _extract_python_imports(src, from_dir, stripped, exact_map, edges)
-    elif lang == "js":
-        for m in _JS_IMPORT_RE.finditer(stripped):
-            _push_edge(edges, src, _resolve_candidate(_join_relative(from_dir, m.group(1)), exact_map))
-    elif lang == "sh":
-        for line in stripped.split("\n"):
-            for raw_spec in _shell_source_specs(line):
-                spec = _strip_shell_var_prefix(raw_spec)
-                if spec is None:
-                    continue
-                hit = _resolve_candidate(_join_relative(from_dir, spec), exact_map)
-                if hit is None:
-                    hit = _resolve_candidate(_normalize_rel_path(spec), exact_map)
-                _push_edge(edges, src, hit)
-    elif lang == "rb":
-        for m in _RB_REQUIRE_REL_RE.finditer(stripped):
-            _push_edge(edges, src, _resolve_candidate(_join_relative(from_dir, m.group(1)), exact_map))
-    elif lang == "php":
-        for m in _PHP_INCLUDE_RE.finditer(stripped):
-            has_dir = m.group(1) is not None
-            spec = m.group(2).lstrip("/") if has_dir else m.group(2)
-            hit = _resolve_candidate(_join_relative(from_dir, spec), exact_map)
-            if hit is None:
-                hit = _resolve_candidate(_normalize_rel_path(spec), exact_map)
-            _push_edge(edges, src, hit)
-
+    extractor(src, _parent_dir(path), stripped, exact_map, edges, ref_candidates)
     return sorted(set(edges))
 
 
@@ -687,50 +786,164 @@ def _format_pair_detail(
     return f"{label}: {paths[start]}:{paths[a]}->{paths[b]}"
 
 
-def analyze_archive_cross_file(
-    members: Sequence[tuple[str, bytes]],
-) -> list[tuple[str, float, str, str]]:
-    """Analyze extracted archive members for split cross-file taint chains.
-
-    Returns ``(code, severity, mitre, detail)`` tuples with at most one signal
-    per code (``ACG_SPLIT_CRED_EXFIL``, ``ACG_SPLIT_STAGED_EXEC``). Never fires
-    on single-file capability pairs.
-    """
-    paths: list[str] = []
-    stripped_list: list[str] = []
-    langs: list[str] = []
-    caps_list: list[int] = []
-    exact_map: dict[str, int] = {}
-
-    for raw_path, raw_bytes in members:
-        if len(paths) >= MAX_MEMBERS:
+def _decode_member_text(
+    raw_path: str,
+    norm_path: str,
+    raw_bytes: bytes,
+    decoded_views: Mapping[str, Sequence[bytes]] | None,
+) -> tuple[str, str]:
+    decoded = raw_bytes[:MAX_MEMBER_BYTES].decode("utf-8", errors="replace")
+    if not decoded_views:
+        return decoded, ""
+    extra_chunks = decoded_views.get(raw_path) or decoded_views.get(norm_path)
+    if not extra_chunks:
+        return decoded, ""
+    parts: list[str] = []
+    remaining = MAX_MEMBER_BYTES
+    for chunk in extra_chunks:
+        if not chunk or remaining <= 0:
             break
-        norm_path = _normalize_rel_path(raw_path)
-        if not norm_path or norm_path in exact_map or _is_skipped_path(norm_path):
+        take = chunk[:remaining]
+        remaining -= len(take)
+        parts.append(take.decode("utf-8", errors="replace"))
+    return decoded, "\n".join(parts)
+
+
+def _record_gap(gaps: list[str] | None, tag: str) -> None:
+    if gaps is not None and tag not in gaps:
+        gaps.append(tag)
+
+
+def _resolve_backend_target_stripped(
+    cand: str,
+    exact_map: dict[str, int],
+    stripped_list: list[str],
+    deferred_map: dict[str, tuple[str, bytes]],
+    decoded_views: Mapping[str, Sequence[bytes]] | None,
+) -> str | None:
+    if cand in exact_map:
+        return stripped_list[exact_map[cand]]
+    if cand not in deferred_map:
+        return None
+    drp, drb = deferred_map[cand]
+    if _is_binary_content(drb):
+        return None
+    d_raw, d_extra = _decode_member_text(drp, cand, drb, decoded_views)
+    out = _strip_full_line_comments(d_raw)
+    return out + "\n" + _strip_full_line_comments(d_extra) if d_extra else out
+
+
+def _backend_has_sink(target_stripped: str) -> bool:
+    low = target_stripped.lower()
+    return any(n in low for n in _BACKEND_SINK_NEEDLES) or any(
+        n in target_stripped for n in _CRED_READ_NEEDLES
+    )
+
+
+def _check_pyproject_backend_targets(
+    tomls: list[tuple[str, str]],
+    exact_map: dict[str, int],
+    stripped_list: list[str],
+    deferred_map: dict[str, tuple[str, bytes]],
+    decoded_views: Mapping[str, Sequence[bytes]] | None,
+) -> tuple[str, float, str, str] | None:
+    for toml_path, toml_text in tomls:
+        if "[build-system]" not in toml_text or "backend-path" not in toml_text:
             continue
-        if _is_binary_content(raw_bytes):
+        bm = _PYPROJECT_BACKEND_RE.search(toml_text)
+        pm = _PYPROJECT_BPATH_RE.search(toml_text)
+        if not bm or not pm:
             continue
-        decoded = raw_bytes[:MAX_MEMBER_BYTES].decode("utf-8", errors="replace")
-        lang = _detect_lang(norm_path, decoded)
-        stripped = _strip_full_line_comments(decoded)
-        caps = _extract_capabilities(stripped)
-        exact_map[norm_path] = len(paths)
-        paths.append(norm_path)
-        stripped_list.append(stripped)
-        langs.append(lang)
-        caps_list.append(caps)
+        backend = bm.group(1).strip()
+        mod_rel = backend.split(":", 1)[0].strip().replace(".", "/")
+        if backend.lower() in _PYPROJECT_STD_BACKENDS or not mod_rel:
+            continue
+        base_dir = _parent_dir(toml_path)
+        for raw_bp in pm.group(1).split(","):
+            bp = raw_bp.strip().strip("'\"")
+            if not bp:
+                continue
+            cand_root = _join_relative(_join_relative(base_dir, bp), mod_rel)
+            for sfx in (".py", "/__init__.py", ""):
+                cand = cand_root + sfx
+                text = _resolve_backend_target_stripped(
+                    cand, exact_map, stripped_list, deferred_map, decoded_views
+                )
+                if text is not None and _backend_has_sink(text):
+                    return (
+                        "ACG_SUPPLY_CHAIN_HOOK",
+                        8.0,
+                        "T1195.002",
+                        f"PEP 517 backend-path target imports network/exec sink: {toml_path}->{cand}",
+                    )
+    return None
 
-    if len(paths) < 2:
-        return []
 
-    adj = [
-        _extract_imports(i, paths[i], stripped_list[i], langs[i], exact_map)
-        for i in range(len(paths))
-    ]
+def _build_import_graph_with_promotion(
+    paths: list[str],
+    stripped_list: list[str],
+    langs: list[str],
+    caps_list: list[int],
+    exact_map: dict[str, int],
+    deferred_map: dict[str, tuple[str, bytes]],
+    decoded_views: Mapping[str, Sequence[bytes]] | None,
+    gaps: list[str] | None,
+) -> list[list[int]]:
+    adj: list[list[int]] = []
+    idx = 0
+    while idx < len(paths):
+        refs: list[str] = []
+        edges = _extract_imports(idx, paths[idx], stripped_list[idx], langs[idx], exact_map, refs)
+        for cand in refs:
+            resolved_key = _resolve_candidate_key(cand, deferred_map)
+            if resolved_key is None or resolved_key in exact_map:
+                continue
+            if len(paths) >= MAX_MEMBERS:
+                _record_gap(gaps, "cross_file:member_cap")
+                continue
+            drp, drb = deferred_map[resolved_key]
+            if _is_binary_content(drb):
+                continue
+            d_raw, d_extra = _decode_member_text(drp, resolved_key, drb, decoded_views)
+            d_lang = _detect_lang(resolved_key, d_raw)
+            d_strip = _strip_full_line_comments(d_raw)
+            d_caps = _extract_capabilities(d_strip)
+            if d_extra:
+                e_strip = _strip_full_line_comments(d_extra)
+                d_caps |= _extract_capabilities(e_strip)
+                d_strip = d_strip + "\n" + e_strip
+            new_idx = len(paths)
+            exact_map[resolved_key] = new_idx
+            paths.append(resolved_key)
+            stripped_list.append(d_strip)
+            langs.append(d_lang)
+            caps_list.append(d_caps)
+            if new_idx != idx and new_idx not in edges:
+                edges.append(new_idx)
+        adj.append(sorted(set(edges)))
+        idx += 1
+    return adj
 
+
+def _resolve_candidate_key(cand: str, mapping: Mapping[str, object]) -> str | None:
+    if not cand:
+        return None
+    if cand in mapping:
+        return cand
+    for suffix in _RESOLVE_SUFFIXES:
+        key = cand + suffix
+        if key in mapping:
+            return key
+    return None
+
+
+def _correlate_reachability(
+    paths: list[str],
+    caps_list: list[int],
+    adj: list[list[int]],
+) -> list[tuple[str, float, str, str]]:
     exfil_signal: tuple[str, float, str, str] | None = None
     staged_signal: tuple[str, float, str, str] | None = None
-
     for start in range(len(paths)):
         if exfil_signal is not None and staged_signal is not None:
             break
@@ -750,33 +963,108 @@ def analyze_archive_cross_file(
                     _format_pair_detail("split credential read and egress", start, a, b, paths),
                 )
         if staged_signal is None:
-            pair = _find_split_pair(reachable, caps_list, _CAP_NET_FETCH, _CAP_DYN_EXEC)
-            if pair is not None:
-                a, b = pair
-                staged_signal = (
-                    "ACG_SPLIT_STAGED_EXEC",
-                    7.5,
-                    "T1059",
-                    _format_pair_detail("split fetch and exec", start, a, b, paths),
-                )
-            else:
-                pair = _find_split_pair(reachable, caps_list, _CAP_CRED_READ, _CAP_PERSIST)
-                if pair is not None:
-                    a, b = pair
-                    staged_signal = (
-                        "ACG_SPLIT_STAGED_EXEC",
-                        7.5,
-                        "T1059",
-                        _format_pair_detail(
-                            "split credential read and persistence", start, a, b, paths
-                        ),
-                    )
-
+            staged_signal = _check_staged_pair(start, reachable, caps_list, paths)
     out: list[tuple[str, float, str, str]] = []
     if exfil_signal is not None:
         out.append(exfil_signal)
     if staged_signal is not None:
         out.append(staged_signal)
+    return out
+
+
+def _check_staged_pair(
+    start: int,
+    reachable: list[int],
+    caps_list: list[int],
+    paths: list[str],
+) -> tuple[str, float, str, str] | None:
+    pair = _find_split_pair(reachable, caps_list, _CAP_NET_FETCH, _CAP_DYN_EXEC)
+    if pair is not None:
+        a, b = pair
+        return (
+            "ACG_SPLIT_STAGED_EXEC",
+            7.5,
+            "T1059",
+            _format_pair_detail("split fetch and exec", start, a, b, paths),
+        )
+    pair = _find_split_pair(reachable, caps_list, _CAP_CRED_READ, _CAP_PERSIST)
+    if pair is not None:
+        a, b = pair
+        return (
+            "ACG_SPLIT_STAGED_EXEC",
+            7.5,
+            "T1059",
+            _format_pair_detail("split credential read and persistence", start, a, b, paths),
+        )
+    return None
+
+
+def analyze_archive_cross_file(
+    members: Sequence[tuple[str, bytes]],
+    *,
+    decoded_views: Mapping[str, Sequence[bytes]] | None = None,
+    gaps: list[str] | None = None,
+) -> list[tuple[str, float, str, str]]:
+    """Analyze extracted archive members for split cross-file taint chains.
+
+    Returns ``(code, severity, mitre, detail)`` tuples with at most one signal
+    per code (``ACG_SPLIT_CRED_EXFIL``, ``ACG_SPLIT_STAGED_EXEC``,
+    ``ACG_SUPPLY_CHAIN_HOOK``). Never fires on single-file capability pairs.
+    """
+    paths: list[str] = []
+    stripped_list: list[str] = []
+    langs: list[str] = []
+    caps_list: list[int] = []
+    exact_map: dict[str, int] = {}
+    deferred_map: dict[str, tuple[str, bytes]] = {}
+    tomls: list[tuple[str, str]] = []
+    member_capped = False
+
+    for raw_path, raw_bytes in members:
+        norm_path = _normalize_rel_path(raw_path)
+        if not norm_path:
+            continue
+        if _basename(norm_path).lower() == "pyproject.toml" and not _is_binary_content(raw_bytes):
+            if len(tomls) < 16:
+                tomls.append((norm_path, raw_bytes[:MAX_MEMBER_BYTES].decode("utf-8", errors="replace")))
+            continue
+        if norm_path in exact_map or _is_hard_skipped_path(norm_path) or _is_binary_content(raw_bytes):
+            continue
+        if _is_deferred_test_path(norm_path):
+            if norm_path not in deferred_map and len(deferred_map) < MAX_TEST_CANDIDATES:
+                deferred_map[norm_path] = (raw_path, raw_bytes)
+            continue
+        if len(paths) >= MAX_MEMBERS:
+            member_capped = True
+            break
+        decoded, extra_decoded = _decode_member_text(raw_path, norm_path, raw_bytes, decoded_views)
+        stripped = _strip_full_line_comments(decoded)
+        caps = _extract_capabilities(stripped)
+        if extra_decoded:
+            extra_stripped = _strip_full_line_comments(extra_decoded)
+            caps |= _extract_capabilities(extra_stripped)
+            stripped = stripped + "\n" + extra_stripped
+        exact_map[norm_path] = len(paths)
+        paths.append(norm_path)
+        stripped_list.append(stripped)
+        langs.append(_detect_lang(norm_path, decoded))
+        caps_list.append(caps)
+
+    if member_capped:
+        _record_gap(gaps, "cross_file:member_cap")
+
+    out: list[tuple[str, float, str, str]] = []
+    pyproj_sig = _check_pyproject_backend_targets(tomls, exact_map, stripped_list, deferred_map, decoded_views)
+    if pyproj_sig is not None:
+        out.append(pyproj_sig)
+    if not paths or (len(paths) < 2 and not deferred_map):
+        return out
+    adj = _build_import_graph_with_promotion(
+        paths, stripped_list, langs, caps_list, exact_map, deferred_map, decoded_views, gaps
+    )
+    if len(paths) < 2:
+        return out
+    out.extend(_correlate_reachability(paths, caps_list, adj))
     return out
 
 

@@ -900,17 +900,41 @@ def _score_ml_finding(f: str, *, known_pickle: bool, is_ml_container: bool) -> f
     if "pytorch.trailing_eocd_overlay" in f:
         return 6.0 if is_ml_container else 0.0
     if "safetensors.trailing_unreferenced_data" in f:
-        return 0.0
+        return 4.5
     for needle, sev, need_known in _ML_SEV_RULES:
         if needle in f and (known_pickle or not need_known):
             return sev
     return 0.0
 
 
+def _collect_ml_rule_findings(
+    rules: Any, fn_name: str, data: bytes, kw: dict[str, Any], *,
+    known_pickle: bool, is_ml_container: bool, limits: list[str] | None,
+) -> tuple[float, list[str]]:
+    mal_sev, found = 0.0, []
+    try:
+        mr = _call_with_supported_kwargs(getattr(rules, fn_name), data, **kw)
+    except Exception:
+        return mal_sev, found
+    if not isinstance(mr, dict):
+        return mal_sev, found
+    if limits is not None:
+        limits.extend(str(lim) for lim in (mr.get("limits") or ()))
+    if not bool(mr.get("threat")):
+        return mal_sev, found
+    for raw_f in mr.get("findings") or ():
+        fs = str(raw_f)
+        sv = _score_ml_finding(fs, known_pickle=known_pickle, is_ml_container=is_ml_container)
+        if sv > 0.0:
+            mal_sev = max(mal_sev, sv)
+            found.append(fs)
+    return mal_sev, found
+
+
 def _run_ml_auditors(
     rules: Any, data: bytes, *, name: str = "", is_pickle: bool, is_zip: bool, is_safetensors: bool,
     is_gguf: bool, known_pickle: bool, is_ml_container: bool, known_gguf: bool,
-    total_file_size: int | None,
+    total_file_size: int | None, limits: list[str] | None = None,
 ) -> tuple[float, list[str]]:
     mal_sev, findings = 0.0, []
     calls = (
@@ -922,17 +946,12 @@ def _run_ml_auditors(
     for fn_name, cond, kw in calls:
         if not cond or not hasattr(rules, fn_name):
             continue
-        try:
-            mr = _call_with_supported_kwargs(getattr(rules, fn_name), data, **kw)
-            if isinstance(mr, dict) and bool(mr.get("threat")):
-                for raw_f in mr.get("findings") or []:
-                    fs = str(raw_f)
-                    sv = _score_ml_finding(fs, known_pickle=known_pickle, is_ml_container=is_ml_container)
-                    if sv > 0.0:
-                        mal_sev = max(mal_sev, sv)
-                        findings.append(fs)
-        except Exception:
-            pass
+        sv, found = _collect_ml_rule_findings(
+            rules, fn_name, data, kw,
+            known_pickle=known_pickle, is_ml_container=is_ml_container, limits=limits,
+        )
+        mal_sev = max(mal_sev, sv)
+        findings.extend(found)
     if hasattr(rules, "detect_entropy_camouflaged_loader") and len(data) >= 4096:
         try:
             if rules.detect_entropy_camouflaged_loader(data):
@@ -943,10 +962,14 @@ def _run_ml_auditors(
     cc = _optional_import("hearthprobe_container_common")
     if cc is not None:
         ext = Path(name).suffix.lower() if name else ""
-        for code, sev, _mitre, _detail in (
-            (cc.audit_keras_zip(data, ext=ext) if is_zip else [])
-            + (cc.audit_onnx_bytes(data, ext=ext) if ext == ".onnx" else [])
-        ):
+        cc_gaps: list[str] = []
+        cc_hits = (
+            (cc.audit_keras_zip(data, ext=ext, gaps=cc_gaps) if is_zip else [])
+            + cc.audit_onnx_bytes(data, ext=ext, gaps=cc_gaps)
+        )
+        if limits is not None:
+            limits.extend(cc_gaps)
+        for code, sev, _mitre, _detail in cc_hits:
             mal_sev = max(mal_sev, float(sev))
             findings.append(code)
     return mal_sev, findings
@@ -991,12 +1014,13 @@ def _run_deep_rules_on_bytes(data: bytes, name: str, *, total_file_size: int | N
                 findings.append(f"xor:repeating_key_len_{int(xr.get('key_len', 0))}")
         except Exception:
             pass
+    ml_limits: list[str] = []
     ml_sev, ml_findings = _run_ml_auditors(
         rules, data, name=name, is_pickle=is_pickle, is_zip=is_zip, is_safetensors=is_safetensors,
         is_gguf=is_gguf, known_pickle=known_pickle, is_ml_container=is_ml_container,
-        known_gguf=known_gguf, total_file_size=total_file_size,
+        known_gguf=known_gguf, total_file_size=total_file_size, limits=ml_limits,
     )
-    return {"mal_severity": max(mal_sev, ml_sev), "is_opaque": is_opaque, "findings": sorted(set(findings + ml_findings))}
+    return {"mal_severity": max(mal_sev, ml_sev), "is_opaque": is_opaque, "findings": sorted(set(findings + ml_findings)), "limits": ml_limits}
 
 
 def _compute_opinion(mal_evidence: float, benign_evidence: float, coverage_ratio: float, semantic_clarity: float, *, is_opaque_unpacked: bool = False) -> dict[str, Any]:
@@ -1136,7 +1160,8 @@ def _fuse_and_build(
     clarity = 0.95 if detected else (0.35 if is_opaque else 0.95)
     opinion = _compute_opinion(mal_evidence, ben_ev, cov, clarity, is_opaque_unpacked=(is_opaque and not detected))
     e_deep = round(math.exp(min(PER_PLANE_LOG_CAP, max(0.0, 0.55 * mal_evidence))), 4)
-    risk_100 = round(min(100.0, max(0.0, opinion["projected"] * 100.0)), 2)
+    w_mal = max(0.0, float(mal_evidence))
+    risk_100 = round(min(100.0, max(0.0, 100.0 * w_mal / (w_mal + 2.0))), 2)
 
     if detected:
         score = round(min(10.0, max(mal_evidence, risk_100 / 10.0)), 3)
@@ -1194,6 +1219,8 @@ def _inspect_window_bytes(buf: bytes, name: str, total_size: int, file_nature: s
         except Exception:
             limits.append("engine:hearthprobe_error")
     rr = _run_deep_rules_on_bytes(buf, name, total_file_size=total_size)
+    if rr.get("limits"):
+        limits.extend(str(x) for x in rr["limits"])
     if rr["findings"]:
         specialists.append("hearthprobe_deep_rules")
         findings.extend(rr["findings"])

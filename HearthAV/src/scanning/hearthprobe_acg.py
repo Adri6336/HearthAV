@@ -238,6 +238,14 @@ from hearthprobe_acg_rules import (
     _views_contain,
     detect_language_hint,
 )
+from hearthprobe_dataflow import (
+    TRUSTED_API_HOSTS as _TRUSTED_API_HOSTS,
+    analyze_views_dataflow as _analyze_views_dataflow,
+    check_extra_supply_chain_and_agent as _check_extra_supply_chain_and_agent,
+    extract_bulk_env_dumps as _extract_bulk_env_dumps,
+    has_extended_ransomware_walk_crypto as _has_extended_ransomware_walk_crypto,
+    has_nonliteral_egress_call as _has_nonliteral_egress_call,
+)
 
 
 def _is_non_exec_declarative_format(
@@ -668,8 +676,8 @@ def _extract_env_secret_and_dump_caps(
             rec("CRED_SOURCE", f"env_secret:{em.group(1)}")
     if ("printenv" in txt_low or "env" in txt_low) and "|" in txt and _PRINTENV_PIPE_RE.search(txt):
         rec("CRED_SOURCE", "env_dump:printenv")
-    if "os.environ" in txt_low and ("dict(os.environ)" in txt_low.replace(" ", "") or "os.environ.copy(" in txt_low.replace(" ", "")):
-        rec("CRED_SOURCE", "env_dump:os_environ")
+    for _dump_tok in _extract_bulk_env_dumps(txt_low):
+        rec("CRED_SOURCE", _dump_tok)
 
 
 def _extract_cred_fetch_decode_exec_egress(
@@ -1114,6 +1122,8 @@ def _extract_persist_crypto_mem_net(
                     rec("DESTRUCTIVE_CRYPTO", "walk+custom_xor+write_replace")
                     if _DOC_EXT_TARGETS_RE.search(txt):
                         rec("DESTRUCTIVE_CRYPTO", "target_doc_extensions")
+    elif _has_extended_ransomware_walk_crypto(txt, txt_low):
+        rec("DESTRUCTIVE_CRYPTO", "walk+crypto+destructive_commit")
 
     # ----- 8. PRIV_MEM_LOADER -----
     trimmed_txt = txt.lstrip()
@@ -1161,7 +1171,11 @@ def _extract_persist_crypto_mem_net(
 
     _extract_cli_ransom_and_lang_shells(txt, txt_low, rec)
 
-    # ----- 9. NETWORK_SHELL -----
+    _extract_network_shell_signals(txt, txt_low, lang, rec)
+
+
+def _extract_network_shell_signals(txt: str, txt_low: str, lang: str, rec: Callable[[str, str], None]) -> None:
+    """Detect reverse/bind network shell idioms across shell, gawk, Tcl, and PostScript."""
     if ("/dev/tcp/" in txt_low or "/dev/udp/" in txt_low) and _DEV_TCP_RE.search(txt):
         rec("NETWORK_SHELL", "/dev/tcp_or_udp")
     if "mkfifo" in txt_low and _MKFIFO_RE.search(txt) and _MKFIFO_NET_RE.search(txt):
@@ -1397,6 +1411,7 @@ def _extract_supply_chain_and_agent(
             meta["has_html_smuggle"] = True
 
     check_mcp_and_ide_hooks(path, clean_zw, caps, meta)
+    _check_extra_supply_chain_and_agent(path, clean_zw, caps, meta)
 
 
 # ---------------------------------------------------------------------------
@@ -1429,23 +1444,6 @@ def _should_suppress_doc_prose(
     )
 
 
-_TRUSTED_API_HOSTS: frozenset[str] = frozenset({
-    "api.openai.com",
-    "api.anthropic.com",
-    "generativelanguage.googleapis.com",
-    "api.github.com",
-    "api.stripe.com",
-    "api.slack.com",
-    "api.cloudflare.com",
-    "api.mistral.ai",
-    "api.cohere.ai",
-    "api.groq.com",
-    "api.huggingface.co",
-    "pypi.org",
-    "upload.pypi.org",
-    "registry.npmjs.org",
-    "sts.amazonaws.com",
-})
 _ANY_URL_HOST_RE = re.compile(r"https?://(\[[^\]]+\]|[^/\s'\"`?#:,;()]+)", re.IGNORECASE)
 _CONCAT_URL_RE = re.compile(
     r"(?:['\"`]https?://[^'\"`\n]*['\"`]\s*(?:\+|\.format\(|%)|f['\"]https?://|https?://[^\s'\"`]*[\{$]|\{\s*\}\s*://|%s\s*://)",
@@ -1455,58 +1453,6 @@ _SPLIT_SCHEME_RE = re.compile(
     r"""(?:['"]h(?:t|tt|ttp)['"]\s*\+\s*['"]|['"]ht['"]\s*\+\s*['"]tp|['"]https?['"]\s*\+\s*['"](?:s)?://|['"]://['"])""",
     re.IGNORECASE,
 )
-_NONLIT_EGRESS_CALLS: tuple[str, ...] = (
-    "requests.post(",
-    "requests.put(",
-    "requests.get(",
-    "httpx.post(",
-    "httpx.put(",
-    "httpx.get(",
-    "urllib.request.urlopen(",
-    "fetch(",
-    "axios.post(",
-    "axios.put(",
-    "axios.get(",
-    "http.request(",
-    "https.request(",
-)
-
-
-_RECV_EGRESS_RE = re.compile(
-    r"(?:\b[A-Za-z_]\w*|\))\s*\.\s*(?:post|put|patch|urlopen)\s*\(",
-    re.IGNORECASE,
-)
-_RECV_REQ_SEND_RE = re.compile(
-    r"(?:\b[A-Za-z_]\w*|\))\s*\.\s*(?:request|send)\s*\(",
-    re.IGNORECASE,
-)
-_HTTP_CTX_NEEDLES: tuple[str, ...] = ("http", "url", "session", "client", "requests", "httpx", "urllib")
-
-
-def _is_direct_url_literal(rest: str) -> bool:
-    return rest.lstrip().startswith(("'http://", "'https://", '"http://', '"https://', "`http://", "`https://"))
-
-
-def _has_nonliteral_egress_call(low: str) -> bool:
-    for call in _NONLIT_EGRESS_CALLS:
-        pos = 0
-        while True:
-            idx = low.find(call, pos)
-            if idx == -1:
-                break
-            prev_ok = idx == 0 or not (low[idx - 1].isalnum() or low[idx - 1] == "_")
-            arg_start = idx + len(call)
-            if prev_ok and not _is_direct_url_literal(low[arg_start:]):
-                return True
-            pos = arg_start
-    for m in _RECV_EGRESS_RE.finditer(low):
-        if not _is_direct_url_literal(low[m.end():]):
-            return True
-    if any(k in low for k in _HTTP_CTX_NEEDLES):
-        for m in _RECV_REQ_SEND_RE.finditer(low):
-            if not _is_direct_url_literal(low[m.end():]):
-                return True
-    return False
 
 
 def _has_dynamic_or_split_url(text: str) -> bool:
@@ -1936,6 +1882,12 @@ def analyze_script_acg(
     }
 
     signals = _synthesize_signals(capabilities, meta, lang, path=p)
+    if not _should_suppress_doc_prose(meta, lang, p):
+        existing = {s[0] for s in signals}
+        for df_sig in _analyze_views_dataflow(p, lang, safe_views):
+            if df_sig[0] not in existing:
+                signals.append(df_sig)
+                existing.add(df_sig[0])
 
     return {
         "capabilities": capabilities,

@@ -57,8 +57,11 @@ from hearthprobe_container_common import (
     MAX_LZMA_MEMORY,
     MAX_MEMBER_BYTES,
     MAX_MEMBERS_INSPECTED,
+    MAX_PKG_ARCHIVE_STAGE1_BYTES,
+    MAX_PKG_ARCHIVE_VIEWS,
     MAX_RECURSION_DEPTH,
     MAX_TOTAL_EXTRACTED,
+    PKG_ARCHIVE_EXTS,
     RATIO_MIN_OUTPUT_BYTES,
     STREAM_IN_CHUNK,
     STREAM_OUT_CHUNK,
@@ -681,6 +684,40 @@ def _inspect_recursive(
 # ---------------------------------------------------------------------------
 # Public Entry Point
 # ---------------------------------------------------------------------------
+def _cap_pkg_archive_views(root_path: Path, state: _ScanState) -> None:
+    """Apply bounded view count and byte ceilings for giant .nupkg/.jar/.zap archives."""
+    if root_path.suffix.lower() not in PKG_ARCHIVE_EXTS or not state.extracted_views:
+        return
+    if len(state.extracted_views) <= MAX_PKG_ARCHIVE_VIEWS and sum(len(b) for _, b in state.extracted_views) <= MAX_PKG_ARCHIVE_STAGE1_BYTES:
+        return
+
+    def _pkg_prio(item: tuple[str, bytes]) -> tuple[int, int]:
+        vname, content = item
+        low = vname.lower()
+        boost = 0 if low.endswith((".nuspec", ".ps1", ".psm1", ".sh", ".py", "manifest.mf", ".targets", ".props")) else _member_priority(vname)
+        return (boost, len(content))
+
+    ordered = sorted(state.extracted_views, key=_pkg_prio)
+    kept: list[tuple[str, bytes]] = []
+    used = 0
+    capped = False
+    for vname, content in ordered:
+        if len(kept) >= MAX_PKG_ARCHIVE_VIEWS or used >= MAX_PKG_ARCHIVE_STAGE1_BYTES:
+            capped = True
+            break
+        rem = MAX_PKG_ARCHIVE_STAGE1_BYTES - used
+        if len(content) > rem:
+            capped = True
+            kept.append((vname, content[:rem]))
+            used = MAX_PKG_ARCHIVE_STAGE1_BYTES
+            break
+        kept.append((vname, content))
+        used += len(content)
+    state.extracted_views = kept
+    if capped:
+        state.add_limit("engine:archive_view_budget_capped")
+
+
 def inspect_containers_and_carve(path: Path, data: bytes) -> dict:
     """Run Stage 0 multi-offset magic carving, polyglot detection, and safe container unpacking.
 
@@ -698,6 +735,7 @@ def inspect_containers_and_carve(path: Path, data: bytes) -> dict:
     state = _ScanState()
     if data:
         _inspect_recursive(data, _sanitize_display_name(p.name or "root"), 0, state, root_path=p)
+        _cap_pkg_archive_views(p, state)
     return {
         "signals": state.signals,
         "extracted_views": state.extracted_views,

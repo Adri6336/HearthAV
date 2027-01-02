@@ -228,62 +228,27 @@ pub(super) fn eval_x64_slice_reg(win: &[u8], start: usize, target_reg: usize) ->
     let mut stack_slots: [(u8, i32, u64); 16] = [(0, 0, 0); 16];
     let mut slot_len: usize = 0;
     let mut insns = 0usize;
+    let mut cfg = micro_cfg::X64MicroCfg::default();
+    let mut path_dead = false;
 
     while pos < n {
-        if insns > 32 {
+        if insns > 48 {
             return (false, insns, None);
         }
-        // endbr64 / endbr32
-        if matches!(
-            win.get(pos..pos.saturating_add(4)),
-            Some(b"\xf3\x0f\x1e\xfa" | b"\xf3\x0f\x1e\xfb")
-        ) {
-            pos += 4;
-            insns += 1;
+        if !micro_cfg::join_x64_cfg(&mut cfg, &mut pos, &mut regs, &mut stack, &mut stack_slots, &mut slot_len, &mut path_dead) {
+            return (false, insns, None);
+        }
+        if path_dead {
             continue;
         }
-
-        // Legacy prefixes
-        let mut op_override = false;
-        let mut pfx = 0usize;
-        while pfx < 4 {
-            let Some(b) = at(win, pos) else {
-                break;
-            };
-            if !matches!(
-                b,
-                0x66 | 0x67 | 0xF0 | 0xF2 | 0xF3 | 0x2E | 0x3E | 0x26 | 0x36 | 0x64 | 0x65
-            ) {
-                break;
-            }
-            if b == 0x66 {
-                op_override = true;
-            }
-            pos += 1;
-            pfx += 1;
-        }
-        let Some(mut cur_byte) = at(win, pos) else {
+        let Some((op, op_override, rex)) = micro_cfg::decode_x64_prefixes(win, &mut pos) else {
             return (false, insns, None);
         };
-
-        // REX prefix
-        let mut rex = 0u8;
-        if (0x40..=0x4F).contains(&cur_byte) {
-            rex = cur_byte;
-            pos += 1;
-            let Some(next_b) = at(win, pos) else {
-                return (false, insns, None);
-            };
-            cur_byte = next_b;
-        }
         let rex_w = (rex & 0x08) != 0;
         let rex_r = if (rex & 0x04) != 0 { 8usize } else { 0usize };
         let rex_x = if (rex & 0x02) != 0 { 8usize } else { 0usize };
         let rex_b = if (rex & 0x01) != 0 { 8usize } else { 0usize };
         let mask: u64 = if rex_w { u64::MAX } else { 0xFFFF_FFFF };
-
-        let op = cur_byte;
-        pos += 1;
         insns += 1;
 
         // 1. NOP / XCHG eax, reg
@@ -308,52 +273,20 @@ pub(super) fn eval_x64_slice_reg(win: &[u8], start: usize, target_reg: usize) ->
                 return (false, insns, None);
             }
             pos += 4;
-            for r in [0, 1, 2, 6, 7, 8, 9, 10, 11] {
-                reg_set(&mut regs, r, None);
-            }
-            // Invalidate negative-offset red-zone [rsp-disp] slots across CALL
-            let mut si = 0;
-            while si < slot_len {
-                if stack_slots.get(si).is_some_and(|s| s.0 == 4 && s.1 < 0) {
-                    slot_len -= 1;
-                    if si < slot_len {
-                        if let Some(&last) = stack_slots.get(slot_len) {
-                            if let Some(dst) = stack_slots.get_mut(si) {
-                                *dst = last;
-                            }
-                        }
-                    }
-                } else {
-                    si += 1;
-                }
-            }
+            micro_cfg::clobber_x64_call(&mut regs, &mut stack_slots, &mut slot_len);
             continue;
         }
-        if op == 0xE9 {
-            if pos + 4 > n {
-                return (false, insns, None);
-            }
-            pos += 4;
-            regs = [None; 16];
-            stack.clear();
-            slot_len = 0;
-            continue;
-        }
-        if op == 0xEB {
-            if pos + 1 > n {
-                return (false, insns, None);
-            }
-            pos += 1;
-            regs = [None; 16];
-            stack.clear();
-            slot_len = 0;
-            continue;
-        }
-        if (0x70..=0x7F).contains(&op) {
-            if pos + 1 > n {
-                return (false, insns, None);
-            }
-            pos += 1;
+        if op == 0xE9 || op == 0xEB || (0x70..=0x7F).contains(&op) {
+            let disp = if op == 0xE9 {
+                let Some(rel_u) = r_u32(win, pos, true) else { return (false, insns, None); };
+                pos += 4;
+                i64::from(rel_u as i32)
+            } else {
+                let Some(rel_b) = at(win, pos) else { return (false, insns, None); };
+                pos += 1;
+                i64::from(rel_b as i8)
+            };
+            micro_cfg::record_x64_branch(&mut cfg, op == 0xE9 || op == 0xEB, disp, &mut pos, n, &mut regs, &mut stack, stack_slots, &mut slot_len, &mut path_dead);
             continue;
         }
 
@@ -871,8 +804,31 @@ pub(super) fn eval_x64_slice_reg(win: &[u8], start: usize, target_reg: usize) ->
             } else if m == 3 && subop == 1 {
                 let next_val = reg_get(&regs, rm).map(|v| v.wrapping_sub(1) & mask);
                 reg_set(&mut regs, rm, next_val);
-            } else if subop == 2 || subop == 4 {
-                regs[0] = None;
+            } else if subop == 2 {
+                // Indirect call clobbers caller-saved registers and negative [rsp-disp] red-zone slots
+                for r in [0, 1, 2, 6, 7, 8, 9, 10, 11] {
+                    reg_set(&mut regs, r, None);
+                }
+                let mut si = 0;
+                while si < slot_len {
+                    if stack_slots.get(si).is_some_and(|s| s.0 == 4 && s.1 < 0) {
+                        slot_len -= 1;
+                        if si < slot_len {
+                            if let Some(&last) = stack_slots.get(slot_len) {
+                                if let Some(dst) = stack_slots.get_mut(si) {
+                                    *dst = last;
+                                }
+                            }
+                        }
+                    } else {
+                        si += 1;
+                    }
+                }
+            } else if subop == 4 {
+                // Indirect jump soundly invalidates abstract state
+                regs = [None; 16];
+                stack.clear();
+                slot_len = 0;
             }
             continue;
         }
@@ -908,10 +864,11 @@ pub(super) fn eval_x64_slice_reg(win: &[u8], start: usize, target_reg: usize) ->
                 continue;
             }
             if (0x80..=0x8F).contains(&op2) {
-                if pos + 4 > n {
+                let Some(rel_u) = r_u32(win, pos, true) else {
                     return (false, insns, None);
-                }
+                };
                 pos += 4;
+                micro_cfg::record_x64_branch(&mut cfg, false, i64::from(rel_u as i32), &mut pos, n, &mut regs, &mut stack, stack_slots, &mut slot_len, &mut path_dead);
                 continue;
             }
             // Wave 2 #1: 2-operand IMUL r, r/m (`0F AF /r`)!
@@ -1062,6 +1019,13 @@ pub(super) fn eval_x64_slice_reg(win: &[u8], start: usize, target_reg: usize) ->
         return (false, insns, None);
     }
 
+    if let Some(joined) = cfg.take_target(n) {
+        regs = if path_dead { joined.regs } else { std::array::from_fn(|i| if regs.get(i) == joined.regs.get(i) { regs.get(i).copied().flatten() } else { None }) };
+        path_dead = false;
+    }
+    if path_dead {
+        return (false, insns, None);
+    }
     (pos == n, insns, reg_get(&regs, target_reg & 15))
 }
 
@@ -1465,15 +1429,84 @@ pub(super) fn slice_arm64_syscalls(exec_chunks: &[&[u8]], le: bool) -> HashSet<u
             let win_start = idx.saturating_sub(64) & !3;
             let mut regs: [Option<u64>; 32] = [None; 32];
             regs[31] = Some(0); // XZR/WZR
+            let mut cfg = micro_cfg::RegArrayMicroCfg::<32>::default();
+            let mut path_dead = false;
 
             let mut off = win_start;
             while off + 4 <= idx {
+                if let Some(joined) = cfg.take_target(off) {
+                    if path_dead {
+                        regs = joined;
+                        path_dead = false;
+                    } else {
+                        for (dst, &src) in regs.iter_mut().zip(joined.iter()) {
+                            if *dst != src {
+                                *dst = None;
+                            }
+                        }
+                    }
+                    regs[31] = Some(0);
+                } else if path_dead {
+                    if let Some(next_t) = cfg.next_target_from(off) {
+                        off = next_t;
+                        continue;
+                    }
+                    break;
+                }
                 let insn = r_u32(buf, off, le).unwrap_or(0);
+                let insn_off = off;
                 off += 4;
                 if insn == 0xD400_0001 {
                     // Prior svc #0 clears x0 & x8
                     regs[0] = None;
                     regs[8] = None;
+                    continue;
+                }
+                if (insn & 0xFFFF_FC1F) == 0xD65F_0000 || (insn & 0xFFFF_FC1F) == 0xD61F_0000 {
+                    // RET / BR indirect jump: sound invalidation
+                    regs = [None; 32];
+                    regs[31] = Some(0);
+                    path_dead = true;
+                    continue;
+                }
+                if (insn >> 26) == 0x25 || (insn & 0xFFFF_FC1F) == 0xD63F_0000 {
+                    // BL / BLR clobbers caller-saved x0..=x18
+                    for r in 0..19 {
+                        reg_set(&mut regs, r, None);
+                    }
+                    continue;
+                }
+                if (insn >> 26) == 0x05 {
+                    // Unconditional branch B imm26 (forward-jump propagation within window)
+                    let imm26 = insn & 0x03FF_FFFF;
+                    let simm = (((imm26 as i32) << 6) >> 6) as i64;
+                    let disp = simm * 4;
+                    if let Some(tgt) = micro_cfg::forward_target(insn_off, disp, idx) {
+                        if tgt.is_multiple_of(4) && cfg.record_edge(tgt, insn_off, idx, regs) {
+                            path_dead = true;
+                            if let Some(next_t) = cfg.next_target_from(off) {
+                                off = next_t;
+                                continue;
+                            }
+                        }
+                    }
+                    regs = [None; 32];
+                    regs[31] = Some(0);
+                    continue;
+                }
+                if (insn & 0xFF00_0010) == 0x5400_0000 {
+                    // Conditional branch B.cond imm19
+                    let imm19 = (insn >> 5) & 0x0007_FFFF;
+                    let simm = (((imm19 as i32) << 13) >> 13) as i64;
+                    let disp = simm * 4;
+                    if let Some(tgt) = micro_cfg::forward_target(insn_off, disp, idx) {
+                        if tgt.is_multiple_of(4) {
+                            let _ = cfg.record_edge(tgt, insn_off, idx, regs);
+                        }
+                    } else if disp < 0 {
+                        regs = [None; 32];
+                        regs[31] = Some(0);
+                    }
                     continue;
                 }
                 let rd = (insn & 0x1F) as usize;
@@ -1556,9 +1589,23 @@ pub(super) fn slice_arm64_syscalls(exec_chunks: &[&[u8]], le: bool) -> HashSet<u
                 }
             }
 
-            if let Some(x8) = regs[8] {
-                if let Some(mapped) = map_arm64_to_x64(x8 as u32) {
-                    recovered.insert(mapped);
+            if let Some(joined) = cfg.take_target(idx) {
+                if path_dead {
+                    regs = joined;
+                    path_dead = false;
+                } else {
+                    for (dst, &src) in regs.iter_mut().zip(joined.iter()) {
+                        if *dst != src {
+                            *dst = None;
+                        }
+                    }
+                }
+            }
+            if !path_dead {
+                if let Some(x8) = regs[8] {
+                    if let Some(mapped) = map_arm64_to_x64(x8 as u32) {
+                        recovered.insert(mapped);
+                    }
                 }
             }
         }
@@ -1603,14 +1650,60 @@ fn sign_extend_6(imm: u16) -> i64 {
 fn eval_riscv_stream(chunk: &[u8], start: usize, site: usize) -> Option<u32> {
     let mut regs: [Option<u64>; 32] = [None; 32];
     regs[0] = Some(0); // x0 (zero)
+    let mut cfg = micro_cfg::RegArrayMicroCfg::<32>::default();
+    let mut path_dead = false;
     let mut pc = start;
     while pc + 2 <= site {
+        if let Some(joined) = cfg.take_target(pc) {
+            if path_dead {
+                regs = joined;
+                path_dead = false;
+            } else {
+                for (dst, &src) in regs.iter_mut().zip(joined.iter()) {
+                    if *dst != src {
+                        *dst = None;
+                    }
+                }
+            }
+            regs[0] = Some(0);
+        } else if path_dead {
+            if let Some(next_t) = cfg.next_target_from(pc) {
+                pc = next_t;
+                continue;
+            }
+            return None;
+        }
         let hw = r_u16(chunk, pc, true).unwrap_or(0);
         if (hw & 0x3) != 0x3 {
             // 16-bit compressed RVC instruction (RV64C)
+            let insn_pc = pc;
             pc += 2;
             let op = hw & 0x3;
             let funct3 = (hw >> 13) & 0x7;
+            if op == 0x1 && funct3 == 5 {
+                // C.J imm (unconditional PC-relative jump)
+                let imm = (((hw >> 12) & 1) << 11)
+                    | (((hw >> 11) & 1) << 4)
+                    | (((hw >> 9) & 3) << 8)
+                    | (((hw >> 8) & 1) << 10)
+                    | (((hw >> 7) & 1) << 6)
+                    | (((hw >> 6) & 1) << 7)
+                    | (((hw >> 3) & 7) << 1)
+                    | (((hw >> 2) & 1) << 5);
+                let disp = i64::from((((imm as i16) << 4) >> 4) as i32);
+                if let Some(tgt) = micro_cfg::forward_target(insn_pc, disp, site) {
+                    if (tgt & 1) == 0 && cfg.record_edge(tgt, insn_pc, site, regs) {
+                        path_dead = true;
+                        if let Some(next_t) = cfg.next_target_from(pc) {
+                            pc = next_t;
+                            continue;
+                        }
+                    }
+                }
+                regs = [None; 32];
+                regs[0] = Some(0);
+                continue;
+            }
             match op {
                 0x0 => {
                     // Quadrant 0: c.addi4spn / c.lw / c.ld clobber rd' = 8..=15
@@ -1735,6 +1828,7 @@ fn eval_riscv_stream(chunk: &[u8], start: usize, site: usize) -> Option<u32> {
             break;
         }
         let insn = r_u32(chunk, pc, true).unwrap_or(0);
+        let insn_pc = pc;
         pc += 4;
         if insn == 0x0000_0073 || insn == 0x0010_0073 {
             // prior ecall / ebreak clears a7 (x17)
@@ -1746,6 +1840,26 @@ fn eval_riscv_stream(chunk: &[u8], start: usize, site: usize) -> Option<u32> {
         let funct3 = (insn >> 12) & 0x7;
         let rs1 = ((insn >> 15) & 0x1F) as usize;
         let rs2 = ((insn >> 20) & 0x1F) as usize;
+        if opcode == 0x6F && rd == 0 {
+            // JAL x0, imm (unconditional forward jump skipping junk/trampoline bytes)
+            let imm = (((insn >> 31) & 1) << 20)
+                | (((insn >> 12) & 0xFF) << 12)
+                | (((insn >> 20) & 1) << 11)
+                | (((insn >> 21) & 0x3FF) << 1);
+            let disp = i64::from(((imm as i32) << 11) >> 11);
+            if let Some(tgt) = micro_cfg::forward_target(insn_pc, disp, site) {
+                if (tgt & 1) == 0 && cfg.record_edge(tgt, insn_pc, site, regs) {
+                    path_dead = true;
+                    if let Some(next_t) = cfg.next_target_from(pc) {
+                        pc = next_t;
+                        continue;
+                    }
+                }
+            }
+            regs = [None; 32];
+            regs[0] = Some(0);
+            continue;
+        }
         if rd == 0 {
             continue;
         }
@@ -1792,6 +1906,21 @@ fn eval_riscv_stream(chunk: &[u8], start: usize, site: usize) -> Option<u32> {
             }
             _ => {}
         }
+    }
+    if let Some(joined) = cfg.take_target(site) {
+        if path_dead {
+            regs = joined;
+            path_dead = false;
+        } else {
+            for (dst, &src) in regs.iter_mut().zip(joined.iter()) {
+                if *dst != src {
+                    *dst = None;
+                }
+            }
+        }
+    }
+    if path_dead {
+        return None;
     }
     if let Some(val) = reg_get(&regs, 17) {
         if val <= 512 {

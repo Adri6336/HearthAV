@@ -129,6 +129,13 @@ if __name__ == "__main__":
     if sys.argv[1:2] == ["--case"]:
         if os.environ.get("HEARTH_FILENAME_FIXTURE") != "1" or Path.cwd() != Path.home():
             raise SystemExit("Run through the temporary-home test harness")
+        import pwd
+        _orig_getpwuid = pwd.getpwuid
+        _fixture_home = str(Path.home())
+        def _fake_pw(uid):
+            e = _orig_getpwuid(uid)
+            return pwd.struct_passwd((e.pw_name, e.pw_passwd, e.pw_uid, e.pw_gid, e.pw_gecos, _fixture_home, e.pw_shell)) if uid == os.getuid() else e
+        pwd.getpwuid = _fake_pw
         sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
         import _paths  # noqa: F401
         assert sys.getfilesystemencoding() == ("utf-8" if sys.flags.utf8_mode else "ascii")

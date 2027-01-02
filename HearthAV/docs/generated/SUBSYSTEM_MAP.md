@@ -146,7 +146,7 @@ flowchart LR
 | [`hearthshell_python_ast.py`](../../src/hearthshell/hearthshell_python_ast.py) | 1650 | 7 | 2 | — | 5 | Deep multi-layer Python AST static unfolder and threat explainer for HearthShell (H6). |
 | [`hearthshell_rating.py`](../../src/hearthshell/hearthshell_rating.py) | 240 | 5 | 0 | — | 2 | HearthShell v2 5-Axis Non-Compensatory Holistic Rating & Trust Fusion Engine. |
 | [`hearthshell_sandbox.py`](../../src/hearthshell/hearthshell_sandbox.py) | 1528 | 3 | 0 | `subproc` | 4 | Launch and verify a confined HearthShell worker before sending any clipboard data. |
-| [`hearthshell_sandbox_worker.py`](../../src/hearthshell/hearthshell_sandbox_worker.py) | 798 | 0 | 38 | `FFI` | 3 | HearthShell Pillar E — Kernel-Confined Sandbox Worker (H9, RS-11..RS-14). |
+| [`hearthshell_sandbox_worker.py`](../../src/hearthshell/hearthshell_sandbox_worker.py) | 799 | 0 | 39 | `FFI` | 3 | HearthShell Pillar E — Kernel-Confined Sandbox Worker (H9, RS-11..RS-14). |
 | [`hearthshell_translate.py`](../../src/hearthshell/hearthshell_translate.py) | 1895 | 6 | 17 | — | 14 | Describe effects of recovered commands and assign a risk tier, without running them. |
 | [`hearthshell_translate_commands.py`](../../src/hearthshell/hearthshell_translate_commands.py) | 1984 | 2 | 4 | — | 1 | HearthShell Pillar C pipeline, redirection, and per-command dispatch lowering. |
 | [`hearthshell_translate_net.py`](../../src/hearthshell/hearthshell_translate_net.py) | 1442 | 2 | 1 | — | 1 | HearthShell Pillar C network, exfiltration, destructive, privilege, and system lowerers. |
@@ -351,23 +351,24 @@ flowchart LR
 | Module | LOC | Fan-In | Fan-Out | Flags | Tests | Summary |
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
 | [`freshclam_status.py`](../../src/scanning/freshclam_status.py) | 101 | 4 | 0 | `subproc` | 7 | Read the distribution's three FreshClam units in one systemctl invocation. |
-| [`hearthprobe.py`](../../src/scanning/hearthprobe.py) | 971 | 5 | 10 | — | 20 | HearthProbe-Py v4 — Unified Multi-Stage Static Threat Detection Engine. |
-| [`hearthprobe_acg.py`](../../src/scanning/hearthprobe_acg.py) | 1951 | 1 | 1 | — | 7 | HearthProbe-Py v4 — Stage 2: Language-Agnostic Abstract Capability Graph (ACG) |
+| [`hearthprobe.py`](../../src/scanning/hearthprobe.py) | 1051 | 5 | 10 | — | 21 | HearthProbe-Py v4 — Unified Multi-Stage Static Threat Detection Engine. |
+| [`hearthprobe_acg.py`](../../src/scanning/hearthprobe_acg.py) | 1903 | 1 | 2 | — | 8 | HearthProbe-Py v4 — Stage 2: Language-Agnostic Abstract Capability Graph (ACG) |
 | [`hearthprobe_acg_rules.py`](../../src/scanning/hearthprobe_acg_rules.py) | 1988 | 1 | 0 | — | 1 | Stage 2 ACG capability regex tables, language detection, and text normalization helpers. |
 | [`hearthprobe_archive_formats.py`](../../src/scanning/hearthprobe_archive_formats.py) | 1354 | 2 | 1 | — | 2 | Stage 0 bounded archive format parsers: ZIP, TAR, AR (.deb), and CPIO. |
 | [`hearthprobe_binary.py`](../../src/scanning/hearthprobe_binary.py) | 259 | 3 | 4 | — | 4 | Stage 3: Deep Zero-Symbol Binary, Disassembly, Entropy & Bytecode Analyzer. |
 | [`hearthprobe_binary_bytecode.py`](../../src/scanning/hearthprobe_binary_bytecode.py) | 647 | 1 | 2 | — | 1 | Safe zero-execution bytecode analyzers (.pyc, .wasm, JVM .class, Lua bytecode). |
-| [`hearthprobe_binary_cpu.py`](../../src/scanning/hearthprobe_binary_cpu.py) | 1916 | 4 | 1 | — | 1 | Stage 3 entropy estimators, multi-arch syscall slicers, crypto/PyInstaller & XOR recovery. |
+| [`hearthprobe_binary_cpu.py`](../../src/scanning/hearthprobe_binary_cpu.py) | 1945 | 4 | 1 | — | 1 | Stage 3 entropy estimators, multi-arch syscall slicers, crypto/PyInstaller & XOR recovery. |
 | [`hearthprobe_binary_defs.py`](../../src/scanning/hearthprobe_binary_defs.py) | 455 | 5 | 0 | — | 2 | Stage 3 binary & bytecode analyzer constants, ELF definitions, and XOR crib tables. |
 | [`hearthprobe_binary_elf.py`](../../src/scanning/hearthprobe_binary_elf.py) | 1963 | 1 | 3 | — | 1 | Stage 3 ELF & eBPF structural, dynamic-linker, packer, syscall, and runtime analyzer. |
-| [`hearthprobe_container_common.py`](../../src/scanning/hearthprobe_container_common.py) | 849 | 6 | 0 | — | 2 | Shared bounds, magic validators, member classifiers, and scan state for Stage 0 containers. |
-| [`hearthprobe_containers.py`](../../src/scanning/hearthprobe_containers.py) | 764 | 1 | 4 | `FFI` | 8 | Stage 0: Multi-Offset Magic Carving, Polyglot Detection & Safe Recursive Container Unpacking. |
-| [`hearthprobe_cross_file.py`](../../src/scanning/hearthprobe_cross_file.py) | 819 | 1 | 0 | — | 2 | Cross-file archive import-graph taint correlator (Stage 2 companion). |
-| [`hearthprobe_deep.py`](../../src/scanning/hearthprobe_deep.py) | 1360 | 1 | 0 | — | 5 | HearthProbe Deep v1 — Cross-Engine Fusion, Provenance & Orchestrator. |
-| [`hearthprobe_deep_rules.py`](../../src/scanning/hearthprobe_deep_rules.py) | 1973 | 2 | 1 | — | 7 | HearthProbe Deep v1 — Pure Information-Theory, ML-Audit & Safety Rules. |
+| [`hearthprobe_container_common.py`](../../src/scanning/hearthprobe_container_common.py) | 1113 | 6 | 0 | — | 3 | Shared bounds, magic validators, member classifiers, and scan state for Stage 0 containers. |
+| [`hearthprobe_containers.py`](../../src/scanning/hearthprobe_containers.py) | 802 | 1 | 4 | `FFI` | 9 | Stage 0: Multi-Offset Magic Carving, Polyglot Detection & Safe Recursive Container Unpacking. |
+| [`hearthprobe_cross_file.py`](../../src/scanning/hearthprobe_cross_file.py) | 1107 | 1 | 1 | — | 3 | Cross-file archive import-graph taint correlator (Stage 2 companion). |
+| [`hearthprobe_dataflow.py`](../../src/scanning/hearthprobe_dataflow.py) | 1021 | 3 | 0 | — | 1 | HearthProbe Stage 2 — Bounded O(n) Intra-Procedural Dataflow Taint Tracker & Helpers. |
+| [`hearthprobe_deep.py`](../../src/scanning/hearthprobe_deep.py) | 1387 | 1 | 0 | — | 5 | HearthProbe Deep v1 — Cross-Engine Fusion, Provenance & Orchestrator. |
+| [`hearthprobe_deep_rules.py`](../../src/scanning/hearthprobe_deep_rules.py) | 1980 | 2 | 1 | — | 7 | HearthProbe Deep v1 — Pure Information-Theory, ML-Audit & Safety Rules. |
 | [`hearthprobe_deep_stream.py`](../../src/scanning/hearthprobe_deep_stream.py) | 914 | 0 | 3 | — | 3 | HearthProbe Deep v1 — Streaming, PELT, Haar, Sparse-Aware & Battery Engine. |
-| [`hearthprobe_deobf_codecs.py`](../../src/scanning/hearthprobe_deobf_codecs.py) | 1316 | 1 | 1 | — | 2 | Stage 1 constants, printability/binary pre-checks, bounded decompression, XOR & codec decoders. |
-| [`hearthprobe_deobfuscate.py`](../../src/scanning/hearthprobe_deobfuscate.py) | 1347 | 1 | 1 | — | 5 | HearthProbe-Py v2 — Stage 1: Gapless Windowing, Multi-Codec Deobfuscation, |
+| [`hearthprobe_deobf_codecs.py`](../../src/scanning/hearthprobe_deobf_codecs.py) | 1702 | 1 | 1 | — | 2 | Stage 1 constants, printability/binary pre-checks, bounded decompression, XOR & codec decoders. |
+| [`hearthprobe_deobfuscate.py`](../../src/scanning/hearthprobe_deobfuscate.py) | 1388 | 1 | 1 | — | 6 | HearthProbe-Py v2 — Stage 1: Gapless Windowing, Multi-Codec Deobfuscation, |
 | [`hearthprobe_explain.py`](../../src/scanning/hearthprobe_explain.py) | 1366 | 3 | 1 | — | 2 | HearthProbe-Py v5 — Structured Explanations, Provenance, Sanitization & Rule Mapping. |
 | [`hearthprobe_ml.py`](../../src/scanning/hearthprobe_ml.py) | 536 | 1 | 1 | — | 3 | HearthProbe-Py v4 — Stage 4B: Calibrated Statistical Unknown-Threat Obfuscation Scorer. |
 | [`hearthprobe_ml_trees.py`](../../src/scanning/hearthprobe_ml_trees.py) | 1127 | 1 | 0 | — | 2 | HearthProbe Stage 4B compact pure-monotonic GBDT (`script_text`, 64 trees x depth 5). |
@@ -384,7 +385,7 @@ flowchart LR
 | Member | Kind | LOC | Workspace Deps | Summary |
 | :--- | :---: | :---: | :--- | :--- |
 | [`hearth-scan-worker`](../../core/bins/hearth-scan-worker) | `bin` | 2490 | `hearth-ipc`, `hearth-probe` | A single private SOCK_SEQPACKET channel on stdin. No path arguments. |
-| [`hearth-probe`](../../core/crates/hearth-probe) | `crate` | 33135 | — | `hearth-probe` — HearthAV's zero-unsafe, zero-filesystem-I/O multi-stage |
+| [`hearth-probe`](../../core/crates/hearth-probe) | `crate` | 36055 | — | `hearth-probe` — HearthAV's zero-unsafe, zero-filesystem-I/O multi-stage |
 
 ## 12. Desktop Notifications, Voices, Alloy & Theme Primitives (`ui_primitives`)
 
@@ -592,6 +593,7 @@ Standard desktop package, portable tree (relative paths), single-file setup bund
 | [`src/scanning/hearthprobe_container_common.py`](../../src/scanning/hearthprobe_container_common.py) | /usr/lib/hearthav/hearthprobe_container_common.py | hearthprobe_container_common.py | hearthprobe_container_common.py | /usr/lib/hearthav-offline/runtime/hearthprobe_container_common.py | /usr/lib/hearthav-rescue/hearthprobe_container_common.py | — |
 | [`src/scanning/hearthprobe_containers.py`](../../src/scanning/hearthprobe_containers.py) | /usr/lib/hearthav/hearthprobe_containers.py | hearthprobe_containers.py | hearthprobe_containers.py | /usr/lib/hearthav-offline/runtime/hearthprobe_containers.py | /usr/lib/hearthav-rescue/hearthprobe_containers.py | — |
 | [`src/scanning/hearthprobe_cross_file.py`](../../src/scanning/hearthprobe_cross_file.py) | /usr/lib/hearthav/hearthprobe_cross_file.py | hearthprobe_cross_file.py | hearthprobe_cross_file.py | /usr/lib/hearthav-offline/runtime/hearthprobe_cross_file.py | /usr/lib/hearthav-rescue/hearthprobe_cross_file.py | — |
+| [`src/scanning/hearthprobe_dataflow.py`](../../src/scanning/hearthprobe_dataflow.py) | /usr/lib/hearthav/hearthprobe_dataflow.py | hearthprobe_dataflow.py | hearthprobe_dataflow.py | /usr/lib/hearthav-offline/runtime/hearthprobe_dataflow.py | /usr/lib/hearthav-rescue/hearthprobe_dataflow.py | — |
 | [`src/scanning/hearthprobe_deep.py`](../../src/scanning/hearthprobe_deep.py) | /usr/lib/hearthav/hearthprobe_deep.py | hearthprobe_deep.py | hearthprobe_deep.py | /usr/lib/hearthav-offline/runtime/hearthprobe_deep.py | /usr/lib/hearthav-rescue/hearthprobe_deep.py | — |
 | [`src/scanning/hearthprobe_deep_rules.py`](../../src/scanning/hearthprobe_deep_rules.py) | /usr/lib/hearthav/hearthprobe_deep_rules.py | hearthprobe_deep_rules.py | hearthprobe_deep_rules.py | /usr/lib/hearthav-offline/runtime/hearthprobe_deep_rules.py | /usr/lib/hearthav-rescue/hearthprobe_deep_rules.py | — |
 | [`src/scanning/hearthprobe_deep_stream.py`](../../src/scanning/hearthprobe_deep_stream.py) | /usr/lib/hearthav/hearthprobe_deep_stream.py | hearthprobe_deep_stream.py | hearthprobe_deep_stream.py | /usr/lib/hearthav-offline/runtime/hearthprobe_deep_stream.py | /usr/lib/hearthav-rescue/hearthprobe_deep_stream.py | — |

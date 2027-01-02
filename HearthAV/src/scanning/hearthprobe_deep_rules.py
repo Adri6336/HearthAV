@@ -49,6 +49,7 @@ SAFETENSORS_MAX_HEADER_BYTES: int = 100 * 1024 * 1024
 PICKLE_MAX_OPS: int = 50_000
 PICKLE_MAX_STACK: int = 4_096
 PICKLE_MAX_MEMO: int = 4_096
+PICKLE_MAX_MARK_DEPTH: int = 4_096
 PYTORCH_MAX_MEMBERS: int = 4_096
 PYTORCH_MAX_PKL_BYTES: int = 8 * 1024 * 1024
 GGUF_MAX_KV: int = 4_096
@@ -1235,14 +1236,11 @@ def audit_pickle_bytes(data: bytes, *, known_pickle: bool = True) -> dict[str, A
                 findings.add("pickle.unknown_opcode")
                 break
             if name == "MARK":
-                _stack_push(stack, _MARK_SENTINEL, findings)
-                mark_depth += 1
+                if mark_depth >= PICKLE_MAX_MARK_DEPTH:
+                    findings.add("pickle.stack_limit_exceeded"); break
+                _stack_push(stack, _MARK_SENTINEL, findings); mark_depth += 1
             elif name in ("SHORT_BINUNICODE", "BINUNICODE", "BINUNICODE8", "UNICODE", "STRING", "BINSTRING", "SHORT_BINSTRING"):
-                if isinstance(arg, str):
-                    _stack_push(stack, arg, findings)
-                    sleepy = _check_sleepy_token(arg, findings) or sleepy
-                else:
-                    _stack_push(stack, None, findings)
+                sleepy = _pkl_push_str(arg, stack, findings, sleepy)
             elif name in ("BINBYTES", "SHORT_BINBYTES", "BINBYTES8", "BYTEARRAY8"):
                 _stack_push(stack, arg if isinstance(arg, bytes) else None, findings)
             elif name in ("INT", "BININT", "BININT1", "BININT2", "LONG", "LONG1", "LONG4", "FLOAT", "BINFLOAT", "NEWTRUE", "NEWFALSE", "NONE"):
@@ -1321,6 +1319,14 @@ def audit_pickle_bytes(data: bytes, *, known_pickle: bool = True) -> dict[str, A
 
 
 _MARK_SENTINEL = object()
+
+
+def _pkl_push_str(arg: Any, stack: list[Any], findings: set[str], sleepy: bool) -> bool:
+    if isinstance(arg, str):
+        _stack_push(stack, arg, findings)
+        return _check_sleepy_token(arg, findings) or sleepy
+    _stack_push(stack, None, findings)
+    return sleepy
 
 
 def _valid_proto0_global_at(buf: bytes, pos: int) -> bool:
@@ -1616,10 +1622,12 @@ def audit_safetensors_bytes(data: bytes, *, total_file_size: int | None = None) 
 
 
 def _looks_like_embedded_trailing_payload(buf: bytes) -> bool:
-    """Return True when unreferenced trailing safetensors bytes contain a pickle/ZIP/ELF header."""
-    stripped = buf.lstrip(b"\x00")
-    return bool(stripped) and (
-        stripped[:4] in (b"PK\x03\x04", b"\x7fELF") or _looks_like_pickle_stream(stripped[:256])
+    """Return True when unreferenced trailing safetensors bytes start with an embedded artifact."""
+    s = buf.lstrip(b"\x00")
+    return bool(s) and (
+        s[:4] in (b"PK\x03\x04", b"\x7fELF", b"\x28\xb5\x2f\xfd") or s[:3] in (b"\x1f\x8b\x08", b"#!/")
+        or (len(s) >= 4 and s[:3] == b"BZh" and 49 <= s[3] <= 57)
+        or s.startswith((b"\xfd7zXZ\x00", b"\x00asm\x01\x00\x00\x00")) or _looks_like_pickle_stream(s[:256])
     )
 
 
@@ -1745,11 +1753,27 @@ def _gguf_skip_value(data: bytes, pos: int, vtype: int, depth: int = 0) -> tuple
     return strs, pos
 
 
-def _scan_malformed_gguf_tail(data: bytes) -> bool:
-    tail = unicodedata.normalize("NFKC", data[24:min(len(data), 131072)].decode("utf-8", errors="ignore"))
-    if any(m in tail for m in ("__class__", "__subclasses__", "__globals__", "__builtins__", "__import__")):
-        return True
-    return ("{{" in tail or "{%" in tail) and any(_JINJA_SSTI_RE.search(e) for e in _extract_jinja_expressions(tail))
+def _expr_is_ssti(e: str) -> bool:
+    ue = _unescape_jinja_expr(e)
+    el = ue.lower()
+    return bool(
+        _JINJA_SSTI_RE.search(e) or _JINJA_GADGET_IN_TMPL_RE.search(e)
+        or _JINJA_SSTI_RE.search(ue) or _JINJA_GADGET_IN_TMPL_RE.search(ue)
+        or _JINJA_SSTI_RE.search(_JINJA_CONCAT_SPLIT_RE.sub("", ue))
+        or (any(op in el for op in _JINJA_OBF_OPS) and any(frag in el for frag in _JINJA_SPLIT_FRAGMENTS))
+    )
+
+
+def _scan_malformed_gguf_tail(data: bytes, start: int = 24) -> bool:
+    end = min(len(data), start + 2 * 1024 * 1024)
+    chunks = [data[start:end]] + ([data[max(start, len(data) - 262144):]] if len(data) > end else [])
+    for raw in chunks:
+        tail = unicodedata.normalize("NFKC", raw.decode("utf-8", errors="ignore"))
+        if any(m in tail for m in ("__class__", "__subclasses__", "__globals__", "__builtins__", "__import__")):
+            return True
+        if ("{{" in tail or "{%" in tail) and any(_expr_is_ssti(e) for e in _extract_jinja_expressions(tail)):
+            return True
+    return False
 
 
 def audit_gguf_bytes(data: bytes, *, known_gguf: bool = True) -> dict[str, Any]:
@@ -1765,15 +1789,13 @@ def audit_gguf_bytes(data: bytes, *, known_gguf: bool = True) -> dict[str, Any]:
         return {"valid": False, "version": ver, "n_tensors": n_tensors, "n_kv": n_kv, "threat": False, "findings": []}
     if n_tensors > 1_000_000 or n_kv > 1_000_000:
         findings.append("gguf.header_count_anomaly")
-
-    pos = 24
-    parsed_kvs = 0
+    kv_truncated = n_kv > GGUF_MAX_KV
+    pos, parsed_kvs = 24, 0
     for _ in range(min(n_kv, GGUF_MAX_KV)):
         key, pos = _gguf_read_str(data, pos)
         if key is None or pos + 4 > len(data):
             break
-        vtype = struct.unpack_from("<I", data, pos)[0]
-        pos += 4
+        vtype = struct.unpack_from("<I", data, pos)[0]; pos += 4
         strs, pos = _gguf_skip_value(data, pos, vtype)
         if key and vtype <= 12:
             parsed_kvs += 1
@@ -1783,33 +1805,18 @@ def audit_gguf_bytes(data: bytes, *, known_gguf: bool = True) -> dict[str, Any]:
             if "{{" not in sval_nfkc and "{%" not in sval_nfkc:
                 continue
             exprs = _extract_jinja_expressions(sval_nfkc)
-            if exprs and any(
-                _JINJA_SSTI_RE.search(e)
-                or _JINJA_GADGET_IN_TMPL_RE.search(e)
-                or _JINJA_SSTI_RE.search(ue := _unescape_jinja_expr(e))
-                or _JINJA_GADGET_IN_TMPL_RE.search(ue)
-                or _JINJA_SSTI_RE.search(_JINJA_CONCAT_SPLIT_RE.sub("", ue))
-                or (any(op in (el := ue.lower()) for op in _JINJA_OBF_OPS) and any(frag in el for frag in _JINJA_SPLIT_FRAGMENTS))
-                for e in exprs
-            ):
-                if is_tmpl:
-                    findings.append("gguf.jinja2_ssti_chat_template")
-                else:
-                    findings.append(f"gguf.jinja2_ssti_kv:{key[:48]}")
+            if exprs and any(_expr_is_ssti(e) for e in exprs):
+                findings.append("gguf.jinja2_ssti_chat_template" if is_tmpl else f"gguf.jinja2_ssti_kv:{key[:48]}")
         if pos >= len(data):
             break
-    if not any(f.startswith("gguf.jinja2_ssti") for f in findings) and parsed_kvs == 0 and n_kv > 0 and _scan_malformed_gguf_tail(data):
-        findings.append("gguf.jinja2_ssti_chat_template")
-
+    if not any(f.startswith("gguf.jinja2_ssti") for f in findings) and pos < len(data):
+        if _scan_malformed_gguf_tail(data, pos):
+            findings.append("gguf.jinja2_ssti_chat_template")
     uniq = sorted(set(findings))
-    return {
-        "valid": True,
-        "version": ver,
-        "n_tensors": n_tensors,
-        "n_kv": n_kv,
-        "threat": bool(uniq),
-        "findings": uniq,
-    }
+    out: dict[str, Any] = {"valid": True, "version": ver, "n_tensors": n_tensors, "n_kv": n_kv, "threat": bool(uniq), "findings": uniq}
+    if kv_truncated:
+        out["incomplete"], out["limits"] = True, ["ml.gguf.kv_limit_exceeded"]
+    return out
 
 
 # ---------------------------------------------------------------------------

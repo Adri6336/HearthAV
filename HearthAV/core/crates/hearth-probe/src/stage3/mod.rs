@@ -17,6 +17,7 @@ use crate::types::Stage3Result;
 
 mod bytecode;
 mod elf;
+mod micro_cfg;
 mod slicers;
 
 use bytecode::{analyze_jvm_class, analyze_lua_bc, analyze_pyc, analyze_wasm};

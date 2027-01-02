@@ -2,173 +2,68 @@
 //! Strict offset-0 Pickle stream-head grammar validator plus bounded zero-execution
 //! Keras v3 (`.keras` `Lambda` bytecode) and ONNX (`external_data` path traversal) auditors.
 
-use super::ml_artifacts::{decode_zip_member, find_valid_zip_eocd, MlArtifactFinding};
+use super::ml_artifacts::{decode_zip_member, find_valid_zip_eocd, read_le_u32, MlArtifactFinding};
+pub(crate) use super::ml_pickle_head::is_pickle_stream_head;
+pub use super::ml_onnx::{scan_onnx_bytes, scan_onnx_bytes_with_gaps};
 
 const MAX_KERAS_CONFIG_BYTES: usize = 2 * 1024 * 1024;
 const MAX_KERAS_META_BYTES: usize = 64 * 1024;
-const MAX_ONNX_SCAN_BYTES: usize = 4 * 1024 * 1024;
+const MAX_JSON_NODES: usize = 16_384;
+const MAX_JSON_DEPTH: usize = 32;
 
-fn is_valid_pkl_opcode(b: u8) -> bool {
-    matches!(
-        b,
-        b'(' | b')' | b'.' | b'0' | b'1' | b'2' | b'B' | b'C' | b'F' | b'G' | b'I' | b'L'
-            | b'M' | b'N' | b'P' | b'R' | b'S' | b'T' | b'U' | b'V' | b'X' | b'a'..=b'j'
-            | b'l' | b'o'..=b'u' | b']' | b'}' | 0x80..=0x98
-    )
-}
+const SAFE_KERAS_CLASSES: &[&str] = &[
+    "Sequential", "Functional", "Model", "Input", "InputLayer",
+    "Dense", "EinsumDense", "Activation", "Dropout", "AlphaDropout", "GaussianDropout",
+    "GaussianNoise", "SpatialDropout1D", "SpatialDropout2D", "SpatialDropout3D",
+    "Flatten", "Reshape", "Permute", "RepeatVector", "Masking", "Embedding",
+    "Conv1D", "Conv2D", "Conv3D", "Conv1DTranspose", "Conv2DTranspose", "Conv3DTranspose",
+    "SeparableConv1D", "SeparableConv2D", "DepthwiseConv1D", "DepthwiseConv2D",
+    "LocallyConnected1D", "LocallyConnected2D",
+    "MaxPooling1D", "MaxPooling2D", "MaxPooling3D", "MaxPool1D", "MaxPool2D", "MaxPool3D",
+    "AveragePooling1D", "AveragePooling2D", "AveragePooling3D", "AvgPool1D", "AvgPool2D", "AvgPool3D",
+    "GlobalMaxPooling1D", "GlobalMaxPooling2D", "GlobalMaxPooling3D",
+    "GlobalAveragePooling1D", "GlobalAveragePooling2D", "GlobalAveragePooling3D",
+    "UpSampling1D", "UpSampling2D", "UpSampling3D",
+    "ZeroPadding1D", "ZeroPadding2D", "ZeroPadding3D",
+    "Cropping1D", "Cropping2D", "Cropping3D",
+    "BatchNormalization", "LayerNormalization", "GroupNormalization", "UnitNormalization", "SpectralNormalization",
+    "LSTM", "GRU", "SimpleRNN", "Bidirectional", "TimeDistributed", "StackedRNNCells", "RNN",
+    "ConvLSTM1D", "ConvLSTM2D", "ConvLSTM3D",
+    "Attention", "MultiHeadAttention", "AdditiveAttention",
+    "Concatenate", "Add", "Subtract", "Multiply", "Average", "Maximum", "Minimum", "Dot",
+    "ReLU", "LeakyReLU", "PReLU", "ELU", "ThresholdedReLU", "Softmax", "Identity",
+    "Rescaling", "Normalization", "TextVectorization", "CategoryEncoding", "StringLookup",
+    "IntegerLookup", "Discretization", "Hashing", "CenterCrop", "Resizing",
+    "RandomFlip", "RandomRotation", "RandomZoom", "RandomContrast", "RandomBrightness", "RandomTranslation",
+    "DTypePolicy", "MixedPrecisionPolicy", "FloatDTypePolicy",
+    "Zeros", "Ones", "Constant", "RandomNormal", "RandomUniform", "TruncatedNormal",
+    "VarianceScaling", "GlorotUniform", "GlorotNormal", "HeUniform", "HeNormal",
+    "LecunUniform", "LecunNormal", "Orthogonal", "IdentityInitializer",
+    "L1", "L2", "L1L2", "OrthogonalRegularizer",
+    "MaxNorm", "MinMaxNorm", "NonNeg", "UnitNorm",
+    "Adam", "AdamW", "SGD", "RMSprop", "Adagrad", "Adadelta", "Adamax", "Nadam", "Ftrl", "Lion", "Lamb",
+    "ExponentialDecay", "PiecewiseConstantDecay", "PolynomialDecay", "InverseTimeDecay",
+    "CosineDecay", "CosineDecayRestarts",
+    "MeanSquaredError", "MeanAbsoluteError", "MeanAbsolutePercentageError", "Huber",
+    "BinaryCrossentropy", "CategoricalCrossentropy", "SparseCategoricalCrossentropy",
+    "KLDivergence", "CosineSimilarity", "Hinge", "SquaredHinge", "CategoricalHinge",
+    "Accuracy", "BinaryAccuracy", "CategoricalAccuracy", "SparseCategoricalAccuracy",
+    "TopKCategoricalAccuracy", "AUC", "Precision", "Recall", "Mean", "Sum",
+];
 
-fn is_post_global_op(b: u8) -> bool {
-    matches!(
-        b,
-        b'(' | b')' | b'.' | b'0' | b'2' | b'B' | b'C' | b'F' | b'G' | b'I' | b'L' | b'N'
-            | b'P' | b'S' | b'T' | b'U' | b'V' | b'X' | b'c' | b'h' | b'j' | b'p' | b'q'
-            | b'r' | b's' | b']' | b'}' | 0x82..=0x84 | 0x88..=0x8F | 0x94 | 0x95
-    )
-}
-
-fn is_post_mark_op(b: u8) -> bool {
-    matches!(
-        b,
-        b'(' | b')' | b'B' | b'C' | b'F' | b'G' | b'I' | b'L' | b'N' | b'P' | b'S' | b'T'
-            | b'U' | b'V' | b'X' | b'c' | b'd' | b'g' | b'h' | b'j' | b'l' | b't' | b']'
-            | b'}' | 0x82..=0x84 | 0x88..=0x8F | 0x91
-    )
-}
-
-fn is_post_cont_op(b: u8) -> bool {
-    matches!(b, b'q' | b'r' | b'p' | b'(' | b's' | b'u' | b'a' | b'e' | b'.' | 0x94)
-}
-
-fn is_post_str_op(b: u8) -> bool {
-    matches!(
-        b,
-        b'S' | b'V' | b'U' | b'X' | b'T' | b'p' | b'q' | b'r' | b'Q' | b'.'
-            | 0x8C | 0x8D | 0x93 | 0x94
-    )
-}
-
-fn is_pkl_ident(bytes: &[u8]) -> bool {
-    let Some(&first) = bytes.first() else {
-        return false;
-    };
-    if bytes.len() > 128 || !(first.is_ascii_alphabetic() || first == b'_') {
-        return false;
-    }
-    bytes
-        .iter()
-        .all(|&b| b.is_ascii_alphanumeric() || b == b'_' || b == b'.')
-}
-
-fn valid_proto0_global_at(buf: &[u8], pos: usize) -> bool {
-    if buf.get(pos) != Some(&b'c') {
-        return false;
-    }
-    let lim1 = pos.saturating_add(130).min(buf.len());
-    let Some(rel1) = buf.get(pos + 1..lim1).and_then(|s| s.iter().position(|&b| b == b'\n')) else {
-        return false;
-    };
-    let nl1 = pos + 1 + rel1;
-    let lim2 = nl1.saturating_add(130).min(buf.len());
-    let Some(rel2) = buf.get(nl1 + 1..lim2).and_then(|s| s.iter().position(|&b| b == b'\n')) else {
-        return false;
-    };
-    let nl2 = nl1 + 1 + rel2;
-    let Some(&next_op) = buf.get(nl2 + 1) else {
-        return false;
-    };
-    let m = buf.get(pos + 1..nl1).unwrap_or(&[]);
-    let a = buf.get(nl1 + 1..nl2).unwrap_or(&[]);
-    is_pkl_ident(m) && is_pkl_ident(a) && is_post_global_op(next_op)
-}
-
-fn valid_framed_str_head(buf: &[u8]) -> bool {
-    let b0 = buf.first().copied().unwrap_or(0);
-    if b0 == b'S' && buf.len() >= 4 {
-        let q = buf.get(1).copied().unwrap_or(0);
-        if matches!(q, b'\'' | b'"') {
-            let lim = buf.len().min(260);
-            if let Some(rel) = buf.get(2..lim).and_then(|s| s.iter().position(|&b| b == b'\n')) {
-                let nl = 2 + rel;
-                return nl > 2
-                    && buf.get(nl - 1) == Some(&q)
-                    && buf.get(nl + 1).is_some_and(|&op| is_post_str_op(op));
-            }
-        }
-        return false;
-    }
-    if matches!(b0, b'U' | 0x8C) && buf.len() >= 3 {
-        let len = usize::from(buf.get(1).copied().unwrap_or(0));
-        let end = 2usize.saturating_add(len);
-        return buf.get(end).is_some_and(|&op| is_post_str_op(op));
-    }
-    false
-}
-
-/// Strict offset-0, zero-whitespace-skip, 2-opcode-continuity Pickle proto 0-5 gate.
-pub(super) fn is_pickle_stream_head(buf: &[u8]) -> bool {
-    if buf.len() < 2 {
-        return false;
-    }
-    let b0 = buf.first().copied().unwrap_or(0);
-    let b1 = buf.get(1).copied().unwrap_or(0);
-    match b0 {
-        0x80 => buf.len() >= 3 && b1 <= 5 && buf.get(2).is_some_and(|&op| is_valid_pkl_opcode(op)),
-        b'c' => valid_proto0_global_at(buf, 0),
-        b'(' => match b1 {
-            b'c' => valid_proto0_global_at(buf, 1),
-            b'S' => buf.get(2).is_some_and(|&q| matches!(q, b'\'' | b'"')),
-            _ => is_post_mark_op(b1),
-        },
-        b'}' | b']' | b')' => is_post_cont_op(b1),
-        b'S' | b'U' | 0x8C => valid_framed_str_head(buf),
-        b'P' => {
-            let lim = buf.len().min(66);
-            let Some(rel) = buf.get(1..lim).and_then(|s| s.iter().position(|&b| b == b'\n')) else {
-                return false;
-            };
-            let nl = 1 + rel;
-            let body = buf.get(1..nl).unwrap_or(&[]);
-            !body.is_empty()
-                && body.len() <= 64
-                && body.iter().all(|&c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'.' | b':' | b'/' | b'=' | b'-'))
-                && buf.get(nl + 1).is_some_and(|&op| {
-                    matches!(
-                        op,
-                        b'(' | b')' | b'.' | b'0' | b'2' | b'N' | b'R' | b'a' | b'b' | b'd'
-                            | b'e' | b'l' | b'q' | b'r' | b's' | b't' | b'u' | b']' | b'}' | 0x94
-                    )
-                })
-        }
-        0x82..=0x84 => {
-            let arg_len = match b0 {
-                0x82 => 1usize,
-                0x83 => 2usize,
-                _ => 4usize,
-            };
-            buf.get(1 + arg_len).is_some_and(|&op| {
-                matches!(op, b'.' | b'(' | b')' | b'R' | b'q' | b'p' | b'r' | 0x81 | 0x85..=0x87 | 0x92 | 0x94)
-            }) && buf.get(1 + arg_len..buf.len().min(256)).is_some_and(|tail| tail.contains(&b'.'))
-        }
-        _ => false,
-    }
-}
+const DANGEROUS_KERAS_MODULES: &[&str] = &[
+    "builtins", "__builtin__", "posix", "nt", "os", "subprocess", "ctypes", "importlib", "sys", "socket", "urllib", "http",
+    "shutil", "pickle", "marshal", "codecs", "operator", "pty", "tempfile", "pathlib", "runpy", "code", "types",
+];
 
 fn read_le_u16(data: &[u8], off: usize) -> Option<u16> {
     Some(u16::from(data.get(off).copied()?) | (u16::from(data.get(off + 1).copied()?) << 8))
 }
 
-fn read_le_u32(data: &[u8], off: usize) -> Option<u32> {
-    Some(u32::from(read_le_u16(data, off)?) | (u32::from(read_le_u16(data, off + 2)?) << 16))
-}
-
 fn b64_val(b: u8) -> Option<u8> {
     match b {
-        b'A'..=b'Z' => Some(b - b'A'),
-        b'a'..=b'z' => Some(b - b'a' + 26),
-        b'0'..=b'9' => Some(b - b'0' + 52),
-        b'+' => Some(62),
-        b'/' => Some(63),
-        _ => None,
+        b'A'..=b'Z' => Some(b - b'A'), b'a'..=b'z' => Some(b - b'a' + 26),
+        b'0'..=b'9' => Some(b - b'0' + 52), b'+' => Some(62), b'/' => Some(63), _ => None,
     }
 }
 
@@ -275,17 +170,17 @@ fn has_word_needle(text: &[u8], needle: &[u8]) -> bool {
     false
 }
 
-fn extract_keras_json_pair(data: &[u8]) -> (Option<Vec<u8>>, Option<Vec<u8>>) {
+fn extract_keras_json_pair(data: &[u8]) -> (Option<Vec<u8>>, Option<Vec<u8>>, bool) {
     let Some(pk0) = data.get(..data.len().min(65_536)).and_then(|s| memchr::memmem::find(s, b"PK\x03\x04")) else {
-        return (None, None);
+        return (None, None, false);
     };
     let Some((eocd, total, cd_sz, cd_off)) = find_valid_zip_eocd(data) else {
-        return (None, None);
+        return (None, None, false);
     };
     let delta = eocd.saturating_sub(cd_off.saturating_add(cd_sz));
     let mut pos = cd_off.saturating_add(delta);
     let cd_end = cd_off.saturating_add(cd_sz).saturating_add(delta).min(eocd);
-    let (mut count, mut cfg, mut meta) = (0usize, None, None);
+    let (mut count, mut cfg, mut meta, mut cfg_oversized) = (0usize, None, None, false);
     while pos.saturating_add(46) <= cd_end && count < total.min(1024) && data.get(pos..pos + 4) == Some(b"PK\x01\x02") {
         count += 1;
         let flags = read_le_u16(data, pos + 8).unwrap_or(0);
@@ -312,6 +207,9 @@ fn extract_keras_json_pair(data: &[u8]) -> (Option<Vec<u8>>, Option<Vec<u8>>) {
         }
         let cap = if is_cfg { MAX_KERAS_CONFIG_BYTES } else { MAX_KERAS_META_BYTES };
         if uncomp_sz > cap || (comp_sz > 0 && uncomp_sz > 65_536 && uncomp_sz / comp_sz > 200) {
+            if is_cfg {
+                cfg_oversized = true;
+            }
             continue;
         }
         let lfh_off = if delta > 0 {
@@ -326,104 +224,273 @@ fn extract_keras_json_pair(data: &[u8]) -> (Option<Vec<u8>>, Option<Vec<u8>>) {
         }
         let b_start = lfh_off.saturating_add(30 + usize::from(read_le_u16(data, lfh_off + 26).unwrap_or(0)) + usize::from(read_le_u16(data, lfh_off + 28).unwrap_or(0)));
         let raw = data.get(b_start..b_start.saturating_add(comp_sz).min(data.len())).unwrap_or(&[]);
-        if let Some(blob) = decode_zip_member(raw, method, cap) {
-            if is_cfg && cfg.is_none() {
+        if let Some(blob) = decode_zip_member(raw, method, cap.saturating_add(1)) {
+            if is_cfg && blob.len() > MAX_KERAS_CONFIG_BYTES {
+                cfg_oversized = true;
+            } else if is_cfg && cfg.is_none() {
                 cfg = Some(blob);
             } else if is_meta && meta.is_none() {
                 meta = Some(blob);
             }
         }
     }
-    (cfg, meta)
+    (cfg, meta, cfg_oversized)
 }
 
-/// Inspect Keras v3 ZIP (`config.json`) for `Lambda` bytecode or dangerous module hooks.
-#[must_use]
-pub fn scan_keras_zip(data: &[u8], ext: &str) -> Vec<MlArtifactFinding> {
-    if !data.starts_with(b"PK\x03\x04") {
-        return Vec::new();
-    }
-    let (Some(cfg), meta) = extract_keras_json_pair(data) else {
-        return Vec::new();
-    };
-    let is_keras = ext.eq_ignore_ascii_case("keras")
-        || meta.as_deref().is_some_and(|m| memchr::memmem::find(m, b"\"keras_version\"").is_some());
-    if !is_keras {
-        return Vec::new();
-    }
-    let dangerous_mod = json_key_has_str_value(
-        &cfg,
-        b"\"module\"",
-        &[b"builtins", b"posix", b"nt", b"os", b"subprocess", b"ctypes"],
-    );
-    let has_lambda = json_key_has_str_value(&cfg, b"\"class_name\"", &[b"Lambda"]);
-    let dangerous_lambda = has_lambda
-        && (has_word_needle(&cfg, b"exec")
-            || has_word_needle(&cfg, b"eval")
-            || has_word_needle(&cfg, b"subprocess")
-            || memchr::memmem::find(&cfg, b"os.system").is_some()
-            || keras_has_marshal_b64(&cfg));
-    if dangerous_mod || dangerous_lambda {
-        return vec![MlArtifactFinding {
-            code: "ml.keras.lambda_code_exec",
-            severity: 8.8,
-            detail: "Keras v3 model config embeds Lambda bytecode/code execution or dangerous Python module reference.".to_string(),
-        }];
-    }
-    Vec::new()
+#[derive(Default)]
+struct KerasJsonScan {
+    dangerous_mod: bool,
+    unknown_mod: bool,
+    has_lambda: bool,
+    unknown_class: bool,
+    lambda_exec: bool,
+    invalid: bool,
+    nodes: usize,
 }
 
-fn read_proto_varint(buf: &[u8], mut pos: usize) -> Option<(u64, usize)> {
-    let mut val = 0u64;
-    for shift in (0..64u32).step_by(7) {
-        let b = buf.get(pos).copied()?;
-        pos = pos.saturating_add(1);
-        val |= u64::from(b & 0x7F) << shift;
-        if (b & 0x80) == 0 {
-            return Some((val, pos));
+fn json_skip_ws(b: &[u8], pos: &mut usize) {
+    while b.get(*pos).is_some_and(|c| matches!(c, b' ' | b'\t' | b'\r' | b'\n')) {
+        *pos = pos.saturating_add(1);
+    }
+}
+
+fn json_parse_string(b: &[u8], pos: &mut usize) -> Option<String> {
+    if b.get(*pos) != Some(&b'"') {
+        return None;
+    }
+    *pos = pos.saturating_add(1);
+    let mut out = String::new();
+    while let Some(&ch) = b.get(*pos) {
+        *pos = pos.saturating_add(1);
+        if ch == b'"' {
+            return Some(out);
+        }
+        if ch == b'\\' {
+            let esc = b.get(*pos).copied()?;
+            *pos = pos.saturating_add(1);
+            let mapped = match esc {
+                b'"' => '"',
+                b'\\' => '\\',
+                b'/' => '/',
+                b'b' => '\u{0008}',
+                b'f' => '\u{000C}',
+                b'n' => '\n',
+                b'r' => '\r',
+                b't' => '\t',
+                b'u' => {
+                    let hex = std::str::from_utf8(b.get(*pos..pos.saturating_add(4))?).ok()?;
+                    *pos = pos.saturating_add(4);
+                    let cp = u32::from_str_radix(hex, 16).ok()?;
+                    char::from_u32(cp).unwrap_or('\u{FFFD}')
+                }
+                _ => return None,
+            };
+            if out.len() < 4096 {
+                out.push(mapped);
+            }
+        } else if ch < 0x20 {
+            return None;
+        } else if ch.is_ascii() {
+            if out.len() < 4096 {
+                out.push(ch as char);
+            }
+        } else {
+            let rest = std::str::from_utf8(b.get((*pos - 1)..b.len().min(*pos + 3))?).ok().unwrap_or("");
+            if let Some(c) = rest.chars().next() {
+                if out.len() < 4096 {
+                    out.push(c);
+                }
+                *pos = pos.saturating_add(c.len_utf8().saturating_sub(1));
+            }
         }
     }
     None
 }
 
-/// Audit `.onnx` Protobuf `ModelProto` `external_data` `location` entries for path traversal.
-#[must_use]
-pub fn scan_onnx_bytes(data: &[u8], ext: &str) -> Vec<MlArtifactFinding> {
-    if !ext.eq_ignore_ascii_case("onnx") || data.len() < 2 {
-        return Vec::new();
-    }
-    let head_lim = data.len().saturating_sub(1).min(15);
-    let valid_ir = (0..head_lim).any(|i| {
-        data.get(i) == Some(&0x08) && data.get(i + 1).is_some_and(|&v| (1..=15).contains(&v))
-    });
-    if !valid_ir {
-        return Vec::new();
-    }
-    let capped = data.get(..data.len().min(MAX_ONNX_SCAN_BYTES)).unwrap_or(data);
-    let needle = b"\x0a\x08location\x12";
-    let mut pos = 0usize;
-    while let Some(rel) = capped.get(pos..).and_then(|s| memchr::memmem::find(s, needle)) {
-        pos = pos.saturating_add(rel).saturating_add(needle.len());
-        let Some((vlen, vstart)) = read_proto_varint(capped, pos) else {
-            continue;
-        };
-        if vlen == 0 || vlen > 4096 {
-            continue;
+fn check_keras_kv(key: &str, val: &str, st: &mut KerasJsonScan) {
+    if key == "module" {
+        let root = val.split('.').next().unwrap_or(val);
+        if DANGEROUS_KERAS_MODULES.contains(&root) {
+            st.dangerous_mod = true;
+        } else if val.ends_with(".Lambda") || val.ends_with(".lambda") {
+            st.has_lambda = true;
+        } else if !val.starts_with("keras.")
+            && !val.starts_with("keras_core.")
+            && !val.starts_with("tensorflow.keras.")
+            && !val.starts_with("tf_keras.")
+            && val != "keras"
+        {
+            st.unknown_mod = true;
         }
-        let Ok(vlen_u) = usize::try_from(vlen) else {
-            continue;
-        };
-        let Some(loc_bytes) = vstart.checked_add(vlen_u).and_then(|e| capped.get(vstart..e)) else {
-            continue;
-        };
-        let loc = String::from_utf8_lossy(loc_bytes);
-        if loc.starts_with('/') || loc.starts_with("~/") || loc.contains("..") {
-            return vec![MlArtifactFinding {
-                code: "ml.onnx.external_data_traversal",
-                severity: 8.0,
-                detail: "ONNX external_data location escapes model directory via absolute, home, or '..' path.".to_string(),
-            }];
+    } else if key == "class_name" {
+        if val == "Lambda" {
+            st.has_lambda = true;
+        } else if !SAFE_KERAS_CLASSES.contains(&val) {
+            st.unknown_class = true;
         }
     }
-    Vec::new()
 }
+
+fn json_walk_keras(b: &[u8], pos: &mut usize, depth: usize, st: &mut KerasJsonScan) -> bool {
+    if depth > MAX_JSON_DEPTH || st.nodes >= MAX_JSON_NODES {
+        st.invalid = true;
+        return false;
+    }
+    st.nodes += 1;
+    json_skip_ws(b, pos);
+    let Some(&ch) = b.get(*pos) else {
+        st.invalid = true;
+        return false;
+    };
+    match ch {
+        b'{' => {
+            *pos += 1;
+            json_skip_ws(b, pos);
+            if b.get(*pos) == Some(&b'}') {
+                *pos += 1;
+                return true;
+            }
+            loop {
+                json_skip_ws(b, pos);
+                let Some(key) = json_parse_string(b, pos) else {
+                    st.invalid = true;
+                    return false;
+                };
+                json_skip_ws(b, pos);
+                if b.get(*pos) != Some(&b':') {
+                    st.invalid = true;
+                    return false;
+                }
+                *pos += 1;
+                json_skip_ws(b, pos);
+                if b.get(*pos) == Some(&b'"') {
+                    let Some(val) = json_parse_string(b, pos) else {
+                        st.invalid = true;
+                        return false;
+                    };
+                    check_keras_kv(&key, &val, st);
+                    if !st.lambda_exec && (key == "function" || key == "code") {
+                        let vb = val.as_bytes();
+                        if has_word_needle(vb, b"exec")
+                            || has_word_needle(vb, b"eval")
+                            || has_word_needle(vb, b"subprocess")
+                            || memchr::memmem::find(vb, b"os.system").is_some()
+                            || keras_has_marshal_b64(vb)
+                        {
+                            st.lambda_exec = true;
+                        }
+                    }
+                } else if !json_walk_keras(b, pos, depth + 1, st) {
+                    return false;
+                }
+                json_skip_ws(b, pos);
+                match b.get(*pos) {
+                    Some(b',') => *pos += 1,
+                    Some(b'}') => {
+                        *pos += 1;
+                        return true;
+                    }
+                    _ => {
+                        st.invalid = true;
+                        return false;
+                    }
+                }
+            }
+        }
+        b'[' => {
+            *pos += 1;
+            json_skip_ws(b, pos);
+            if b.get(*pos) == Some(&b']') {
+                *pos += 1;
+                return true;
+            }
+            loop {
+                if !json_walk_keras(b, pos, depth + 1, st) {
+                    return false;
+                }
+                json_skip_ws(b, pos);
+                match b.get(*pos) {
+                    Some(b',') => *pos += 1,
+                    Some(b']') => {
+                        *pos += 1;
+                        return true;
+                    }
+                    _ => {
+                        st.invalid = true;
+                        return false;
+                    }
+                }
+            }
+        }
+        b'"' => json_parse_string(b, pos).is_some(),
+        b't' if b.get(*pos..pos.saturating_add(4)) == Some(b"true") => { *pos += 4; true }
+        b'f' if b.get(*pos..pos.saturating_add(5)) == Some(b"false") => { *pos += 5; true }
+        b'n' if b.get(*pos..pos.saturating_add(4)) == Some(b"null") => { *pos += 4; true }
+        b'-' | b'0'..=b'9' => {
+            while b.get(*pos).is_some_and(|c| c.is_ascii_digit() || matches!(c, b'-' | b'+' | b'.' | b'e' | b'E')) {
+                *pos += 1;
+            }
+            true
+        }
+        _ => {
+            st.invalid = true;
+            false
+        }
+    }
+}
+
+/// Inspect Keras v3 ZIP (`config.json`) enforcing strict layer allowlist and returning explicit coverage gaps.
+#[must_use]
+pub fn scan_keras_zip_with_gaps(data: &[u8], ext: &str) -> (Vec<MlArtifactFinding>, Vec<String>) {
+    let mut findings = Vec::new();
+    let mut gaps = Vec::new();
+    if !data.starts_with(b"PK\x03\x04") {
+        return (findings, gaps);
+    }
+    let (cfg_opt, meta, cfg_oversized) = extract_keras_json_pair(data);
+    let is_keras = ext.eq_ignore_ascii_case("keras")
+        || meta.as_deref().is_some_and(|m| memchr::memmem::find(m, b"\"keras_version\"").is_some());
+    if !is_keras {
+        return (findings, gaps);
+    }
+    if cfg_oversized {
+        gaps.push("ml.keras.config_size_exceeded".to_string());
+    }
+    let Some(cfg) = cfg_opt else {
+        return (findings, gaps);
+    };
+    let mut st = KerasJsonScan::default();
+    let mut pos = 0usize;
+    let _ = json_walk_keras(&cfg, &mut pos, 0, &mut st);
+    let dangerous_lambda = (st.has_lambda || json_key_has_str_value(&cfg, b"\"class_name\"", &[b"Lambda"]))
+        && (st.lambda_exec
+            || has_word_needle(&cfg, b"exec")
+            || has_word_needle(&cfg, b"eval")
+            || has_word_needle(&cfg, b"subprocess")
+            || memchr::memmem::find(&cfg, b"os.system").is_some()
+            || keras_has_marshal_b64(&cfg));
+    if st.dangerous_mod || dangerous_lambda {
+        findings.push(MlArtifactFinding {
+            code: "ml.keras.lambda_code_exec",
+            severity: 8.8,
+            detail: "Keras v3 model config embeds Lambda bytecode/code execution or dangerous Python module reference.".to_string(),
+        });
+    } else if st.has_lambda || st.unknown_class || st.unknown_mod {
+        findings.push(MlArtifactFinding {
+            code: "ml.keras.unsafe_custom_layer",
+            severity: if st.has_lambda { 7.5 } else { 7.2 },
+            detail: "Keras v3 model config declares Lambda or non-allowlisted custom layer/module.".to_string(),
+        });
+    }
+    if st.invalid && findings.is_empty() {
+        gaps.push("ml.keras.invalid_config_json".to_string());
+    }
+    (findings, gaps)
+}
+
+/// Inspect Keras v3 ZIP (`config.json`) for `Lambda` bytecode, custom layers, or dangerous module hooks.
+#[must_use]
+pub fn scan_keras_zip(data: &[u8], ext: &str) -> Vec<MlArtifactFinding> {
+    scan_keras_zip_with_gaps(data, ext).0
+}
+

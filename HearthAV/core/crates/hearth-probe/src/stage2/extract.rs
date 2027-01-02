@@ -242,12 +242,30 @@ fn extract_env_dump_caps(
     {
         add_cap(caps, meta, "CRED_SOURCE", "env_dump:printenv", is_derived);
     }
-    if txt_low.contains("os.environ") {
-        let compact: String = txt_low.chars().filter(|c| !c.is_whitespace()).collect();
-        if compact.contains("dict(os.environ)") || compact.contains("os.environ.copy(") {
-            add_cap(caps, meta, "CRED_SOURCE", "env_dump:os_environ", is_derived);
-        }
+    for dump_tok in dataflow::extract_bulk_env_dumps(txt_low) {
+        add_cap(caps, meta, "CRED_SOURCE", dump_tok, is_derived);
     }
+}
+
+fn has_extra_view_anchor(txt_low: &str, folded: &str) -> bool {
+    txt_low.contains("os.environ")
+        || txt_low.contains("process.env")
+        || txt_low.contains("/proc/")
+        || txt_low.contains("env::vars")
+        || txt_low.contains("iterdir(")
+        || txt_low.contains("walkdir")
+        || txt_low.contains("read_dir(")
+        || txt_low.contains("aes_gcm")
+        || txt_low.contains("aes.newcipher")
+        || txt_low.contains("chacha20")
+        || folded.contains("TOKEN")
+        || folded.contains("SECRET")
+        || folded.contains("API_KEY")
+        || folded.contains("PRIVATE_KEY")
+        || folded.contains("ACCESS_KEY")
+        || folded.contains('|')
+        || folded.contains('^')
+        || folded.contains("<(")
 }
 
 pub(super) fn extract_view_capabilities(
@@ -322,7 +340,7 @@ pub(super) fn extract_view_capabilities(
     if hits[153] { hits[86] = true; }
     if hits[155] { hits[21] = true; }
     if hits[76] || hits[28] { hits[180] = true; }
-    if !any_hit && !folded.contains("TOKEN") && !folded.contains("SECRET") && !folded.contains("API_KEY") && !folded.contains("PRIVATE_KEY") && !folded.contains("ACCESS_KEY") && !folded.contains('|') && !folded.contains('^') && !folded.contains("<(") {
+    if !any_hit && !has_extra_view_anchor(&txt_low, &folded) {
         extract_supply_chain_and_agent(path, lang, &clean_zw, &code_text, has_zw, caps, meta);
         return;
     }
@@ -1466,6 +1484,8 @@ fn extract_destructive_crypto_caps(
                 }
             }
         }
+    } else if dataflow::has_extended_ransomware_walk_crypto(txt, txt_low) {
+        add_cap(caps, meta, "DESTRUCTIVE_CRYPTO", "walk+crypto+destructive_commit", is_derived);
     }
     if (hits[165] || hits[166])
         && s2().re_shell_enc_cli.is_match(txt)
@@ -1794,6 +1814,7 @@ pub(super) fn check_mcp_and_ide_hooks(
             }
         }
     }
+    dataflow::check_extra_supply_chain_and_agent(path, clean_zw, caps, meta);
 }
 
 pub(super) fn extract_supply_chain_and_agent(
