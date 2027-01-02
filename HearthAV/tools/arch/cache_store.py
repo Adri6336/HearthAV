@@ -26,7 +26,7 @@ _HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
 _READ_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | getattr(os, "O_CLOEXEC", 0)
 
 
-_JSON_STR_RE = re.compile(rb'"(?:[^"\\]|\\.)*"')
+_JSON_STR_RE = re.compile(rb'"[^"\\]*(?:\\.[^"\\]*)*"')
 _JSON_NONBRACE_RE = re.compile(rb"[^\[\]{}]+")
 
 

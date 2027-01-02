@@ -58,6 +58,55 @@ def load_manifest() -> dict:
     return json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
 
 
+def _render_bundle_digest(
+    manifest: dict,
+    compiled_manifest_text: str | None,
+    ship_text: str | None,
+    cache,
+) -> str:
+    """Compute a canonical content-addressed SHA-256 over all inputs affecting rendered docs."""
+    import hashlib
+
+    h = hashlib.sha256()
+    h.update(f"ver:{ANALYZER_VERSION}\n".encode("utf-8"))
+    h.update(hashlib.sha256(json.dumps(manifest, sort_keys=True, separators=(",", ":")).encode("utf-8")).digest())
+    h.update(hashlib.sha256((compiled_manifest_text or "").encode("utf-8")).digest())
+    h.update(hashlib.sha256((ship_text or "").encode("utf-8")).digest())
+    for pkey, (sz, dig) in sorted(cache._hash_memo.items()):
+        h.update(f"f:{pkey}:{sz}:{dig}\n".encode("utf-8"))
+    for key, rec in sorted(cache.entries.items()):
+        if key == "render:outputs_sha256":
+            continue
+        h.update(f"e:{key}:{rec['size']}:{rec['sha256']}:{rec['ctx']}\n".encode("utf-8"))
+    return h.hexdigest()
+
+
+def _verify_cached_output_digests(expected_map: dict[str, str], cache) -> list[str]:
+    """Verify every generated doc on disk via O_NOFOLLOW full-file SHA-256 read."""
+    stale: list[str] = []
+    for fname, exp_sha in sorted(expected_map.items()):
+        out_path = OUT_DIR / fname
+        try:
+            _, actual_sha = cache.hash_file(out_path)
+        except OSError:
+            stale.append(rel_repo(out_path))
+            continue
+        if actual_sha != exp_sha:
+            stale.append(rel_repo(out_path))
+    return stale
+
+
+def _check_text_file_sha(path: Path, expected_text: str, cache) -> bool:
+    """Compare a regular file on disk (O_NOFOLLOW) against expected UTF-8 text via SHA-256."""
+    import hashlib
+
+    try:
+        _, actual_sha = cache.hash_file(path)
+    except OSError:
+        return False
+    return actual_sha == hashlib.sha256(expected_text.encode("utf-8")).hexdigest()
+
+
 def _verify_worker_preloads_cached(worker_path: Path, worker_preloads: list[str], cache) -> list[str]:
     """Run Phase-2 worker preload verification keyed on content SHA-256."""
     import hashlib
@@ -314,19 +363,39 @@ def main() -> int:
             print(f"ERROR: {e}", file=sys.stderr)
         return 1
 
-    outputs = cached_graph.build_all_outputs(
-        manifest, py_mods, py_tests, py_doc_stats, rust_items, rs_doc_stats, trust, abi,
-        mapping, research_refs, size_summary, sources, flows, shipments, dep_summary, cli,
-        health, _render, python_graph, REPO_ROOT, OUT_DIR,
-    )
     checked_links, broken_links = _gates.audit_markdown_links(HEARTH_ROOT, REPO_ROOT, cache=cache)
-    cache.save()
 
     if args.check:
-        stale = [rel_repo(OUT_DIR / f) for f, exp in outputs.items() if not (OUT_DIR / f).is_file() or (OUT_DIR / f).read_text(encoding="utf-8") != exp]
-        if compiled_manifest_text is not None and (not MANIFEST_PATH.is_file() or MANIFEST_PATH.read_text(encoding="utf-8") != compiled_manifest_text):
+        import hashlib
+
+        bundle_digest = _render_bundle_digest(manifest, compiled_manifest_text, ship_text, cache) if cache.enabled else ""
+        cached_digests = cache.get("render:outputs_sha256", 0, bundle_digest, "") if cache.enabled else None
+        if isinstance(cached_digests, dict) and len(cached_digests) == 7 and all(
+            isinstance(k, str) and isinstance(v, str) and len(v) == 64 for k, v in cached_digests.items()
+        ):
+            out_count = len(cached_digests)
+            stale = _verify_cached_output_digests(cached_digests, cache)
+        else:
+            outputs = cached_graph.build_all_outputs(
+                manifest, py_mods, py_tests, py_doc_stats, rust_items, rs_doc_stats, trust, abi,
+                mapping, research_refs, size_summary, sources, flows, shipments, dep_summary, cli,
+                health, _render, python_graph, REPO_ROOT, OUT_DIR,
+            )
+            out_count = len(outputs)
+            output_digests = {
+                f: hashlib.sha256(content.encode("utf-8")).hexdigest() for f, content in outputs.items()
+            }
+            if cache.enabled:
+                cache.put("render:outputs_sha256", 0, bundle_digest, output_digests, "")
+            stale = [
+                rel_repo(OUT_DIR / f)
+                for f, exp_sha in output_digests.items()
+                if not _check_text_file_sha(OUT_DIR / f, outputs[f], cache)
+            ]
+        cache.save()
+        if compiled_manifest_text is not None and not _check_text_file_sha(MANIFEST_PATH, compiled_manifest_text, cache):
             stale.append(rel_repo(MANIFEST_PATH))
-        if ship_text is not None and (not ship_path.is_file() or ship_path.read_text(encoding="utf-8") != ship_text):
+        if ship_text is not None and not _check_text_file_sha(ship_path, ship_text, cache):
             stale.append(rel_repo(ship_path))
         if stale:
             for s in stale:
@@ -336,8 +405,21 @@ def main() -> int:
             for src, tgt in broken_links:
                 print(f"BROKEN LINK: {src} -> {tgt}", file=sys.stderr)
             return 1
-        print(f"OK: {len(outputs)} generated docs up to date; {len(py_mods)} py modules, {len(rust_items)} rust members, {len(trust['units'])} systemd units classified; {checked_links} local markdown links verified (0 broken).")
+        print(f"OK: {out_count} generated docs up to date; {len(py_mods)} py modules, {len(rust_items)} rust members, {len(trust['units'])} systemd units classified; {checked_links} local markdown links verified (0 broken).")
         return 0
+
+    outputs = cached_graph.build_all_outputs(
+        manifest, py_mods, py_tests, py_doc_stats, rust_items, rs_doc_stats, trust, abi,
+        mapping, research_refs, size_summary, sources, flows, shipments, dep_summary, cli,
+        health, _render, python_graph, REPO_ROOT, OUT_DIR,
+    )
+    if cache.enabled:
+        import hashlib
+
+        bundle_digest = _render_bundle_digest(manifest, compiled_manifest_text, ship_text, cache)
+        output_digests = {f: hashlib.sha256(content.encode("utf-8")).hexdigest() for f, content in outputs.items()}
+        cache.put("render:outputs_sha256", 0, bundle_digest, output_digests, "")
+    cache.save()
 
     if compiled_manifest_text is not None:
         MANIFEST_PATH.write_text(compiled_manifest_text, encoding="utf-8")

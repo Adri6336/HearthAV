@@ -409,6 +409,51 @@ def _entry_summary(entry: Path) -> str:
     return "(no module //! doc)"
 
 
+def _has_gated_mod_tests_decl_cached(
+    rs_path: Path,
+    repo_root: Path,
+    cache: CacheStore | None,
+    dir_memo: dict[Path, bool],
+    active_gt_keys: set[str],
+) -> bool:
+    """Cached wrapper around parent ``#[cfg(test)] mod tests;`` lookup keyed on SHA-256."""
+    parent = rs_path.parent
+    if parent in dir_memo:
+        return dir_memo[parent]
+    candidates = (parent / "mod.rs", parent / "lib.rs", parent / "main.rs", parent.parent / f"{parent.name}.rs")
+    result = False
+    for cand in candidates:
+        if not cand.is_file():
+            continue
+        if cache and cache.enabled:
+            rel = os.path.relpath(cand, repo_root).replace(os.sep, "/")
+            key = f"rs_gt:{rel}"
+            active_gt_keys.add(key)
+            try:
+                cached, size, digest = cache.lookup_file(key, cand)
+                if cached is None:
+                    raw, size, digest = cache.read_and_hash(cand)
+                    stripped, _err = _strip_rust_with_status(raw.decode("utf-8", errors="replace"))
+                    cached = bool(_MOD_TESTS_GATED_RE.search(stripped))
+                    cache.put(key, size, digest, cached)
+            except OSError:
+                continue
+            if cached:
+                result = True
+                break
+        else:
+            try:
+                txt = cand.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                continue
+            stripped, _err = _strip_rust_with_status(txt)
+            if _MOD_TESTS_GATED_RE.search(stripped):
+                result = True
+                break
+    dir_memo[parent] = result
+    return result
+
+
 def extract_rust_workspace(
     hearth_root: Path,
     repo_root: Path,
@@ -418,18 +463,46 @@ def extract_rust_workspace(
     items: dict[str, dict[str, Any]] = {}
     doc_stats = {"rs_files": 0, "rs_mod_doc": 0, "pub_total": 0, "pub_doc": 0, "rs_loc": 0}
     active_keys: set[str] = set()
+    active_gt_keys: set[str] = set()
+    active_toml_keys: set[str] = set()
+    active_sum_keys: set[str] = set()
+    gt_dir_memo: dict[Path, bool] = {}
 
     for kind, folder in (("crate", "crates"), ("bin", "bins")):
         base = hearth_root / "core" / folder
         if not base.is_dir():
             continue
         for member in sorted(p for p in base.iterdir() if p.is_dir() and (p / "Cargo.toml").is_file()):
-            toml_txt = (member / "Cargo.toml").read_text(encoding="utf-8", errors="replace")
-            m_name = re.search(r'^name\s*=\s*"([^"]+)"', toml_txt, re.M)
-            name = m_name.group(1) if m_name else member.name
-            deps = sorted(set(re.findall(r"^(hearth-[a-z0-9-]+)\s*=", toml_txt, re.M)))
+            toml_path = member / "Cargo.toml"
+            if cache and cache.enabled:
+                toml_key = f"rs_toml:{os.path.relpath(toml_path, repo_root).replace(os.sep, '/')}"
+                active_toml_keys.add(toml_key)
+                toml_meta, tsize, tdigest = cache.lookup_file(toml_key, toml_path)
+                if toml_meta is None:
+                    traw, tsize, tdigest = cache.read_and_hash(toml_path)
+                    toml_txt = traw.decode("utf-8", errors="replace")
+                    m_name = re.search(r'^name\s*=\s*"([^"]+)"', toml_txt, re.M)
+                    toml_meta = {
+                        "name": m_name.group(1) if m_name else member.name,
+                        "deps": sorted(set(re.findall(r"^(hearth-[a-z0-9-]+)\s*=", toml_txt, re.M))),
+                    }
+                    cache.put(toml_key, tsize, tdigest, toml_meta)
+                name, deps = toml_meta["name"], list(toml_meta["deps"])
+            else:
+                toml_txt = toml_path.read_text(encoding="utf-8", errors="replace")
+                m_name = re.search(r'^name\s*=\s*"([^"]+)"', toml_txt, re.M)
+                name = m_name.group(1) if m_name else member.name
+                deps = sorted(set(re.findall(r"^(hearth-[a-z0-9-]+)\s*=", toml_txt, re.M)))
             entry = member / "src" / ("lib.rs" if kind == "crate" else "main.rs")
-            summary = _entry_summary(entry)
+            if cache and cache.enabled and entry.is_file():
+                sum_key = f"rs_sum:{os.path.relpath(entry, repo_root).replace(os.sep, '/')}"
+                active_sum_keys.add(sum_key)
+                summary, esize, edigest = cache.lookup_file(sum_key, entry)
+                if summary is None:
+                    summary = _entry_summary(entry)
+                    cache.put(sum_key, esize, edigest, summary)
+            else:
+                summary = _entry_summary(entry)
 
             loc = unsafe_total = unwrap_total = 0
             forbid_any = False
@@ -441,7 +514,10 @@ def extract_rust_workspace(
                     continue
                 member_rel = member_rel_path.as_posix()
                 rel = os.path.relpath(rs, repo_root).replace(os.sep, "/")
-                gated_test = rs.name == "tests.rs" and _has_gated_mod_tests_decl(rs)
+                gated_test = (
+                    rs.name == "tests.rs"
+                    and _has_gated_mod_tests_decl_cached(rs, repo_root, cache, gt_dir_memo, active_gt_keys)
+                )
                 ctx_tag = "gt=1" if gated_test else "gt=0"
                 cache_key = f"rs:{rel}"
                 active_keys.add(cache_key)
@@ -496,6 +572,9 @@ def extract_rust_workspace(
 
     if cache:
         cache.prune_prefix("rs:", active_keys)
+        cache.prune_prefix("rs_gt:", active_gt_keys)
+        cache.prune_prefix("rs_toml:", active_toml_keys)
+        cache.prune_prefix("rs_sum:", active_sum_keys)
 
     for name, info in items.items():
         for d in info["deps"]:

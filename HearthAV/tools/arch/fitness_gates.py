@@ -493,9 +493,19 @@ def audit_markdown_links(
 ) -> tuple[int, list[tuple[str, str]]]:
     """Verify all local Markdown links across root docs and ``HearthAV/**/*.md``."""
     md_files = [p for p in (repo_root / "README.md", repo_root / "AGENTS.md", repo_root / "DEVELOPMENT.md") if p.is_file()]
-    for root, dirs, files in os.walk(hearth_root):
-        dirs[:] = [d for d in dirs if d != "target"]
-        md_files.extend(Path(root) / f for f in files if f.endswith(".md"))
+    stack = [str(hearth_root)]
+    while stack:
+        cur = stack.pop()
+        try:
+            with os.scandir(cur) as it:
+                for entry in it:
+                    name = entry.name
+                    if name.endswith(".md"):
+                        md_files.append(Path(entry.path))
+                    elif name != "target" and entry.is_dir(follow_symlinks=False):
+                        stack.append(entry.path)
+        except OSError:
+            continue
     checked = 0
     broken: list[tuple[str, str]] = []
     active_keys: set[str] = set()
